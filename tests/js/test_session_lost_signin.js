@@ -5,7 +5,7 @@
    Seen on 2026-11-10: on the owner's PC tab the pictures in chat turned empty. Its 30-day session had run out, yet
    the open WebSocket still carried chat, so nothing looked wrong while each HTTP request (pictures too) came back
    401. fetch-gop.js now raises
-   "naota:unauthorized" on a same-origin 401 outside /auth/*, and app.js answers it with the same /auth/status check it
+   "naota:unauthorized" on a same-origin 401 outside /auth/*, and the chat pane answers it with the same /auth/status check it
    already runs when the socket is refused. */
 const fs = require('fs');
 const path = require('path');
@@ -49,11 +49,8 @@ check(
   'both fetch paths report it',
   (src.match(/announceSignedOut\(address, response\);/g) || []).length === 2,
 );
-const app = fs.readFileSync(path.join(ROOT, 'dashboard/app.js'), 'utf8');
-check(
-  'app.js answers it with the throttled sign-in check',
-  /addEventListener\('naota:unauthorized', \(\) => \{\s*recheckLoginAfterRefusal\(\);\s*\}\)/.test(app),
-);
+// The chat pane answers it with one look at /auth/status and the sign-in screen: test_chat_races.js,
+// 'a 401 elsewhere is checked at once through naota:unauthorized'.
 const html = fs.readFileSync(path.join(ROOT, 'dashboard/index.html'), 'utf8');
 check('index.html cache-busts fetch-gop.js', /fetch-gop\.js\?v=7"/.test(html));
 

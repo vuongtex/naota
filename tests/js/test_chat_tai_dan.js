@@ -4,27 +4,18 @@
 
    Hai chuyện ở chung một file vì là một bài: danh sách dài thì đừng đổ ra hết một lần.
 
-   Khung chat có ba chỗ dễ sai, và sai chỗ nào cũng không có báo lỗi:
-
-   1. Chèn tin cũ lên trên mà không chặn cuộn: appendUserMessage/appendNaotaMessage quen tay gọi
-      scrollBottom, nên chèn xong là màn hình trượt thẳng xuống đáy. Người đang đọc giữa cuộc bị
-      kéo đi mà không biết vì sao.
-
-   2. Giữ vị trí cuộn phải tính theo ĐÁY khung (scrollHeight - scrollTop), không theo scrollTop.
-      Phần mới chèn nằm phía trên, nên scrollTop cũ đã trỏ sang chỗ khác.
-
-   3. Mồi tải tin chỉ được chèn khi còn tin cũ. `.transcript:empty::after` là câu mời "Nói hoặc gõ
-      để bắt đầu"; có một node con nằm thường trực thì câu đó lặng lẽ biến mất. app.js đã ghi đúng
-      bẫy này cho #moiTinNut, chat-outline.js cũng vậy.
+   Khung chat (mở có limit, tải trang cũ, giữ chỗ đang đọc, qua được F5) nay do test_chat_reopen.js
+   và test_chat_follow_wiring.js giữ. Ở đây còn một bẫy: đầu khung có những thứ trang dán sẵn (thanh
+   mốc hội thoại, thanh ghim). Hàng tải tin cũ và tin cũ phải nằm dưới chúng, không chen lên trước.
 
    Phần trang Kỹ năng canh chuyện chép khối: repo có sẵn pager() dùng chung cho nhật ký loop,
    trang Tự học và trang Tiết kiệm. Viết thêm bản thứ hai cho Kỹ năng thì lần sửa đầu đã lệch. */
 const fs = require('fs');
 const path = require('path');
+const { openTab } = require('./chat_frame_kit.js');
 
 const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (file) => fs.readFileSync(path.join(dashboardDir, file), 'utf8');
-const appSrc = readDashboard('app.js');
 const consoleSrc = readDashboard('console.js');
 const studioSrc = readDashboard('studio.js');
 const styleSrc = readDashboard('style.css');
@@ -36,81 +27,23 @@ const check = (label, passed) => {
   console.log((passed ? 'ok   ' : 'FAIL ') + label);
   if (!passed) failures.push(label);
 };
-const appHas = (pattern) => pattern.test(appSrc);
-const appContains = (text) => appSrc.indexOf(text) !== -1;
 
-// ===== A. Khung chat chỉ dựng phần đuôi cuộc trò chuyện =====
-check(
-  'mở hội thoại cũ có kèm limit, không kéo về cả cuộc',
-  appHas(/\/sessions\/\$\{encodeURIComponent\(sessId\)\}\?limit=\$\{MSGS_PER_PAGE\}/),
-);
-check('số tin mỗi lượt là một hằng số', appHas(/const MSGS_PER_PAGE = \d+;/));
-// Mở xong về cuối, và ở lại cuối khi ảnh, thanh mốc làm khung cao lên: test_chat_follow*.js.
-// Con trỏ lấy từ tin đầu của khúc đang hiện, tức tin cũ nhất trên màn hình.
-check(
-  'nhớ con trỏ (ts, id) của tin cũ nhất đang hiện',
-  appHas(/ts: list\[0\]\.ts,\s*id: list\[0\]\.id,\s*con: !!session\.has_more/),
-);
-
-// ===== B. Cuộn lên đầu thì tải tiếp =====
-check('có hàm tải khúc tin cũ hơn', appHas(/async function loadEarlierMsgs\(\)/));
-check(
-  'gọi đường /messages kèm cặp con trỏ',
-  appContains('/messages?limit=') && appContains('before_ts=') && appContains('before_id='),
-);
-check(
-  'IntersectionObserver tự tải khi cuộn chạm đầu khung',
-  appHas(/new IntersectionObserver\(/) && appHas(/root: chatArea/),
-);
-check(
-  'trình duyệt không có IntersectionObserver thì còn nút bấm tay',
-  appHas(/typeof IntersectionObserver !== 'function'/),
-);
-// Bẫy số 1.
-check(
-  'có cờ chặn cuộn trong lúc chèn tin cũ',
-  appHas(/let olderAnchor = null,\s*insertingOlder = false(,\s*buildingBatch = false)?;/),
-);
-// Dựng cả cuộc (lúc mở, lúc F5) cũng giữ cuộn, rồi cuộn một lần: một lần layout thay vì mỗi bong
-// bóng một lần.
-check(
-  'dựng cả cuộc chat chỉ cuộn một lần ở cuối',
-  appHas(/buildingBatch = true;\s*\n\s*try \{\s*outsideAlpine\(\(\) =>\s*list\.forEach\(/) &&
-    appHas(/finally \{\s*buildingBatch = false;\s*\}/),
-);
-
-check(
-  'chatAppend chèn trước cái neo nếu có neo',
-  appHas(/chatArea\.insertBefore\(elm, olderAnchor \|\| newMsgButton\)/),
-);
-// Bẫy số 2 (giữ chỗ đang đọc): test_chat_follow_wiring.js và test_chat_follow.js H13.
-// Đổi phiên giữa chừng thì khúc tin vừa về thuộc cuộc khác.
-check(
-  'khúc tin về muộn sau khi đổi phiên thì bỏ',
-  appHas(/oldestMsgEl !== snap \|\| snap\.sid !== activeSid/),
-);
-check(
-  'không cho hai lượt tải chồng lên nhau',
-  appHas(/if \(!snap \|\| !snap\.con \|\| snap\.dangTai\) return;/),
-);
-// Bẫy số 3.
-check('chỉ chèn mồi khi còn tin cũ', appHas(/if \(!oldestMsgEl \|\| !oldestMsgEl\.con\) return;/));
-check('mở hội thoại mới thì dọn mồi và con trỏ', appHas(/oldestMsgEl = null;\s*removeOlderPrompt\(\);/));
-// Neo theo bong bóng đầu tiên, không theo firstChild: đầu khung còn có những thứ dán sẵn (thanh
-// mốc hội thoại) cần đứng đầu, chen lên trước là đẩy chúng khỏi chỗ.
-check(
-  'mồi neo vào bong bóng đầu tiên, không phải firstChild',
-  appHas(/function chatTop\(\)/) &&
-    appHas(/return chatArea\.querySelector\('\.msg'\);/) &&
-    !appHas(/chatTop[\s\S]{0,200}chatArea\.firstChild/),
-);
-
-// ===== C. Qua được F5 =====
-check(
-  'con trỏ tin cũ được lưu vào localStorage',
-  appHas(/tinCu: oldestMsgEl && chatLog\.length <= 200/),
-);
-check('khôi phục phiên thì dựng lại mồi', appHas(/oldestMsgEl = str\.tinCu && activeSid/));
+// ===== A. Đầu khung chat: thứ trang dán sẵn vẫn đứng đầu =====
+async function checkTopOfChat() {
+  const tab = await openTab();
+  tab.server.seed('dai', 200);
+  await tab.win.NaotaSessions.open('dai');
+  const rail = tab.win.document.createElement('div');
+  rail.className = 'thanh-moc';
+  tab.area.insertBefore(rail, tab.area.firstChild);
+  const top = () => tab.area.children.slice(0, 3).map((el) => el.className.split(' ')[0]).join();
+  await tab.win.NaotaSessions.older();
+  check('tải tin cũ: thanh mốc vẫn trên cùng, rồi hàng tải, rồi tin', top() === 'thanh-moc,cu-seed,msg');
+  while (tab.win.NaotaChatPinHost.hasOlder()) await tab.win.NaotaSessions.older();
+  check('hết tin cũ: hàng tải biến mất, thanh mốc còn', top() === 'thanh-moc,msg,msg');
+  await tab.win.NaotaSessions.new();
+  check('hội thoại mới: khung trống hẳn để câu mời (:empty) hiện ra', tab.area.childNodes.length === 0);
+}
 
 // ===== D. Chữ hiển thị và CSS =====
 for (const key of ['app.older_load', 'app.older_loading']) {
@@ -160,9 +93,13 @@ check(
   /\.sk2-list \.nt-pager\{justify-content:center\}/.test(studioSrc),
 );
 
-console.log('');
-if (failures.length) {
-  console.log('ĐỎ ' + failures.length + ' mục');
-  process.exit(1);
-}
-console.log('Tất cả xanh.');
+checkTopOfChat()
+  .catch((err) => check('khung chat chạy được: ' + ((err && err.stack) || err), false))
+  .then(() => {
+    console.log('');
+    if (failures.length) {
+      console.log('ĐỎ ' + failures.length + ' mục');
+      process.exit(1);
+    }
+    console.log('Tất cả xanh.');
+  });

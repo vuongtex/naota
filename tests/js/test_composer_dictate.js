@@ -11,7 +11,6 @@ const ROOT = path.join(__dirname, '../..');
 const readDashboard = (rel) => fs.readFileSync(path.join(ROOT, 'dashboard', rel), 'utf8');
 const html = readDashboard('index.html');
 const css = readDashboard('style.css');
-const app = readDashboard('app.js');
 const vi = JSON.parse(readDashboard('i18n/vi.json'));
 const en = JSON.parse(readDashboard('i18n/en.json'));
 
@@ -73,10 +72,6 @@ function checkMarkup() {
     css.includes('.man-giong.dictating > .giong2-o { grid-column: 1 / -1; }') &&
       css.includes('.man-giong.dictating .hopc-phai { grid-column: 1 / -1; grid-row: 3; }'),
   );
-  check(
-    'app.js shares its passing note for mic errors',
-    /window\.NaotaNoteFlash = flashNote;/.test(app),
-  );
   for (const key of DICTATE_KEYS) check(`key ${key} in vi and en`, !!(vi[key] && en[key]));
   check(
     'the voice chat tooltip says it is a live conversation',
@@ -84,105 +79,12 @@ function checkMarkup() {
   );
 }
 
-// ---------- which composer buttons show (voice chat becomes send) ----------
-
-// Text of `function <name>(...) {...}` in app.js, found by counting braces.
-function appFunction(name) {
-  const start = app.indexOf(`function ${name}(`);
-  let depth = 0;
-  let pos = app.indexOf('{', start);
-  for (; pos < app.length; pos++) {
-    if (app[pos] === '{') depth += 1;
-    else if (app[pos] === '}' && --depth === 0) break;
-  }
-  return app.slice(start, pos + 1);
-}
-
-const BUTTON_ORDER = ['dict', 'voiceBtn', 'stopBtn', 'sendBtn'];
-const runRefreshStopBtn = new Function(
-  'state',
-  'els',
-  `
-    let isBusyTurn = state.processing, queuedFiles = state.atts || [];
-    const voice = { isSpeaking: () => !!state.speaking };
-    const chatInput = { value: state.text || "" };
-    const sendBtn = els.sendBtn, voiceBtn = els.voiceBtn, stopBtn = els.stopBtn;
-    const document = { getElementById: () => els.dict };
-    const window = { t: k => k };
-    function handsFreeActive() { return !!state.call; }
-    ${appFunction('refreshStopBtn')} ${appFunction('composerHasContent')} ${appFunction('canSendAddon')}
-    refreshStopBtn();`,
-);
-
-// The buttons last drawn, so a case can look at one of them after visibleButtons().
-let lastButtons = null;
-
-// Run app.js's refreshStopBtn for a composer state and list the buttons left visible, in order.
-function visibleButtons(state) {
-  const blank = () => ({ style: {}, title: '' });
-  const els = { sendBtn: blank(), voiceBtn: blank(), stopBtn: blank(), dict: blank() };
-  runRefreshStopBtn(state, els);
-  lastButtons = els;
-  return BUTTON_ORDER.filter((key) => els[key].style.display !== 'none').join(',');
-}
-
+// Which buttons show when (voice chat becomes send, Stop becomes send) is held by
+// test_chat_sending.js, "6 which buttons" and "6 the buttons follow the box". Dictation adds its CSS.
 function checkButtons() {
-  const image = [{ path: 'a.png' }];
-  check('empty box: mic and voice chat, no send', visibleButtons({}) === 'dict,voiceBtn');
-  check(
-    'typed text: voice chat turns into send',
-    visibleButtons({ text: 'chào' }) === 'dict,sendBtn',
-  );
-  check('an attachment alone also shows send', visibleButtons({ atts: image }) === 'dict,sendBtn');
-  check(
-    'Naota answering, empty box: mic and stop',
-    visibleButtons({ processing: true }) === 'dict,stopBtn',
-  );
-  // 2026-11-19 (owner): typing while Naota works swaps Stop for the add-on send, one button, one spot.
-  check(
-    'Naota answering with typed text: Stop turns into send (add-on)',
-    visibleButtons({ processing: true, text: 'thêm' }) === 'dict,sendBtn',
-  );
-  check(
-    "Naota answering with an attachment: send takes Stop's spot",
-    visibleButtons({ processing: true, atts: image }) === 'dict,sendBtn',
-  );
-  check(
-    "the send in Stop's spot is unlocked when text arrives without a keystroke",
-    /if \(isBusyTurn\) sendBtn\.disabled = !canAddon \|\| \(sendBtn\.dataset \|\| \{\}\)\.wsLock === '1';/.test(
-      app,
-    ),
-  );
-  visibleButtons({ processing: true, atts: image });
-  check(
-    'an attachment added while Naota works: the send is pressable',
-    lastButtons.sendBtn.disabled === false,
-  );
-  visibleButtons({ processing: true });
-  check(
-    'empty box while Naota works: send stays locked behind Stop',
-    lastButtons.sendBtn.disabled === true,
-  );
   check(
     'dictating while Naota works: Stop steps aside for send',
     /\.man-giong\.dictating #stopBtn \{ display: none !important; \}/.test(css),
-  );
-  check(
-    'Naota speaking aloud, nothing running: Stop stays',
-    visibleButtons({ speaking: true, text: 'thêm' }) === 'dict,stopBtn',
-  );
-  check(
-    'in a call: the red hang-up stays, the dictate mic steps aside',
-    visibleButtons({ call: true }) === 'voiceBtn',
-  );
-  check(
-    'the box value is watched, so code that empties or fills it flips the button too',
-    /Object\.defineProperty\(chatInput, 'value'/.test(app) &&
-      /set\(next\) \{\s*nativeValue\.set\.call\(this, next\);\s*try \{\s*refreshStopBtn\(\);\s*\}/.test(app),
-  );
-  check(
-    'attachments refresh the button',
-    /function drawChips\(\) \{\n\ttry \{\s*refreshStopBtn\(\);\s*\}/.test(app),
   );
   check(
     'CSS: send stays while dictating, voice chat wears the filled circle',

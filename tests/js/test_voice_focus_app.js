@@ -106,7 +106,6 @@ const sandbox = {
   voiceBtn: { classList: { add: ignore, remove: ignore, toggle: ignore } },
   talkMode: true,
   callMode: 'standard',
-  isBusyTurn: false,
   activeSid: 'session-A',
   turnTaker: {
     micOn: none,
@@ -118,12 +117,6 @@ const sandbox = {
     ttsEnd: none,
     interim: none,
   },
-  fillerTimer: null,
-  queuedFiller: null,
-  offlineQueueTimer: null,
-  offlineQueue: [],
-  uploadWait: null,
-  sendGeneration: 0,
   fromVoice: false,
   followState: null,
   liveContextTimer: null,
@@ -132,12 +125,24 @@ const sandbox = {
   petReaction: ignore,
   nhapGiong: (text) => draftLines.push(text),
   drawVoiceMsg: (text) => text,
-  sendMessage: (text) => outbox.push(text),
+  // The chat pane (chat-frame.js) as the voice part reaches it.
+  chat: () => ({
+    sid: () => sandbox.activeSid,
+    running: no,
+    send: (text) => outbox.push(text),
+    flash: (key) => flashed.push(key),
+    addUser: (text) => transcript.push(['user', text]),
+    addNaota: (text) => transcript.push(['naota', text]),
+    addError: ignore,
+    setChat: (sid) => {
+      sandbox.activeSid = sid;
+    },
+    callStarts: ignore,
+    dropQueue: ignore,
+  }),
+  takeFromVoice: () => true,
   refreshOrb: ignore,
-  appendUserMessage: ignore,
-  logTurn: (role, text) => transcript.push([role, text]),
   currentBrainPath: () => 'brain',
-  saveSession: ignore,
   pushLiveContext: ignore,
   setInterval: () => 1,
   clearInterval: ignore,
@@ -151,7 +156,6 @@ const sandbox = {
     fallbackCount++;
     return true;
   },
-  flashNote: (key) => flashed.push(key),
 };
 vm.createContext(sandbox);
 
@@ -165,14 +169,14 @@ function runBetween(startMarker, endMarker) {
 runBetween('const listenGate =', '// == Voice: conversation director');
 runBetween('let liveStartCounter', '// UI context for the Live session');
 
-// stopLive and callOnScreen grew past one line, so they are pulled out like the others.
+// stopLive, callOnScreen and keepLiveReply are pulled out like the others.
 function installFunction(fnName) {
   const at = appSource.indexOf('function ' + fnName + '(');
   const isAsync = appSource.slice(at - 6, at) === 'async ';
   const body = appSource.slice(at, appSource.indexOf('\n}', at) + 2);
   vm.runInContext((isAsync ? 'async ' : '') + body, sandbox);
 }
-['startLive', 'stopHandsFree', 'stopLive', 'callOnScreen'].forEach(installFunction);
+['startLive', 'stopHandsFree', 'stopLive', 'callOnScreen', 'keepLiveReply'].forEach(installFunction);
 
 const evalApp = (code) => vm.runInContext(code, sandbox);
 const settle = () => new Promise(setImmediate);

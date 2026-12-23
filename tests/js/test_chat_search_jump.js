@@ -6,13 +6,15 @@
  * The click used to open the chat at its newest message, leaving the match pages above in a long
  * chat. This file holds three things in place:
  *   - the history list passes the hit (time and snippet) to chat-search-jump.js, loaded on demand;
- *   - app.js stamps every stored message it draws with its time, and lets a jump cancel the
+ *   - the chat pane stamps every stored message it draws with its time, and lets a jump cancel the
  *     open's pin to the bottom (otherwise a late animation frame dragged the view back down);
  *   - the jump pulls older pages until the hit is drawn, lands on the right message, marks the
  *     word through quote-jump.js when it is present and flashes the message when it is not.
  */
 const fs = require('fs');
 const path = require('path');
+const { openTab, createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+const { wire } = require('./chat_wiring_kit.js');
 const ROOT = path.join(__dirname, '..', '..');
 const readRepo = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
@@ -23,23 +25,6 @@ function check(name, passed, detail) {
   if (!passed) failedNames.push(name);
 }
 
-// Full text of `function <name>(...) {...}` inside `code`, found by counting braces.
-function functionText(code, name) {
-  const start = code.indexOf(`function ${name}(`);
-  if (start < 0) return '';
-  let depth = 0;
-  for (let pos = code.indexOf('{', start); pos < code.length; pos++) {
-    const ch = code[pos];
-    if (ch === '{') depth += 1;
-    if (ch === '}') {
-      depth -= 1;
-      if (depth === 0) return code.slice(start, pos + 1);
-    }
-  }
-  return '';
-}
-
-const APP = readRepo('dashboard/app.js');
 const SESSIONS_UI = readRepo('dashboard/sessions-ui.js');
 const INDEX_HTML = readRepo('dashboard/index.html');
 
@@ -74,36 +59,45 @@ function checkHistoryList() {
   );
 }
 
-function checkStoredTimes() {
-  const drawStored = functionText(APP, 'drawStoredMsg');
+async function checkStoredTimes() {
+  const tab = await openTab();
+  const { server } = tab;
+  server.seed('s1', 100);
+  server.add('s1', 'user', 'giá bao nhiêu', { ts: 1765432100.123456 });
+  server.add('s1', 'assistant', 'dạ 120k', { ts: 1765432101.5 });
+  server.add('s1', 'user', 'không có giờ', { ts: 0 });
+  const sessions = tab.win.NaotaSessions;
+  await sessions.open('s1');
+  const stamps = () => tab.all('.msg').map((el) => el.getAttribute('data-ts'));
   check(
-    'each stored user and assistant message drawn carries its time',
-    /appendUserMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(drawStored) &&
-      /addAssistantMessage\([^\n]*\);\n\s*addTimestamp\(elm, msg\);/.test(drawStored),
+    "each stored user and assistant message carries the server's epoch seconds as they are",
+    stamps().slice(-3, -1).join() === '1765432100.123456,1765432101.5',
+    stamps().slice(-3),
   );
+  check('...and nothing for a message without a time', stamps().pop() === null);
+  const shown = stamps().length;
+  const more = await sessions.older();
+  check(
+    'NaotaSessions.older() draws a page above, stamped too, and says there was one',
+    more === true && stamps().length > shown && stamps().slice(0, -1).every(Boolean),
+  );
+  sessions.hold();
+  check('NaotaSessions.hold() lets go of the bottom', tab.called('release').length === 1);
 
-  const stampTs = new Function(`${functionText(APP, 'addTimestamp')}; return addTimestamp;`)();
-  const stamped = { dataset: {} };
-  stampTs(stamped, { ts: 1765432100.123456 });
-  check(
-    "addTimestamp writes the server's epoch seconds as they are",
-    stamped.dataset.ts === '1765432100.123456',
-    stamped.dataset,
-  );
-  const untimed = { dataset: {} };
-  stampTs(untimed, { ts: 0 });
-  stampTs(null, { ts: 5 });
-  check('...and nothing for a message without a time', !('ts' in untimed.dataset));
-
-  check(
-    'NaotaSessions exposes older() and hold() for the jump',
-    /older: fetchOlderPage,\s*hold: \(\) => chatFollow\.release\(\),/.test(
-      APP,
-    ),
-  );
+  // A tapped quote (chat-wiring.js hands it to quote-jump.js) loads older pages the same way.
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  let asked = null;
+  const { hosts } = wire(win, {
+    parts: {
+      NaotaSessions: { current: () => 's1', older: () => 'older page' },
+      NaotaMessageText: { splitQuote: () => ({ quote: 'câu gốc', rest: '' }) },
+      NaotaQuoteJump: { jump: (request) => { asked = request; }, above: () => [] },
+    },
+  });
+  const found = hosts.msg.goToSource({ block: { textContent: 'x' }, message: { dataset: { text: '> câu gốc' } } });
   check(
     'a tapped quote loads older pages through the same function',
-    /loadOlder: fetchOlderPage,/.test(APP),
+    found === true && asked.quote === 'câu gốc' && asked.loadOlder() === 'older page',
   );
 }
 
@@ -289,10 +283,10 @@ async function checkJumpWithQuote() {
 }
 
 checkHistoryList();
-checkStoredTimes();
 checkPureHelpers();
 
 (async () => {
+  await checkStoredTimes();
   await checkJumpWithoutQuote();
   await checkJumpWithQuote();
   const summary = failedNames.length

@@ -12,6 +12,8 @@
      4. the bytes loaded at start-up stay under a ceiling, so they can only go down. */
 const fs = require('fs');
 const path = require('path');
+const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+const { wire } = require('./chat_wiring_kit.js');
 const ROOT = path.join(__dirname, '../..');
 const fails = [];
 function check(name, cond, detail) {
@@ -130,21 +132,29 @@ const waits = (src, group, call) => {
   );
   return pos >= 0 && loader.test(src.slice(Math.max(0, pos - 900), pos + 900));
 };
-check(
-  'a /agent or /workflow command in the main chat loads the partners page first',
-  waits(app, 'congviec', 'NaotaWorkspace\\.openCommand\\(slashInfo\\.type'),
-);
-check(
-  '...once: a second Enter while the code loads opens nothing twice',
-  /if \(!window\.NaotaWorkspace && \(!window\.NaotaNapCham \|\| partnerScriptLoad\)\) return;/.test(
-    app,
-  ) &&
-    /partnerScriptLoad = window\.NaotaNapCham\.cho\('congviec'\)\.then\(onLoaded, onLoaded\)/.test(app),
-);
-check(
-  '...and with the code already there it still opens inside the keypress',
-  /const openPromise = window\.NaotaWorkspace\s*\? goPartner\(\)/.test(app),
-);
+// A /agent or /workflow command in the main chat (chat-wiring.js; a second Enter meanwhile: test_chat_sending.js, "3 a partner").
+async function checkPartnerCommand() {
+  const partnerPage = { opened: [], openCommand(kind, slug) { this.opened.push(kind + ':' + slug); return true; } };
+  const start = (parts) => {
+    const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+    return { win, team: wire(win, { parts }).hosts.team };
+  };
+  const asked = [];
+  let arrived;
+  const slow = start({ NaotaNapCham: { cho: (group) => { asked.push(group); return new Promise((done) => { arrived = done; }); } } });
+  const opening = slow.team.open({ kind: 'partner', slug: 'an' });
+  await null;
+  check('a /agent or /workflow command in the main chat loads the partners page first', asked.join() === 'congviec' && !partnerPage.opened.length);
+  slow.win.NaotaWorkspace = partnerPage;
+  arrived();
+  check('...then opens the partner', (await opening) === true && partnerPage.opened.join() === 'agent:an', partnerPage.opened);
+
+  start({ NaotaWorkspace: partnerPage, NaotaNapCham: { cho: () => asked.push('again') } }).team.open({ kind: 'workflow', slug: 'dang' });
+  check('...and with the code already there it still opens inside the keypress', partnerPage.opened[1] === 'workflow:dang' && asked.length === 1);
+
+  const never = start({ NaotaNapCham: { cho: async () => {} } });
+  check('...and says no when the code did not arrive', (await never.team.open({ kind: 'partner', slug: 'an' })) === false);
+}
 check(
   'a partner link in chat loads it first',
   waits(con, 'congviec', 'NaotaWorkspace\\.openCommand\\(\\w+\\[1\\]'),
@@ -198,5 +208,9 @@ check(
 );
 console.log('     start-up JS: ' + Math.round(size / 1024) + ' KB in ' + eager.length + ' files');
 
-console.log(fails.length ? '\nFAILED (' + fails.length + ')' : '\nALL PASS');
-process.exit(fails.length ? 1 : 0);
+checkPartnerCommand()
+  .catch((err) => check('the partner command ran', false, String((err && err.stack) || err)))
+  .then(() => {
+    console.log(fails.length ? '\nFAILED (' + fails.length + ')' : '\nALL PASS');
+    process.exit(fails.length ? 1 : 0);
+  });

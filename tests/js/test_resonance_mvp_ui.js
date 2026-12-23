@@ -7,6 +7,8 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const ROOT = path.join(__dirname, '..', '..');
 const RS = require(path.join(ROOT, 'dashboard', 'chat-resonance.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
@@ -264,18 +266,30 @@ check(
 );
 
 // ───────────── nối vào dashboard ─────────────
-const app = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
-check(
-  'app.js: bóc khối và vẽ thẻ trong addAssistantMessage',
-  app.includes('window.NaotaResonance.tach(taskInfo.clean)') &&
-    app.includes('window.NaotaResonance.ve(elem, each)'),
-);
-check(
-  'app.js: giọng đọc bỏ khối thẻ (bóc trước dòng _doc, giữ nguyên dòng canary của chat-viec)',
-  app.includes(
-    "if (window.NaotaResonance) pkt.content = window.NaotaResonance.tach(pkt.content || '').clean;",
-  ),
-);
+// The real chat pane and chat-wiring.js; only the drawing of the card, which asks the server, is written down.
+test('khung chat bóc khối, vẽ thẻ dưới chữ, cả tin mới tới lẫn khi mở lại', async () => {
+  const drawn = [];
+  const part = { tach: RS.tach, ve: (el, card) => { drawn.push([el.classList.contains('msg-naota'), card.goal_id]); } };
+  const tab = await wiredTab({ use: ['cards'], parts: { NaotaResonance: part } });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  tab.server.all({ type: 'push', session_id: 'a', content: raw, message_id: 80 });
+  await tab.tick(10);
+  assert.deepEqual([drawn, tab.answers().pop()], [[[true, 'g_abc']], 'Naota đã lập mục tiêu.']);
+  tab.server.add('a', 'assistant', raw);
+  await tab.reload();
+  await tab.tick(100);
+  assert.ok(drawn.length > 1 && drawn.every((card) => card[1] === 'g_abc'));
+});
+test('giọng đọc tin nền bỏ khối thẻ', async () => {
+  const tab = await openVoiceTab();
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  await tab.call();
+  tab.server.all({ type: 'push', session_id: 'a', content: raw, message_id: 80 });
+  await tab.tick(3000);
+  assert.deepEqual(tab.mouth.said, ['Naota đã lập mục tiêu.']);
+});
 const html = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 check(
   'index.html nạp chat-resonance.js sau chat-viec.js',
@@ -347,4 +361,4 @@ check(
 );
 
 console.log(fails ? `\n${fails} FAIL` : '\nOK');
-process.exit(fails ? 1 : 0);
+if (fails) process.exitCode = 1;

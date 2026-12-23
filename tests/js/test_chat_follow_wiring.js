@@ -1,4 +1,4 @@
-// How the main chat (app.js) and the Team chat (teams.js) use chat-follow.js: someone reading higher
+// How the main chat (chat-wiring.js and the chat pane) and the Team chat (teams.js) use chat-follow.js: someone reading higher
 // up is never dragged down, and whoever is at the end keeps seeing the newest message.
 //
 //     node tests/js/test_chat_follow_wiring.js
@@ -7,6 +7,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { napTruoc } = require('./_thu_tu_nap');
+const { createWindow, createClock, createStore, Event } = require('./chat_frame_kit.js');
+const { wire, wiredTab } = require('./chat_wiring_kit.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '../../dashboard', name), 'utf8');
 const app = read('app.js');
@@ -21,93 +23,81 @@ const between = (text, start, end) => {
 };
 const settle = () => new Promise((done) => setImmediate(done));
 
-function fakeFollow(log, following = true) {
-  return {
-    grew: () => log.push('grew'),
-    toBottom: () => log.push('toBottom'),
-    release: () => log.push('release'),
-    isFollowing: () => following,
-    edit: (change) => {
-      log.push('edit(');
-      change();
-      log.push(')');
-    },
-  };
-}
+const barePage = () => createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
 
 check('main chat: gives the chat area, its messages, their buttons and their ids', () => {
-  const made = between(app, 'const chatFollow = window.followChat(chatArea, {', '});');
-  for (const part of ["message: '.msg'", "tools: '.tin-lam, .camxuc-tro'", "key: 'data-mid'", "id: 'moiTinNut'"])
-    assert.ok(made.includes(part), part);
-  assert.match(app, /const newMsgButton = chatFollow\.button;/);
+  const win = barePage();
+  const { followed, hosts } = wire(win);
+  assert.equal(followed.area, win.document.getElementById('chatArea'));
+  assert.deepEqual(followed.options, { message: '.msg', tools: '.tin-lam, .camxuc-tro', key: 'data-mid', id: 'moiTinNut' });
+  assert.equal(hosts.scroll.button().id, 'moiTinNut');
 });
-check('main chat: own message or opened chat goes to the end, anything else is only announced', () => {
-  const log = [];
-  const stick = new Function('chatFollow', `${between(app, 'function stickToBottom(forced) {', '\n}\n')} return stickToBottom;`)(fakeFollow(log));
-  stick();
-  stick(true);
-  assert.deepEqual(log, ['grew', 'toBottom']);
+
+// A chat over the real orders to chat-follow.js; `log` holds them in the order they came.
+async function followed(seed = 4) {
+  const tab = await wiredTab({ use: ['scroll'] });
+  tab.server.seed('s1', seed);
+  const { log } = tab.wiring;
+  const during = async (work) => { log.length = 0; await work(); await tab.tick(10); return log.slice(); };
+  return { tab, log, during, open: (sid) => tab.win.NaotaSessions.open(sid) };
+}
+check('main chat: own message or opened chat goes to the end, anything else is only announced', async () => {
+  const { tab, during, open } = await followed();
+  assert.deepEqual((await during(() => open('s1'))).filter((x) => x === 'toBottom' || x === 'grew'), ['toBottom']);
+  assert.ok((await during(() => tab.send('hỏi'))).includes('toBottom'));
+  const answer = await during(() => { tab.server.say('s1', 'đáp'); tab.server.answer('s1', 'đáp xong'); });
+  assert.ok(answer.includes('grew') && !answer.includes('toBottom'), answer.join());
 });
-check('main chat: the button stays the last child and only comes with the first message', () => {
-  const add = between(app, 'function appendToChat(elm) {', '\n}\n');
-  assert.match(add, /newMsgButton\.parentNode !== chatArea\) chatArea\.appendChild\(newMsgButton\)/);
-  assert.match(add, /chatArea\.insertBefore\(elm, olderAnchor \|\| newMsgButton\)/);
+check('main chat: the button stays the last child and only comes with the first message', async () => {
+  const { tab, open } = await followed();
+  const button = tab.wiring.hosts.scroll.button();
+  assert.equal(tab.area.children.length, 0, 'an empty chat shows its invitation (:empty)');
+  await tab.send('hỏi');
+  assert.equal(tab.area.lastElementChild, button);
+  tab.server.answer(tab.sid(), 'đáp');
+  await tab.tick(10);
+  await open('s1');
+  await tab.send('nữa');
+  assert.equal(tab.area.lastElementChild, button);
+  await tab.win.NaotaSessions.new();
+  assert.equal(tab.area.children.length, 0);
 });
 check('nothing else in the main chat sets its scroll position', () => {
   assert.ok(!/chatArea\.scroll(Top|To|By|IntoView)\b/.test(app));
-  assert.ok(!/pinBottom|pinStopAt|scrollCtl/.test(app));
+  const pane = ['base', 'blocks', 'link', 'outbox', 'records', 'view', 'room', 'turns', 'sender', 'intake', 'history', 'actions', 'composer', 'frame', 'wiring'];
+  for (const name of pane) assert.ok(!/\.scroll(To|By|IntoView)\(|\.scrollTop\s*[-+]?=[^=]/.test(read(`chat-${name}.js`)), name);
 });
-
-function repaint(isUpdate, following) {
-  const log = [];
-  const noop = () => {};
-  const env = {
-    chatFollow: fakeFollow(log, following),
-    rebuildChatView: () => log.push('draw'),
-    stickToBottom: (forced) => log.push(forced ? 'end' : 'grew'),
-    hideSuggest: noop, saveSession: noop, syncBusyUi: noop, announceSessions: noop, reportClientError: assert.fail,
-    window: {}, chatLog: [], openedSnapshot: null,
-  };
-  const names = Object.keys(env);
-  new Function(...names, `${between(app, 'function repaintSession(', '\n}\n')} return repaintSession;`)(
-    ...names.map((name) => env[name]),
-  )('s1', { messages: [] }, 1, isUpdate);
-  return log;
-}
-check('opening a chat draws it as one edit and lands at the end', () => {
-  assert.deepEqual(repaint(false, false), ['edit(', 'draw', ')', 'end']);
+check('the fresh copy of an opened chat is one edit and does not pull down who has scrolled up meanwhile', async () => {
+  const { tab, during, open } = await followed();
+  await open('s1');
+  tab.server.add('s1', 'assistant', 'tin mới');
+  const orders = await during(() => tab.cx.history.catchUp('s1'));
+  assert.equal(tab.answers().pop(), 'tin mới');
+  assert.deepEqual(orders, ['edit(', ')', 'grew']);
 });
-check('the fresh copy of an opened chat does not pull down who has scrolled up meanwhile', () => {
-  assert.deepEqual(repaint(true, false), ['edit(', 'draw', ')']);
-  assert.deepEqual(repaint(true, true), ['edit(', 'draw', ')', 'end']);
+check('F5 rebuilds the kept chat inside one edit, then goes to the end once', async () => {
+  const { tab, open } = await followed();
+  await open('s1');
+  tab.server.down(); // nothing newer comes in
+  const again = await tab.reload();
+  assert.equal(again.lines().length, 4);
+  assert.deepEqual(again.wiring.log.filter((x) => x !== 'grew'), ['edit(', ')', 'toBottom']);
 });
-check('F5 rebuilds the kept chat inside one edit, then goes to the end once', () => {
-  const f5 = between(app, 'function reloadSession(', '\n}\n');
-  assert.match(f5, /chatFollow\.edit\(\(\) => chatLog\.forEach\(/);
-  assert.equal(f5.split('stickToBottom(true)').length, 2);
-});
-
 check('older messages, and the row that asks for them, go in inside one edit', async () => {
-  const log = [];
-  const snap = { sid: 's1', con: true, ts: 5, id: 9, brain: 'b' };
-  const env = {
-    log, snap, chatFollow: fakeFollow(log), window: { t: (key) => key }, MSGS_PER_PAGE: 30,
-    fetch: async () => ({ json: async () => ({ messages: [{ ts: 1, id: 2 }], has_more: true }) }),
-    outsideAlpine: (fn) => fn(), drawSafely: (fn) => fn(), drawStoredMsg: () => log.push('draw') && {},
-    showOlderPrompt: () => log.push('older row'), saveSession: () => {}, removeOlderPrompt: () => {}, chatTop: () => null,
-  };
-  await new Function('env', `const { log, snap, chatFollow, window, MSGS_PER_PAGE, fetch, outsideAlpine, drawSafely,
-      drawStoredMsg, showOlderPrompt, saveSession, removeOlderPrompt, chatTop } = env;
-    let oldestMsgEl = snap, activeSid = 's1', olderPrompt = null, olderAnchor = null, insertingOlder = false, chatLog = [];
-    ${between(app, 'async function loadEarlierMsgs() {', '\n}\n')} return loadEarlierMsgs();`)(env);
-  assert.deepEqual(log, ['edit(', 'draw', 'older row', ')']);
-  assert.deepEqual([snap.ts, snap.id, snap.con, snap.dangTai], [1, 2, true, false]);
+  const { tab, during, open } = await followed(200);
+  await open('s1');
+  const before = tab.lines().length;
+  const orders = await during(() => tab.win.NaotaSessions.older());
+  assert.ok(tab.lines().length > before && tab.area.firstChild.className === 'cu-seed');
+  assert.deepEqual(orders, ['edit(', ')']);
 });
 
 check('every jump to another message stops following first', () => {
-  assert.match(app, /hold: \(\) => chatFollow\.release\(\),/);
   // The message tools (pins, outline, quoted passages) let go through chat-kit.js, in one place.
-  assert.match(app, /stopFollowing: \(\) => chatFollow\.release\(\),/);
+  const { tools, log, hosts } = wire(barePage());
+  tools.stopFollowing();
+  hosts.scroll.release(); // what NaotaSessions.hold() calls
+  assert.deepEqual(log, ['release', 'release']);
   const order = (text, start, scroll) => {
     const body = text.slice(text.indexOf(start));
     const held = body.search(/(NaotaSessions|sessions)\.hold\(\)/);
@@ -185,18 +175,10 @@ check('main chat: while a new message rises into place, the chat is looked at on
   assert.match(css, /@keyframes fadeIn \{\s*0% \{ opacity: 0; transform: translateY\(6px\)/);
   assert.ok(!/\n\.transcript \{[^}]*padding-bottom/.test(css), 'no visible room at the end');
   let now = 0;
-  let looks = 0;
   let frames = [];
-  let start;
-  const env = {
-    chatArea: { addEventListener: (type, fn) => (start = type === 'animationstart' && fn) },
-    chatFollow: { isFollowing: () => (looks += 1) },
-    performance: { now: () => now },
-    requestAnimationFrame: (fn) => frames.push(fn),
-  };
-  const names = Object.keys(env);
-  new Function(...names, between(app, 'let riseEndsAt = 0;', '\nfunction watchRise() {') .replace('\nfunction watchRise() {', '') +
-    between(app, 'function watchRise() {', '\n}\n'))(...names.map((name) => env[name]));
+  const win = barePage();
+  const { log } = wire(win, { globals: { performance: { now: () => now }, requestAnimationFrame: (fn) => frames.push(fn) } });
+  const start = (more) => win.document.getElementById('chatArea').dispatchEvent(new Event('animationstart', more));
   now = 1000;
   start({ animationName: 'spin' });
   assert.equal(frames.length, 0);
@@ -207,7 +189,7 @@ check('main chat: while a new message rises into place, the chat is looked at on
     now += 16;
     frames.splice(0).forEach((fn) => fn());
   }
-  assert.ok(now >= 1200 && looks >= 12, 'covers the whole 0.2 s');
+  assert.ok(now >= 1200 && log.filter((x) => x === 'look').length >= 12, 'covers the whole 0.2 s');
   assert.ok(now < 1400, 'then stops');
 });
 check('loaded before both chats, words in both languages, the former module is gone', () => {

@@ -274,16 +274,17 @@ for (const [file, dictionary] of DICTIONARIES) {
 // Gập dấu kiểu `.replace(/[đĐ]/g, "d")` không cần vào bảng: viết ký tự bằng mã `đĐ` giữ
 // nguyên hành vi mà file vẫn sạch (chat-render.js, studio.js... đã làm vậy).
 const NGOAI_LE_DU_LIEU = {
-  'app.js': {
-    tran: 12,
-    vi_sao:
-      'khối ngữ cảnh gửi cho AI (file đính kèm, FILE ĐANG MỞ) và tiền tố để bóc chúng khỏi bong bóng',
-  },
   'channel-desk.js': {
     tran: 1,
     vi_sao: 'chữ đ gập về d, để gõ không dấu vẫn tìm ra tên nick, tên kênh, tên bot',
   },
+  'chat-blocks.js': {
+    tran: 15,
+    vi_sao:
+      'nhãn và lời dặn của các khối gửi cho AI (file đính kèm, FILE ĐANG MỞ, NGỮ CẢNH GIAO DIỆN), server đọc đúng các nhãn này',
+  },
   'chat-slash.js': { tran: 5, vi_sao: 'lời dặn dùng skill gửi cho AI, và gập dấu tên skill' },
+  'chat-wiring.js': { tran: 3, vi_sao: 'lời dặn gửi AI đi kèm file đang mở và file đính kèm' },
   'console.js': {
     tran: 3,
     vi_sao: 'đơn vị thời gian người dùng gõ, tên danh mục làm khoá lọc, gập dấu',
@@ -301,10 +302,6 @@ const NGOAI_LE_DU_LIEU = {
   'release-list.js': {
     tran: 2,
     vi_sao: 'tên nhóm viết tay trong CHANGELOG.md, hai tiếng, để chọn hình đầu dòng',
-  },
-  'ui-context.js': {
-    tran: 4,
-    vi_sao: 'khối [NGỮ CẢNH GIAO DIỆN: ...] gửi cho AI, server đọc đúng các nhãn này',
   },
   'voice-adaptive-ui.js': { tran: 1, vi_sao: 'regex bóc lời gọi "naota ơi" người dùng nói' },
   'voice-chunker.js': { tran: 1, vi_sao: 'liên từ tiếng Việt để cắt câu cho giọng đọc' },

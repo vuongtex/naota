@@ -30,29 +30,24 @@ function brainWatcherBlock(source) {
   return source.slice(from, until);
 }
 
-// Scenario: app.js restores a chat that belongs to a secondary brain first. Only
-// later does brains-ui.js load the brain list and fire "change". That late event
-// must not wipe the chat that was just put back.
+// Scenario: the chat pane restores a chat that belongs to a secondary brain first. Only
+// later does brains-ui.js load the brain list and fire "change". That late event must not
+// count as a switch, or it would wipe the chat that was just put back. (That the pane itself
+// keeps the chat then: test_chat_reopen.js, 'a chat of another brain'.)
 {
-  const storedSession = JSON.stringify({
-    brain: 'vault/other',
-    sessionId: 'last-viewed',
-    convo: [],
-  });
-  const calls = { reset: 0, open: 0 };
+  const told = [];
   let activeBrain = 'brain';
   let changeHandler;
   const sandbox = vm.createContext({
-    LAST_SESSION_KEY: 'naota.session.v1',
-    localStorage: {
-      getItem: (key) => (key === 'naota.session.v1' ? storedSession : null),
-      setItem() {},
+    localStorage: { setItem() {} },
+    window: {
+      NaotaChatWiring: { start() {} },
+      NaotaChatFrame: {
+        cx: { room: { cur: { sid: 'last-viewed', brain: 'vault/other' } } },
+        brainChanged: (brain) => told.push(['changed', brain]),
+        brainsLoaded: () => told.push(['loaded']),
+      },
     },
-    chatLog: [],
-    chatFollow: { edit: (change) => change() },
-    activeSid: null,
-    oldestMsgEl: null,
-    window: { NaotaResumeCard: null },
     currentBrainPath: () => activeBrain,
     graphSource: {
       value: 'brain',
@@ -60,38 +55,28 @@ function brainWatcherBlock(source) {
         if (eventName === 'change') changeHandler = handler;
       },
     },
-    clearChatView() {
-      calls.reset++;
-    },
-    loadSession() {
-      calls.open++;
-    },
-    showOlderPrompt() {},
-    announceSessions() {},
-    syncBusyUi() {},
-    refreshMainPane() {},
-    stopHandsFree() {},
+    chatVoice: {},
     pageKeepsChat: () => false,
+    drawContextLine() {},
+    updateUsage() {},
+    autoLearnIfDue() {},
+    refreshMainPane() {},
   });
-  const script = brainWatcherBlock(appSource) + '\n' + extractFunction(appSource, 'reloadSession');
+  const script = brainWatcherBlock(appSource) + '\n' + extractFunction(appSource, 'startChat');
   vm.runInContext(script, sandbox);
-
-  sandbox.reloadSession();
-  assert.equal(sandbox.activeSid, 'last-viewed');
+  sandbox.startChat();
 
   // The brain list lands and selects the brain the restored chat came from.
   activeBrain = 'vault/other';
   sandbox.graphSource.value = 'path:vault/other';
   changeHandler();
-  assert.equal(calls.reset, 0, 'late brain restoration erased the last viewed chat');
-  assert.equal(calls.open, 0, 'last viewed chat was already restored locally');
-  assert.equal(sandbox.activeSid, 'last-viewed');
+  assert.deepEqual(told, [['loaded']], 'late brain restoration must not look like a switch');
 
-  // A genuine switch by the user still has to clear the previous brain's chat.
+  // A genuine switch by the user still has to reach the chat pane.
   activeBrain = 'brain';
   sandbox.graphSource.value = 'brain';
   changeHandler();
-  assert.equal(calls.reset, 1, "a real brain switch must still clear the old brain's chat");
+  assert.deepEqual(told[1], ['changed', 'brain'], 'a real brain switch must still be told');
 }
 
 // Labels built in JS before vi.json has loaded need a data-i18n hook so that

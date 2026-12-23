@@ -1,15 +1,16 @@
 // The message tools (chat-kit.js and the files after it) as the app uses them: load order, words, the
-// calls from app.js and teams.js (the Chatbot page: test_inbox_wiring.js), and records saved by earlier versions.
+// calls from chat-wiring.js and teams.js (the Chatbot page: test_inbox_wiring.js), and records saved by earlier versions.
 //
 //     node tests/js/test_message_tools_wiring.js
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
+const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+const { wire, wiredTab } = require('./chat_wiring_kit.js');
 
 const D = path.join(__dirname, '../../dashboard');
 const read = (name) => fs.readFileSync(path.join(D, name), 'utf8');
-const app = read('app.js');
 const teams = read('teams.js');
 const index = read('index.html');
 const VI = JSON.parse(read('i18n/vi.json'));
@@ -73,46 +74,84 @@ check('a message stored by 1.177.0 with a quoted passage opens as a quote and th
   assert.ok(T.composeQuote('từ '.repeat(500), '').endsWith(' …'));
 });
 
-check('main chat: every way a message appears is registered with its record', () => {
-  for (const [name, end] of [['async function loadEarlierMsgs() {', '\n}\n'], ['function rebuildChatView(', '\n}\n']])
-    assert.match(between(app, name, end), /drawStoredMsg\(msg, /, name);
-  const stored = between(app, 'function drawStoredMsg(', '\n}\n');
-  assert.equal((stored.match(/chatReactions\.register\(elm, record, \{/g) || []).length, 2);
-  assert.ok(stored.includes("saved: !elm.classList.contains('tin-nho')"));
-  const reload = between(app, 'function reloadSession() {', '\n}\n');
-  assert.match(reload, /chatReactions\.register\(userEl, run\)/);
-  assert.match(reload, /chatReactions\.register\(elm, run, \{ saved: /);
-  assert.match(between(app, 'function logTurn(', '\n}\n'), /if \(speaker === 'user'\) bindOwnerRecord\(/);
-  assert.match(between(app, 'function paintUnacked(', '\n}\n'), /chatReactions\.register\(elm, record, \{ fresh: true \}\)/);
+// A chat pane whose reactions are a list of what chat-reactions.js was told.
+async function reactingTab(o) {
+  const told = [];
+  const note = (name) => (...given) => told.push([name, ...given]);
+  const names = ['bubbleDone', 'turnDone', 'onTurnSaved', 'onReaction', 'onAgentReaction', 'refresh'];
+  const api = Object.fromEntries(names.map((name) => [name, note(name)]));
+  let tab = null;
+  api.register = (el, rec, options) => told.push(['register', rec.role, rec.text, options, tab && tab.win.NaotaSessions.current()]);
+  tab = await wiredTab({ use: ['reactions'], parts: { NaotaChatReactions: { create: () => api } }, ...o });
+  return { tab, told, calls: (name) => told.filter((one) => one[0] === name).map((one) => one.slice(1)) };
+}
+
+check('main chat: every way a message appears is registered with its record, in the chat it belongs to', async () => {
+  const { tab, told, calls } = await reactingTab();
+  const kept = { fresh: true, saved: true };
+  const texts = () => calls('register').map((one) => one[1]);
+  await tab.send('chào');
+  const sid = tab.sid();
+  tab.server.answer(sid, 'dạ');
+  await tab.tick(10);
+  assert.deepEqual(calls('register').map((one) => one.slice(0, 3)), [['user', 'chào', kept], ['naota', 'dạ', kept]]);
+
+  tab.server.seed('dai', 60);
+  told.length = 0;
+  await tab.win.NaotaSessions.open('dai');
+  assert.equal(texts().length, 40);
+  assert.ok(calls('register').every((one) => one[3] === 'dai'), 'the open chat is known before its messages are drawn');
+  await tab.win.NaotaSessions.older();
+  assert.equal(texts().length, 60);
+
+  tab.server.down();
+  const again = await tab.reload();
+  assert.equal(again.lines().length, 60);
+  assert.equal(texts().length, 120, 'drawn again from this browser');
+});
+check('main chat: a line about a memory is registered as not saved', () => {
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  let options = null;
+  const { hosts } = wire(win, { parts: { NaotaChatReactions: { create: () => ({ register: (el, rec, o) => { options = o; } }) } } });
+  const el = win.document.createElement('div');
+  el.className = 'msg msg-naota tin-nho';
+  hosts.reactions.attach(el, {});
+  assert.deepEqual(options, { fresh: true, saved: false });
 });
 
-check('main chat: the open chat is known before its messages are drawn', () => {
-  const body = between(app, 'function rebuildChatView(', '\n}\n');
-  assert.ok(body.indexOf('activeSid = sessId') < body.indexOf('drawStoredMsg('));
-});
-
-check('main chat: live packets reach the reactions, and a turn that answers twice keeps its id', () => {
-  assert.match(app, /pkt\.type === 'turn_saved'\) chatReactions\.onTurnSaved\(pkt\);\s*else chatReactions\.onReaction\(pkt\);/);
-  assert.match(app, /chatReactions\.onAgentReaction\(pkt\);/);
-  assert.match(app, /chatReactions\.turnDone\(chatId\);/);
-  const calls = [];
-  const wait = new Function('saveSession', 'chatReactions', `${between(app, 'function awaitMessageId(', '\n}\n')} return awaitMessageId;`)(
-    () => calls.push('save'), { bubbleDone: (...given) => calls.push(given[0]) });
-  const record = {};
-  wait('s1', { dataset: { mid: '44' }, _jr: { entry: { sha: 'abc' } } }, record);
-  assert.deepEqual([record.mid, record.sha, calls.join()], [44, 'abc', 'save,s1']);
-  wait('s1', null, record);
-  assert.equal(calls.length, 2);
+check('main chat: live packets reach the reactions, and a turn that answers twice keeps its id', async () => {
+  const { tab, calls } = await reactingTab();
+  await tab.send('chào');
+  const sid = tab.sid();
+  const all = (type, more) => tab.server.all({ type, session_id: sid, ...more });
+  all('response', { content: 'dạ' });
+  const [chat, el, rec] = calls('bubbleDone')[0];
+  assert.deepEqual([chat, el, rec.text], [sid, tab.all('.msg-naota')[0], 'dạ']);
+  all('turn_saved', { message_id: 44, content_sha: 'abc' });
+  all('response', { content: 'dạ anh', replace: true });
+  tab.server.end(sid);
+  all('chat_reaction', { message_id: 44, reaction: null });
+  all('chat_agent_reaction', { message_id: 43 });
+  await tab.tick(0);
+  assert.equal(calls('onTurnSaved')[0][0].message_id, 44);
+  assert.equal(calls('onReaction')[0][0].type, 'chat_reaction');
+  assert.equal(calls('onAgentReaction')[0][0].message_id, 43);
+  assert.deepEqual(calls('turnDone'), [[sid]]);
+  assert.deepEqual([rec.text, rec.mid, rec.sha], ['dạ anh', 44, 'abc']);
+  assert.equal(JSON.parse(tab.storage.getItem('naota.session.v1')).convo.pop().mid, 44);
 });
 
 check('main chat: loading older messages says "no more" and "did not load" apart', async () => {
-  const make = (snap, load) => new Function('env', `let oldestMsgEl = env.snap; const loadEarlierMsgs = env.load; return ({ ${between(app, 'async loadOlder() {', '\n\t},')} }).loadOlder;`)({ snap, load });
-  const last = { id: 5, con: true };
-  assert.equal(await make(last, async () => { last.con = false; })(), false);
-  const more = { id: 5, con: true };
-  assert.equal(await make(more, async () => { more.id = 2; })(), true);
-  await assert.rejects(make({ id: 5, con: true }, async () => {})());
-  assert.equal(await make(null, async () => {})(), false);
+  const tab = await wiredTab();
+  const { loadOlder, hasOlder } = tab.wiring.tools;
+  tab.server.seed('dai', 60);
+  await tab.win.NaotaSessions.open('dai');
+  tab.server.web = false;
+  await assert.rejects(loadOlder());
+  tab.server.web = true;
+  assert.equal(await loadOlder(), true);
+  while (hasOlder()) await loadOlder();
+  assert.equal(await loadOlder(), false);
 });
 
 check('Team: the owner’s long words fold, a remembered open one stays open, the quote does not count', () => {

@@ -11,7 +11,6 @@ const TM = require(path.join(ROOT, 'dashboard', 'teams.js'));
 const TP = require(path.join(ROOT, 'dashboard', 'team-picker.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
-const appJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
 const teamsJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'teams.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
 TP.setStrings(vi);
@@ -333,12 +332,7 @@ check(
 );
 
 // ───────────── kết nối lại: tải lại nhóm đang mở ─────────────
-check(
-  'socket nối lại phát team_resync',
-  /if \(greetedOnce\) \{\s*try \{\s*window\.dispatchEvent\(\s*new CustomEvent\('naota:team-event', \{ detail: \{ type: 'team_resync' \} \}\),?\s*\);/.test(
-    appJs,
-  ),
-);
+// Socket nối lại phát team_resync: test_chat_sending.js, 'a second hello tells the other pages'.
 check(
   'trang Nhóm nhận team_resync: tải lại tin, hàng việc, nhóm',
   /data\.type === 'team_resync'\)[\s\S]{0,260}fetchMessages\(false\);\s*fetchQueue\(\);\s*fetchTeam\(\);/.test(

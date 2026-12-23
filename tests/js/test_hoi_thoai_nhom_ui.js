@@ -22,7 +22,6 @@ const path = require('path');
 const DASHBOARD = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (name) => fs.readFileSync(path.join(DASHBOARD, name), 'utf8');
 const SESS = readDashboard('sessions-ui.js');
-const APP = readDashboard('app.js');
 const CSS = readDashboard('style.css');
 const ICONS = readDashboard('icons.js');
 // Interface wording now lives in the i18n dictionary rather than as literals in the .js files,
@@ -234,8 +233,14 @@ runRows([
 // id was just born". Since 2026-11-15 the first message waits for the claim, so the project's
 // GitHub repos and instructions reach the very first turn (the server reads the chat's project
 // when the turn starts, see main._seed_chat_repos).
-const firstSendWaits =
-  /pinPending = Promise\.all\(\[prevPinWait\.catch\(ignoreError\), projectClaim\.catch\(ignoreError\)\]\)/;
+// The waiting itself (project, folder, repos; a failure does not stop it): test_chat_sending.js,
+// "3 a new chat: choices are attached first".
+const projectBinding = (NaotaProjects) => {
+  const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+  const { wire } = require('./chat_wiring_kit.js');
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  return wire(win, { parts: { NaotaProjects } }).hosts.bind.project;
+};
 runRows([
   ['sessions-ui phơi cầu nối NaotaProjects', () => has(SESS, 'window.NaotaProjects = {')],
   [
@@ -251,20 +256,22 @@ runRows([
     () => /if \(!sid \|\| !proj \|\| proj === 'none'\) return;/.test(SESS),
   ],
   [
-    'CANARY: app.js gọi claim ngay khi mint id hội thoại mới',
-    () =>
-      /activeSid = newSid\(\);[\s\S]{0,400}NaotaProjects\.claim\(activeSid\)/.test(APP),
+    'CANARY: khung chat gọi claim với id hội thoại mới và trả lời gọi đó ra để chờ',
+    () => {
+      const call = Promise.resolve();
+      const seen = [];
+      const got = projectBinding({ claim: (sid) => { seen.push(sid); return call; } })('moi-1');
+      return got === call && seen.join() === 'moi-1';
+    },
   ],
   [
-    'claim bọc try/catch (thiếu module không được làm hỏng đường gửi tin)',
-    () =>
-      /try \{\s*if \(window\.NaotaProjects\) (projectClaim = )?window\.NaotaProjects\.claim/.test(APP),
+    'thiếu module project không được làm hỏng đường gửi tin',
+    () => projectBinding(undefined)('moi-1') === null,
   ],
   [
     'claim trả về lời gọi để tin đầu tiên chờ nó',
     () => /claim(?:: \(sid\) =>|\(sid\)) \{[\s\S]{0,200}return setChatProject\(/.test(SESS),
   ],
-  ['tin đầu tiên chờ claim cùng lúc với ghim thư mục và repo', () => firstSendWaits.test(APP)],
 ]);
 
 // ---- 7. Switching brain brings its projects along -------------------------------------

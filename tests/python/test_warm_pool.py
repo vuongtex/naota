@@ -529,11 +529,7 @@ check(
     'main: ChatGPT disconnect drops the warm Codex processes',
     main_src.count('warm_pool.POOL.drop_kind("codex")') == 1,
 )
-app_src = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8', errors='replace')
-check(
-    'dashboard: the composer sends a throttled typing hint',
-    "action: 'typing'" in app_src and '20000' in app_src,
-)
+# The composer's throttled typing hint: tests/js/test_chat_sending.js (section 6).
 for module_file in ('warm_pool.py', 'claude_warm.py', 'codex_steer.py', 'turn_context.py'):
     module_text = (SERVER / module_file).read_text(encoding='utf-8')
     check(

@@ -1,58 +1,43 @@
 // a reminder pushed into the open chat with a voice note plays it at once (a "call"); other pushes do not.
-const fs = require('fs');
-const path = require('path');
-const src = fs.readFileSync(path.join(__dirname, '../../dashboard/app.js'), 'utf8');
+// Runs the real chat pane. A reminder marked "call" rings instead (test_incoming_call_0203.js).
+//
+//     node tests/js/test_reminder_ring_0202_1.js
+'use strict';
+const { assert, test, openTab, mdHtml } = require('./chat_frame_kit.js');
 
-let fails = 0;
-function check(name, ok) {
-  console.log((ok ? 'ok   ' : 'FAIL ') + name);
-  if (!ok) fails++;
-}
-
-const m = src.match(/function playReminder\(elm, rawText\) \{[\s\S]*?\n\}/);
-check('playReminder exists', !!m);
-const ringReminder = new Function('return ' + m[0])();
-let played = 0;
-const audio = {
-  play() {
-    played++;
-    return { catch() {} };
-  },
-};
-const el = { querySelector: (s) => (s === 'audio.nt-audio' ? audio : null) };
-ringReminder(
-  el,
-  '<!-- NAOTA_VIEC: {"kind": "reminder", "status": "done"} -->\nUống thuốc\n[🔊](attachments/voice/a.mp3)',
-);
-check('reminder with a voice note plays', played === 1);
-ringReminder(el, '<!-- NAOTA_VIEC: {"kind": "task", "status": "done"} -->\nxong');
-check('a task result does not ring', played === 1);
-ringReminder({ querySelector: () => null }, '<!-- NAOTA_VIEC: {"kind": "reminder"} -->');
-check('no player, no error', played === 1);
-const blocked = {
-  querySelector: () => ({
-    play() {
-      throw new Error('NotAllowedError');
+// The player that chat-render.js makes of a voice note.
+const render = (text) => mdHtml(text).replace(/\[🔊\]\([^)]*\)/u, '<audio class="nt-audio"></audio>');
+async function pushed(content, play) {
+  const tab = await openTab({
+    hosts: { md: { render } },
+    before(win, hosts) {
+      hosts.cards.kinds = []; // the cards of the bench bring a player of their own
+      Object.getPrototypeOf(win.document.body).play = play;
     },
-  }),
-};
-let threw = false;
-try {
-  ringReminder(blocked, '<!-- NAOTA_VIEC: {"kind": "reminder"} -->');
-} catch (e) {
-  threw = true;
+  });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  tab.server.all({ type: 'push', session_id: 'a', message_id: 40, content });
+  await tab.tick(10);
+  return tab;
 }
-check('autoplay blocked is swallowed', !threw);
-// a reminder marked "call" rings as an incoming call instead (test_incoming_call_0203.js).
-check(
-  'called from the live push branch',
-  /addAssistantMessage\(pkt\.content \|\| ''\);\s*logTurn\('naota'[\s\S]{0,300}?playReminder\(elm, pkt\.content \|\| ''\);/.test(
-    src,
-  ),
-);
+const NOTE = '[🔊](attachments/voice/a.mp3)';
 
-if (fails) {
-  console.log(`\n${fails} FAILED`);
-  process.exit(1);
-}
-console.log('\nPASS');
+test('a reminder with a voice note plays, a task result does not, a reminder without one is only shown', async () => {
+  let played = 0;
+  const play = () => { played += 1; return { catch() {} }; };
+  await pushed(`<!-- NAOTA_VIEC: {"kind": "reminder", "status": "done"} -->\n\nUống thuốc\n\n${NOTE}`, play);
+  assert.equal(played, 1);
+  await pushed(`<!-- NAOTA_VIEC: {"kind": "task", "status": "done"} -->\n\nxong\n\n${NOTE}`, play);
+  assert.equal(played, 1);
+  const tab = await pushed('<!-- NAOTA_VIEC: {"kind": "reminder"} -->\n\nUống thuốc', play);
+  assert.deepEqual([played, tab.answers().length, tab.win.errors], [1, 2, []]);
+});
+
+test('a browser that blocks playing by itself: the message and its player are there, no error', async () => {
+  const refused = [() => { throw new Error('NotAllowedError'); }, () => Promise.reject(new Error('NotAllowedError'))];
+  for (const play of refused) {
+    const tab = await pushed(`<!-- NAOTA_VIEC: {"kind": "reminder"} -->\n\nUống thuốc\n\n${NOTE}`, play);
+    assert.deepEqual([tab.answers().pop(), tab.all('audio.nt-audio').length, tab.called('report'), tab.win.errors], ['Uống thuốc', 1, [], []]);
+  }
+});

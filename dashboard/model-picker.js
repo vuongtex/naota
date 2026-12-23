@@ -931,7 +931,7 @@
 		const reposition = () => {
 			if (somePopoverOpen()) positionPopovers();
 		};
-		// Positioned the instant any of them is shown, whoever shows it (this file, plan-limit.js, composer-plus.js),
+		// Positioned the instant any of them is shown, whoever shows it (this file, plan-limit.js, composer-menu.js),
 		// before the browser paints it.
 		const shownWatcher = new MutationObserver(reposition);
 		ANCHORED_POPOVERS.forEach((id) => {

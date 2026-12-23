@@ -534,7 +534,7 @@ async function chatWithoutSession() {
 }
 
 function sourceCanaries() {
-  // Things the fake DOM cannot render (CSS sizes, the sibling folder chip) are read from source.
+  // Things the fake DOM cannot render (CSS sizes) are read from source.
   const css = readText('dashboard/style.css');
   check(
     'the row X is a bordered round button, 44px on a touch screen',
@@ -547,19 +547,7 @@ function sourceCanaries() {
     "the question's buttons are 44px tall",
     /\.gh-ask-keep, \.gh-ask-go \{[^}]*min-height: 44px/.test(css),
   );
-  const folderChip = readText('dashboard/composer-folder.js');
-  check(
-    'the folder chip next to it has the same X',
-    (() => {
-      const cf = fs.readFileSync(path.join(ROOT, 'dashboard/composer-folder.js'), 'utf8');
-      return (
-        /class="hopc-ghim-mo"/.test(cf) &&
-        /class="hopc-ghim-x"/.test(cf) &&
-        /closest\('\.hopc-ghim-x'\)\) \{\s*unpinFromChip\(\)/.test(cf) &&
-        /const unpinFromChip = \(\) => \{\s*pin\(''\)/.test(cf)
-      );
-    })(),
-  );
+  // The folder chip next to it carries the same X: test_pinned_folder.js, test_composer_menu_details.js "N29 N30".
   check('no em dash in the script', SRC.indexOf(String.fromCharCode(0x2014)) < 0);
 }
 

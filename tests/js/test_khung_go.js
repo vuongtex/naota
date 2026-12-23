@@ -189,10 +189,6 @@ check(
   app.indexOf('document.getElementById("attachBtn").addEventListener') === -1,
 );
 check(
-  'Sources come from the first attachment that has sources (brain files have none)',
-  app.indexOf('(files.find((item) => item.sources) || {}).sources') !== -1,
-);
-check(
   'workspace locks + and send while the session is not ready',
   /\['plusBtn', 'sendBtn'\]\.forEach/.test(ws),
 );
@@ -210,17 +206,11 @@ check(
 );
 
 // follow-ups.
+// The other half (the chat box obeys the flag, Sources of the first file that has them) is held by
+// test_chat_sending.js, "6 the buttons follow the box" and "7 14.1 blocks in order".
 check(
-  'workspace locks send through a flag that app.js honours, so a turn update cannot re-enable it',
-  /dataset\.wsLock/.test(ws) && // during a turn the button unlocks for an add-on message (coTheGuiBoSung); the workspace flag still wins.
-    /sendBtn\.disabled = \(isBusyTurn && !canSendAddon\(\)\) \|\| sendBtn\.dataset\.wsLock === '1'/.test(
-      app,
-    ) &&
-    /function markBusy\(str\) \{[^}]*sendBtn\.dataset\.wsLock === '1'/.test(app),
-);
-check(
-  'leaving the page mid-turn does not re-enable send (workspace asks app.js to resync)',
-  /NaotaSyncActiveUI/.test(ws) && /window\.NaotaSyncActiveUI = syncBusyUi/.test(app),
+  'workspace locks send through the flag the chat box honours, and asks it to look again on leaving',
+  /dataset\.wsLock/.test(ws) && /NaotaSyncActiveUI/.test(ws),
 );
 check(
   'no CSS left for the old Effort row and separator',

@@ -23,6 +23,7 @@ for slug, display in (('lan', 'Lan'), ('minh', 'Minh')):
         newline='\n',
     )
 
+from _chat_frame import run_case  # noqa: E402
 import main, team_runner, team_store  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -260,10 +261,13 @@ check(
     'function toggleMute(' in teams_page
     and 'return pinTeamWith(ident, isOn, button, {' in teams_page,
 )
-check(
-    'app.js hands team_read to the Teams page',
-    "pkt.type === 'team_read'" in source('dashboard/app.js'),
-)
+wrong = run_case("""
+const tab = await openTab();
+tab.server.all({ type: 'team_read', team: 'ban-hang', at: 7 });
+const got = tab.events.filter((e) => e[0] === 'team-event').map((e) => e[1]);
+eq(got, [{ type: 'team_read', team: 'ban-hang', at: 7 }]);
+""")
+check('the page hands team_read to the Teams page' + wrong, not wrong)
 for relative in (
     'server/team_store.py',
     'server/team_api.py',

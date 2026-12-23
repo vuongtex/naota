@@ -461,11 +461,6 @@ check(
     'rail-unread.js listens to chat, partner and team events',
     all(event in rail_js for event in rail_events),
 )
-app_js = dashboard_file('app.js')
-check(
-    'app.js turns chat_unread into naota:chat-activity',
-    "'chat_unread'" in app_js and 'naota:chat-activity' in app_js,
-)
 notifications_js = dashboard_file('notifications.js')
 check(
     'a card shows the summary line, not the title twice',

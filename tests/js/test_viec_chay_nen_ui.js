@@ -2,6 +2,8 @@
 // Chạy: node tests/js/test_viec_chay_nen_ui.js
 const fs = require('fs');
 const path = require('path');
+const { assert, test, openTab } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const D = path.join(__dirname, '..', '..', 'dashboard');
 const V = require(path.join(D, 'chat-viec.js'));
 const VI = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
@@ -32,25 +34,35 @@ check(
   STEPS.includes("addEventListener('naota:i18n'") && STEPS.includes('node._st = state'),
 );
 
-const APP = fs.readFileSync(path.join(D, 'app.js'), 'utf8');
-check(
-  "quay lại app mà socket còn 'sống' vẫn đồng bộ nhẹ với server",
-  /else if \(activeSid\) \{[\s\S]{0,600}syncIfDrifted\(\)/.test(APP),
-);
-// 17/11/2026: the FIRST hello checks too (a home-screen app iOS closed starts from its own copy of the chat).
-check(
-  'mọi lời chào hello (cả lần đầu) đều đồng bộ nhẹ',
-  /pkt\.type === 'hello'\) \{[\s\S]{0,900}\n\t\tsetTimeout\(syncIfDrifted, 300\);/.test(APP),
-);
-check(
-  'đồng bộ nhẹ hỏi lại một lần khi mạng chưa kịp dậy',
-  /if \(!retrying\) setTimeout\(\(\) => syncIfDrifted\(true\), 2000\)/.test(APP),
-);
-check('đồng bộ nhẹ nhường cho hội thoại đang được mở', /openSeq !== openCounter/.test(APP));
-check(
-  'đồng bộ nhẹ không tải lại khi lượt đang chạy',
-  APP.includes('if (!chatId || (turns[chatId] && turns[chatId].running)) return;'),
-);
+// Đồng bộ với server khi mở lại app và ở mỗi lời chào: test_chat_sending.js ('back to the app', 'a second hello'),
+// test_chat_races.js (M5) và test_chat_reopen.js. Mạng chưa kịp dậy thì fetch-gop.js hỏi lại, nên lần đọc của khung
+// chat phải là loại nó được phép hỏi lại.
+test('lần đọc đồng bộ khi trở lại app được tự hỏi lại lúc mạng chưa dậy', async () => {
+  const gop = require(path.join(D, 'fetch-gop.js'));
+  const tab = await openTab();
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  const reads = [];
+  const { fetch } = tab.win;
+  tab.win.fetch = (url, init) => { if (url.startsWith('/sessions/')) reads.push([url, init]); return fetch(url, init); };
+  tab.server.cut();
+  await tab.tick(3000);
+  assert.ok(reads.length >= 1);
+  reads.forEach(([url, init]) => assert.equal(gop.thuLaiDuoc(url, init, 'http://may:7790'), true, url));
+  assert.ok(gop.CHO_THU_LAI.length >= 1);
+});
+
+test('một việc nền báo xong thì dải trạng thái hỏi lại ngay, không đợi hết nhịp 6 giây', async () => {
+  let asked = 0;
+  const parts = { NaotaBackground: { refresh: () => { asked += 1; }, reset() {} }, NaotaFetchGop: { visit() {}, forget() {} } };
+  const tab = await wiredTab({ use: ['misc'], parts });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  asked = 0;
+  tab.server.all({ type: 'push', session_id: 'a', content: 'Xong việc', message_id: 30 });
+  await tab.tick(100);
+  assert.ok(asked >= 1);
+});
 
 const BGS = fs.readFileSync(path.join(D, 'background-strip.js'), 'utf8');
 check('dải trạng thái có nhãn cho việc chạy nền', BGS.includes("job: 'bgs.kind.job'"));
@@ -64,6 +76,5 @@ for (const l of ['vi', 'en']) {
 
 if (hong) {
   console.log('\nTHAT BAI ' + hong);
-  process.exit(1);
-}
-console.log('\nOK - test_viec_chay_nen_ui: tat ca pass');
+  process.exitCode = 1;
+} else console.log('\nOK - test_viec_chay_nen_ui: tat ca pass');

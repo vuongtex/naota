@@ -1574,7 +1574,7 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
    on. */
 .hopc-eff-nhanh2 { display: inline-flex; color: var(--accent-ink); }
 .hopc-eff-nhanh2[hidden] { display: none; }
-/* Pinned working folder chip, right after the usage ring (composer-folder.js). */
+/* Pinned working folder chip, right after the usage ring (pinned-folder.js). */
 /* The chip is a group: .hopc-ghim-mo (icon and name) opens the panel and .hopc-ghim-x at the far end
    removes the pin; the repo chip keeps its status icon between them. */
 .hopc-ghim {

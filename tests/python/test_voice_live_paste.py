@@ -17,6 +17,7 @@ heard two answers at once. The behaviour pinned here:
 from _paths import ROOT, main_family_source  # noqa: F401
 import asyncio, unittest
 
+from _chat_frame import run_case
 import voice_live
 from _live_route import LiveRouteMixin, DeferringProvider
 
@@ -173,14 +174,26 @@ class WiringProbes(unittest.TestCase):
         self.assertNotIn(
             'call_lang=lang_mod.call_language(', main, 'every Live brain turn uses the fallback'
         )
-        self.assertRegex(
-            read_repo('dashboard', 'app.js'),
-            r'window\.NaotaVoiceLive\.ask\(\s*liveText,',
-            'a paste during Live goes through the ask frame',
-        )
         live_js = read_repo('dashboard', 'voice-live.js')
         self.assertIn("type: 'ask'", live_js)
         self.assertIn('ask: askWithFiles', live_js)
+
+    def test_a_paste_during_live_goes_through_the_ask_frame(self):
+        wrong = run_case("""
+const { openVoiceTab } = require('./voice_app_kit.js');
+const tab = await openVoiceTab({ mode: 'live' });
+await tab.call();
+assert.ok(tab.live.on);
+tab.win.NaotaPin.set({ abs: 'D:/nao/a.md', rel: 'a.md', name: 'a.md' });
+tab.win.NaotaAttach.addBrainFile({ path: 'D:/nao/anh.png', name: 'anh.png', kind: 'image' });
+await tab.send('trong ảnh có gì');
+const [text, words, names] = tab.live.asked[0];
+eq([tab.live.asked.length, words, names, tab.messages().length], [1, 'trong ảnh có gì', ['anh.png'], 0]);
+assert.ok(text.startsWith('[FILE ĐANG MỞ trong trình sửa của Naota: D:/nao/a.md'));
+assert.ok(text.includes('- D:/nao/anh.png\\n') && text.endsWith('trong ảnh có gì'));
+eq([tab.box(), tab.users().length], ['', 1]);
+""")
+        self.assertEqual(wrong, '')
 
 
 if __name__ == '__main__':

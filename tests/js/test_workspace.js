@@ -1005,10 +1005,20 @@ check('phan tram', W.phanTram(W.tienDoMoi(4)) === 0 && W.phanTram(st) === 100);
 }
 
 // Dây nối
-const app = fs.readFileSync(path.join(root, 'dashboard', 'app.js'), 'utf8');
+// Khung chat đưa hai chuyện của cộng sự sang NaotaWorkspace qua chat-wiring.js.
+const daGoi = [];
+const noiKhungChat = () => {
+  const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+  const { wire } = require('./chat_wiring_kit.js');
+  const ghi = (ten) => (thu) => daGoi.push([ten, thu]);
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  return wire(win, { parts: { NaotaWorkspace: { onWfEvent: ghi('wf'), onTurnDone: ghi('xong') } } }).hosts.team;
+};
+const team = noiKhungChat();
+team.workflowEvent({ type: 'wf_event', slug: 'dang-bai' });
 check(
-  'app.js chuyen wf_event sang NaotaWorkspace',
-  /pkt\.type === 'wf_event'/.test(app) && /NaotaWorkspace\.onWfEvent\(/.test(app),
+  'khung chat chuyen wf_event sang NaotaWorkspace',
+  daGoi.length === 1 && daGoi[0][0] === 'wf' && daGoi[0][1].slug === 'dang-bai',
 );
 const html = fs.readFileSync(path.join(root, 'dashboard', 'index.html'), 'utf8');
 // Dò theo ĐƯỜNG DẪN "/static/<ten>.js" chứ không theo tên trần: tên trần còn nằm trong hàng
@@ -1087,7 +1097,7 @@ check(
     /ws\.stopped/.test(fs.readFileSync(path.join(root, 'dashboard', 'workspace.js'), 'utf8')),
   );
 }
-// Hai đầu dây của chuyện dừng: server phải BẮN sự kiện, app.js phải gọi onTurnDone (lưới an
+// Hai đầu dây của chuyện dừng: server phải BẮN sự kiện, khung chat phải gọi onTurnDone (lưới an
 // toàn cho những kiểu chết không kịp bắn gì).
 {
   const mainPy = mainFamilySource();
@@ -1095,10 +1105,8 @@ check(
     'server ban wf_event stopped khi luot bi huy',
     /asyncio\.CancelledError[\s\S]{0,900}"event": \{"type": "stopped"\}/.test(mainPy),
   );
-  check(
-    'app.js goi NaotaWorkspace.onTurnDone o khung turn_done',
-    /pkt\.type === 'turn_done'[\s\S]{0,900}NaotaWorkspace\.onTurnDone\(chatId\)/.test(app),
-  );
+  team.turnDone('chat-1');
+  check('khung chat bao NaotaWorkspace khi mot luot xong', daGoi[1] && daGoi[1].join() === 'xong,chat-1');
 }
 
 // ============================================================
@@ -1107,11 +1115,7 @@ check(
 {
   const mainPy = mainFamilySource();
   const render = fs.readFileSync(path.join(root, 'dashboard', 'chat-render.js'), 'utf8');
-  check(
-    'app.js nho khung Tro chuyen da goi cong su',
-    /agentOriginals\[activeSid\] = startSid;/.test(app) && /origin_chat: originalAgentText,/.test(app),
-  );
-  check('chi bao MOT lan: gui xong thi quen khung goc di', /delete agentOriginals\[chatId\];/.test(app));
+  // Khung chat nhớ khung gốc và chỉ báo một lần: test_chat_sending.js, "3 a partner".
   check(
     'server nhan origin_chat va truyen xuong hai duong chay',
     /payload\.get\("origin_chat"\)/.test(mainPy) && (mainPy.match(/goc_chat=origin_chat\b/g) || []).length >= 2,

@@ -8,13 +8,14 @@
    kiện thì thẻ không bao giờ hiện, và không ai thấy lỗi. */
 const fs = require('fs');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const rd = (f) => fs.readFileSync(path.join(ROOT, f), 'utf8');
 const SN = rd('dashboard/star-nudge.js');
 const CSS = rd('dashboard/star-nudge.css');
 const CR = rd('dashboard/chat-reactions.js');
-const APP = fs.readFileSync(path.join(ROOT, 'dashboard/app.js')).toString('utf8');
 const CON = rd('dashboard/console.js');
 const UPD = rd('dashboard/update-page.js');
 const IDX = rd('dashboard/index.html');
@@ -39,18 +40,33 @@ check(
   'star-nudge nghe sự kiện thả tim',
   /addEventListener\('naota:react-positive', \(\) => moment\('heart'\)\)/.test(SN),
 );
-check(
-  'app.js: việc nền trả kết quả là một khoảnh khắc',
-  // prettier spreads the branch over more lines, hence 700 instead of 600; the moment must
-  // still sit behind the `cleared` guard of the inbox branch.
-  /pkt\.type === 'inbox'[\s\S]{0,700}if \(!pkt\.cleared\) \{\s*try \{\s*if \(window\.NaotaStar\) window\.NaotaStar\.moment\('work'\)/.test(
-    APP,
-  ),
-);
-check(
-  'app.js: lượt làm từ 3 bước trở lên là một khoảnh khắc',
-  /run\.buoc\.so\) \|\| 0\) >= 3[\s\S]{0,40}NaotaStar\.moment\('work'\)/.test(APP),
-);
+// Khung chat thật với chat-wiring.js, ở đây chỉ ghi lại các khoảnh khắc nó báo.
+async function starTab() {
+  const moments = [];
+  const steps = { nhan: (state, frame) => ({ list: ((state && state.list) || []).concat(frame.tool) }), tomTat: (state) => ({ so: state.list.length, hien: true }), nhanDong: () => 'bước', planLine: () => '', ve: () => null };
+  const tab = await wiredTab({
+    use: ['misc', 'steps'], app: { learn() {}, usage() {}, costLine() {} },
+    parts: { NaotaStar: { moment: (why) => moments.push(why) }, NaotaSteps: steps, NaotaFetchGop: { visit() {}, forget() {} } },
+  });
+  return { tab, moments };
+}
+test('việc nền trả kết quả là một khoảnh khắc, đọc xong một thông báo thì không', async () => {
+  const { tab, moments } = await starTab();
+  tab.server.all({ type: 'inbox', cleared: true });
+  assert.deepEqual(moments, []);
+  tab.server.all({ type: 'inbox' });
+  assert.deepEqual(moments, ['work']);
+});
+test('lượt làm từ 3 bước trở lên là một khoảnh khắc, 2 bước thì không', async () => {
+  const { tab, moments } = await starTab();
+  for (const [count, total] of [[2, 0], [3, 1]]) {
+    await tab.send(`việc ${count} bước`);
+    for (let i = 0; i < count; i += 1) tab.server.all({ type: 'tool_call', session_id: tab.sid(), tool: 'x' });
+    tab.server.answer(tab.sid(), 'xong');
+    await tab.tick(100);
+    assert.equal(moments.length, total);
+  }
+});
 check('mở app thì hỏi server có cột mốc / bản mới không', /moment\('load'\)/.test(SN));
 check(
   'trang Cập nhật có thẻ Ủng hộ Naota',
@@ -154,6 +170,5 @@ check('mọi khoá dùng trong JS đều có trong từ điển', thieu.length =
 
 if (fails.length) {
   console.log('\n' + fails.length + ' FAIL');
-  process.exit(1);
-}
-console.log('\nOK');
+  process.exitCode = 1;
+} else console.log('\nOK');

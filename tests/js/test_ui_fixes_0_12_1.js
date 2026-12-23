@@ -51,9 +51,10 @@ check(
     navigate.text.indexOf('exit()') !== -1 &&
     navigate.text.indexOf('exit()') < navigate.text.indexOf('store.active = id'),
 );
+// The big chat button only navigates (chat-frame.js, "7 the stage" in test_chat_reopen.js).
 check(
   'CANARY: no floating layer borrows HUD nodes any more',
-  dashboardFile('chat-zoom.js').indexOf('appendChild') === -1,
+  !/chat-stage|chat-zoomed/.test(dashboardFile('chat-frame.js') + dashboardFile('chat-frame.css')),
 );
 
 // Bug 2. Phones do not open the note editor.

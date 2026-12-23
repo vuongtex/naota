@@ -10,6 +10,8 @@
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const readRepo = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'utf8');
@@ -17,7 +19,6 @@ const readRepo = (...parts) => fs.readFileSync(path.join(repoRoot, ...parts), 'u
 const UiActions = require(path.join(repoRoot, 'dashboard', 'ui-actions.js'));
 const consoleSource = readRepo('dashboard', 'console.js');
 const uiTargetsSource = readRepo('server', 'ui_targets.py');
-const appSource = readRepo('dashboard', 'app.js');
 const mainSource = mainFamilySource();
 const tasksSource = readRepo('dashboard', 'tasks.js');
 const uiActionsSource = readRepo('dashboard', 'ui-actions.js');
@@ -123,12 +124,15 @@ check(
   /openGroup\(groupId\)/.test(consoleSource) && /setCollapsed\(\w+\) \{/.test(consoleSource),
 );
 
-// Phần nối dây: app.js chuyển frame ui_action cho NaotaUiActions; tasks.js đưa ra NaotaTasks.show
+// Phần nối dây: khung chat (chat-wiring.js) chuyển frame ui_action cho NaotaUiActions; tasks.js đưa ra NaotaTasks.show
 // (việc Kanban nằm ở trang Nhiệm vụ); server có nhánh ui_result.
-check(
-  'app.js handles the ui_action frame',
-  /pkt\.type === 'ui_action'/.test(appSource) && /NaotaUiActions\.handle\(/.test(appSource),
-);
+test('the ui_action frame reaches NaotaUiActions and starts no turn', async () => {
+  const got = [];
+  const tab = await wiredTab({ use: ['misc'], parts: { NaotaUiActions: { handle: (frame) => got.push(frame) } } });
+  const frame = { type: 'ui_action', action: 'open_page', target: 'kanban', id: 'x1' };
+  tab.server.all(frame);
+  assert.deepEqual([got, tab.busy()], [[frame], false]);
+});
 check(
   'tasks.js exposes NaotaTasks.show and ready',
   /window\.NaotaTasks = \{[^}]*show: showJob,\s*ready:/.test(tasksSource),
@@ -142,6 +146,5 @@ check('main.py has a ui_result branch', /action == "ui_result"/.test(mainSource)
 
 if (failedLabels.length) {
   console.log('\nFAIL:', failedLabels.length, failedLabels);
-  process.exit(1);
-}
-console.log('\nOK - ui-actions');
+  process.exitCode = 1;
+} else console.log('\nOK - ui-actions');

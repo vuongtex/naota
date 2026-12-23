@@ -11,15 +11,16 @@
    it for good leaving only the file name, and it could not be zoomed since it was a bare <img>, outside
    the `a.nt-img-link` the lightbox listens for.
 
-   This file runs the real `attachHtml` taken from the source, because this kind of bug cannot be seen
-   by reading: the old code "does show an image", and only checking where that image points reveals the
-   problem. */
+   The chat pane that draws the bubbles now is chat-view.js; lost pictures, long names and HTML in a
+   name are held by test_chat_turns.js. This file sends a picture through the whole pane and looks at
+   where it points, right after sending and again after a reload, and keeps the contract with the
+   lightbox, the dictionary and the CSS. */
 const fs = require('fs');
 const path = require('path');
+const { openTab } = require('./chat_frame_kit.js');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const readDashboard = (file) => fs.readFileSync(path.join(repoRoot, 'dashboard', file), 'utf8');
-const appJs = readDashboard('app.js');
 const styleCss = readDashboard('style.css');
 const indexHtml = readDashboard('index.html');
 const renderJs = readDashboard('chat-render.js');
@@ -32,121 +33,48 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-// ---------- lift the two HTML builders out of app.js and run them ----------
-function topLevelFunction(name) {
-  const start = appJs.indexOf('function ' + name + '(');
-  if (start < 0) throw new Error('không thấy hàm ' + name + ' trong app.js');
-  // app.js is consistently indented, so the first "}" alone in column 0 closes the function.
-  return appJs.slice(start, appJs.indexOf('\n}\n', start) + 3);
+// ---------- a picture sent for real: where the bubble points, now and after a reload ----------
+async function checkSentPicture() {
+  const served = '/upload/raw?name=anh.png';
+  const body = { ok: true, staged: '/tam/anh.png', name: 'anh.png', kind: 'image', size: 9, url: served };
+  const tab = await openTab({
+    hosts: { upload: { send: async () => ({ answered: true, status: 200, body }) } },
+  });
+  tab.win.NaotaAttach.upload({ name: 'anh.png', type: 'image/png', size: 9 });
+  await tab.tick(0);
+  const thumb = tab.$('attachBar').querySelector('a.the-anhnho');
+  check(
+    'the attachment bar thumbnail can be zoomed too',
+    !!thumb && thumb.classList.contains('nt-img-link') && thumb.getAttribute('href') === served,
+  );
+  await tab.send('xem ảnh này');
+  const picture = (where) => {
+    const link = where.all('.tin-nguoi2 a.nt-img-link.kem-anh')[0];
+    return link
+      ? [link.getAttribute('href'), link.querySelector('img').getAttribute('src'), link.getAttribute('data-img-ten')].join(' ')
+      : 'no link';
+  };
+  const wanted = `${served} ${served} anh.png`;
+  check('the bubble points at the server, not at a blob: URL', picture(tab) === wanted, picture(tab));
+  const link = tab.all('.tin-nguoi2 a.kem-anh')[0];
+  check(
+    'the zoom tooltip is fixed when the dictionary arrives late',
+    !!link && link.getAttribute('data-i18n-title') === 'chat.att_zoom',
+  );
+  // The network is gone: only what this browser kept is left to draw from.
+  tab.server.down();
+  const again = await tab.reload();
+  check('a reload still shows the picture (history keeps the url)', picture(again) === wanted, picture(again));
+
+  const el = tab.app.voice.addUser('cũ', { atts: [{ name: 'cu.png', kind: 'image' }] });
+  const gone = el.querySelector('.kem-mat3-ghi');
+  check(
+    'the missing-image frame carries data-i18n so applyDom fixes it when the dictionary arrives late',
+    !!gone && gone.getAttribute('data-i18n') === 'chat.att_gone',
+  );
 }
-const escapeHtml = (value) =>
-  String(value == null ? '' : value)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-const iconStub = (name) => '<svg data-ic="' + name + '"></svg>';
-const translate = (key) => (viDictionary[key] === undefined ? key : viDictionary[key]);
-const builders = new Function(
-  'escapeHtml',
-  'ic',
-  't',
-  topLevelFunction('attachmentsMarkup') +
-    topLevelFunction('isImageExpired') +
-    '\nreturn { attachHtml: attachmentsMarkup, anhHetHan: isImageExpired };',
-)(escapeHtml, iconStub, translate);
-const { attachHtml } = builders;
-
-// ---------- 1. image WITH a server url: shown, and zoomable ----------
-const servedImage = attachHtml([
-  { name: 'anh.png', kind: 'image', url: '/upload/raw?name=anh.png' },
-]);
-check(
-  'the image is drawn with an <img> tag',
-  /<img [^>]*src="\/upload\/raw\?name=anh\.png"/.test(servedImage),
-  servedImage,
-);
-check(
-  'NO blob: URL any more (that dies right after sending)',
-  !/blob:/.test(servedImage),
-  servedImage,
-);
-check(
-  'wrapped in a.nt-img-link -> same lightbox as every other image',
-  /<a class="nt-img-link kem-anh"/.test(servedImage),
-  servedImage,
-);
-check(
-  'carries the real name for the lightbox (data-img-ten)',
-  /data-img-ten="anh\.png"/.test(servedImage),
-  servedImage,
-);
-
-// ---------- 2. image WITHOUT a url: a "can no longer be viewed" frame, not a broken box ----------
-const goneImage = attachHtml([{ name: 'cu.png', kind: 'image' }]);
-check(
-  'an old message (name + kind only) builds NO empty <img>',
-  !/<img/.test(goneImage),
-  goneImage,
-);
-check('it builds an .kem-mat3 frame instead', /class="kem-mat3"/.test(goneImage), goneImage);
-check(
-  'the frame says it can no longer be viewed',
-  goneImage.indexOf(viDictionary['chat.att_gone']) !== -1,
-  goneImage,
-);
-check(
-  'the file name is kept so the user knows which image it was',
-  /class="kem-mat3-ten2">cu\.png</.test(goneImage),
-  goneImage,
-);
-check(
-  'and it does NOT fall into the tep2-nhan branch (an image is not a plain attachment)',
-  !/tep2-nhan/.test(goneImage),
-  goneImage,
-);
-
-// ---------- 3. ordinary files unchanged ----------
-const pdfFile = attachHtml([{ name: 'bao-cao.pdf', kind: 'file', url: '/upload/raw?name=b.pdf' }]);
-check('a non-image file is still a file-name tag', /class="tep2-nhan"/.test(pdfFile), pdfFile);
-check(
-  'and is NOT turned into an <img> (a pdf in an <img> is a broken box)',
-  !/<img/.test(pdfFile),
-  pdfFile,
-);
-check('no attachments -> empty string', attachHtml([]) === '' && attachHtml(null) === '');
-
-// ---------- 4. the file name is USER text, so it must be escaped ----------
-const hostileGone = attachHtml([{ name: '"><img src=x onerror=alert(1)>', kind: 'image' }]);
-// "onerror=alert(1)" may still appear in the output; it is plain display text by then. What must be
-// gone are the angle brackets: no tag may sprout from a file name.
-check(
-  'HTML in the file name is escaped in the missing-image frame',
-  !/<img src=x/.test(hostileGone),
-  hostileGone,
-);
-const hostileServed = attachHtml([
-  { name: '"><b>x</b>', kind: 'image', url: '/upload/raw?name=a.png' },
-]);
-check(
-  'HTML in the file name is escaped on the image tag',
-  !/<b>/.test(hostileServed),
-  hostileServed,
-);
 
 // ---------- 5. contract with the rest of the dashboard ----------
-check(
-  'history stores the url too (without it a reload leaves the image nothing to point at)',
-  /logTurn\(\s*'user',\s*note,\s*files\.map\(\(item\) => \(\{ name: item\.name, kind: item\.kind, url: item\.url/.test(
-    appJs,
-  ),
-);
-check('sendFile takes the url from the server', /attEntry\.url = saved\.url/.test(appJs));
-check(
-  'the bubble attaches the 404 image handler (patchBrokenImages)',
-  /patchBrokenImages\(elem\)/.test(appJs),
-);
-check('the attachment bar thumbnail can be zoomed too', /nt-img-link the-anhnho/.test(appJs));
 check(
   'the lightbox reads data-img-ten instead of guessing the name from the path',
   /getAttribute\('data-img-ten'\)/.test(renderJs),
@@ -167,24 +95,18 @@ for (const key of ['chat.att_zoom', 'chat.att_gone', 'chat.att_gone_hint']) {
   );
 }
 check(
-  'the missing-image frame carries data-i18n so applyDom fixes it when the dictionary arrives late',
-  /data-i18n="chat\.att_gone"/.test(goneImage),
-  goneImage,
-);
-check(
-  'so does the zoom tooltip',
-  /data-i18n-title="chat\.att_zoom"/.test(servedImage),
-  servedImage,
-);
-check(
   'index.html bumps app.js so the browser drops the old copy',
   /app\.js\?v=(9[89]|\d{3,})/.test(indexHtml),
   (indexHtml.match(/app\.js\?v=\d+/) || [])[0],
 );
 
-console.log();
-if (failed.length) {
-  console.log('FAIL ' + failed.length + ': ' + failed.join('; '));
-  process.exit(1);
-}
-console.log('Tất cả xanh.');
+checkSentPicture()
+  .catch((err) => check('the chat pane ran', false, String((err && err.stack) || err)))
+  .then(() => {
+    console.log();
+    if (failed.length) {
+      console.log('FAIL ' + failed.length + ': ' + failed.join('; '));
+      process.exit(1);
+    }
+    console.log('Tất cả xanh.');
+  });

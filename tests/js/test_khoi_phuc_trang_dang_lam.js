@@ -1,5 +1,6 @@
 /* Sau khi trình duyệt tạm dừng tab rồi mở lại: Naota về đúng trang đang làm và đúng phiên của
-   cộng sự, còn hội thoại đang hiện thì không bị dựng lại vô cớ. */
+   cộng sự. Hội thoại đang hiện thì không bị dựng lại vô cớ: test_chat_sending.js giữ ("2 back to the
+   app"). */
 'use strict';
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -10,7 +11,6 @@ const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (file) => fs.readFileSync(path.join(dashboardDir, file), 'utf8');
 const consoleJs = readDashboard('console.js');
 const workspaceJs = readDashboard('workspace.js');
-const appJs = readDashboard('app.js');
 
 // Cắt nguyên một hàm khai báo ở mức thụt `indent`: từ dòng "function tên(" tới dấu "}" đầu tiên
 // cùng mức thụt.
@@ -147,80 +147,6 @@ for (const [seed, expected] of restoreCases) checkRestoredPage(seed, expected);
   sandbox.currentList = () => [{ slug: 'review' }];
   sandbox.openDefault();
   assert.equal(openedWith[2], null, 'cộng sự khác mở nhầm hội thoại của trợ lý');
-}
-
-// ----- Quay lại app khi socket vẫn sống -----
-// Socket còn sống thì sự kiện chat đã tới trang trong lúc tab nằm trong bộ nhớ. Quay về từ app
-// khác không được dựng lại phần hội thoại đang có trên trang.
-{
-  const counts = { reloads: 0, syncChecks: 0, pings: 0, drops: 0 };
-  let unackedOverdue = false;
-  const sandbox = {
-    pageHiddenAt: Date.now() - 30000,
-    chatSocket: { readyState: 1 },
-    WebSocket: { OPEN: 1 },
-    activeSid: 'main-chat',
-    turns: {},
-    dialSocket() {},
-    loadSession() {
-      counts.reloads++;
-    },
-    // Socket trông còn sống vẫn hỏi server tin cuối (rẻ), chỉ tải lại khi thấy lệch.
-    syncIfDrifted() {
-      counts.syncChecks++;
-    },
-    // Socket trông còn sống thì hỏi ngay xem nó còn sống thật không.
-    pingServer() {
-      counts.pings++;
-    },
-    unackedLate: () => unackedOverdue,
-    discardDeadSocket() {
-      counts.drops++;
-    },
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(extractFunction(appJs, 'resumeAfterSleep', ''), sandbox);
-  const resumeAfter = (awayMs) => {
-    sandbox.pageHiddenAt = Date.now() - awayMs;
-    sandbox.resumeAfterSleep(false);
-  };
-
-  resumeAfter(30000);
-  assert.equal(counts.reloads, 0, 'hội thoại đang sống bị dựng lại khi quay về');
-  assert.equal(counts.syncChecks, 1, 'socket trông còn sống vẫn phải được hỏi tin cuối');
-  assert.equal(counts.pings, 1, 'socket trông còn sống phải được ping ngay, không đợi 30 giây');
-
-  sandbox.chatSocket.readyState = 3;
-  resumeAfter(30000);
-  assert.equal(counts.reloads, 1, 'mất kết nối thì vẫn phải lấy lại các sự kiện bị lỡ');
-  assert.equal(counts.pings, 1, 'socket đã đóng thì nối lại, không ping');
-
-  // Một tin gửi trước khi vuốt ra ngoài mà chưa được xác nhận nghĩa là socket đã chết giữa
-  // chừng. Quay lại app, dù chỉ ngủ một lát, phải bỏ socket ngay để `hello` gửi lại tin.
-  sandbox.chatSocket.readyState = 1;
-  unackedOverdue = true;
-  resumeAfter(3000);
-  assert.equal(counts.drops, 1, 'tin chưa được xác nhận mà quay về không bỏ socket');
-  assert.equal(counts.reloads, 1, 'bỏ socket thì để hello lo việc đồng bộ lại');
-
-  // Khách báo 17/11/2026: khoá màn hình khi Naota đang trả lời; mở lại thì trang vẫn tưởng lượt
-  // đó đang chạy nên phép hỏi tin cuối đứng ngoài, và câu trả lời không bao giờ tới. Phải nối
-  // lại ngay.
-  unackedOverdue = false;
-  sandbox.turns['main-chat'] = { running: true };
-  const syncChecksBefore = counts.syncChecks;
-  resumeAfter(60000);
-  assert.equal(counts.drops, 2, 'lượt trang tưởng còn chạy thì quay về phải nối lại socket');
-  assert.equal(
-    counts.syncChecks,
-    syncChecksBefore,
-    'phép hỏi tin cuối để cho hello, vì hello biết lượt nào thật sự đang chạy',
-  );
-  assert.equal(counts.reloads, 1, 'chưa có hello thì chưa dựng lại hội thoại');
-
-  // Chuyển app một chốc thì để yên mọi thứ.
-  resumeAfter(3000);
-  assert.equal(counts.drops, 2, 'đi vắng vài giây không được nối lại');
 }
 
 console.log('OK - khoi phuc trang dang lam va phien tro ly');

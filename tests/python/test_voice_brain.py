@@ -18,6 +18,7 @@ import asyncio, json, os, tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-vbrain-'))
 
+from _chat_frame import run_case  # noqa: E402
 import voice_brain as vb  # noqa: E402
 
 failed_labels = []
@@ -252,17 +253,18 @@ def check_heard_line_wiring():
         and 'voice_brain.parse_nghe(reply)' in main_src,
     )
     # Writing the fixed text and the destructive rewrites are exercised in
-    # test_voice_turn_integrity.py; here only the dashboard hooks are looked up.
-    app_src = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8', errors='replace')
-    check(
-        'app.js: takes user_text and replaces the last user bubble and convo entry',
-        "pkt.type === 'user_text'" in app_src and 'function updateUserMsg' in app_src,
-    )
+    # test_voice_turn_integrity.py; the dashboard taking user_text is in tests/js/test_chat_turns.js.
     # The bubble shows only the understood sentence, with no raw recogniser line under it.
-    check(
-        'app.js: does NOT show the raw recogniser text under the bubble',
-        'app.nghe_tho' not in app_src and 'nghe-tho' not in app_src,
-    )
+    wrong = run_case("""
+const tab = await openTab();
+tab.app.voice.send('áo thum', { mic: true });
+await tab.tick(0);
+const sent = tab.messages().pop();
+tab.server.all({ type: 'user_text', session_id: tab.sid(), text: 'áo thun', raw: 'áo thum', voice_turn_id: sent.voice_turn_id });
+eq(tab.users(), ['áo thun']);
+assert.equal(tab.area.innerHTML.includes('áo thum'), false);
+""")
+    check('the chat does NOT show the raw recogniser text under the bubble' + wrong, not wrong)
 
 
 class ScriptedStdin:

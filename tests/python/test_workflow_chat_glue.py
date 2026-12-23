@@ -313,8 +313,7 @@ class Callers(unittest.TestCase):
 
     def test_run_button_still_sends_its_flag(self):
         dashboard = ROOT / 'dashboard'
-        self.assertIn('wf_run: !!(options && options.wfRun)',
-                      (dashboard / 'app.js').read_text(encoding='utf-8'))
+        # That the option travels as wf_run is in tests/js/test_chat_races.js (M23).
         self.assertIn('{ wfRun: true }', (dashboard / 'workspace.js').read_text(encoding='utf-8'))
 
 

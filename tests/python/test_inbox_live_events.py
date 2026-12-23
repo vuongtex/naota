@@ -418,17 +418,6 @@ check(
 
 # ---- 9. dashboard wiring ----
 
-app_js = (DASHBOARD / 'app.js').read_text(encoding='utf-8')
-check(
-    '9. app.js routes the server event to the page',
-    "pkt.type === 'conversations_changed'" in app_js
-    and "'naota:conversations-changed', { detail: pkt }" in app_js,
-)
-check(
-    '9. app.js asks for a full reload after a reconnect',
-    "'naota:conversations-changed', { detail: { ids: [], all: true } }" in app_js,
-)
-check('9. app.js tells pages whether the socket is up', 'window.NaotaWsOpen = function' in app_js)
 # The page listening, waiting and catching up: tests/js/test_inbox_list.js.
 
 print()

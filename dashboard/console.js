@@ -11539,9 +11539,10 @@
 		if (logoutBtn)
 			logoutBtn.onclick = async () => {
 				await fetch('/auth/logout', { method: 'POST' });
-				// chats kept in this browser for a quick first paint (chat-cache.js) leave with the session.
+				// Everything this browser kept of the chats (the open one, unsent messages, the copies for a
+				// quick first paint) leaves with the session.
 				try {
-					if (window.NaotaChatCache) await window.NaotaChatCache.clear();
+					await window.NaotaChatFrame.forget();
 				} catch {}
 				location.reload();
 			};

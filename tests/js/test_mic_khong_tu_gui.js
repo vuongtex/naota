@@ -8,8 +8,8 @@
 
    What the code says: the server cannot write a "user" message; everything background work
    pushes back is "assistant". User messages come only from the dashboard, and besides the three
-   manual paths (Enter, send button, retry) there is ONE automatic path: the voice layer calls
-   sendMessage() as soon as it has heard something, with no confirmation. So a mic that opens
+   manual paths (Enter, send button, retry) there is ONE automatic path: the voice layer hands
+   it to the chat pane (chat().send) as soon as it has heard something, with no confirmation. So a mic that opens
    by accident means a ghost message.
 
    Two accidental ways to open the mic were closed, and this file keeps them closed:
@@ -21,6 +21,7 @@
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 
 const REPO = path.join(__dirname, '..', '..');
 const readRepoFile = (relative) => fs.readFileSync(path.join(REPO, relative), 'utf8');
@@ -88,55 +89,46 @@ check(
 // Section 3 (canary): the mic is still a send-without-asking path, so the guards above matter.
 // Hands-free and hold-Space both need instant sending, so this stays; the check documents that
 // removing a guard from sections 1-2 brings the ghost messages straight back.
-check(
-  'onTranscript vẫn gửi thẳng, không qua bước xác nhận',
-  /onTranscript: \(txt\) => \{[\s\S]{0,200}if \(txt\) sendMessage\(txt\);/.test(appSource),
-);
+// Run for real: app.js on the chat pane (voice_app_kit.js).
+const said = (tab) => tab.messages().map((m) => m.message.split('\n\n').pop());
+test('câu nghe xong được gửi thẳng, không qua bước xác nhận, và chỉ một lần', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  tab.ear.hear('còn áo');
+  await tab.tick(3000);
+  assert.deepEqual(said(tab), [], 'words still being heard are not a message');
+  tab.ear.heard('còn áo không');
+  await tab.tick(3000);
+  assert.deepEqual([said(tab), tab.users(), tab.draftWords()], [['còn áo không'], ['còn áo không'], []]);
+});
+test('tiếng ồn, câu rỗng, "khoan đã" và "dừng lại" không thành tin', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  for (const words of ['', ' ', '...', 'khoan đã', 'dừng lại']) await tab.speak(words);
+  await tab.tick(3000);
+  assert.deepEqual([said(tab), tab.users()], [[], []]);
+});
+test('cuộc gọi Live hết lượt: câu nói dở đi qua đường Cơ bản đúng một lần, cuộc gọi vẫn còn', async () => {
+  const tab = await openVoiceTab({ mode: 'live' });
+  await tab.call();
+  tab.live.hooks.onReady({ session_id: 'L' });
+  tab.win.fetch = () => Promise.resolve({ json: async () => ({}) });
+  tab.live.start = async (hooks) => { hooks.onError('hết lượt', 'quota'); return false; };
+  await tab.app2.startLive('câu nói dở');
+  await tab.tick(5000);
+  assert.deepEqual([tab.app2.calling, said(tab), tab.users()], [true, ['câu nói dở'], ['câu nói dở']]);
+});
 
-// Every sendMessage call site in app.js, and why each extra one is a deferral of a send the
-// user already made rather than a new automatic path:
-//   - after attachments finish uploading, sendMessage calls itself again (the same Enter);
-//   - speaking over a running reply stops that turn first, and the server accepts the new
-//     message only once the old job has fully stopped, so it goes out on `turn_done` (guiTinCho);
-//   - with the WebSocket down the sentence is held and sent on reconnect (guiTinDutMang); it used
-//     to be dropped silently, which on iPhone meant a vanished sentence;
-//   - in a call, speech during a reply is queued and sent once the turn and its audio end
-//     (guiCauChoLuot);
-//   - the old "send this again" button gave way to Rewind, which only refills the input box;
-//   - when ChatGPT Live runs out of quota, the half-said sentence is sent through the Basic path
-//     (chuyenSangCoBan), only on the server's quota/use_basic signal;
-//   - since 2026-11-19, a message with an unknown "/name" mid-sentence (freshly installed skill,
-//     agent or workflow) reloads the command list once and then sends that same message.
-const sendCallSites = countMatches(appSource, /(?<!function )\bsendMessage\(/g);
-check(
-  'có 12 chỗ gọi sendMessage (giọng nói, Enter, nút gửi, sau khi tải file xong, sau khi dừng lượt cũ, sau khi nối lại mạng, sau khi mở agent/workflow, adaptive commit, câu chờ lượt trong cuộc gọi, bấm Nghe cuộc gọi hẹn giờ, câu dở khi Live hết lượt, sau khi nạp lại danh sách lệnh /)',
-  sendCallSites === 12,
-  sendCallSites,
-);
-check(
-  'chỗ thứ 12 nằm TRONG sendMessage, chỉ chạy sau khi nạp lại danh sách lệnh, và chỉ một lần',
-  /window\.NaotaSlash\.coLenhLa\(note\)[\s\S]{0,250}_lenhMoi: true[\s\S]{0,400}sendMessage\(note, opt2\);/.test(
-    appSource,
-  ),
-);
-check(
-  'chỗ thứ 11 chỉ gửi câu đã nói dở, khi chuyển đường Cơ bản',
-  /function fallBackToStandard\(spokenSoFar = ''[\s\S]{0,500}if \(spokenSoFar\) sendMessage\(spokenSoFar\);/.test(
-    appSource,
-  ),
-);
-// Pressing Listen on a scheduled-call card is a user tap, not the mic: the basic voice path sends
-// the opening line so Naota reads the reminder (goiDenTheoLich, test_incoming_call_0203.js).
-// Reconnect sends and cancelling across chats run for real in test_voice_app_session.js.
-check(
-  'chỗ thứ 5 nằm TRONG sendMessage và chỉ chạy sau Promise.all của file đang tải',
-  /Promise\.all\(stillUploading\.map\(\(item\) => item\.xong[\s\S]{0,300}sendMessage\(txt, options\);/.test(appSource),
-);
-check(
-  'chỗ thứ 6 là tin hoãn, chỉ gửi sau khi lượt cũ đã dừng',
-  /function flushFiller\(\) \{[\s\S]{0,550}if \(run\) sendMessage\(run, options\);/.test(appSource) &&
-    /if \(isViewed && queuedFiller\) flushFiller\(\);/.test(appSource),
-);
+// Every place in app.js that sends into the chat, and why none is a new automatic path:
+//   - a sentence heard to its end (above);
+//   - the adaptive pace of a call, off in this version;
+//   - when ChatGPT Live runs out of quota, the half-said sentence goes the Basic way (above);
+//   - Listen pressed on a scheduled-call card: a tap of the owner (test_incoming_call_0203.js).
+// The chat pane itself only defers what the owner already sent: files still going up
+// (test_chat_races.js M16), a list of commands being read again and a turn that is stopping
+// (test_chat_sending.js), a line that is down (test_chat_races.js M1).
+const sendCallSites = countMatches(appSource, /\bchat\(\)\.send\(/g);
+check('phần thoại có đúng 4 chỗ gửi tin', sendCallSites === 4, sendCallSites);
 
 // Section 4: the server never types for the user; background results are Naota's messages.
 check(
@@ -202,15 +194,8 @@ function cacheVersion(fileName) {
 check('voice.js đã bump ?v= (>= 16)', cacheVersion('voice.js') >= 16, cacheVersion('voice.js'));
 
 console.log();
-check(
-  'slash only sends after opening the selected session',
-  /if \(\!didOpen\) return;[\s\S]{0,150}if \(slashInfo.message\) sendMessage\(slashInfo.message\)/.test(
-    appSource,
-  ),
-);
 
 if (failed.length) {
   console.log('THAT BAI ' + failed.length + ': ' + failed.join(', '));
-  process.exit(1);
-}
-console.log('OK - test_mic_khong_tu_gui: tat ca pass');
+  process.exitCode = 1;
+} else console.log('OK - test_mic_khong_tu_gui: tat ca pass');

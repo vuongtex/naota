@@ -4,7 +4,8 @@
 
    Đợt này có hai cách hỏng mà không ai thấy: khung WS thiếu cờ `voice` thì làn nhanh không bao
    giờ chạy và cũng chẳng báo lỗi; không bọc onTranscript thì Groq không bao giờ được gọi. Các điểm giữ:
-     1. app.js gửi kèm `voice: _tuGiong`, cờ được bật lúc đạo diễn commit; cài đặt giọng nạp từ /settings.
+     1. tin nói ra mang voice và voice_input, tin gõ trong cuộc gọi chỉ mang voice (chạy thật app.js cùng khung chat,
+        voice_app_kit.js); cài đặt giọng nạp từ /settings.
      2. voice.js thu âm song song khi có sttUpload, gửi lên /stt, vứt đoạn chưa xong khi mic tắt vì TTS đang đọc.
      3. voice-live.js đẩy PCM16 16 kHz lên, phát ra 24 kHz, xả hàng đợi khi bị interrupted, có hàm sendText.
      4. app.js ở chế độ live: nút mic mở phiên Live, còn keep-alive thì không bật Web Speech.
@@ -14,6 +15,7 @@ const { mainFamilySource } = require('./_main_source');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 const app = read('dashboard/app.js'),
   voice = read('dashboard/voice.js'),
   live = read('dashboard/voice-live.js');
@@ -30,12 +32,23 @@ function check(name, cond) {
 }
 
 // 1
-check(
-  'app.js: khung WS mang voice: _tuGiong (V3: hoặc đang rảnh tay)',
-  /const packet = \{\s*message: outgoing,[\s\S]{0,300}voice: fromVoice \|\| talkMode/.test(app),
-);
+test('tin nói mang voice và voice_input; gõ trong cuộc gọi chỉ mang voice; cúp máy rồi gõ thì không mang gì', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  const flags = () => { const m = tab.messages().pop(); return [m.message.split('\n\n').pop(), m.voice, m.voice_input]; };
+  await tab.speak('nói này');
+  assert.deepEqual(flags(), ['nói này', true, true]);
+  tab.server.answer(tab.sid(), 'dạ');
+  await tab.tick(3000);
+  await tab.send('gõ này');
+  assert.deepEqual(flags(), ['gõ này', true, false]);
+  tab.server.answer(tab.sid(), 'dạ');
+  await tab.tick(3000);
+  await tab.hang();
+  await tab.send('gõ sau');
+  assert.deepEqual(flags(), ['gõ sau', false, false]);
+});
 check('app.js: commit từ đạo diễn bật cờ _tuGiong', /if \(each\) fromVoice = true;/.test(app));
-check('app.js: gửi xong hạ cờ', /fromVoice = false;\s*\n\}/.test(app));
 check(
   'app.js: chế độ theo đường gọi /voice/call, tai từ /voice/ear',
   /fetch\('\/voice\/call'\)/.test(app) &&
@@ -108,10 +121,20 @@ check(
     /sendContext: sendPageContext/.test(live),
 );
 check('live: nhận reconnected', /reconnected: \(\) => notify\('onReconnected'\)/.test(live));
-check(
-  'app.js: phiên Live gửi ngữ cảnh giao diện định kỳ',
-  /setInterval\(pushLiveContext, 1500\)/.test(app) && /NaotaVoiceLive\.sendContext\(audioCtx\)/.test(app),
-);
+test('phiên Live nhận trang đang mở và đoạn đang bôi đen, cập nhật mỗi 1,5 giây, thôi khi cúp máy', async () => {
+  let page = 'kanban';
+  const tab = await openVoiceTab({ mode: 'live', hosts: { page: { current: () => page } } });
+  const told = () => tab.voiceLog.filter((x) => x[0] === 'liveContext').map((x) => x[1]);
+  await tab.call();
+  assert.ok(told()[0].startsWith('[NGỮ CẢNH GIAO DIỆN: ') && told()[0].includes('kanban'));
+  page = 'tasks';
+  await tab.tick(1600);
+  assert.ok(told().pop().includes('tasks'));
+  await tab.hang();
+  const n = told().length;
+  await tab.tick(5000);
+  assert.equal(told().length, n);
+});
 check(
   'server: ask_naota chạy nền bằng create_task, không await trong vòng đọc',
   /call\.track\(on_tool_call\(event\)\)/.test(main) && /task = asyncio\.create_task\(coro\)/.test(main),
@@ -136,10 +159,23 @@ check(
   'app.js: keep-alive không mở Web Speech khi live',
   /talkMode &&\s*callMode !== 'live' &&\s*!voice\.isListening/.test(app),
 );
-check(
-  'app.js: bản ghi Naota khi live ghi vào hội thoại',
-  /logTurn\('naota', liveReplyText\.trim\(\)/.test(app),
-);
+test('cuộc gọi Live: câu của hai bên thành tin thường trong khung chat, tải lại trang vẫn còn', async () => {
+  const tab = await openVoiceTab({ mode: 'live' });
+  await tab.call();
+  const { hooks } = tab.live;
+  hooks.onReady({ session_id: 'L' });
+  hooks.onTranscript('user', 'còn áo', false);
+  assert.deepEqual(tab.draftWords(), ['còn áo']);
+  hooks.onTranscript('user', 'còn áo không', true);
+  hooks.onTranscript('assistant', 'Dạ **còn** ', false);
+  hooks.onTranscript('assistant', '12 cái.', false);
+  hooks.onTurnDone();
+  await tab.tick(300);
+  hooks.onToolResult('ask_naota', 'Bảng tồn kho');
+  assert.deepEqual([tab.sid(), tab.users(), tab.answers(), tab.draftWords()], ['L', ['còn áo không'], ['Dạ còn 12 cái.', 'Bảng tồn kho'], []]);
+  const again = await tab.reload();
+  assert.deepEqual([again.users(), again.answers()], [['còn áo không'], ['Dạ còn 12 cái.', 'Bảng tồn kho']]);
+});
 check(
   'app.js: Esc hủy toàn bộ phiên giọng',
   /ev\.code === 'Escape'[\s\S]{0,500}stopHandsFree\(\)/.test(app),
@@ -161,6 +197,5 @@ check('index.html: nạp voice-live.js', /voice-live\.js\?v=/.test(html));
 
 if (fails.length) {
   console.log('\nFAIL:', fails.length, fails);
-  process.exit(1);
-}
-console.log('\nOK - voice v2 dây nối');
+  process.exitCode = 1;
+} else console.log('\nOK - voice v2 dây nối');

@@ -18,6 +18,8 @@
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const REPO = path.join(__dirname, '..', '..');
 const readRepo = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -59,10 +61,18 @@ check(
     appJs,
   ),
 );
-check(
-  'app.js nhắc pet gật khi có chữ, viết khi chữ đổ về, vui khi xong',
-  ['nghe', 'viet', 'xong'].every((cue) => new RegExp("petReaction\\('" + cue + "'\\)").test(appJs)),
-);
+check('app.js nhắc pet gật khi nghe thấy chữ', /petReaction\('nghe'\)/.test(appJs));
+test('khung chat nhắc pet viết khi chữ đổ về, vui khi trả lời xong', async () => {
+  const moods = [];
+  const tab = await wiredTab({ use: ['misc'], parts: { NaotaPet: { react: (mood) => moods.push(mood) }, NaotaFetchGop: { visit() {}, forget() {} } }, app: { learn() {}, usage() {}, costLine() {} } });
+  await tab.send('hỏi');
+  moods.length = 0;
+  tab.server.say(tab.sid(), 'Dạ ');
+  tab.server.say(tab.sid(), 'vâng');
+  assert.deepEqual(moods, ['viet']);
+  tab.server.answer(tab.sid(), 'Dạ vâng');
+  assert.deepEqual(moods, ['viet', 'xong']);
+});
 
 // Danh sách lớp lấy thẳng từ ORB_TEXT của app.js. Chép tay một bản ở đây là có thêm chỗ để lệch.
 const orbTable = appJs.slice(appJs.indexOf('const ORB_TEXT = {'));
@@ -322,40 +332,8 @@ check(
 checkTranslated(Array.from(petJs.matchAll(/key: '(pet\.size\.\w+)'/g), (hit) => hit[1]));
 
 // ================================================================ 10. tin nhắn không mất khi rớt WebSocket
-// Đã xảy ra trên iPhone: chuyển khung chat, nói một câu, nhận chữ đúng mà khung chat trống trơn.
-// Hai nguyên nhân cùng lúc: sendMessage `return` luôn khi socket đứt, và dòng "ĐANG KẾT NỐI LẠI"
-// lại nằm trên orb, mà orb bị ẩn ở trang Trò chuyện.
-check(
-  'socket đứt thì giữ tin lại, không return luôn',
-  /if \(!chatSocket \|\| chatSocket\.readyState !== WebSocket\.OPEN\) \{\s*if \(options && options\.adaptive\) \{[^}]*\}\s*holdWhileOffline\(note\);\s*return;\s*\}/.test(
-    appJs,
-  ),
-);
-check('không còn nhánh bỏ tin không báo', !/WebSocket\.OPEN\)\s*return;/.test(appJs));
-check(
-  'nối lại xong thì gửi các tin đang chờ',
-  /flushOffline\(\);/.test(appJs) &&
-    /turnTaker\.wsUp\(\)\);[\s\S]{0,80}showOffline\(false\);/.test(appJs),
-);
-check(
-  'chờ mãi không nối lại được thì trả chữ về ô nhập',
-  /function returnOffline\(\)[\s\S]{0,200}giveBackHeld\(\);/.test(appJs) &&
-    /function giveBackHeld\(\)[\s\S]{0,200}putBackInBox\(list\);/.test(appJs),
-);
-check(
-  'hàng đợi có giới hạn, không phình mãi',
-  /if \(offlineQueue\.length >= 5\) offlineQueue\[4\] \+=/.test(appJs),
-);
-check(
-  'mất mạng được báo ngay trong khung chat (orb bị ẩn ở trang Trò chuyện)',
-  /function showOffline\(isOffline\)/.test(appJs) &&
-    /showActivity\(Icons\.warn\(window\.t\('app\.ws_mat_ket_noi'\)\)\)/.test(appJs),
-);
-check('chờ một nhịp rồi mới báo, khỏi chớp khi iOS ẩn trang', /\}, 2500\);/.test(appJs));
-check(
-  'chatSocket.onclose gọi showOffline',
-  /chatSocket\.onclose = \((?:ev)?\) => \{[\s\S]{0,320}showOffline\(true\);/.test(appJs),
-);
+// Hành vi chạy thật ở test_chat_races.js (M1, M14) và test_chat_sending.js ('a short cut shows
+// nothing, a longer one shows the line at 2.5 seconds'); ở đây chỉ còn chữ của ba dòng báo.
 checkTranslated(['app.ws_mat_ket_noi', 'app.ws_giu_tin', 'app.ws_tra_tin']);
 
 // ================================================================ 9b. màu mắt người dùng chọn
@@ -695,6 +673,5 @@ check(
 
 if (failed.length) {
   console.log('\nFAIL:', failed.length, failed);
-  process.exit(1);
-}
-console.log('\nOK - linh vật Naota');
+  process.exitCode = 1;
+} else console.log('\nOK - linh vật Naota');

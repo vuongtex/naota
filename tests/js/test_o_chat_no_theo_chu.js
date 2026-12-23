@@ -4,9 +4,11 @@
  *
  *   node tests/js/test_o_chat_no_theo_chu.js
  *
- * The root cause: app.js had sized the box from scrollHeight for a long time, but the CSS rule
+ * The root cause: the script had sized the box from scrollHeight for a long time, but the CSS rule
  * for .giong2-o pinned max-height:90px, so on desktop the growth stopped hard at about three
- * lines although the JS computed the right height. Both layers have to be checked together.
+ * lines although the computed height was right. The script half (40% of the screen on the Chat page,
+ * 200px beside the map, back to one line after sending) is held by test_chat_sending.js, "6 the box
+ * grows"; the CSS half is held here.
  */
 const fs = require('fs');
 const path = require('path');
@@ -14,7 +16,6 @@ const path = require('path');
 const ROOT = path.join(__dirname, '..', '..');
 const projectFile = (relative) => fs.readFileSync(path.join(ROOT, relative), 'utf8');
 const stylesheet = projectFile('dashboard/style.css');
-const appSource = projectFile('dashboard/app.js');
 const indexHtml = projectFile('dashboard/index.html');
 
 const failures = [];
@@ -47,21 +48,6 @@ check(
   /\.man-giong \{[^}]*align-items: (flex-)?end/s.test(stylesheet),
 );
 
-// JS layer. The ceiling depends on where the box is: 40% of the screen on the Chat page,
-// 200px on the main screen.
-check('the autosize still follows scrollHeight', appSource.includes('chatInput.scrollHeight'));
-check(
-  'on the Chat page the box grows up to 40% of the screen, measured while typing',
-  appSource.includes('Math.round(window.innerHeight * 0.4)'),
-);
-check(
-  'the main screen ceiling is 200px, not 90px',
-  /innerHeight \* 0\.4\)\s*:\s*200;/.test(appSource),
-);
-check(
-  'after sending, the box shrinks back to one line (height reset)',
-  appSource.includes("chatInput.style.height = 'auto'"),
-);
 check(
   'the input is a rows=1 textarea so it can shrink to one line',
   /<textarea id="chatInput"[^>]*rows="1"/.test(indexHtml),

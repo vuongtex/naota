@@ -94,9 +94,9 @@ assert.match(
   /<div class="goi-thanh" id="callBar" hidden><\/div>\s*(<!--[\s\S]*?-->\s*)*<div class="transcript" id="chatArea"[^>]*>/,
   'call bar sits right above the chat',
 );
-assert.match(
-  indexHtml,
-  /call-bar\.js\?v=\d+"><\/script>\s*<script src="\/static\/app\.js/,
+const callBarAt = indexHtml.search(/<script src="\/static\/call-bar\.js\?v=\d+"><\/script>/);
+assert.ok(
+  callBarAt > 0 && callBarAt < indexHtml.indexOf('<script src="/static/app.js'),
   'call-bar.js loads before app.js',
 );
 assert.match(

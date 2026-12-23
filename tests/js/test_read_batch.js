@@ -18,7 +18,7 @@
  *   server and the tab stops batching (the Partners chat box stayed locked after the update, with
  *   or without Ctrl+Shift+R);
  * - a write throws away answers still on their way, but the batch post never drops page copies;
- * - app.js opens a "chat" moment on each switch, console.js a page moment on each page draw, and
+ * - the chat pane opens a "chat" moment on each switch, console.js a page moment on each page draw, and
  *   fetch-gop.js the "boot" moment while loading.
  *
  *   node tests/js/test_read_batch.js
@@ -26,6 +26,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+const { wire } = require('./chat_wiring_kit.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const readRepo = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
@@ -301,10 +303,12 @@ function checkWiring() {
     /api\.visit\('boot'\);\s*\n\}\)\(\);\s*$/.test(gopSource),
   );
   check('every page draw is a moment', /api\.visit\('page:' \+ page\);/.test(gopSource));
-  check(
-    'every chat switch is a moment',
-    /window\.NaotaFetchGop\.visit\('chat', \{ sid: sessId \}\)/.test(readRepo('dashboard/app.js')),
-  );
+  // The pane calls this on every open: test_chat_reopen.js, "8 open can be replaced and put back".
+  const visits = [];
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  const parts = { NaotaFetchGop: { visit: (...given) => visits.push(given) } };
+  wire(win, { parts }).hosts.misc.readBatch('s1');
+  check('every chat switch is a moment', JSON.stringify(visits) === '[["chat",{"sid":"s1"}]]', visits);
   const longDashes = [String.fromCharCode(0x2014), String.fromCharCode(0x2013)];
   for (const rel of ['dashboard/fetch-gop.js', 'tests/js/test_read_batch.js']) {
     const text = readRepo(rel);

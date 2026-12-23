@@ -5,11 +5,11 @@
 const fs = require('fs');
 const { napTruoc, coNap } = require('./_thu_tu_nap'); // load order that understands lazy groups
 const path = require('path');
+const { assert, test, openTab } = require('./chat_frame_kit.js');
 const ROOT = path.join(__dirname, '..', '..');
 const TM = require(path.join(ROOT, 'dashboard', 'teams.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
-const appJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
 
 let fails = 0;
@@ -634,7 +634,13 @@ check(
 );
 
 // ───────────── nối dây ─────────────
-check('app.js chuyển gói team_replies cho trang Nhóm', /pkt\.type === 'team_replies'/.test(appJs));
+test('khung chat chuyển mọi gói team_* cho trang Nhóm, không đụng tới cuộc trò chuyện', async () => {
+  const tab = await openTab();
+  const types = ['team_message', 'team_state', 'team_replies', 'team_typing', 'team_read'];
+  types.forEach((type) => tab.server.all({ type, team: 'n1' }));
+  assert.deepEqual(tab.events.filter((e) => e[0] === 'team-event').map((e) => e[1]), types.map((type) => ({ type, team: 'n1' })));
+  assert.deepEqual([tab.area.children.length, tab.busy()], [0, false]);
+});
 check(
   'chữ của dòng trạng thái tối thiểu 16px, nút Thử lại cao 44px',
   /\.doi-dap \{[^}]*font-size: 16px/.test(css) &&
@@ -652,4 +658,4 @@ check(
 );
 
 console.log(fails ? '\nĐỎ ' + fails + ' mục' : '\nTất cả xanh.');
-process.exit(fails ? 1 : 0);
+if (fails) process.exitCode = 1;

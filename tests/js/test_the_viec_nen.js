@@ -8,10 +8,11 @@
    và F5 là mất. Nay server gắn khối ẩn NAOTA_VIEC, dashboard vẽ thành thẻ. */
 const fs = require('fs');
 const path = require('path');
+const { assert, test, openVoiceTab, runInPage } = require('./voice_app_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const D = (f) => fs.readFileSync(path.join(ROOT, 'dashboard', f), 'utf8');
-const APP = D('app.js');
 const CSS = D('style.css');
 const HTML = D('index.html');
 const VI = JSON.parse(D(path.join('i18n', 'vi.json')));
@@ -134,23 +135,41 @@ check(
 );
 check('dòng giao: có tên việc', m._bubble._html.indexOf('doanh thu hôm nay') !== -1);
 
-// ---- 4. Nối vào app.js ----
-const i0 = APP.indexOf('function addAssistantMessage(');
-const than = APP.slice(i0, APP.indexOf('\n}\n', i0));
-check(
-  'appendNaotaMessage bóc khối trước khi render markdown',
-  /NaotaViec\.tach\(txt\)/.test(than) && /markdownToHtml\(taskInfo\.clean/.test(than),
-);
-check('appendNaotaMessage vẽ thẻ khi có khối', /NaotaViec\.ve\(elem, taskInfo\.viec\)/.test(than));
-check(
-  'tin push đọc thành tiếng phần chữ, không đọc khối ẩn',
-  /const taskCard = window\.NaotaViec\s*\? window\.NaotaViec\.tach\(pkt\.content/.test(APP),
-);
-check('dòng voice-nen cũ đã bỏ', APP.indexOf('"voice-nen"') === -1 && APP.indexOf("'voice-nen'") === -1);
-check(
-  'giao việc bằng giọng: lưu cục bộ KÈM khối để F5 còn dòng giao',
-  /persistText = answerText \+ '\\n\\n<!-- NAOTA_VIEC: ' \+ JSON\.stringify\(voiceJob\)/.test(APP),
-);
+// ---- 4. Nối vào khung chat: chat-viec.js, chat-wiring.js và khung chat thật ----
+const DONE = '<!-- NAOTA_VIEC: {"kind":"task","status":"done","title":"Đăng bài","id":"t1"} -->\n\nĐã đăng **3** bài';
+const withCards = { use: ['cards'], before: (win) => runInPage(win, 'chat-viec.js') };
+test('tin việc nền: khối được bóc trước khi vẽ chữ, đầu thẻ nằm trong bong bóng, mở lại vẫn là thẻ', async () => {
+  const tab = await wiredTab(withCards);
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  tab.server.all({ type: 'push', session_id: 'a', content: DONE, message_id: 81 });
+  await tab.tick(10);
+  const looks = (el) => [el.classList.contains('viec-done'), el.querySelectorAll('.viec-head').length, el.textContent.includes('NAOTA_VIEC'), el.innerHTML.includes('<b>3</b>')];
+  assert.deepEqual(looks(tab.all('.msg-viec')[0]), [true, 1, false, true]);
+  tab.server.add('a', 'assistant', DONE);
+  const again = await tab.reload();
+  await again.tick(100);
+  assert.deepEqual(looks(again.all('.msg-viec').pop()), [true, 1, false, true]);
+});
+test('giao việc bằng giọng: dòng giao dưới câu xác nhận, tải lại trang vẫn còn', async () => {
+  const tab = await wiredTab(withCards);
+  await tab.send('đăng bài giúp');
+  tab.server.all({ type: 'response', session_id: tab.sid(), content: 'Ừ, để xem', background: 'Đăng bài' });
+  tab.server.add(tab.sid(), 'assistant', 'Ừ, để xem\n\n<!-- NAOTA_VIEC: {"kind":"voice","status":"giao","title":"Đăng bài"} -->'); // as the server keeps it
+  tab.server.end(tab.sid());
+  const line = (t) => t.all('.viec-giao').map((el) => [el.textContent.includes('Đăng bài'), el.closest('.msg-naota').textContent.startsWith('Ừ, để xem')]);
+  assert.deepEqual(line(tab), [[true, true]]);
+  assert.deepEqual(line(await tab.reload()), [[true, true]]);
+});
+test('tin nền đọc thành tiếng phần chữ, không đọc khối ẩn', async () => {
+  const tab = await openVoiceTab();
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  await tab.call();
+  tab.server.all({ type: 'push', session_id: 'a', content: DONE, message_id: 81 });
+  await tab.tick(3000);
+  assert.deepEqual(tab.mouth.said, ['Đã đăng **3** bài']);
+});
 check('index.html nạp chat-viec.js', HTML.indexOf('/static/chat-viec.js') !== -1);
 
 // ---- 5. CSS và chữ ----
@@ -263,6 +282,5 @@ try {
 
 if (fails.length) {
   console.log('\n' + fails.length + ' FAIL');
-  process.exit(1);
-}
-console.log('\nTất cả ok');
+  process.exitCode = 1;
+} else console.log('\nTất cả ok');

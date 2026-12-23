@@ -6,8 +6,9 @@
    then borrows that very node, so after a single visit to Teams the main chat's drop
    handler took the whole chat for another page's drop zone and ignored the file.
 
-   Two halves are guarded here: the window-level drop handler in app.js is still there
-   and still attaches files, and a page swap strips the data-localdrop tag.
+   The chat's own half (drop, overlay, staying out of data-localdrop zones) is held by
+   test_chat_composer.js, "3 dropping" and "ex.5 3". Guarded here: a page swap strips the
+   data-localdrop tag, and the Teams page still puts it on.
 
    Run: node tests/js/test_main_chat_drop.js */
 'use strict';
@@ -16,7 +17,6 @@ const path = require('path');
 
 const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (fileName) => fs.readFileSync(path.join(dashboardDir, fileName), 'utf8');
-const appJs = readDashboard('app.js');
 const consoleJs = readDashboard('console.js');
 const indexHtml = readDashboard('index.html');
 
@@ -27,27 +27,8 @@ function check(label, passed) {
 }
 const firstMatch = (source, pattern) => (source.match(pattern) || [''])[0];
 
-// Part 1: the main chat's own drop wiring.
 check('index.html keeps the drop overlay element', /id="dropOverlay"/.test(indexHtml));
-check('app.js looks up the overlay', /document\.getElementById\('dropOverlay'\)/.test(appJs));
-for (const dragEvent of ['dragenter', 'dragover', 'dragleave', 'drop']) {
-  const listener = new RegExp("window\\.addEventListener\\('" + dragEvent + "'");
-  check('app.js has a window listener for ' + dragEvent, listener.test(appJs));
-}
-const dropHandler = firstMatch(
-  appJs,
-  /window\.addEventListener\('drop', \(ev\) => \{[\s\S]*?\n\}\);/,
-);
-check(
-  'drop handler stays out of data-localdrop zones',
-  /if \(isLocalDrop\(ev\)\) return;/.test(dropHandler),
-);
-check(
-  'drop handler attaches files the way the paperclip does',
-  /sendFile\(fileObj\)/.test(dropHandler),
-);
-
-// Part 2: swapping pages must not carry the Teams drop tag along.
+// Part 1: swapping pages must not carry the Teams drop tag along.
 const renderPageSource = firstMatch(
   consoleJs,
   /async function renderPage\(key\) \{[\s\S]*?\n\t\}\n/,
@@ -63,7 +44,7 @@ check(
     renderPageSource.indexOf("if (key === 'chat')") > stripOffset,
 );
 
-// Part 3: replay the swap on a tiny fake DOM node and confirm the tag is gone.
+// Part 2: replay the swap on a tiny fake DOM node and confirm the tag is gone.
 function makeFakeNode(attributeEntries) {
   return {
     attrs: new Map(attributeEntries),
@@ -98,7 +79,7 @@ if (cloneOffset > 0 && stripOffset > cloneOffset) {
   );
 }
 
-// Part 4: Teams still tags itself, so drops on that page keep working.
+// Part 3: Teams still tags itself, so drops on that page keep working.
 check(
   'teams.js still tags its page data-localdrop while rendering',
   /node\.setAttribute\('data-localdrop', ''\)/.test(readDashboard('teams.js')),

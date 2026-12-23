@@ -122,17 +122,14 @@ function checkAgentSessionNotRemembered() {
     'trang Trò chuyện không có trong danh sách đó (vì nó là cuộc chính)',
     !/['"]chat['"]/.test(chatHolders),
   );
+  // Khung chat nhớ hội thoại của từng brain, và chỉ xoá trắng khi trang khác đang mượn khung:
+  // test_chat_reopen.js, 'another brain: hung up, empty, back to the chat this brain had'.
   check(
-    'app.js kiểm trước rồi mới nhớ phiên của brain cũ',
-    /if \(activeSid && !wantsChat\) lastViewedByBrain\[prevBrainPath\] = activeSid;/.test(
+    'chỉ báo khung chat khi brain đổi thật',
+    /if \(newBrain !== prevBrainPath\) \{\s*prevBrainPath = newBrain;\s*window\.NaotaChatFrame\.brainChanged\(newBrain\);/.test(
       onBrainChange,
     ),
   );
-  check(
-    'app.js không mở lại cuộc chính đè lên phiên trang kia vừa mở',
-    /if \(!wantsChat && lastViewedByBrain\[newBrain\]\) loadSession/.test(onBrainChange),
-  );
-  check('khung của brain cũ luôn được xoá trắng', contains(onBrainChange, 'clearChatView();'));
 }
 
 // Phần 3: trang Cộng sự dựng lại từ đầu, không mang theo gì của brain cũ.

@@ -10,10 +10,10 @@
 // The fix has four parts, and each section below guards one of them:
 //   1. chat-cache.js, the IndexedDB store of chats: at most 50, nothing older than a week, and it
 //      quietly keeps nothing when IndexedDB is missing.
-//   2. app.js: loads that store on start, paints a stored chat immediately (even straight after
-//      a reload), asks for a fresh copy when the open chat has grown instead of throwing it away,
-//      refreshes chats that finished answering off screen, and pre-loads the top of the history
-//      list one chat at a time (skipped entirely when the browser asks to save data).
+//   2. the chat pane (chat-history.js): loads that store on start, paints a stored chat
+//      immediately (even straight after a reload), and pre-loads the top of the history list one
+//      chat at a time. Refreshing chats that answered off screen, sharing one request and the data
+//      saver are held by test_chat_reopen.js.
 //   3. fetch-gop.js: during the first paint of a console page it answers reads (including ones
 //      carrying their own timeout signal) from the copy kept from the last visit while it asks
 //      the server, tells console.js when the fresh answer differs, sends later reads of that
@@ -24,6 +24,7 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const readRepoFile = (relPath) => fs.readFileSync(path.join(repoRoot, relPath), 'utf8');
@@ -38,7 +39,6 @@ function check(label, passed, detail) {
 }
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-const nextTurn = () => sleep(0);
 
 const ONE_DAY_MS = 864e5;
 
@@ -74,224 +74,91 @@ async function testChatStore() {
   );
 }
 
-// Section 2: app.js. We lift only the functions and constants we need out of the real source
-// and run them inside a vm sandbox whose globals stand in for the rest of the page.
-const appSource = readRepoFile('dashboard/app.js');
-
-// Cut a top-level `function name(...) { ... }` out of app.js, from its line start to the
-// closing brace sitting at column 0.
-function extractFunction(name) {
-  const declAt = appSource.indexOf('function ' + name + '(');
-  if (declAt < 0) throw new Error('missing ' + name);
-  const lineStart = appSource.lastIndexOf('\n', declAt) + 1;
-  const bodyEnd = appSource.indexOf('\n}', declAt) + 2;
-  return appSource.slice(lineStart, bodyEnd);
-}
-
-// Cut a one-line top-level `const name = ...;` out of app.js and turn it into `var`, so it
-// becomes a property of the sandbox that the test can reach.
-function extractConstAsVar(name) {
-  const match = new RegExp('^const ' + name + ' = [^\\n]*$', 'm').exec(appSource);
-  if (!match) throw new Error('missing const ' + name);
-  return match[0].replace(/^const /, 'var ');
-}
-
-const APP_CONSTANTS = [
-  'SESSION_CACHE_LIMIT',
-  'SESSION_CACHE_AGE',
-  'PREFETCH_FRESH_MS',
-  'WARM_LIMIT',
-  'WARM_FRESH_FOR',
-  'sessionCache',
-  'sessionLoads',
-];
-
-const APP_FUNCTIONS = [
-  'sessionUrl',
-  'writeSessionCache',
-  'readSessionCache',
-  'sessionFingerprint',
-  'fetchSession',
-  'warmSession',
-  'prefetchMany',
-  'forgetSessionIfChanged',
-  'loadSession',
-];
-
-// Fake /sessions/<id> endpoint: records which chat was asked for and answers after 5 ms with a
-// deep copy of whatever the test placed in `serverChats`.
-function makeSessionFetch(log) {
-  return (url) => {
-    const chatId = decodeURIComponent(url.split('/')[2].split('?')[0]);
-    log.requested.push(chatId);
-    const reply = () => JSON.parse(JSON.stringify(log.serverChats[chatId]));
-    return new Promise((resolve) =>
-      setTimeout(() => resolve({ json: () => Promise.resolve(reply()) }), 5),
-    );
-  };
-}
-
-function buildAppSandbox(overrides) {
-  const log = { requested: [], painted: [], serverChats: {} };
-  const pageGlobals = {
-    MSGS_PER_PAGE: 30,
-    activeSid: null,
-    chatLog: [],
-    talkMode: false,
-    openCounter: 0,
-    currentBrainPath: () => 'b',
-    stopHandsFree() {},
-    dropOldSessionWork() {},
-    ignoreError() {},
-    Date,
-    Map,
-    JSON,
-    Promise,
-    encodeURIComponent,
-    setTimeout,
-    clearTimeout,
-    OPEN_SLOW_MS: 8000,
-    clearOpenNotice() {},
-    // The "slow / failed to open" notice has its own test: test_chat_open_notice.js
-    showOpenNoticeLine() {},
-    navigator: {},
-    fetch: makeSessionFetch(log),
-  };
-  const sandbox = Object.assign(pageGlobals, overrides || {});
-  vm.createContext(sandbox);
-
-  for (const name of APP_CONSTANTS) vm.runInContext(extractConstAsVar(name), sandbox);
-  vm.runInContext(
-    'var openedSnapshot = null; var keptChatsPromise = null; var warmingUp = false;',
-    sandbox,
-  );
-  for (const name of APP_FUNCTIONS) vm.runInContext(extractFunction(name), sandbox);
-
-  // Stand-in for the real painter: note what was drawn and update the "open chat" state the
-  // way app.js does after a paint.
-  sandbox.repaintSession = (id, sess, ticket, capNhat) => {
-    log.painted.push({ id, n: sess.messages.length, capNhat });
-    sandbox.activeSid = id;
-    sandbox.chatLog = sess.messages.slice();
-    vm.runInContext('openedSnapshot = { id: activeSid, len: chatLog.length };', sandbox);
-  };
-  return { sandbox, log };
-}
-
-const assistantMessage = (n) => ({
-  id: n,
-  role: 'assistant',
-  content: 'x' + n,
-  content_sha: 's' + n,
-  ts: n,
-});
-
-const chatWith = (...messageNumbers) => ({
-  brain: 'b',
+// Section 2: the chat pane, joined by the real chat-wiring.js to a stand-in store.
+const noCopies = { visit() {}, forget() {} };
+const chatOf = (sid, count) => ({
+  id: sid,
+  title: 'x',
+  brain: 'brain',
   has_more: false,
-  messages: messageNumbers.map(assistantMessage),
+  messages: Array.from({ length: count }, (_, i) => ({
+    id: i + 1,
+    role: i % 2 ? 'assistant' : 'user',
+    content: (i % 2 ? 'đáp ' : 'hỏi ') + (i + 1),
+    ts: 1000 + i,
+  })),
 });
 
 async function testStoredChats() {
-  check(
-    'room for 50 chats, kept for a week instead of five minutes',
-    /^const SESSION_CACHE_LIMIT = 50;$/m.test(appSource) &&
-      /^const SESSION_CACHE_AGE = 7 \* 24 \* 3600 \* 1000;$/m.test(appSource),
-  );
-  check(
-    'each fresh copy is saved into the store',
-    /window\.NaotaChatCache\.put\(sessId, session, stamp\)/.test(appSource),
-  );
-  check(
-    'the store is loaded a single time on start',
-    /window\.NaotaChatCache\.all\(\)\s*\.then/.test(appSource),
-  );
-
-  // Just after a reload the stored copy comes out of IndexedDB before the server replies,
-  // and it should be painted the moment it arrives.
-  const { sandbox, log } = buildAppSandbox();
-  log.serverChats.A = chatWith(1, 2);
+  const HOUR = 3600e3;
+  const log = [];
   let finishLoadingStore;
-  sandbox.keptChatsPromise = new Promise((resolve) => {
-    finishLoadingStore = resolve;
-  });
-  const openingA = sandbox.loadSession('A');
+  const store = {
+    all: () => {
+      log.push('all');
+      return new Promise((resolve) => { finishLoadingStore = resolve; });
+    },
+    put: async (id, sess, at) => { log.push(['put', id, sess.messages.length, at]); },
+    del: async () => {},
+    clear: async () => { log.push('clear'); },
+  };
+  const tab = await wiredTab({ use: ['store', 'misc'], parts: { NaotaChatCache: store, NaotaFetchGop: noCopies } });
+  const { server } = tab;
+  server.seed('a', 4);
+  server.delay = 330; // a tunnel
+  tab.win.NaotaSessions.open('a');
+  await tab.tick(0);
   check(
     'the server request goes out first, without waiting for the store',
-    log.requested.join() === 'A',
+    server.asked('/sessions/a').length === 1 && tab.lines().length === 0,
   );
-
-  const oneHourAgo = Date.now() - 3600e3;
-  sandbox.sessionCache.set('A', { sess: chatWith(1, 2), at: oneHourAgo });
-  finishLoadingStore();
-  await nextTurn();
-  await nextTurn();
-  check(
-    'the stored chat is painted once loaded, ahead of the server reply',
-    log.painted.length === 1 && log.painted[0].n === 2,
-  );
-  await openingA;
-  check('a server reply identical to the copy causes no repaint', log.painted.length === 1);
-
-  // Copies used to expire after five minutes; an hour-old one must still be painted first,
-  // then corrected by the newer reply.
-  log.serverChats.B = chatWith(3, 4);
-  sandbox.sessionCache.set('B', { sess: chatWith(3), at: Date.now() - 3600e3 });
-  log.painted.length = 0;
-  await sandbox.loadSession('B');
-  const [firstPaint, secondPaint] = log.painted;
-  check(
-    'an hour-old copy paints immediately, then the newer reply paints once more',
-    log.painted.length === 2 &&
-      firstPaint.n === 1 &&
-      secondPaint.n === 2 &&
-      secondPaint.capNhat === true,
-  );
-
-  check(
-    'a chat that finished answering off screen gets its copy reloaded',
-    /pkt\.type === 'turn_saved' && chatId && chatId !== activeSid && sessionCache\.has\(chatId\)\)\s*fetchSession\(chatId\)/.test(
-      appSource,
-    ),
-  );
+  // An hour old and one answer behind: it used to count as expired after five minutes.
+  finishLoadingStore([{ id: 'a', sess: chatOf('a', 3), at: tab.clock.now() - HOUR }]);
+  await tab.tick(10);
+  check('an hour-old copy is painted once loaded, ahead of the server reply', tab.lines().length === 3);
+  await tab.tick(400);
+  check('...then corrected by the newer reply', tab.lines().join() === 'hỏi 1,đáp 2,hỏi 3,đáp 4', tab.lines());
+  const saved = log.filter((entry) => entry[0] === 'put').pop();
+  check('each fresh copy is saved into the store', !!saved && saved[1] === 'a' && saved[2] === 4 && saved[3] > 0, saved);
+  check('the store is loaded a single time on start', log.filter((entry) => entry === 'all').length === 1);
+  await tab.app.forget();
+  check('signing out empties the store', log[log.length - 1] === 'clear');
 }
 
 async function testPreloading() {
-  const historyIds = ['a', 'b', 'c', 'd', 'e', 'f', 'g', 'h', 'i', 'j'];
-  const { sandbox, log } = buildAppSandbox({ requestIdleCallback: (fn) => setTimeout(fn, 0) });
-  for (const id of historyIds) log.serverChats[id] = chatWith(1);
-
-  // 'a' is the chat on screen and 'b' already has a fresh copy, so both should be skipped.
-  sandbox.activeSid = 'a';
-  sandbox.sessionCache.set('b', { sess: log.serverChats.b, at: Date.now() });
-  sandbox.prefetchMany(historyIds);
-  await nextTurn();
-  check('preloading asks for one chat at a time', log.requested.length === 1);
-
-  for (let round = 0; round < 40; round++) await sleep(6);
-  check(
-    'it passes over the open chat and fresh copies, and stops after 8',
-    log.requested.join() === 'c,d,e,f,g,h,i,j',
-    log.requested,
-  );
-
-  const dataSaver = buildAppSandbox({ navigator: { connection: { saveData: true } } });
-  dataSaver.sandbox.prefetchMany(['x', 'y']);
-  await nextTurn();
-  check(
-    'nothing is preloaded when the browser asks to save data',
-    dataSaver.log.requested.length === 0,
-  );
+  const tab = await wiredTab();
+  const ids = ['a', 'b', 'c', 'd'];
+  ids.forEach((id) => tab.server.seed(id, 2));
+  await tab.win.NaotaSessions.open('a');
+  const asked = () => ids.slice(1).map((id) => tab.server.asked('/sessions/' + id).length).join();
+  tab.server.delay = 300;
+  tab.win.NaotaSessions.prefetchMany(ids);
+  await tab.tick(100);
+  check('preloading asks for one chat at a time', asked() === '1,0,0', asked());
+  await tab.tick(2000);
+  check('...until the list is done, passing over the open chat', asked() === '1,1,1', asked());
+  check('and nothing on screen moves', tab.sid() === 'a');
 
   const sessionsUi = readRepoFile('dashboard/sessions-ui.js');
   check(
-    'the history list preloads its top 8 chats',
+    'the history list hands over its top chats',
     /const api = sessionsApi\(\);\s*if \(api && api\.prefetchMany\)\s*attempt\(\(\) => api\.prefetchMany\(rows\.slice\(0, 8\)/.test(
       sessionsUi,
-    ) &&
-      /const sessionsApi = \(\) => window\.NaotaSessions;/.test(sessionsUi) &&
-      /prefetchMany: prefetchMany/.test(appSource),
+    ) && /const sessionsApi = \(\) => window\.NaotaSessions;/.test(sessionsUi),
   );
+}
+
+async function testTurnEnd() {
+  let forgotten = 0;
+  const tab = await wiredTab({
+    use: ['misc'],
+    parts: { NaotaFetchGop: { visit() {}, forget: () => { forgotten += 1; } } },
+  });
+  await tab.send('chào');
+  check('nothing is thrown away while a turn runs', forgotten === 0);
+  tab.server.answer(tab.sid(), 'dạ');
+  await tab.tick(10);
+  check('the page copies are thrown away when a chat turn ends', forgotten > 0);
 }
 
 // Section 3: fetch-gop.js, answering page reads from the previous visit.
@@ -430,13 +297,7 @@ async function testPageCopies() {
   );
 
   gop.forget();
-  check(
-    'forget() exists and runs when a chat turn ends',
-    typeof gop.forget === 'function' &&
-      /pkt\.type === 'turn_done'\) \{[\s\S]{0,3000}window\.NaotaFetchGop\.forget\(\);[\s\S]{0,40}announceSessions\(\);/.test(
-        appSource,
-      ),
-  );
+  check('forget() exists', typeof gop.forget === 'function');
 }
 
 // Section 4: how console.js and index.html hook all this up.
@@ -484,8 +345,8 @@ function testWiring() {
       /\[['"]click['"], ['"]keydown['"], ['"]input['"], ['"]change['"]\]/.test(consoleSource),
   );
   check(
-    'signing out empties the chat store',
-    /await fetch\(['"]\/auth\/logout['"][\s\S]{0,300}window\.NaotaChatCache\.clear\(\)/.test(
+    'signing out forgets every chat this browser kept',
+    /await fetch\(['"]\/auth\/logout['"][\s\S]{0,400}await window\.NaotaChatFrame\.forget\(\)/.test(
       consoleSource,
     ),
   );
@@ -509,6 +370,7 @@ async function main() {
   await testChatStore();
   await testStoredChats();
   await testPreloading();
+  await testTurnEnd();
   await testPageCopies();
   testWiring();
 }

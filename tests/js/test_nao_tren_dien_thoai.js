@@ -182,12 +182,8 @@ check(
       mobileChatJs,
     ),
 );
-check(
-  'CANARY: sending while maximized restores the chat (otherwise the reply is never seen)',
-  /document\.body\.classList\.contains\('brain-max'\)[\s\S]{0,260}getElementById\('brainMaxBtn'\)\.click\(\)/.test(
-    appJs,
-  ),
-);
+// Sending while maximized restores the chat (otherwise the reply is never seen):
+// test_chat_sending.js, 'sending folds the big brain map on a phone'.
 
 // ---- 7. asset versions are bumped, or already open phones keep the old files ----
 for (const asset of ['style.css', 'console.css', 'app.js', 'graph.js', 'mobile-chat.js']) {

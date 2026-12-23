@@ -14,8 +14,9 @@
    - workspace.js openChat: when the open hangs, the slow-open error with its Retry appears after
      OPEN_WAIT_MS; if the open completes later anyway, the input unlocks and the error goes away.
    - A merely slow open stays quiet: no error while fetch-gop.js is still retrying (its
-     reconnect band is showing), the Naota Core POST is aborted after CORE_SESSION_WAIT_MS, and
-     app.js does not hand a request stuck in flight to the Retry that follows.
+     reconnect band is showing), the Naota Core POST is aborted after CORE_SESSION_WAIT_MS.
+     (A request stuck in flight is not handed to the Retry that follows: test_chat_reopen.js, "5 a
+     background answer ... a hanging question is not reused".)
    - freshness.js: the first page of a new version deletes the "naota.batch.*" lists saved by
      the previous version (a hard reload does not clear localStorage) and leaves every other key. */
 const fs = require('fs');
@@ -241,47 +242,6 @@ async function checkOpenTimeouts() {
   }
 }
 
-// ---------- app.js: a stuck load is not reused by Retry ----------
-function checkStuckLoadIsReplaced() {
-  const appJs = readRepoFile('dashboard/app.js');
-  const declAt = appJs.indexOf('function fetchSession(');
-  const lineStart = appJs.lastIndexOf('\n', declAt) + 1;
-  const bodyEnd = appJs.indexOf('\n}', declAt) + 2;
-  const loaderSource = appJs.slice(lineStart, bodyEnd);
-
-  let fakeNow = 1000000;
-  let requestCount = 0;
-  const sandbox = {
-    sessionLoads: new Map(),
-    sessionUrl: (id) => '/sessions/' + id,
-    writeSessionCache() {},
-    Date: { now: () => fakeNow },
-    fetch: () => {
-      requestCount += 1;
-      return neverSettles();
-    },
-  };
-  vm.createContext(sandbox);
-  vm.runInContext(loaderSource, sandbox);
-
-  const first = sandbox.fetchSession('s1');
-  const sameMoment = sandbox.fetchSession('s1');
-  expect(
-    'two simultaneous loads of a chat reuse one request',
-    first === sameMoment && requestCount === 1,
-    requestCount,
-  );
-
-  fakeNow += 11 * 1000;
-  const afterStall = sandbox.fetchSession('s1');
-  expect(
-    'a load hanging for over 10 s is replaced, not handed out again',
-    afterStall !== first && requestCount === 2,
-    requestCount,
-  );
-  expect('the replacement is what stays in flight', sandbox.sessionLoads.get('s1') === afterStall);
-}
-
 // ---------- freshness.js: a new version forgets old batch lists ----------
 
 // Runs freshness.js once as if a page of `version` were loading, with `saved` as localStorage.
@@ -384,7 +344,6 @@ function checkVersionDropsBatchLists() {
     'dashboard/freshness.js',
     'dashboard/workspace.js',
     'dashboard/fetch-gop.js',
-    'dashboard/app.js',
     'tests/js/test_partner_chat_open_guard.js',
   ];
   for (const relPath of filesWithoutDashes) {
@@ -395,7 +354,6 @@ function checkVersionDropsBatchLists() {
 
 async function main() {
   await checkOpenTimeouts();
-  checkStuckLoadIsReplaced();
   checkVersionDropsBatchLists();
   if (failedLabels.length) {
     console.log('\nFAIL - test_partner_chat_open_guard: ' + failedLabels.length);

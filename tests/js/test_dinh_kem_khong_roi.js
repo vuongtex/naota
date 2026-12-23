@@ -18,14 +18,16 @@
       openStoredSession cut that block off and rebuilt the bubble with no attachments. Now the
       file list is read back from the block itself (readAttachments, formerly docDinhKem).
 
-   Part 1 below runs the real readAttachments taken from the source, because a parsing slip like this
-   does not show up when you only read the code. */
+   Reading the block back and waiting for the upload are held by test_chat_reopen.js ("ex.7 8 files of
+   a stored message") and test_chat_races.js ("M16"). This file runs the two details those leave out:
+   what the postponed send carries along, and when the hint under the files goes away. */
 const fs = require('fs');
 const path = require('path');
+const { openTab } = require('./chat_frame_kit.js');
 
 const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (name) => fs.readFileSync(path.join(dashboardDir, name), 'utf8');
-const appJs = readDashboard('app.js');
+const trayJs = readDashboard('attach-tray.js');
 const styleCss = readDashboard('style.css');
 const indexHtml = readDashboard('index.html');
 const viStrings = JSON.parse(readDashboard(path.join('i18n', 'vi.json')));
@@ -38,173 +40,71 @@ function check(label, passed, detail) {
   if (!passed) failed.push(label);
 }
 
-// Text of a top-level function in app.js, from its header up to (not including) the closing
-// "\n}\n". Missing functions give an empty-ish slice so the checks fail instead of crashing.
-function functionText(header) {
-  const start = appJs.indexOf(header);
-  return appJs.slice(start, appJs.indexOf('\n}\n', start));
+// ---------------------------------------------------------------------------------------------
+// 1. The Run button of a workflow while a file is still going up, and the hint line
+// ---------------------------------------------------------------------------------------------
+async function checkTray() {
+  const uploads = [];
+  const tab = await openTab({
+    hosts: { upload: { send: () => new Promise((done) => uploads.push(done)) } },
+  });
+  const saved = (name) => ({
+    answered: true,
+    status: 200,
+    body: { ok: true, staged: '/tam/' + name, name, kind: 'file', size: 3 },
+  });
+  const file = (name) => ({ name, type: '', size: 3 });
+  const hint = () => tab.$('attachBar').querySelectorAll('.dinh-ghi').map((el) => el.textContent).join();
+
+  tab.win.NaotaAttach.upload(file('gia.xlsx'));
+  tab.win.NaotaSend('/workflow chay', { wfRun: true });
+  tab.win.NaotaSend('/workflow chay', { wfRun: true });
+  await tab.tick(0);
+  check('nothing leaves while the file is still going up', tab.messages().length === 0);
+  await tab.tick(600);
+  uploads[0](saved('gia.xlsx'));
+  await tab.tick(10);
+  const [first] = tab.messages();
+  check('two presses are one message once it is up', tab.messages().length === 1, String(tab.messages().length));
+  check(
+    'the postponed send keeps what the button asked for (wfRun)',
+    !!first && first.wf_run === true && first.message.includes('- /tam/gia.xlsx'),
+  );
+  tab.server.answer(tab.sid(), 'xong');
+  await tab.tick(10);
+
+  tab.win.NaotaAttach.upload(file('nhanh.txt'));
+  tab.win.NaotaSend('Tuần này'); // an answer button, pressed just before the file is up
+  await tab.tick(100);
+  uploads[1](saved('nhanh.txt'));
+  await tab.tick(10);
+  check(
+    'a button pressed right before the upload ends is not taken for a double click and lost',
+    tab.messages().length === 2 && tab.messages()[1].message.endsWith('Tuần này'),
+    tab.messages().length + ' sent, box: ' + JSON.stringify(tab.box()),
+  );
+  tab.server.answer(tab.sid(), 'xong');
+  await tab.tick(10);
+  tab.cx.tray.take(); // whatever became of it, the next step starts with an empty tray
+
+  tab.win.NaotaAttach.upload(file('hong.pdf'));
+  await tab.tick(0);
+  uploads[2]({ answered: false, failure: 'offline' });
+  await tab.send('đọc giúp');
+  check('a failed upload blocks the send and says so', hint() === 'app.att_failed_send' && tab.box() === 'đọc giúp', hint());
+  tab.win.NaotaAttach.upload(file('khac.pdf'));
+  await tab.tick(0);
+  check('uploading a new file clears the old hint', hint() === '', hint());
+  uploads[3](saved('khac.pdf'));
+  await tab.send('đọc giúp');
+  tab.$('attachBar').querySelectorAll('.dinh-the.loi .the-x')[0].click();
+  check('removing the broken file clears it too', hint() === '', hint());
+  await tab.send('đọc giúp');
+  check('and then the message goes, with the file that worked', tab.messages().pop().message.includes('- /tam/khac.pdf'));
 }
 
-// readAttachments (formerly docDinhKem) relies on two constants declared right above it, so both
-// declarations come along.
-function loadAttachmentParser() {
-  const header = 'function readAttachments(';
-  if (appJs.indexOf(header) < 0) throw new Error('không thấy hàm readAttachments trong app.js');
-  const firstMatch = (re) => (appJs.match(re) || [''])[0];
-  const constants = [
-    firstMatch(/const CONTEXT_BLOCKS = \[[^\]]*\];/),
-    firstMatch(/const IMAGE_EXT_RE = [^\n]*;/),
-  ].join('\n');
-  const source = constants + '\n' + functionText(header) + '\n}\n' + '\nreturn { readAttachments };';
-  return new Function(source)().readAttachments;
-}
-const parseAttachments = loadAttachmentParser();
-
 // ---------------------------------------------------------------------------------------------
-// 1. Reopening a chat: attachments come back from the stored context block
-// ---------------------------------------------------------------------------------------------
-const imageMessage = [
-  '[File đính kèm để ĐỌC (đường dẫn):\n- /root/.naota/upload/anh-san-pham.png\n',
-  'Mặc định: chỉ đọc file rồi trả lời, KHÔNG tự lưu đi đâu.\n',
-  'CHỈ khi user yêu cầu rõ thì mới: chuyển thành .md lưu vào Sources="/x/Sources", kèm frontmatter source.]\n\n',
-  'ảnh này là gì?',
-].join('');
-let parsed = parseAttachments(imageMessage);
-let shown = JSON.stringify(parsed);
-const [image] = parsed;
-check('exactly one file is read from the attachment block', parsed.length === 1, shown);
-check('the name is the last part of the path', image && image.name === 'anh-san-pham.png', shown);
-check('a .png file is of kind image', image && image.kind === 'image', shown);
-check(
-  'the url points at /upload/raw?name=<name>, the same url /upload returned',
-  image && image.url === '/upload/raw?name=anh-san-pham.png',
-  shown,
-);
-check("the 'Mặc định:' and 'CHỈ khi...' lines are NOT taken for files", parsed.length === 1);
-
-const twoFileMessage = [
-  '[File đính kèm để ĐỌC (đường dẫn):\n- C:\\Users\\lan\\.naota\\upload\\van-ban-dan-124933.txt\n',
-  '- /root/.naota/upload/bao cao.pdf\nMặc định: chỉ đọc.]\n\nlên outline chi tiết cho tôi',
-].join('');
-parsed = parseAttachments(twoFileMessage);
-shown = JSON.stringify(parsed);
-const [textFile, pdfFile] = parsed;
-check('several files: both are read', parsed.length === 2, shown);
-check(
-  'a Windows path (backslashes) still yields the right name',
-  textFile && textFile.name === 'van-ban-dan-124933.txt',
-  shown,
-);
-check('a .txt file is of kind file, not image', textFile && textFile.kind === 'file', shown);
-check(
-  'a space in the name is encoded in the url',
-  pdfFile && pdfFile.url === '/upload/raw?name=bao%20cao.pdf',
-  shown,
-);
-
-// A pinned-file block (file open in the editor) can sit before the attachment block.
-const pinnedMessage = [
-  '[FILE ĐANG MỞ trong trình sửa của Naota: /brain/wiki/a.md\nĐọc nó trước khi trả lời.]\n\n',
-  '[File đính kèm (đường dẫn), Sources="/x/Sources", Attachments="/x/attachments":\n- /tmp/up/hinh.jpg]\n\n',
-  '/notes lưu lại',
-].join('');
-parsed = parseAttachments(pinnedMessage);
-shown = JSON.stringify(parsed);
-check(
-  'a pinned-file block in front does not hide the attachment block behind it',
-  parsed.length === 1 && parsed[0].name === 'hinh.jpg',
-  shown,
-);
-check(
-  'the pinned file is NOT read as an attachment',
-  !parsed.some((att) => /a\.md/.test(att.name)),
-  shown,
-);
-check(
-  'the skill-command variant of the block (/notes) is read too',
-  parsed[0] && parsed[0].kind === 'image',
-);
-
-check('a plain message without a block gives nothing', parseAttachments('chào Naota').length === 0);
-check(
-  'null and undefined give nothing and do not throw',
-  parseAttachments(null).length === 0 && parseAttachments(undefined).length === 0,
-);
-check(
-  'a block that never closes gives nothing rather than a guess',
-  parseAttachments('[File đính kèm để ĐỌC:\n- /x/y.png\nkhông có dấu đóng').length === 0,
-);
-
-// The real caller is drawStoredMsg: it rebuilds ONE stored message and is shared by opening a chat
-// and by scrolling up to load older messages, so checking it covers both paths. It must pass
-// the parsed list to the bubble and to the saved convo entry.
-const rebuildBody = functionText('function drawStoredMsg(');
-check(
-  'rebuilding an old message parses attachments with readAttachments',
-  /readAttachments\(msg\.content/.test(rebuildBody),
-);
-check(
-  'and hands them to appendUserMessage instead of an empty array',
-  /appendUserMessage\(cleanText, parsedAtts, timeMs[,)]/.test(rebuildBody) &&
-    !/appendUserMessage\(cleanText, \[\], timeMs\)/.test(rebuildBody),
-);
-check(
-  'the saved convo entry keeps the attachments too (survives the next F5)',
-  // Extra fields (message id, assistant emoji) may follow the attachments.
-  /const record = \{\s*role: 'user',\s*text: cleanText,\s*atts: parsedAtts,\s*ts: timeMs,\s*voice_metadata: msg\.voice_metadata[\s,]/.test(
-    rebuildBody,
-  ),
-);
-
-// ---------------------------------------------------------------------------------------------
-// 2. Early Enter: wait for the upload, never send without the file
-// ---------------------------------------------------------------------------------------------
-const sendBody = functionText('function sendMessage(');
-check(
-  'sendMessage notices files still uploading (item.uploading)',
-  /filter\(\(item\) => item\.uploading\)/.test(sendBody),
-);
-// The retry must carry opts along: the postponed send is the same user action, so the wfRun flag
-// (the Run button on the Team page) must survive. Losing it makes the server treat the
-// workflow command as a hand-typed message and guess at it again.
-check(
-  'while uploading it WAITS (Promise.all over item.xong) and then calls sendMessage again',
-  /Promise\.all\(stillUploading\.map\(\(item\) => item\.xong/.test(sendBody) &&
-    /sendMessage\(txt, options\)/.test(sendBody),
-);
-check(
-  'only ONE wait is queued (two Enters do not send twice)',
-  /if \(!uploadWait\)/.test(sendBody),
-);
-check(
-  'while waiting the user is told why the message has not gone yet',
-  /showActivity\(escapeHtml\(window\.t\('app\.att_wait_send'\)\)\)/.test(sendBody),
-);
-check(
-  'a FAILED upload blocks the send and says so',
-  /some\(\(item\) => !item\.uploading && !item\.path\)/.test(sendBody) && /app\.att_failed_send/.test(sendBody),
-);
-// Both gates must come BEFORE the item.path filter, or the unfinished file is already gone.
-check(
-  "the 'still uploading' gate comes before the item.path filter",
-  sendBody.indexOf('item.uploading') < sendBody.indexOf('filter((item) => item.path)'),
-);
-
-// sendFile (formerly uploadFile) promises "done" and keeps that promise on every branch (success, HTTP error,
-// network error, timeout).
-const uploadBody = functionText('async function sendFile(');
-check('sendFile (formerly uploadFile) sets the attEntry.xong promise', /attEntry\.xong = new Promise/.test(uploadBody));
-check(
-  'the promise resolves in finally (a failure still finishes, Enter never hangs)',
-  /finally \{[\s\S]*doneCb\(\)/.test(uploadBody),
-);
-check(
-  'finally also clears the uploading flag so the wait gate cannot stick',
-  /finally \{[\s\S]*attEntry\.uploading = false/.test(uploadBody),
-);
-
-// ---------------------------------------------------------------------------------------------
-// 3. Interface strings, CSS, cache busting
+// 2. Interface strings, CSS, cache busting
 // ---------------------------------------------------------------------------------------------
 const hasText = (table, key) => typeof table[key] === 'string' && table[key].length > 0;
 for (const key of ['app.att_wait_send', 'app.att_failed_send']) {
@@ -213,11 +113,7 @@ for (const key of ['app.att_wait_send', 'app.att_failed_send']) {
 }
 check(
   'the attachment bar can draw a hint line (.dinh-ghi)',
-  /className = 'dinh-ghi'/.test(appJs) && /\.dinh-ghi\b/.test(styleCss),
-);
-check(
-  'removing a file or uploading a new one clears the old hint',
-  (appJs.match(/attachmentNote = '';/g) || []).length >= 3,
+  /div\.dinh-ghi/.test(trayJs) && /\.dinh-ghi\b/.test(styleCss),
 );
 check(
   'index.html bumps app.js so browsers drop the old copy',
@@ -225,9 +121,13 @@ check(
   (indexHtml.match(/app\.js\?v=\d+/) || [])[0],
 );
 
-console.log();
-if (failed.length) {
-  console.log('FAIL ' + failed.length + ': ' + failed.join('; '));
-  process.exit(1);
-}
-console.log('OK - test_dinh_kem_khong_roi: tất cả pass');
+checkTray()
+  .catch((err) => check('the chat pane ran', false, String((err && err.stack) || err)))
+  .then(() => {
+    console.log();
+    if (failed.length) {
+      console.log('FAIL ' + failed.length + ': ' + failed.join('; '));
+      process.exit(1);
+    }
+    console.log('OK - test_dinh_kem_khong_roi: tất cả pass');
+  });

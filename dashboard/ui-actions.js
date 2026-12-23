@@ -166,7 +166,7 @@
 		const chatArea = document.getElementById('chatArea');
 		if (scope !== 'chat') {
 			const page = pageScroller();
-			// Trang "Trò chuyện" đặt chính #chatArea vào khung nội dung (chat-zoom.js), nên khung
+			// Trang "Trò chuyện" đặt chính #chatArea vào khung nội dung (chat-frame.js), nên khung
 			// vừa tìm có thể chính là khung chat: gọi đúng tên của nó.
 			if (page) return [page, tw(page === chatArea ? 'ui.scroll_chat' : 'ui.scroll_page')];
 		}

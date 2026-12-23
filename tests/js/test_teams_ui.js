@@ -17,7 +17,6 @@ const consoleJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.js'), 'u
 const indexHtml = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
 const toolsCss = fs.readFileSync(path.join(ROOT, 'dashboard', 'message-tools.css'), 'utf8');
-const appJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
 const teamsJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'teams.js'), 'utf8');
 
 let fails = 0;
@@ -532,10 +531,7 @@ check(
 );
 // teams.js nạp chậm qua nap-cham.js (khối naota-lazy), không còn là thẻ <script>.
 check('index.html nạp teams.js', coNap('teams.js', indexHtml));
-check(
-  'app.js chuyển gói team_message, team_state thành sự kiện trang',
-  appJs.includes("'team_message'") && appJs.includes('naota:team-event'),
-);
+// Gói team_message, team_state thành sự kiện trang: test_team_chat_0142.js, 'khung chat chuyển mọi gói team_*'.
 // nhóm đang mở bị xoá (công cụ naota_team hay tab khác): khung chat đóng về trống, báo bằng chữ, không giữ nhóm ma.
 check(
   'nhóm đang mở bị xoá: gói team_state deleted và GET nhóm 404 đều đóng khung qua closeGone',

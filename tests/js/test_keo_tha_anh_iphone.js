@@ -2,16 +2,17 @@
 
    Đã gặp: kéo ảnh chụp màn hình (ảnh nhỏ ở góc) vào ô chat, chip hiện ảnh, bấm gửi thì lỗi. Lý do: iPhone chỉ cho
    đọc file kéo thả khi sự kiện thả còn đang chạy. Naota cũ chỉ giữ tham chiếu File, tới lúc tải lên mới đọc thì
-   quyền đã hết. Bản sửa: chupFile() đọc ngay trong sự kiện và gói bản sao lại thành File mới; file 0 byte thì báo
-   luôn trên chip.
+   quyền đã hết. Bản sửa: attach-tray.js đọc ngay trong sự kiện
+   và gói bản sao lại thành File mới; file 0 byte thì báo luôn trên chip. Đường thả thường do
+   test_chat_composer.js giữ ("3 dropping"); ở đây là iPhone thật và những file khó đọc.
 
    Chạy:  node tests/js/test_keo_tha_anh_iphone.js
    Lưu ý: không dùng dấu gạch dài em dash. */
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { openTab, Event } = require('./chat_frame_kit.js');
 const root = path.join(__dirname, '..', '..');
-const app = fs.readFileSync(path.join(root, 'dashboard', 'app.js'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(root, 'dashboard', 'i18n', 'en.json'), 'utf8'));
 
@@ -21,23 +22,6 @@ function check(name, cond) {
   if (!cond) fails.push(name);
 }
 
-// ---- 1. Dây nối ----
-check(
-  'thả file: chụp bản sao NGAY rồi mới tải lên',
-  /\[\.\.\.ev\.dataTransfer\.files\]\s*\.map\(snapshotFile\)\s*\.forEach\(\(prog\) => prog\.then\(\(fileObj\) => sendFile\(fileObj\)\)\);/.test(
-    app,
-  ),
-);
-check(
-  'dán ảnh cũng chép ngay',
-  /if \(fileObj\) \{\s*snapshotFile\(fileObj\)\.then\(sendFile\);\s*ev\.preventDefault\(\);\s*\}/.test(app),
-);
-check(
-  'file 0 byte báo lỗi ngay trên chip, không gửi lên máy chủ',
-  /if \(!upFile\.size\) \{[\s\S]{0,120}attEntry\.loi = true;\s*attEntry\.statusText = window\.t\('app\.att_empty'\);/.test(
-    app,
-  ),
-);
 check(
   'có chữ báo file rỗng (vi/en), không em dash',
   typeof vi['app.att_empty'] === 'string' &&
@@ -45,87 +29,56 @@ check(
     !new RegExp(String.fromCharCode(0x2014)).test(vi['app.att_empty'] + en['app.att_empty']),
 );
 
-// ---- 2. Chạy thật chupFile lấy từ nguồn ----
-const src = (app.match(/function snapshotFile\(fileObj\) \{[\s\S]*?\n\}/) || [''])[0];
-check('nhấc được hàm snapshotFile (tên cũ chupFile)', src.length > 0);
-const chupFile = new Function('File', 'Promise', 'Date', src + '\nreturn snapshotFile;')(
-  class {
-    constructor(parts, name, opts) {
-      this.parts = parts;
-      this.name = name;
-      this.type = opts.type;
-      this.lastModified = opts.lastModified;
-      this.size = parts[0].byteLength;
-    }
-  },
-  Promise,
-  Date,
-);
-
 (async () => {
-  // Giả lập file kéo thả của iPhone: chỉ đọc được khi gọi arrayBuffer() trước lúc sự kiện kết thúc.
-  let trongSuKien = true,
-    goiLuc = null;
+  const jobs = [];
+  const tab = await openTab({
+    hosts: { upload: { send: async (job) => { jobs.push(job); return { answered: false, failure: 'offline' }; } } },
+  });
   const buf = new Uint8Array([137, 80, 78, 71]).buffer;
-  const fileThat = {
-    name: 'IMG_0001.PNG',
-    type: 'image/png',
-    lastModified: 5,
-    size: 4,
-    arrayBuffer() {
-      goiLuc = trongSuKien;
-      return trongSuKien ? Promise.resolve(buf) : Promise.reject(new Error('NotReadableError'));
-    },
-  };
-  const p = chupFile(fileThat);
-  trongSuKien = false; // sự kiện thả kết thúc ngay sau lời gọi đồng bộ
-  const ban = await p;
-  check('đọc được bắt đầu ĐỒNG BỘ trong sự kiện thả', goiLuc === true);
-  check(
-    'trả File mới mang bản sao, giữ tên, kiểu, mốc giờ',
-    ban !== fileThat &&
-      ban.parts[0] === buf &&
-      ban.name === 'IMG_0001.PNG' &&
-      ban.type === 'image/png' &&
-      ban.lastModified === 5,
-  );
+  // Đưa một file vào khung chat; trả về file thật sự được tải lên (undefined: không tải).
+  async function give(type, file, onEventEnd) {
+    jobs.length = 0;
+    const data = { types: ['Files'], files: [file], getData: () => '' };
+    tab.area.dispatchEvent(new Event(type, { bubbles: true, clipboardData: data, dataTransfer: data }));
+    if (onEventEnd) onEventEnd();
+    await tab.tick(0);
+    return jobs[0] && jobs[0].file;
+  }
 
-  const hong = {
-    name: 'x.png',
-    type: 'image/png',
-    size: 4,
-    arrayBuffer() {
-      return Promise.reject(new Error('NotReadableError'));
-    },
-  };
+  // iPhone: chỉ đọc được khi gọi arrayBuffer() trước lúc sự kiện kết thúc.
+  for (const type of ['drop', 'paste']) {
+    let trongSuKien = true;
+    const that = {
+      name: 'IMG_0001.PNG',
+      type: 'image/png',
+      lastModified: 5,
+      size: 4,
+      arrayBuffer: () => (trongSuKien ? Promise.resolve(buf) : Promise.reject(new Error('NotReadableError'))),
+    };
+    const ban = await give(type, that, () => { trongSuKien = false; });
+    check(
+      'đọc ngay trong sự kiện, tải lên bản sao giữ tên, kiểu, mốc giờ (' + type + ')',
+      !!ban && ban !== that && ban.size === 4 && ban.name === 'IMG_0001.PNG' && ban.type === 'image/png' && ban.lastModified === 5,
+    );
+  }
+
+  const docRong = { name: 'x.png', type: 'image/png', size: 4, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) };
+  check('đọc ra 0 byte thì tải file gốc', (await give('drop', docRong)) === docRong);
+  const nem = { name: 'x.png', type: 'image/png', size: 4, arrayBuffer() { throw new Error('hỏng'); } };
+  check('đọc hỏng ngay lúc gọi thì tải file gốc, không ném lỗi', (await give('drop', nem)) === nem);
+  const cu = { name: 'x.png', type: 'image/png', size: 4 };
+  check('trình duyệt cũ không có arrayBuffer() thì vẫn tải file gốc', (await give('drop', cu)) === cu);
+
+  const rong = { name: 'rong.png', type: 'image/png', size: 0, arrayBuffer: () => Promise.resolve(new ArrayBuffer(0)) };
+  const len = await give('drop', rong);
+  const chip = tab.$('attachBar').querySelectorAll('.dinh-the').pop();
   check(
-    'đọc hỏng thì trả lại file gốc (hành vi cũ), không ném lỗi',
-    (await chupFile(hong)) === hong,
+    'file 0 byte báo lỗi ngay trên chip, không gửi lên máy chủ',
+    len === undefined && chip.classList.contains('loi') && chip.querySelector('.the-phu').textContent === 'app.att_empty',
   );
-  const rong = {
-    name: 'x.png',
-    type: 'image/png',
-    size: 0,
-    arrayBuffer() {
-      return Promise.resolve(new ArrayBuffer(0));
-    },
-  };
-  check('đọc ra 0 byte thì trả file gốc để chip báo file rỗng', (await chupFile(rong)) === rong);
-  const cu = { name: 'x.png', type: 'image/png', size: 4, arrayBuffer: undefined };
-  check('trình duyệt cũ không có arrayBuffer() thì vẫn trả file gốc', (await chupFile(cu)) === cu);
-  const khongTen = {
-    name: '',
-    type: '',
-    size: 4,
-    arrayBuffer() {
-      return Promise.resolve(buf);
-    },
-  };
-  const k = await chupFile(khongTen);
-  check(
-    'file không tên, không kiểu vẫn có tên và kiểu dùng được',
-    k.name === 'anh-keo-tha.png' && k.type === 'application/octet-stream',
-  );
+  const khongTen = { name: '', type: '', size: 4, lastModified: 5, arrayBuffer: () => Promise.resolve(buf) };
+  const k = await give('drop', khongTen);
+  check('file không tên, không kiểu vẫn có tên dùng được', !!k && k.name === 'file' && jobs[0].name === 'file');
 
   if (fails.length) {
     console.log('\nFAIL:', fails.length, fails);

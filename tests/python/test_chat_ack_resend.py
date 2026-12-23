@@ -7,16 +7,14 @@ user pressed Enter, saw the spinner, switched to another app, came back, and the
 was gone. The OS had killed the socket while the page still believed it was OPEN, so the message
 never arrived and the next resync rendered the chat without it.
 
-What this file holds in place:
+What this file holds in place (the page's half, holding a message until it is acked and resending
+it, is in tests/js/test_chat_races.js):
   1. Once the server has stored a message that carries a `client_msg_id`, it sends a `chat_ack`.
   2. If the same `client_msg_id` arrives a second time (the page resends it on its next socket),
      the ack is marked `dup` and no second turn is started.
-  3. The page keeps every typed message until it is acked, resends on `hello`, gives up on a
-     socket that never acks, and still shows a pending message when the chat is rebuilt from the
-     server.
 """
 
-from _paths import DASHBOARD  # noqa: F401 - the import also puts server/ on sys.path
+import _paths  # noqa: F401 - puts server/ on sys.path
 import asyncio, collections, functools, importlib.util, json, sys, time  # noqa: E401
 from types import SimpleNamespace
 
@@ -26,7 +24,6 @@ import main
 from chat_runtime import ChatRuntime
 from sessions import SessionStore
 
-APP_JS = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 FAKE_PROVIDER = ('openrouter', 'api', 'test-key', 'test-model')
 
 
@@ -212,38 +209,6 @@ async def test_message_without_id_is_unchanged(monkeypatch, tmp_path) -> None:
     # A page older than acks sends no id: it gets no ack back, yet the turn runs as before.
     assert not _acks(sock)
     assert await _wait(lambda: turn_finished(runtime, store, 's-old'))
-
-
-def js_function_body(name):
-    """Source of a top-level app.js function, from `function name(` up to its closing brace."""
-    head = APP_JS.index(f'function {name}(')
-    return APP_JS[head : APP_JS.index('\n}\n', head)]
-
-
-def test_page_holds_and_resends_until_ack() -> None:
-    send = js_function_body('sendMessage')
-    assert 'packet.client_msg_id = newSid();' in send and 'rememberUnacked(' in send
-    assert 'transmitUnacked(heldText)' in send and 'forgetUnacked(heldText.id)' in send
-    transmit = js_function_body('transmitUnacked')
-    assert 'discardDeadSocket()' in transmit and 'ACK_TIMEOUT_MS' in transmit
-
-    hello_at = APP_JS.index("if (pkt.type === 'hello') {")
-    on_hello = APP_JS[hello_at : APP_JS.index('flushOffline();', hello_at)]
-    # On hello the page restores running jobs first, then resends held messages, and only then
-    # clears the spinner.
-    assert (
-        on_hello.index('(pkt.running || []).forEach')
-        < on_hello.index('resendPending();')
-        < on_hello.index('clearActivity()')
-    )
-    assert "if (pkt.type === 'chat_ack') {\n\t\thandleChatAck(pkt);\n\t\treturn;\n\t}" in APP_JS
-    on_ack = js_function_body('handleChatAck')
-    assert 'forgetUnacked(obj.client_msg_id)' in on_ack and 'loadSession(chatId)' in on_ack
-    assert 'rebuildChatView(sessId, session)' in js_function_body('repaintSession')
-    assert 'paintUnacked(sessId, list);' in js_function_body('rebuildChatView')
-    assert 'unackedLate()' in js_function_body('resumeAfterSleep')
-    assert 'unackedList.filter((entry) => entry.sid !== chatId)' in js_function_body('stopTurn')
-    assert 'localStorage.setItem(PENDING_KEY' in js_function_body('persistUnacked')
 
 
 if __name__ == '__main__':

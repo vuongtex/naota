@@ -7,8 +7,9 @@ Three areas are covered:
   the other tabs;
 - loop_watch notices when the event loop freezes, keeps the stack that froze it, and notes a
   restart that followed a crash;
-- the source keeps the SDK option building off the loop and the page re-dials a handshake that
-  never leaves CONNECTING.
+- the source keeps the SDK option building off the loop.
+
+That the page re-dials a handshake stuck in CONNECTING is in tests/js/test_chat_sending.js.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
@@ -228,16 +229,6 @@ check(
 check(
     'startup launches the watchdog and serves /health/loop',
     'loop_watch.start(state_dir=' in main_source and '@app.get("/health/loop")' in main_source,
-)
-app_source = read_source('dashboard/app.js')
-check(
-    'the dashboard re-dials a socket still CONNECTING',
-    'SOCKET_OPEN_MS' in app_source
-    and 'openSocket.readyState === WebSocket.CONNECTING' in app_source,
-)
-check(
-    'the dashboard allows 20 seconds for a pong',
-    'SOCKET_PONG_MS = 20000' in app_source,
 )
 for watched_file in ('server/loop_watch.py', 'server/chat_runtime.py'):
     body = read_source(watched_file)

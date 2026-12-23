@@ -145,16 +145,17 @@ const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard/i18n/en.json'),
   check('lenh.*: chỗ điền {..} khớp giữa vi và en', lech.length === 0);
 }
 
-// ---- 4. Dấu nhận diện khối chỉ dẫn: JS, Python và app.js phải nói cùng một thứ ----
+// ---- 4. Dấu nhận diện khối chỉ dẫn: JS, Python và chat-blocks.js phải nói cùng một thứ ----
 {
   const py = fs.readFileSync(path.join(ROOT, 'server/lenh_he_thong.py'), 'utf8');
-  const app = fs.readFileSync(path.join(ROOT, 'dashboard/app.js'), 'utf8');
+  const blocks = require(path.join(ROOT, 'dashboard/chat-blocks.js'));
+  const markOf = (name) => (py.match(new RegExp(name + ' = [\'"](\\[[^\'"]+)[\'"]')) || [])[1];
   const ses = fs.readFileSync(path.join(ROOT, 'server/sessions.py'), 'utf8');
   check('Python: PLAN_MARK = [CHẾ ĐỘ KẾ HOẠCH:', /PLAN_MARK = ['"]\[CHẾ ĐỘ KẾ HOẠCH:['"]/.test(py));
   check('Python: GOAL_MARK = [MỤC TIÊU:', /GOAL_MARK = ['"]\[MỤC TIÊU:['"]/.test(py));
   check(
-    'app.js: bong bóng gỡ được khối /plan và /goal',
-    app.includes("'[CHẾ ĐỘ KẾ HOẠCH:'") && app.includes("'[MỤC TIÊU:'"),
+    'chat-blocks.js: bong bóng gỡ được khối /plan và /goal mà Python viết ra',
+    ['PLAN_MARK', 'GOAL_MARK'].every((name) => blocks.strip(`${markOf(name)} làm theo các bước sau]\n\nbán 10 áo`) === 'bán 10 áo'),
   );
   check(
     'sessions.py: tên hội thoại bóc được khối /plan và /goal',

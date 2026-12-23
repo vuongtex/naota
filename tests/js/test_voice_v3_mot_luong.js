@@ -18,6 +18,7 @@ const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 const app = read('dashboard/app.js'),
   html = read('dashboard/index.html');
 const vi = JSON.parse(read('dashboard/i18n/vi.json')),
@@ -38,22 +39,36 @@ check(
   'app.js dựng chunker từ NaotaVoiceChunker',
   /const voiceChunker = new window\.NaotaVoiceChunker\.Chunker\(\);/.test(app),
 );
-check(
-  'stream: đổ qua cum.push rồi docCum, bật đồng hồ',
-  /speakChunks\(voiceChunker\.push\(pkt\.content \|\| '', Date\.now\(\)\), run\);\s*\n\s*startChunkClock\(\);/.test(
-    app,
-  ),
-);
+// From here on the real app.js runs on the real chat pane (voice_app_kit.js): one word lasts 200 ms.
+const eq = assert.deepEqual;
+async function asked(words, o) {
+  const tab = await openVoiceTab(o);
+  await tab.call();
+  await tab.speak(words);
+  return { tab, sid: tab.sid(), server: tab.server };
+}
+const last = (list) => list[list.length - 1];
+
+test('chữ đổ về được đọc từng cụm trọn ý ngay khi còn đang viết, phần đuôi đọc nốt khi xong, mỗi chữ đúng một lần', async () => {
+  const { tab, sid, server } = await asked('kể đi');
+  const text = 'Tuần này shop bán được mười hai áo thun. Áo đen bán chạy nhất. Còn lại ba cái cỡ L';
+  for (const word of text.match(/\S+\s*/g)) { server.say(sid, word); await tab.tick(20); }
+  assert.ok(tab.mouth.said.length >= 1, 'it reads before the answer is complete');
+  assert.ok(tab.mouth.said[0].split(' ').length >= 3, 'not one fragment at a time');
+  server.answer(sid, text);
+  await tab.tick(20000);
+  eq(tab.mouth.said.map((s) => s.trim()).join(' '), text);
+});
+test('đang viết mà ngừng lâu, loa im: cụm dở được đọc luôn, không chờ hết lượt', async () => {
+  const { tab, sid, server } = await asked('kể đi');
+  server.say(sid, 'Để em xem lại sổ hôm nay');
+  await tab.tick(5000);
+  eq([tab.mouth.said.length, tab.app.voice.running()], [1, true]);
+});
 check(
   'stream: KHÔNG còn enqueueSpeak thẳng từ khung stream',
   !/const safeChunk = \(data\.content \|\| ""\)\.replace/.test(app) &&
     !/\(pkt\.content \|\| ''\)\.replace/.test(app),
-);
-check(
-  'response: flush phần đuôi rồi mới xét đọc cả câu (tts:false)',
-  /if \(voice\.ttsEnabled && run && pkt\.tts !== false\) \{\s*speakChunks\(voiceChunker\.flush\(\), run\);[\s\S]*?if \(!run\.spoke && answerText\) \{\s*voice\.speak\(answerText\);\s*run\.spoke = true;\s*\}/.test(
-    app,
-  ),
 );
 check('turn_done: reset chunker', /applyActions\(turnTaker\.turnDone\(\)\);\s*voiceChunker\.reset\(\);/.test(app));
 check('gửi tin mới: reset chunker', /voice\.stopSpeaking\(\);\s*\n\s*voiceChunker\.reset\(\);/.test(app));
@@ -90,23 +105,25 @@ check(
 );
 
 // 3
-check(
-  'khung WS: voice: _tuGiong || handsFree',
-  /const packet = \{\s*message: outgoing,[\s\S]{0,300}voice: fromVoice \|\| talkMode/.test(app),
-);
-// the context block is built by boiNguCanh (shared with a file pasted during Live); the chat turn
-// passes it the same voice flag.
-check(
-  'khối ngữ cảnh mang voice: _tuGiong || handsFree',
-  /outgoing = wrapContext\(outgoing, fromVoice \|\| talkMode\);/.test(app) &&
-    /interruptedAt: cutSpeechText,\s*voice: spoken,/.test(app),
-);
-check(
-  'Live: gõ chữ thì sendText vào phiên Live và return, không đi ws chat',
-  /callMode === 'live' &&\s*!files\.length &&\s*window\.NaotaVoiceLive &&\s*window\.NaotaVoiceLive\.isOn\(\)\s*\) \{[\s\S]{0,400}window\.NaotaVoiceLive\.sendText\(note\);\s*\n\s*return;/.test(
-    app,
-  ),
-);
+test('gõ chữ trong cuộc gọi: tin vẫn mang kênh=giọng và cờ voice, để câu trả lời ngắn như nói', async () => {
+  const { tab, sid, server } = await asked('mở đầu');
+  server.answer(sid, 'dạ');
+  await tab.tick(3000);
+  await tab.send('gõ thêm');
+  const sent = tab.messages().pop();
+  eq([sent.message, sent.voice, sent.voice_input], ['[NGỮ CẢNH GIAO DIỆN: kênh=giọng]\n\ngõ thêm', true, false]);
+});
+test('cuộc gọi Live: chữ gõ đi vào phiên Live, kèm file thì nhờ Live hỏi, không mở lượt chat riêng', async () => {
+  const tab = await openVoiceTab({ mode: 'live' });
+  await tab.call();
+  tab.live.hooks.onReady({ session_id: 'L' });
+  await tab.send('còn hàng không');
+  tab.win.NaotaAttach.addBrainFile({ path: 'D:/nao/a.md', name: 'a.md' });
+  await tab.send('xem file này');
+  const [text, words, names] = tab.live.asked[0];
+  eq([tab.live.typed, words, names, tab.messages().length, tab.users().length], [['còn hàng không'], 'xem file này', ['a.md'], 0, 2]);
+  assert.ok(text.includes('D:/nao/a.md') && text.endsWith('xem file này'));
+});
 
 // 5. Chữ hiện THEO LỜI ĐỌC (karaoke)
 const voiceJs = read('dashboard/voice.js'),
@@ -138,35 +155,146 @@ check(
     /scheduledMs \+= chunkBuffer\.duration \* 1000;/.test(liveJs) &&
     /utteranceStart = 0;\s*\n\s*scheduledMs = 0;/.test(liveJs),
 );
-check(
-  'app.js: stream ở phiên giọng -> batTheoLoi thay vì vẽ cả câu (trừ lượt đã bị cắt lời)',
-  /if \(followActive\(\) && pkt\.tts !== false && !run\.imLoa\)\s*startFollow\(run\.bubble, run\.text, null, false\);/.test(
-    app,
-  ),
-);
-check(
-  'app.js: response ở phiên giọng -> batTheoLoi mang ask, vẽ đủ + chip khi đọc xong',
-  /if \(followActive\(\) && run && answerText && !run\.imLoa\) \{\s*\n\s*startFollow\(msgNode, displayText, askBlock, false\);/.test(
-    app,
-  ) && /if \(str\.ask\) window\.NaotaAsk\.render\(str\.el, str\.ask, true\);/.test(app),
-);
+test('trong cuộc gọi chữ hiện theo tiếng đọc, đọc hết mới vẽ đủ chữ đậm và nút chọn', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  const ask = '<!-- NAOTA_ASK: {"question":"Kỳ nào?"} -->';
+  const text = `Tuần này bán **mười** áo. Tháng này bán bốn mươi áo. ${ask}`;
+  server.say(sid, 'Tuần này bán **mười** áo. ');
+  await tab.tick(300);
+  eq(tab.bubbles(), ['Tuần này bán **mười** áo.']);
+  server.say(sid, `Tháng này bán bốn mươi áo. ${ask}`);
+  server.answer(sid, text);
+  await tab.tick(100);
+  eq(tab.bubbles(), ['Tuần này bán **mười** áo.'], 'words not read yet stay hidden');
+  eq(tab.voiceLog.filter((x) => x[0] === 'ask'), []);
+  await tab.tick(1000);
+  assert.ok(last(tab.bubbles()).includes('Tháng này'));
+  await tab.tick(5000);
+  assert.ok(tab.all('.msg-naota')[0].querySelector('.bubble').innerHTML.includes('bán <b>mười</b> áo.'));
+  eq(tab.voiceLog.filter((x) => x[0] === 'ask'), [['ask', 'Kỳ nào?', true]]);
+});
+test('ngoài cuộc gọi chữ hiện ngay, không đọc', async () => {
+  const tab = await openVoiceTab();
+  await tab.send('hỏi');
+  tab.server.say(tab.sid(), 'Tuần này bán **mười** áo. ');
+  await tab.tick(300);
+  eq([last(tab.bubbles()).trim(), tab.mouth.said], ['Tuần này bán mười áo.', []]);
+});
+test('bị cắt lời giữa chừng: phần còn lại của lượt vẫn hiện, chỉ không đọc; tin sau mang chỗ bị cắt và được đọc lại', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  server.say(sid, 'Một hai ba bốn năm. ');
+  await tab.tick(300);
+  tab.ear.hooks.onBargeStart();
+  assert.equal(tab.mouth.isPaused(), true, 'it only pauses until words are heard');
+  await tab.speak('còn áo đen thì sao');
+  eq([tab.mouth.stops, tab.messages().length], [1, 1]);
+  server.say(sid, 'Sáu bảy tám chín mười. ');
+  await tab.tick(2000);
+  eq([last(tab.bubbles()).trim(), tab.mouth.said.length], ['Một hai ba bốn năm. Sáu bảy tám chín mười.', 1]);
+  server.answer(sid, 'Một hai ba bốn năm. Sáu bảy tám chín mười. ');
+  await tab.tick(100);
+  assert.ok(tab.messages().pop().message.includes('ngắt_lời="Một hai ba bốn năm.'));
+  server.say(sid, 'Áo đen còn ba cái. ');
+  await tab.tick(300);
+  eq(last(tab.mouth.said), 'Áo đen còn ba cái.');
+});
+test('tưởng bị cắt lời mà không ai nói gì: hai giây sau đọc tiếp', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  server.say(sid, 'Một hai ba bốn năm. ');
+  await tab.tick(300);
+  tab.ear.hooks.onBargeStart();
+  await tab.tick(1900);
+  assert.equal(tab.mouth.isPaused(), true);
+  await tab.tick(200);
+  eq([tab.mouth.isSpeaking(), tab.mouth.stops], [true, 0]);
+});
+test('mất mạng một nhịp lúc đang đọc: nối lại vẫn thấy chữ đã đọc, không thành bong bóng rỗng', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  server.say(sid, 'Một hai ba bốn năm. ');
+  await tab.tick(300);
+  server.cut();
+  await tab.tick(3000);
+  eq([tab.app.voice.running(), last(tab.bubbles()).trim()], [true, 'Một hai ba bốn năm.']);
+});
 check(
   'app.js: ngắt lời thật -> đóng băng chỗ đã nói kèm …',
   /item\.interrupted\) \{\s*clearTimeout\(bargeTimer\);\s*bargeTimer = null;\s*endFollow\(true\);/.test(app) &&
     /takeWords\(fullText, str\.shown\)\) \+ ' …';/.test(app),
 );
-check(
-  'app.js: Live -> batTheoLoi live, ngắt -> ketThucTheoLoi(true), turn_done -> chuaXong=false',
-  /startFollow\(liveReplyBubble, liveReplyText, null, true\)/.test(app) &&
-    /onInterrupted: \(\) => \{\s*endFollow\(true\);/.test(app) &&
-    /followState\.chuaXong = false;/.test(app),
-);
-check(
-  'app.js: câu tiến độ và tin nền đọc với uncounted',
-  /options\.length\)\]\, \{ uncounted: true \}\)/.test(app) &&
-    /voice\.enqueueSpeak\(run, \{ uncounted: true \}\)/.test(app) &&
-    /voice\.enqueueSpeak\(taskCard, \{ uncounted: true \}\)/.test(app),
-);
+async function liveAnswer() {
+  const tab = await openVoiceTab({ mode: 'live' });
+  await tab.call();
+  const { live } = tab;
+  live.hooks.onReady({ session_id: 'L' });
+  live.hooks.onTranscript('assistant', 'Dạ em **nghe** đây ạ thưa anh', false);
+  live.talking = true;
+  live.played = { played: 500, total: 1000 };
+  await tab.tick(200);
+  return { tab, live };
+}
+test('cuộc gọi Live: chữ theo phần đã phát, xong lượt mà loa còn nói thì chưa vẽ hết', async () => {
+  const { tab, live } = await liveAnswer();
+  eq(tab.bubbles(), ['Dạ em **nghe** đây']);
+  live.hooks.onTurnDone();
+  await tab.tick(200);
+  eq(tab.bubbles(), ['Dạ em **nghe** đây']);
+  live.talking = false;
+  await tab.tick(200);
+  eq(tab.bubbles(), ['Dạ em nghe đây ạ thưa anh']);
+  eq([tab.answers().length, tab.act('.msg-naota', 'copy') && tab.called('copy').pop()[1]], [1, 'Dạ em **nghe** đây ạ thưa anh']);
+});
+test('cuộc gọi Live bị cắt lời: bong bóng dừng ở chỗ đã nói, kèm …', async () => {
+  const { tab, live } = await liveAnswer();
+  live.hooks.onInterrupted();
+  await tab.tick(200);
+  eq(tab.bubbles(), ['Dạ em **nghe** đây …']);
+});
+test('cắt lời hoặc cúp máy khi Live đã soạn xong nhưng loa còn nói: cũng dừng ở chỗ đã nói, tin lưu đủ chữ', async () => {
+  for (const end of ['cut', 'hang']) {
+    const { tab, live } = await liveAnswer();
+    if (end === 'cut') { live.hooks.onTurnDone(); live.hooks.onInterrupted(); } else await tab.hang();
+    live.talking = false;
+    await tab.tick(200);
+    eq(JSON.parse(tab.storage.getItem('naota.session.v1')).convo.map((r) => r.text), ['Dạ em **nghe** đây ạ thưa anh']);
+    eq(tab.bubbles(), ['Dạ em **nghe** đây …'], end);
+  }
+});
+test('rời khung chat giữa câu Live rồi quay lại: không còn bong bóng rỗng', async () => {
+  const { tab, live } = await liveAnswer();
+  tab.server.seed('B', 2);
+  tab.server.add('L', 'assistant', 'Dạ em **nghe** đây ạ thưa anh');
+  await tab.win.NaotaSessions.open('B');
+  live.hooks.onTurnDone();
+  live.talking = false;
+  await tab.tick(200);
+  await tab.win.NaotaSessions.open('L');
+  await tab.tick(200);
+  eq([tab.app2.calling, tab.bubbles()], [true, ['Dạ em nghe đây ạ thưa anh']]);
+});
+test('câu tiến độ và tin nền được đọc nhưng không tính vào số chữ của câu trả lời', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  server.all({ type: 'tool_call', session_id: sid, tool: 'x' });
+  server.say(sid, 'Áo ');
+  await tab.tick(1500);
+  const read = tab.mouth.said.length;
+  tab.mouth.enqueueSpeak('chờ em chút nhé anh', { uncounted: true });
+  await tab.tick(300);
+  assert.ok(tab.mouth.said.length > read);
+  assert.ok(tab.mouth.visibleWords() <= 1);
+  server.answer(sid, 'Áo ');
+  await tab.tick(3000);
+  tab.mouth.resetSpokenWords();
+  server.all({ type: 'push', session_id: sid, content: 'Đã đăng bài xong', message_id: 90 });
+  await tab.tick(100);
+  eq([last(tab.mouth.said), tab.mouth.visibleWords()], ['Đã đăng bài xong', 0]);
+});
+test('làm lâu mà loa im: nói một câu tiến độ, đúng một lần mỗi lượt', async () => {
+  const { tab, sid, server } = await asked('hỏi');
+  tab.win.t = (key) => (key === 'app.voice_filler' ? 'để em xem' : key);
+  server.say(sid, ' ');
+  await tab.tick(9000);
+  eq(tab.mouth.said, ['để em xem']);
+});
 check(
   'app.js: lượt mới reset số từ và vẽ đủ bong bóng cũ',
   /endFollow\(false\);[^\n]*\n\s*voice\.resetSpokenWords\(\);/.test(app),
@@ -193,15 +321,7 @@ check(
 );
 check('style.css: có .tin-nhap-giong', /\.tin-nhap-giong \.bubble \{/.test(css));
 
-// 7. Tách nói khỏi làm: câu xác nhận kèm dòng "đang làm nền"
-// dòng "đang làm nền" vẽ bằng chat-viec.js (có icon, chữ 16px, lưu kèm khối
-// NAOTA_VIEC nên F5 vẫn còn) thay cho div chữ nghiêng .voice-nen. Chi tiết: test_the_viec_nen.js.
-check(
-  'app.js: response mang background -> dòng đang làm nền dưới bong bóng',
-  /if \(pkt\.background\) \{/.test(app) &&
-    /status: 'giao',\s*title: String\(pkt\.background\)/.test(app) &&
-    /window\.NaotaViec\.ve\(msgNode, voiceJob\)/.test(app),
-);
+// 7. Dòng "đang làm nền" dưới câu xác nhận: test_chat_turns.js, 'a job handed over'.
 check('i18n vi/en có nhãn dòng đang làm nền', !!vi['viec.da_giao'] && !!en['viec.da_giao']);
 check('style.css: có .viec-giao', /\.msg-naota \.viec-giao \{/.test(css));
 
@@ -213,6 +333,5 @@ check(
 
 if (fails.length) {
   console.log('\nFAIL:', fails.length, fails);
-  process.exit(1);
-}
-console.log('\nOK - voice-v3-mot-luong');
+  process.exitCode = 1;
+} else console.log('\nOK - voice-v3-mot-luong');

@@ -1,303 +1,140 @@
-/* Shared folder chooser for the whole dashboard.
+/* The dialog that chooses any folder of the machine. */
+(function (root, make) {
+  const api = make();
+  if (typeof module === 'object' && module.exports) module.exports = api;
+  else root.NaotaFolderPicker = api.createPicker();
+})(typeof window !== 'undefined' ? window : globalThis, function () {
+  'use strict';
 
-   The brain chooser in app.js (#folderModal) is hard-wired to one job: its confirm button
-   adds a brain and reloads the graph. Reusing that dialog for the Coding page would switch
-   the user's brain every time they picked a code folder. So this file only reuses the CSS
-   classes (.thumuc-hop2, .fm-*) and the GET /browse endpoint, and hands the chosen path to
-   a callback.
+  const START_NOTE = { brain: 'fp.start_brain', brains: 'fp.start_brains', home: 'fp.start_home', drive: 'fp.start_drive' };
 
-   Usage:
+  function createPicker() {
+    let env = null;
+    let now = null; // the open dialog
 
-     NaotaFolderPicker.open({
-       tieuDe: 'Add folder',        // dialog title
-       ghiChu: '...',               // footer hint shown when there is nothing else to say
-       nhanDung: 'Use this folder', // confirm button label
-       batDau: '/home/me/code',     // folder to open first (empty = list of starting points)
-       brain: 'brain',              // current brain, so the server picks the right starts
-       demMd: false,                // true counts .md files per folder (brain picking only)
-       chon: async function (path) { return 'error text' or nothing to close; },
-     });
+    function dong() {
+      if (!now) return;
+      const { modal, back } = now;
+      now = null;
+      modal.remove();
+      if (back && back.isConnected && back.focus) back.focus();
+    }
 
-   All visible text comes from the window.t dictionary. */
-(function () {
-	'use strict';
+    /* o: {tieuDe, ghiChu, nhanDung, batDau, brain, demMd, chon(path) -> reason or ''} */
+    function open(o) {
+      if (!env) return;
+      dong();
+      const { h } = env;
+      const me = { o: o || {}, here: '', asked: 0, back: env.doc.activeElement, typed: false };
+      now = me;
+      const field = h('input.fp-go', { type: 'text', autocomplete: 'off', spellcheck: 'false' });
+      env.say(field, 'fp.path_ph', null, 'placeholder');
+      env.say(field, 'fp.path_label', null, 'aria-label');
+      const list = h('div.fm-list');
+      const hint = h('div.fm-hint', { role: 'status' }, me.o.ghiChu || '');
+      const use = h('button.fm-use', { type: 'button', disabled: true });
+      if (me.o.nhanDung) use.textContent = me.o.nhanDung; else env.say(use, 'fp.use');
+      const starts = h('button.fm-close', { type: 'button', sayTitle: 'fp.starts', onclick: () => showStarts() }, env.icon('house'));
+      const close = h('button.fm-close', { type: 'button', sayTitle: 'fp.close', onclick: dong }, env.icon('x'));
+      const title = h('span', null, env.svg('folder-open'), ' ', me.o.tieuDe || h('span', { say: 'fp.title' }));
+      const box = h('div.thumuc-hop2', { role: 'dialog', 'aria-modal': 'true', tabindex: '-1', 'aria-label': me.o.tieuDe || env.t('fp.title') },
+        h('div.fm-head', null, title, h('div.fp-nut', null, starts, close)),
+        h('div.fm-path', null, field), list, h('div.fm-foot', null, hint, use));
+      me.modal = h('div.hop-phu2.open', { id: 'fpModal' }, box);
+      env.on(me.modal, 'click', (e) => { if (e.target === me.modal) dong(); });
+      env.on(me.modal, 'keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); dong(); } else if (e.key === 'Tab') trap(e); });
 
-	var host = typeof window !== 'undefined' ? window : {};
+      function trap(e) {
+        const stops = Array.from(box.querySelectorAll('button, input')).filter((x) => !x.disabled);
+        const edge = e.shiftKey ? stops[0] : stops[stops.length - 1];
+        if (env.doc.activeElement !== edge) return;
+        e.preventDefault();
+        (e.shiftKey ? stops[stops.length - 1] : stops[0]).focus();
+      }
+      const say = (text, bad) => { hint.textContent = text || ''; hint.classList.toggle('fm-hint-loi', Boolean(bad)); };
+      const ready = () => { use.disabled = Boolean(me.busy) || !(field.value.trim() || me.here); };
+      function row(name, o2) {
+        const el = h('button.fm-row', { type: 'button', title: o2.title || null },
+          h('span.fm-name', null, env.svg(o2.git ? 'folder-git' : o2.icon || 'folder'), ' ', name), o2.note ? h('span.fm-md', null, o2.note) : null);
+        if (o2.up) el.classList.add('up');
+        env.on(el, 'click', o2.go);
+        return el;
+      }
+      const wait = () => { me.asked += 1; me.typed = false; say(env.t('common.loading')); return me.asked; };
+      const mine = (n) => now === me && me.asked === n;
+      // The keyboard stands on Use or the first row, never in the field by itself: on a
+      // phone that would open the keys over the whole list.
+      function fill(rows) {
+        const at = env.doc.activeElement;
+        const lost = at === env.doc.body || at === box;
+        const had = list.contains(at);
+        list.replaceChildren(...rows);
+        const next = lost && !use.disabled ? use : rows[0] || (use.disabled ? box : use);
+        if (lost || had) next.focus();
+      }
+      // What the owner is typing is never overwritten by an answer that arrives late.
+      const setPath = (path) => { me.here = path; if (!me.typed) field.value = path; ready(); };
 
-	function translate(key, vars) {
-		return host.t ? host.t(key, vars) : key;
-	}
+      async function showStarts() {
+        const n = wait();
+        const r = await env.http(`/browse/starts?brain=${encodeURIComponent(me.o.brain || '')}`);
+        if (!mine(n)) return;
+        const places = (r.ok && Array.isArray(r.body.diem) && r.body.diem) || [];
+        if (!places.length) { go(''); return; }
+        setPath('');
+        say(me.o.ghiChu || env.t('fp.starts_note'));
+        fill(places.map((p) => row(p.ten, { title: p.duong_dan, note: START_NOTE[p.ghi_chu] ? env.t(START_NOTE[p.ghi_chu]) : p.duong_dan, go: () => go(p.duong_dan) })));
+      }
+      async function go(path) {
+        const n = wait();
+        const r = await env.http(`/browse?md=${me.o.demMd ? 1 : 0}&path=${encodeURIComponent(path)}`);
+        if (!mine(n)) return false;
+        const b = r.body || {};
+        if (!r.ok || b.error) {
+          say(r.status === 0 ? env.t('app.err_net') : b.error || env.t('app.err_net'), true);
+          return false;
+        }
+        const dirs = Array.isArray(b.dirs) ? b.dirs : [];
+        say(dirs.length ? me.o.ghiChu || env.t('fp.pick') : env.t('fp.empty'));
+        setPath(b.path || path);
+        const rows = [];
+        if (b.parent !== null && b.parent !== undefined) {
+          rows.push(row(env.t('fp.up'), { up: true, icon: 'arrow-up', go: () => (b.parent === '' ? showStarts() : go(b.parent)) }));
+        }
+        dirs.forEach((d) => {
+          const note = d.git ? env.t('fp.git') : me.o.demMd && d.md ? `${d.md} .md` : '';
+          rows.push(row(d.name, { title: d.path, git: d.git, note, go: () => go(d.path) }));
+        });
+        fill(rows);
+        return true;
+      }
+      // A path pasted and used right away counts, without pressing Enter first.
+      async function choose() {
+        const path = field.value.trim() || me.here;
+        if (!path || me.busy) return;
+        me.busy = true;
+        ready();
+        let why = '';
+        try { why = typeof me.o.chon === 'function' ? await me.o.chon(path) : ''; } catch (e) { env.report('folder', e); why = env.t('app.err_net'); }
+        if (now !== me) return;
+        me.busy = false;
+        ready();
+        if (why) { say(String(why), true); use.focus(); } else dong();
+      }
+      env.on(field, 'input', () => { me.typed = true; ready(); });
+      env.on(field, 'keydown', (e) => {
+        if (e.key !== 'Enter' || e.isComposing || e.repeat) return;
+        e.preventDefault();
+        if (field.value.trim()) go(field.value.trim());
+      });
+      env.on(use, 'click', choose);
+      env.doc.body.appendChild(me.modal);
+      box.focus();
+      if (me.o.batDau) go(me.o.batDau).then((ok) => { if (!ok && now === me && !me.typed) showStarts(); }); else showStarts();
+    }
 
-	function icon(name) {
-		return host.ic ? host.ic(name) : '';
-	}
+    return { start(e) { env = e; }, open, dong };
+  }
 
-	var HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
-
-	function escapeHtml(value) {
-		var text = value === null || value === undefined ? '' : String(value);
-		return text.replace(/[&<>"']/g, function (ch) {
-			return HTML_ENTITIES[ch];
-		});
-	}
-
-	// Each i18n key is written out in full (no 'fp.start_' + kind) so the dictionary scanner
-	// can see it: a key deleted by mistake would otherwise only show up as raw text on screen.
-	var START_KIND_KEYS = {
-		brain: 'fp.start_brain',
-		brains: 'fp.start_brains',
-		home: 'fp.start_home',
-		drive: 'fp.start_drive',
-	};
-
-	function startKindLabel(kind) {
-		return Object.prototype.hasOwnProperty.call(START_KIND_KEYS, kind)
-			? translate(START_KIND_KEYS[kind])
-			: '';
-	}
-
-	function buildShell(title, confirmLabel) {
-		var homeButton =
-			'<button type="button" class="fm-close" data-nha title="' +
-			escapeHtml(translate('fp.starts')) +
-			'">' +
-			icon('house') +
-			'</button>';
-		var closeButton = '<button type="button" class="fm-close" data-dong>' + icon('x') + '</button>';
-		var parts = [
-			'<div class="thumuc-hop2" role="dialog" aria-modal="true">',
-			'<div class="fm-head">',
-			'<span>' + icon('folder-open') + ' ' + escapeHtml(title) + '</span>',
-			'<span class="fp-nut">' + homeButton + closeButton + '</span>',
-			'</div>',
-			// The path box both shows where we are and accepts a pasted path (Enter jumps there),
-			// so someone who already has the path does not click through ten levels.
-			'<div class="fm-path">',
-			'<input type="text" class="fp-go" spellcheck="false" autocomplete="off"' +
-				' aria-label="' +
-				escapeHtml(translate('fp.path_label')) +
-				'" placeholder="' +
-				escapeHtml(translate('fp.path_ph')) +
-				'">',
-			'</div>',
-			'<div class="fm-list"></div>',
-			'<div class="fm-foot">',
-			'<span class="fm-hint"></span>',
-			'<button type="button" class="fm-use" data-dung>' + escapeHtml(confirmLabel) + '</button>',
-			'</div>',
-			'</div>',
-		];
-		return parts.join('');
-	}
-
-	function open(options) {
-		var opts = options || {};
-		dong();
-
-		var currentPath = '';
-		var busy = false;
-		var cachedStarts = null;
-
-		var overlay = document.createElement('div');
-		overlay.className = 'hop-phu2 open';
-		overlay.id = 'fpModal';
-		overlay.innerHTML = buildShell(
-			opts.tieuDe || translate('fp.title'),
-			opts.nhanDung || translate('fp.use'),
-		);
-		document.body.appendChild(overlay);
-
-		var list = overlay.querySelector('.fm-list');
-		var pathInput = overlay.querySelector('.fp-go');
-		var hint = overlay.querySelector('.fm-hint');
-		var confirmButton = overlay.querySelector('[data-dung]');
-
-		function isOpen() {
-			return !!overlay.parentNode;
-		}
-
-		function setHint(text, isError) {
-			hint.textContent = text || '';
-			hint.classList.toggle('fm-hint-loi', !!isError);
-		}
-
-		// Never overwrite the box while the user is typing in it: that steals their keystrokes.
-		function showPath(text) {
-			if (document.activeElement !== pathInput) pathInput.value = text;
-		}
-
-		function addRow(extraClass, label, onPick, tag, isGit, fullPath) {
-			var row = document.createElement('div');
-			row.className = extraClass ? 'fm-row ' + extraClass : 'fm-row';
-			if (fullPath) row.title = fullPath;
-			var iconName = 'folder';
-			if (extraClass === 'up') iconName = 'arrow-up';
-			else if (isGit) iconName = 'folder-git';
-			var html = '<span class="fm-name">' + icon(iconName) + ' ' + escapeHtml(label) + '</span>';
-			if (tag) html += '<span class="fm-md">' + escapeHtml(tag) + '</span>';
-			row.innerHTML = html;
-			row.onclick = onPick;
-			list.appendChild(row);
-		}
-
-		// Starting points are fetched once per dialog. A failure counts as "none", which falls
-		// back to the old behaviour of browsing the home folder.
-		async function loadStarts() {
-			if (cachedStarts) return cachedStarts;
-			try {
-				var res = await fetch('/browse/starts?brain=' + encodeURIComponent(opts.brain || ''));
-				var body = await res.json();
-				cachedStarts = (body && body.diem) || [];
-			} catch (err) {
-				cachedStarts = [];
-			}
-			return cachedStarts;
-		}
-
-		// The starting-points screen. On a VPS the home folder often holds only hidden files,
-		// which /browse filters out, so opening there showed an empty list.
-		async function showStarts() {
-			var starts = await loadStarts();
-			if (!isOpen()) return;
-			// No starts (older server, or none exist): browse home directly. Calling
-			// browseFolder rather than navigate('') matters, navigate('') would come straight back.
-			if (starts.length === 0) return browseFolder('');
-			currentPath = '';
-			showPath('');
-			list.innerHTML = '';
-			starts.forEach(function (start) {
-				addRow(
-					'',
-					start.ten,
-					function () {
-						navigate(start.duong_dan);
-					},
-					startKindLabel(start.ghi_chu),
-					start.git,
-					start.duong_dan,
-				);
-			});
-			confirmButton.disabled = true; // not standing in any folder yet
-			setHint(translate('fp.starts_note'));
-		}
-
-		// Single entry point: an empty path means the starting points.
-		function navigate(target) {
-			if (!target) return showStarts();
-			return browseFolder(target);
-		}
-
-		function folderTag(entry) {
-			if (entry.git) return translate('fp.git');
-			return entry.md ? entry.md + ' .md' : '';
-		}
-
-		async function browseFolder(target) {
-			busy = true;
-			setHint(translate('common.loading'));
-			var countFlag = opts.demMd ? '1' : '0';
-			try {
-				var res = await fetch(
-					'/browse?md=' + countFlag + '&path=' + encodeURIComponent(target || ''),
-				);
-				var listing = await res.json();
-				if (!isOpen()) return; // closed while we were waiting
-				var dirs = listing.dirs || [];
-				currentPath = listing.path || '';
-				showPath(currentPath);
-				list.innerHTML = '';
-				var parent = listing.parent;
-				if (parent !== null && parent !== undefined) {
-					addRow(
-						'up',
-						translate('fp.up'),
-						function () {
-							navigate(parent);
-						},
-						'',
-					);
-				}
-				dirs.forEach(function (entry) {
-					addRow(
-						'',
-						entry.name,
-						function () {
-							navigate(entry.path);
-						},
-						folderTag(entry),
-						entry.git,
-						entry.path,
-					);
-				});
-				confirmButton.disabled = !currentPath;
-				if (listing.error) setHint(listing.error, true);
-				else if (dirs.length === 0) setHint(translate('fp.empty'));
-				else setHint(opts.ghiChu || translate('fp.pick'));
-			} catch (err) {
-				if (isOpen()) setHint(translate('app.err_net'), true);
-			}
-			busy = false;
-		}
-
-		function close() {
-			if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
-		}
-
-		async function confirmChoice() {
-			// Read the box, not currentPath: the user may have pasted a path and clicked
-			// straight away without pressing Enter, and ignoring that would quietly do the wrong thing.
-			var chosen = (pathInput.value || '').trim() || currentPath;
-			if (!chosen) return;
-			confirmButton.disabled = true;
-			setHint(translate('common.loading'));
-			var problem;
-			try {
-				problem = opts.chon ? await opts.chon(chosen) : '';
-			} catch (err) {
-				problem = translate('app.err_net');
-			}
-			confirmButton.disabled = false;
-			if (problem) {
-				setHint(problem, true);
-			} else {
-				close();
-			}
-		}
-
-		overlay.onclick = function (ev) {
-			if (ev.target === overlay) close();
-		};
-		overlay.querySelector('[data-dong]').onclick = close;
-		overlay.querySelector('[data-nha]').onclick = function () {
-			if (!busy) showStarts();
-		};
-		overlay.addEventListener('keydown', function (ev) {
-			if (ev.key === 'Escape') close();
-		});
-		pathInput.onkeydown = function (ev) {
-			if (busy || ev.key !== 'Enter') return;
-			ev.preventDefault();
-			navigate((pathInput.value || '').trim());
-		};
-		confirmButton.onclick = confirmChoice;
-
-		navigate(opts.batDau || '');
-		setTimeout(function () {
-			try {
-				confirmButton.focus();
-			} catch (err) {}
-		}, 0);
-	}
-
-	// Remove any picker that is still on the page.
-	function dong() {
-		var existing = document.getElementById('fpModal');
-		if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
-	}
-
-	host.NaotaFolderPicker = { open: open, dong: dong };
-	// Node tests build a fake DOM and call open() for real.
-	if (typeof module !== 'undefined' && module.exports) {
-		module.exports = { open: open, dong: dong };
-	}
-})();
+  return { createPicker };
+});

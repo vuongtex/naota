@@ -36,6 +36,7 @@ from _paths import ROOT, DASHBOARD, SYSTEM, main_family_source  # noqa: E402,F40
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bgstatus-test-'))
 
+from _chat_frame import run_case  # noqa: E402
 import channel_context  # noqa: E402
 
 fails = []
@@ -133,7 +134,6 @@ check(
 # --- 6. dashboard: the status strip ---
 HTML = read(DASHBOARD, 'index.html')
 STRIP = read(DASHBOARD, 'background-strip.js')
-APPJS = read(DASHBOARD, 'app.js')
 CONSOLE = read(DASHBOARD, 'console.js')
 CSS = read(DASHBOARD, 'style.css')
 # The strip's Vietnamese sentences moved into the i18n dictionary and the .js only calls keys,
@@ -188,14 +188,44 @@ check(
     'the strip does not redraw the DOM when nothing changed (less flicker)',
     'lastKey' in STRIP and 'if (stateKey === lastKey) return refreshAges();' in STRIP,
 )
-check(
-    'app.js refreshes the strip when a turn ends and when background work reports',
-    APPJS.count('window.NaotaBackground.refresh()') >= 2,
-)
-check(
-    'app.js clears the strip when switching or opening another conversation',
-    APPJS.count('window.NaotaBackground.reset()') >= 2,
-)
+STRIP_KIT = """
+const told = [];
+const tab = await wiredTab({ use: ['misc'], parts: { NaotaBackground: { refresh: () => told.push('refresh'), reset: () => told.push('reset') } } });
+tab.server.seed('a', 2);
+tab.server.seed('b', 2);
+await tab.win.NaotaSessions.open('a');
+told.length = 0;
+"""
+for label, steps in (
+    (
+        'the strip is asked again when a turn ends',
+        """
+tab.server.start('a');
+eq(told, []);
+tab.server.answer('a', 'em đã giao 3 việc');
+eq(told, ['refresh']);
+""",
+    ),
+    (
+        'the strip is asked again when background work reports',
+        """
+tab.server.all({ type: 'push', session_id: 'a', content: 'việc xong', message_id: 77 });
+eq(told, ['refresh']);
+""",
+    ),
+    (
+        'the strip is cleared when switching or opening another conversation',
+        """
+await tab.win.NaotaSessions.open('b');
+eq(told[0], 'reset');
+told.length = 0;
+tab.win.NaotaSessions.new();
+eq(told[0], 'reset');
+""",
+    ),
+):
+    wrong = run_case(STRIP_KIT + steps)
+    check(label + wrong, not wrong)
 check('CSS has the two tones run/stall', '.bg-run' in CSS and '.bg-stall' in CSS)
 
 

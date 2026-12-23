@@ -80,7 +80,7 @@ check(
 check(
   'the stop button keeps its six updates a second in both rhythms',
   /const LEVEL_IDLE_MS = 160;/.test(app) &&
-    /if \(!isLive \|\| stopBtnStamp % 10 === 0\) \{\n\s*refreshStopBtn\(\);/.test(pump),
+    /if \(!isLive \|\| stopBtnStamp % 10 === 0\) \{\n\s*window\.NaotaChatWiring\.syncButtons\(\);/.test(pump),
 );
 const star = app.slice(
   app.indexOf('function startStarfield()'),

@@ -12,6 +12,7 @@ Chạy:
 
 import re
 
+from _chat_frame import run_case
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401  - đưa server/ vào sys.path
 
 
@@ -19,7 +20,6 @@ def read(*parts):
     return ROOT.joinpath(*parts).read_text(encoding='utf-8')
 
 
-APP = read('dashboard', 'app.js')
 CONSOLE = read('dashboard', 'console.js')
 STYLE = read('dashboard', 'style.css')
 MAIN = main_family_source()
@@ -52,95 +52,33 @@ files_read = between(MAIN, 'def files_read(', '\n@app.')
 check("/files/read có thêm khoá 'abs' trong câu trả", found(r'''["']abs["']: str\(target\)''', files_read))
 
 
-# === app.js: giữ trạng thái ghim ===
-check(
-    'ghim có biến riêng pinnedNote, không gộp vào pendingAttachments',
-    found(r'^let pinnedDoc = null;', APP, re.M),
-)
-check(
-    'console.js gọi được qua API NaotaPin',
-    'window.NaotaPin = NaotaPin;' in APP
-    and found(r'const NaotaPin = \{[\s\S]*?get\(\)[\s\S]*?set\(noteEl\)[\s\S]*?clear\(\)', APP),
-)
-
-# Một ghim duy nhất: set() gán thẳng, không đẩy thêm vào mảng.
-pin_set = between(APP, 'set(noteEl) {', 'clear()')
-check(
-    'set() ghi đè (chỉ một ghim), không dùng push',
-    'pinnedDoc = {' in pin_set and '.push(' not in pin_set,
-)
-
-# Khi chỉ có ghim mà chưa đính kèm gì, thanh chip vẫn phải mở ra. Thiếu vế này thì .dinh-thanh
-# không có .co-cacmuc, cao bằng 0, và ghim biến mất khỏi mắt.
-check(
-    'chỉ có ghim thì thanh chip vẫn mở ra',
-    "attachBar.classList.toggle(\n\t\t'co-cacmuc',\n\t\tqueuedFiles.length > 0 || !!pinnedDoc"
-    in APP,
-)
-check('chip ghim được vẽ với class .pinned của riêng nó', "'dinh-the pinned'" in APP)
-check(
-    'chip ghim có nút bỏ ghim của riêng nó',
-    'data-unpin="1"' in APP and 'if (node.dataset.unpin) NaotaPin.clear();' in APP,
-)
-
-# === Bấm chip là quay lại sửa file ===
-# Khi trình sửa đã đóng, chip là đường quay lại duy nhất. Không có nó thì phải lục lại file trong
-# cây vault, đúng việc mà ghim được làm ra để tránh.
-chips = between(APP, 'function drawChips()', '\n}')
-check(
-    'chip ghim bấm được, cả bằng bàn phím (role và tabIndex)',
-    "chipEl.setAttribute('role', 'button')" in chips and 'chipEl.tabIndex = 0' in chips,
-)
-check('bấm chip thì file được mở lại', 'reopenPinnedDoc()' in chips)
-check('bấm nút X chỉ bỏ ghim, không mở lại file', "ev.target.closest('.the-x')) return;" in chips)
-check('phím Enter hoặc Space cũng mở lại được', "ev.key !== 'Enter' && ev.key !== ' '" in chips)
-check('chip có hình cây bút để thấy ngay là bấm được', 'the-sua' in chips)
-
-reopen = between(APP, 'function reopenPinnedDoc()', '\n}')
-check(
-    'mở lại thì dùng trình sửa đính sẵn',
-    'window.NaotaOpenNoteAt(relPath, pinnedDoc.name)' in reopen,
-)
-check(
-    'màn hình hẹp hoặc console chưa nạp thì dùng khung sửa bung giữa màn',
-    'window.NaotaEditFile(relPath)' in reopen and 'window.NaotaOpenFiles(relPath)' in reopen,
-)
-check(
-    'mở lại theo rel (đường dẫn theo trần), không theo abs của máy',
-    'pinnedDoc.rel' in reopen and 'pinnedDoc.abs' not in reopen,
-)
-
-# Gửi xong vẫn còn ghim: clearAttachments chỉ dọn pendingAttachments.
-check(
-    'clearAttachments() để yên ghim',
-    'pinnedDoc' not in between(APP, 'function dropAttachments()', '\n}'),
-)
-
-# Khối ngữ cảnh đứng trước câu người dùng gõ và mang đường dẫn thật. Phần bọc nằm ở wrapContext,
-# dùng chung với file dán vào giữa cuộc gọi Live.
-send = between(APP, 'function sendMessage(', '\nfunction ')
-wrap = between(APP, 'function wrapContext(', '\nfunction ')
-check('sendMessage bọc tin nhắn qua wrapContext', 'outgoing = wrapContext(outgoing,' in send)
-check(
-    'tin gửi đi có khối FILE ĐANG MỞ',
-    '[FILE ĐANG MỞ trong trình sửa của Naota: ${pinnedDoc.abs}' in wrap,
-)
-check(
-    'khối ghim nằm trước, câu người dùng gõ nối ở sau cùng',
-    found(
-        r'const pinHeader = `\[FILE ĐANG MỞ[\s\S]{0,900}?'
-        r'outgoing = `\$\{pinHeader\}\$\{pinRule\}\\n\\n\$\{outgoing\}`;',
-        wrap,
-    ),
-)
-check(
-    'bong bóng chat chỉ hiện câu gốc, không lẫn khối ghim', 'appendUserMessage(note, files)' in send
-)
-
-# Bấm F5 vẫn còn ghim, cùng lý do với việc khôi phục hội thoại.
-check('ghim được lưu vào localStorage', "const PINNED_NOTE_KEY = 'naota.pinnedNote'" in APP)
-check('lúc khởi động ghim được khôi phục', 'restorePinState();' in APP)
-check('khôi phục thì bỏ ghim thuộc brain khác', 'prog.brain === currentBrainPath()' in APP)
+# === Thẻ ghim trên khung chat ===
+# Chỉ một ghim, còn nguyên sau khi gửi và sau F5, bấm nút X không mở lại file:
+# tests/js/test_chat_composer.js. Khối FILE ĐANG MỞ đứng đầu tin gửi, bong bóng chỉ hiện câu gốc:
+# tests/js/test_chat_sending.js (14.1). Dưới đây là đường quay lại trình sửa.
+wrong = run_case("""
+const opened = [];
+let dockTakes = true;
+const tab = await openTab({ before(win) {
+  win.NaotaOpenNoteAt = (rel, name) => { opened.push(['dock', rel, name]); return dockTakes; };
+  win.NaotaEditFile = (rel) => opened.push(['dialog', rel]);
+  win.NaotaOpenFiles = (rel) => opened.push(['files', rel]);
+} });
+tab.win.NaotaPin.set({ abs: 'D:/nao/kho/a.md', rel: 'kho/a.md', name: 'a.md' });
+const bar = tab.$('attachBar');
+const card = () => bar.querySelector('.dinh-the.pinned');
+eq([bar.classList.contains('co-cacmuc'), card().getAttribute('role'), card().getAttribute('tabindex')], [true, 'button', '0']);
+assert.ok(card().querySelector('.the-sua').innerHTML.includes('pen-line'));
+card().click();
+card().dispatchEvent(new Event('keydown', { key: ' ', bubbles: true }));
+eq(opened, [['dock', 'kho/a.md', 'a.md'], ['dock', 'kho/a.md', 'a.md']]);
+dockTakes = false;
+card().click();
+delete tab.win.NaotaEditFile;
+card().click();
+eq(opened.slice(2).filter((one) => one[0] !== 'dock'), [['dialog', 'kho/a.md'], ['files', 'kho/a.md']]);
+""")
+check('chip ghim mở lại đúng file: trình sửa đính sẵn trước, rồi khung sửa, rồi trang tệp' + wrong, not wrong)
 
 
 # === console.js: trình sửa nối với ghim ===

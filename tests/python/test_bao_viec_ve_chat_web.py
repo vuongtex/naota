@@ -29,6 +29,7 @@ import tempfile
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-push-test-'))
 
+from _chat_frame import run_case  # noqa: E402
 import channel_context  # noqa: E402
 import inbox  # noqa: E402
 import main  # noqa: E402
@@ -42,7 +43,6 @@ from notice_desk.rules import GROUPS  # noqa: E402
 for group in GROUPS:
     notice_glue.rules.set_group(group, 'important')
 
-APP_JS = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 CLAUDE_MD = (ROOT / 'CLAUDE.md').read_text(encoding='utf-8')
 
 failed = []
@@ -213,23 +213,25 @@ check(
     '\\"chat_id\\":\\"999\\"' in telegram_block or '"chat_id":"999"' in telegram_block,
 )
 
-# ---- 3. The client can show a pushed message ----
-after_push = APP_JS.split("if (pkt.type === 'push')", 1)
-check('app.js has a branch for the push event', len(after_push) == 2)
-push_branch = (
-    after_push[1].split("if (pkt.type === 'status')", 1)[0] if len(after_push) == 2 else ''
-)
-check('a push is drawn as a Naota bubble', 'addAssistantMessage(pkt.content' in push_branch)
-# Comments are stripped before looking: a comment may well MENTION turns[sid] to explain why it is
-# left alone.
-push_code = re.sub(r'//[^\n]*', '', push_branch)
+# ---- 3. A result for a chat that is not open ----
+# The open chat is covered by tests/js/test_chat_turns.js (L3-5).
+wrong = run_case("""
+const tab = await openTab();
+tab.server.seed('a', 2);
+tab.server.seed('b', 2);
+await tab.win.NaotaSessions.open('a');
+await tab.win.NaotaSessions.open('b');
+const told = () => tab.events.filter((e) => e[0] === 'sessions-changed').length;
+const before = told();
+const report = tab.server.add('a', 'assistant', 'việc xong');
+tab.server.all({ type: 'push', session_id: 'a', content: report.content, message_id: report.id });
+eq([told(), tab.answers().includes('việc xong')], [before + 1, false]);
+await tab.win.NaotaSessions.open('a');
+eq(tab.answers().filter((words) => words === 'việc xong').length, 1);
+""")
 check(
-    'a push does NOT touch turns[sid] (a running turn keeps streaming normally)',
-    'turns[' not in push_code and 'run.bubble' not in push_code,
-)
-check(
-    'while viewing another session the History is still refreshed so that session rises',
-    'announceSessions();' in push_branch,
+    'while viewing another session the History is still refreshed so that session rises' + wrong,
+    not wrong,
 )
 
 # ---- 3b. The chat box gets the WHOLE result, outside channels get the short version ----

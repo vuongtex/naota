@@ -7,11 +7,12 @@ when the 5-hour window or the weekly limit is nearly used up.
 */
 const fs = require('fs');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const L = require('../../dashboard/plan-limit.js');
 const ROOT = path.join(__dirname, '../..');
 const src = fs.readFileSync(path.join(ROOT, 'dashboard/plan-limit.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'dashboard/index.html'), 'utf8');
-const app = fs.readFileSync(path.join(ROOT, 'dashboard/app.js'), 'utf8');
 const picker = fs.readFileSync(path.join(ROOT, 'dashboard/model-picker.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard/style.css'), 'utf8');
 const vi = require('../../dashboard/i18n/vi.json'),
@@ -140,10 +141,14 @@ check(
   "another model's refusal falls back to the meters",
   src.indexOf('metersOnly ? meters.meter_max : meters.max') !== -1,
 );
-check(
-  'each finished turn re-reads the meters',
-  app.indexOf('window.NaotaPlanLimit.refresh()') !== -1,
-);
+test('each finished answer re-reads the meters', async () => {
+  let reads = 0;
+  const tab = await wiredTab({ use: ['misc'], app: { learn() {}, usage() {}, costLine() {} }, parts: { NaotaPlanLimit: { refresh: () => { reads += 1; } }, NaotaFetchGop: { visit() {}, forget() {} } } });
+  await tab.send('hỏi');
+  assert.equal(reads, 0);
+  tab.server.answer(tab.sid(), 'đáp');
+  assert.equal(reads, 1);
+});
 check('numbers come from GET /plan-limits', src.indexOf("fetch('/plan-limits'") !== -1);
 check(
   'CSS colours the ring green, amber, red',
@@ -184,6 +189,5 @@ check(
 
 if (fails.length) {
   console.log('\nFAIL - test_vong_han_muc: ' + fails.length);
-  process.exit(1);
-}
-console.log('\nOK - test_vong_han_muc: all pass');
+  process.exitCode = 1;
+} else console.log('\nOK - test_vong_han_muc: all pass');

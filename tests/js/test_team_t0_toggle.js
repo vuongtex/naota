@@ -203,11 +203,7 @@ global.fetch = function (url, init) {
       WS.includes('toggleAgent('),
   );
   check('trang Cộng sự nghe sự kiện đồng bộ', WS.includes('naota:resonance-agents-changed'));
-  const APP = fs.readFileSync(path.join(ROOT, 'dashboard', 'app.js'), 'latin1');
-  check(
-    'app.js đổi gói WS resonance_agents thành sự kiện',
-    APP.includes("'resonance_agents'") && APP.includes('naota:resonance-agents-changed'),
-  );
+  // Gói WS resonance_agents thành sự kiện trong chat-frame.js: test_chat_turns.js, 'frames passed to others'.
   const SRC = fs.readFileSync(path.join(ROOT, 'dashboard', 'resonance-agent.js'), 'utf8');
   check(
     'trang Cài đặt không còn trình nghe công tắc cũ, có nút sang trang Cộng sự',

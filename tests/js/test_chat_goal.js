@@ -12,10 +12,12 @@
  *   3. Vòng đời trên một khung chat giả: đặt ở chat mới, vòng kế, rời chat thì mục tiêu chờ chứ
  *      không tắt, quay lại thì đi tiếp, bấm Dừng, chạy tiếp, gõ chen giữa chừng, xoá, đạt mục tiêu,
  *      trần số vòng sau khi tải lại trang.
- *   4. Chỗ nối trong app.js, index.html, console.js.
+ *   4. Chỗ nối với khung chat (chạy thật chat-wiring.js), index.html, console.js.
  */
 const fs = require('fs');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const REPO = path.resolve(__dirname, '../..');
 const failed = [];
@@ -416,19 +418,8 @@ async function partSteering() {
 // ===== Phần 4: chỗ nối với các file khác =====
 function partWiring() {
   const readRepo = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
-  const appJs = readRepo('dashboard/app.js');
   const indexHtml = readRepo('dashboard/index.html');
   const consoleJs = readRepo('dashboard/console.js');
-  check(
-    'app.js: nút Dừng gọi tạm dừng mục tiêu, không còn gọi xoá',
-    appJs.includes('window.NaotaLenh.tamDungVi(chatId)') &&
-      !/window\.NaotaLenh\.dungMucTieu\(\);\s*\}\s*catch \(\w+\) \{\}\s*\/\/ Stop/.test(appJs),
-  );
-  check(
-    'app.js: turn_done của chat nền cũng tới /goal',
-    appJs.includes('if (window.NaotaLenh) window.NaotaLenh.hetLuot(chatId);') &&
-      !/&& window\.NaotaLenh\) window\.NaotaLenh\.hetLuot/.test(appJs),
-  );
   const goalScriptAt = indexHtml.indexOf('chat-goal.js');
   check(
     'index.html: thanh ẩn sẵn, chat-goal.js nạp trước chat-lenh.js',
@@ -447,6 +438,43 @@ function partWiring() {
   }
 }
 
+// Khung chat thật gọi /goal qua chat-wiring.js; ở đây chỉ ghi lại những gì nó gọi.
+async function goalTab() {
+  const calls = [];
+  const Lenh = { dangCoMucTieu: () => true, tachMucTieu: (text) => ({ clean: text.replace(' HẾT', ''), goal: / HẾT$/.test(text) ? { done: true } : null }), docVong: () => null };
+  ['daGui', 'chenNgang', 'gopBoSung', 'boSungDaDoc', 'tamDungVi', 'dungMucTieu', 'baoLoi', 'ghiNhan', 'hetLuot'].forEach((name) => { Lenh[name] = (...a) => { calls.push([name, ...a]); }; });
+  const tab = await wiredTab({ use: ['goal'], parts: { NaotaLenh: Lenh, NaotaAsk: { extract: (text) => ({ clean: text, ask: null }) } } });
+  await tab.send('làm mục tiêu');
+  calls.length = 0;
+  return { tab, sid: tab.sid(), server: tab.server, calls };
+}
+test('nút Dừng tạm dừng mục tiêu, không xoá', async () => {
+  const { tab, sid, server, calls } = await goalTab();
+  server.say(sid, 'đang làm');
+  await tab.tick(1000);
+  tab.$('stopBtn').click();
+  await tab.tick(100);
+  assert.deepEqual(calls.filter((c) => /Dung|dung/.test(c[0])), [['tamDungVi', sid]]);
+});
+test('lượt của chat nền xong thì /goal cũng được báo, đúng một lần, sau dòng kết của vòng', async () => {
+  const { tab, sid, server, calls } = await goalTab();
+  await tab.win.NaotaSessions.new();
+  server.answer(sid, 'đã bán đủ HẾT');
+  await tab.tick(100);
+  assert.deepEqual(calls, [['ghiNhan', sid, { done: true }, false], ['hetLuot', sid]]);
+});
+test('vòng xong lúc mất mạng: đọc dòng kết ở server trước rồi mới tính vòng sau', async () => {
+  const { tab, sid, server, calls } = await goalTab();
+  server.down();
+  server.running.clear();
+  server.add(sid, 'assistant', 'đã bán đủ HẾT');
+  await tab.tick(4000);
+  assert.deepEqual(calls, []);
+  server.back();
+  await tab.tick(9000);
+  assert.deepEqual(calls, [['ghiNhan', sid, { done: true }, false], ['hetLuot', sid]]);
+});
+
 (async () => {
   const samples = partPureFunctions();
   partBarHtml(samples);
@@ -457,9 +485,8 @@ function partWiring() {
 
   if (failed.length) {
     console.log('\nFAIL - test_chat_goal: ' + failed.length + ' loi');
-    process.exit(1);
-  }
-  console.log('\nOK - test_chat_goal: tat ca pass');
+    process.exitCode = 1;
+  } else console.log('\nOK - test_chat_goal: tat ca pass');
 })().catch((err) => {
   console.log('FAIL exception ' + (err && err.stack));
   process.exit(1);

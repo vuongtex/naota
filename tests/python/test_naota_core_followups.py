@@ -98,18 +98,7 @@ def part_1_chat_brain_wins():
         [p.get('type') for p in packets],
     )
 
-    app_js = dashboard_file('app.js')
-    expect(
-        'the chat header names its brain and offers a switch',
-        all(
-            s in app_js
-            for s in (
-                'function drawBrainLabel(nameKey, uiValue)',
-                "pkt.type === 'brain_follow'",
-                'session.brain_ui !== graphSource.value',
-            )
-        ),
-    )
+    # The label over the chat and its switch: tests/js/test_chat_reopen.js, test_chat_turns.js.
     noti_js = dashboard_file('notifications.js')
     expect(
         "a click on another brain's bell item switches brain first, and only on that click",

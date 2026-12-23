@@ -13,6 +13,8 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { createWindow, createClock, createStore } = require('./chat_frame_kit.js');
+const { wire } = require('./chat_wiring_kit.js');
 
 const repoRoot = path.join(__dirname, '..', '..');
 const readDashboard = (name) => fs.readFileSync(path.join(repoRoot, 'dashboard', name), 'utf8');
@@ -159,7 +161,7 @@ check(
 const fallbacks = {
   'background-strip.js': "location.hash = '#p=kanban'",
   'chat-viec.js': "location.hash = '#p=' + page",
-  'composer-plus.js': "location.hash = '#p=' + id",
+  'chat-wiring.js': "location.hash = '#p=' + id",
   'teams.js': "location.hash = '#p=mcp'",
   'github-connect.js': "location.hash = '#p=mcp'",
 };
@@ -170,6 +172,18 @@ for (const [file, expectedLine] of Object.entries(fallbacks)) {
     file + ': no bare page hash remains (#kanban, #mcp, "#" + id)',
     !/location\.hash = ["']#(?!p=)/.test(source),
   );
+}
+
+// The + menu asks for "connections"; the page is called "mcp".
+{
+  const win = createWindow({ clock: createClock(1e12), storage: createStore(), session: createStore() });
+  const { hosts } = wire(win);
+  hosts.nav.go('connections');
+  check('chat-wiring.js: without the nav store the hash names a real page', pageFor(win.location.hash) === 'mcp', win.location.hash);
+  const went = [];
+  win.Alpine = { store: () => ({ go: (id) => went.push(id) }) };
+  hosts.nav.go('connections');
+  check('chat-wiring.js: with it, the same page opens directly', went.join() === 'mcp', went);
 }
 
 console.log('');

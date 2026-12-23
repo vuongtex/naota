@@ -1,0 +1,53 @@
+/* Only what the page's own styles do not have yet; prefix cf-. */
+.cf-off { display: none !important; }
+.cf-ic { display: inline-flex; flex: none; align-items: center; }
+
+/* Nothing may push the frame wider than a 360px screen. What stands in :where() is only
+   a default: any size the page sets itself wins. */
+#chatArea .bubble, #chatArea .utext, #chatArea .tep2-nhan, .tin-ghichu > span, .dinh-ghi, .hopc-trong, .hopc-ghim-loi, .fm-hint { overflow-wrap: anywhere; min-width: 0; }
+#chatArea .tin-plain .bubble { white-space: pre-wrap; }
+:where(.tep2-nhan, .kem-mat3, #attachBar, .dinh-the, .hopc-hang, .hopc-ghim, .hopc-ghim-mo) { max-width: 100%; }
+:where(.hopc-mi-nhac) { max-width: 45%; }
+.kem-mat3, #attachBar, .dinh-the, .hopc-hang, .hopc-ghim, .hopc-ghim-mo { min-width: 0; }
+.kem-mat3-ten2 { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+#chatArea .kem-anh img { max-width: 100%; }
+#attachBar.co-cacmuc { overflow-y: auto; overscroll-behavior: contain; }
+.hopc-mi-nhan2, .hopc-mi-nhac, .fm-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.the-phu { overflow-wrap: anywhere; }
+.hopc-hang { display: flex; }
+.hopc-hang > .hopc-mi { flex: 1 1 auto; min-width: 0; }
+.hopc-ghim-loi:empty { display: none; }
+#plusMenu { overflow-x: hidden; }
+@media (max-width: 859px) { #plusMenu { max-width: calc(100vw - 16px); } }
+/* The page's pictures come as large as the letters; rows of the menu want these sizes. */
+.hopc-mi > .hopc-hinh { width: 18px !important; height: 18px !important; flex: none; }
+.hopc-mi > .hopc-mui { width: 15px !important; height: 15px !important; flex: none; }
+/* A real button for the keyboard that looks like a line of text, exactly as high. */
+:where(.fm-row) { gap: 8px; }
+button.fm-row {
+  display: flex; align-items: center; justify-content: space-between; box-sizing: border-box;
+  width: 100%; max-width: 100%; border: 0; background: none; color: var(--text); font: inherit; font-size: var(--fs-ui); text-align: left; cursor: pointer;
+}
+.fm-row > .fm-name { flex: 1 1 auto; }
+.fm-row > .fm-md { flex: none; margin-left: auto; }
+.thumuc-hop2:focus { outline: none; }
+
+/* Keyboard: the page rings everything else itself. */
+.fm-row:focus-visible, .fp-go:focus-visible, #attachBar button:focus-visible {
+  outline: 2px solid var(--accent-line, var(--accent)); outline-offset: 1px;
+}
+
+@media (hover: none), (pointer: coarse) {
+  .hopc-vao { min-width: 44px; min-height: 44px; }
+  .hopc-ghim-x { min-height: 40px; min-width: 32px; }
+  .hopc-mi { min-height: 36px; }
+  .the-lai, .the-x { min-width: 32px; min-height: 32px; }
+  #chatInput, .hopc-tim, .fp-go { font-size: max(16px, 1em); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #chatArea .msg { animation: none; transition: none; }
+  /* Still visibly busy: a slow change of light instead of movement. */
+  .hd-chams i, #chatArea .ic-spin, #attachBar .ic-spin { animation: cf-breathe 2s ease-in-out infinite; transform: none; }
+  @keyframes cf-breathe { 50% { opacity: .42; } }
+}

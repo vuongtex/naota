@@ -20,7 +20,6 @@ Traps avoided that the test has to pin down:
   never kill the chat turn."""
 
 from _paths import ROOT, main_family_source  # noqa: E402,F401
-import re
 import sys
 import tempfile
 from pathlib import Path
@@ -184,10 +183,13 @@ expect(
     'noteStamped' in picker_js,
 )
 
-app_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-# Called with the chat id of the turn being sent, right after the turn is marked running.
-_sent = re.search(r'turns\[(\w+)\] = \{[^}]*running: true[\s\S]{0,800}?noteStamped\(\1\)', app_js)
-expect('app.js gọi noteStamped lúc gửi tin', _sent is not None)
+wiring_js = (ROOT / 'dashboard' / 'chat-wiring.js').read_text(encoding='utf-8')
+sender_js = (ROOT / 'dashboard' / 'chat-sender.js').read_text(encoding='utf-8')
+# The chat pane tells the page once a message left (bind.sent); the page tells the model bar.
+expect(
+    'gửi tin là báo thanh model qua noteStamped',
+    'noteStamped(chatId)' in wiring_js and "host('bind.sent'" in sender_js,
+)
 
 if failed_labels:
     print(f'\nFAIL {len(failed_labels)} muc: ' + ', '.join(failed_labels))

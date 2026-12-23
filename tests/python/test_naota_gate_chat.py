@@ -25,6 +25,7 @@ from pathlib import Path
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-gate-tools-')
 
+from _chat_frame import run_case  # noqa: E402
 import main, engine, chat_bridge as bridge, mcp_hub, sessions, share_render  # noqa: E402
 from chat_runtime import ChatRuntime  # noqa: E402
 
@@ -546,16 +547,17 @@ check(
 )
 check('share pages drop the Gate header', share_render.chu_nguoi_go(raw) == 'làm tiếp trang thanh toán')
 
-dashboard_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-dashboard_pins = {
-    'the dashboard strips the Gate header like the other context headers': "'[GỬI QUA NAOTA GATE:'",
-    'the dashboard draws a bubble on external_message': "pkt.type === 'external_message'",
-    'old bubbles read the source label from the raw text': (
-        "appendUserMessage(cleanText, parsedAtts, timeMs, gateSource(msg.content || ''))"
-    ),
-}
-for label, needle in dashboard_pins.items():
-    check(label, needle in dashboard_js)
+# A message arriving while the chat is open is in tests/js/test_chat_turns.js (external_message).
+wrong = run_case("""
+const tab = await openTab();
+tab.server.seed('g', 2);
+tab.server.add('g', 'user', '[GỬI QUA NAOTA GATE: Claude Code. Không phải chủ gõ]\\n\\nbáo cáo đi');
+await tab.win.NaotaSessions.open('g');
+const look = (page) => [page.users().pop(), page.all('.msg-gate .tin-via').map((el) => el.textContent)];
+eq(look(tab), ['báo cáo đi', ['chat.via_gate Claude Code']]);
+eq(look(await tab.reload()), ['báo cáo đi', ['chat.via_gate Claude Code']]);
+""")
+check('an old chat shows the words without the Gate header, under the name of the sender' + wrong, not wrong)
 for lang in ('vi', 'en'):
     strings = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     check(f'i18n {lang}: chat.via_gate has a {{src}} slot', '{src}' in strings.get('chat.via_gate', ''))

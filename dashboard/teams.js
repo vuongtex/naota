@@ -8224,7 +8224,7 @@
 			});
 	}
 
-	// Folder picker from the main chat (composer-folder.js) in a small popup above the team composer.
+	// Folder picker from the main chat (pinned-folder.js) in a small popup above the team composer.
 	function hideFolderPanel() {
 		var popEl = document.querySelector('.doi-thumuc-noi');
 		if (popEl) popEl.remove();

@@ -13,10 +13,9 @@ Held in place here:
      resending it), then an error and a `turn_done` for its chat, and the same socket keeps
      serving the next message.
   2. A frame that is not valid JSON is skipped without closing the socket.
-  3. After a message stays unacknowledged across a few sockets, the page puts it back in the
-     input box, so a server bug cannot cause endless resending.
-  4. If the handshake itself is refused, the page checks /auth/status, and an expired login
-     brings up the sign-in screen instead of an endless "Mất kết nối".
+
+The page's half runs in tests/js: test_chat_sending.js (three lines without a confirmation: back to
+the box) and test_chat_races.js (M20: signed out while open).
 """
 
 from _paths import DASHBOARD  # noqa: F401 - the import also puts server/ on sys.path
@@ -31,18 +30,11 @@ from sessions import SessionStore
 
 from test_chat_ack_resend import _acks, _ScriptedWebSocket, _stub_turn, _wait
 
-APP_JS = (DASHBOARD / 'app.js').read_bytes().decode('utf-8')
 BROKEN_SESSION = 's-bad'
 
 
 def acked_frame(text, session_id, client_id):
     return {'message': text, 'brain': 'brain', 'session_id': session_id, 'client_msg_id': client_id}
-
-
-def app_function(name):
-    """Source of the top-level app.js function `name`, up to its closing brace."""
-    head = APP_JS.index(f'function {name}(')
-    return APP_JS[head : APP_JS.index('\n}\n', head)]
 
 
 def make_session_lookup_fail(monkeypatch, store, counter):
@@ -99,24 +91,6 @@ async def failing_message_scenario(monkeypatch, tmp_path) -> None:
 
 def test_failing_message_keeps_the_socket(monkeypatch, tmp_path) -> None:
     asyncio.run(failing_message_scenario(monkeypatch, tmp_path))
-
-
-def test_page_stops_resending_after_a_few_sockets() -> None:
-    assert 'entry.tries = (entry.tries || 0) + 1;' in app_function('transmitUnacked')
-    resend = app_function('resendPending')
-    assert 'entry.tries >= RESEND_LIMIT' in resend
-    # Given up: the text goes back in the box and the page says why.
-    assert 'putBackInBox(' in resend
-    assert "own.some(givenUp) ? 'app.ws_tin_loi'" in resend
-
-
-def test_refused_handshake_checks_the_login() -> None:
-    onclose_at = APP_JS.index('chatSocket.onclose = (ev) => {')
-    onclose = APP_JS[onclose_at : APP_JS.index('};', onclose_at)]
-    assert 'if (!socketOpenedAt) recheckLoginAfterRefusal();' in onclose
-    recheck = app_function('recheckLoginAfterRefusal')
-    assert 'fetchAuthState(1' in recheck and 'str.auth_required && !str.authed' in recheck
-    assert 'setupAuthGate()' in recheck
 
 
 def test_new_text_is_in_both_languages() -> None:

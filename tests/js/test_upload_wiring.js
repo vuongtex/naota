@@ -1,4 +1,4 @@
-// What the file chips of the main chat (app.js) and the Team chat (teams.js) show for each thing
+// What the file chips of the main chat (attach-tray.js, chat-wiring.js) and the Team chat (teams.js) show for each thing
 // upload.js reports. A chip must never keep spinning, and must say what went wrong.
 //
 //     node tests/js/test_upload_wiring.js
@@ -7,9 +7,10 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { napTruoc } = require('./_thu_tu_nap');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '../../dashboard', name), 'utf8');
-const app = read('app.js');
+const tray = read('attach-tray.js') + read('chat-intake.js');
 const teams = read('teams.js');
 const vi = JSON.parse(read('i18n/vi.json'));
 const en = JSON.parse(read('i18n/en.json'));
@@ -25,37 +26,31 @@ const answered = (status, body) => ({ answered: true, status, body });
 const failure = (kind, reason = '') => ({ answered: false, failure: kind, reason });
 const MB = 1048576;
 
-// Uploads one file through app.js. `updates` are reported one after the other, then `outcome`.
+// Uploads one file through the chat pane. `updates` are reported one after the other, then `outcome`.
 async function mainChat(outcome, updates = []) {
-  const chip = { name: 'a.pdf' };
-  const seen = { texts: [], request: null, chip };
-  let now = 0;
-  const env = {
-    window: {
-      t: say,
-      naotaUpload: {
-        send: async (request) => {
-          seen.request = request;
-          for (const update of updates) {
-            now += update.after ?? 1000;
-            request.onUpdate(update);
-          }
-          return outcome;
-        },
-      },
-    },
-    currentBrainPath: () => 'b1',
-    drawChips: () => seen.texts.push(chip.statusText),
-    Date: { now: () => now + 5000 },
-    console: { error() {} },
-  };
-  const source =
-    between(app, 'function toMegabytes(node) {', '\n}\n') +
-    between(app, 'const UPLOAD_FAILURE_WORDS = {', '\nasync function sendUploadRequest') +
-    between(app, '(upFile, attEntry) {\n	// Only STAGE', '\n}\n');
-  await new Function('env', `const { window, currentBrainPath, drawChips, Date, console } = env;
-    ${source}; return sendUploadRequest;`)(env)('FILE', chip);
-  return seen;
+  const seen = { texts: [], request: null };
+  let end;
+  const tab = await wiredTab({
+    use: ['upload'],
+    parts: { naotaUpload: { send: (request) => { seen.request = request; return new Promise((done) => { end = done; }); } } },
+    before(win) { win.t = say; },
+    hosts: { brain: { current: () => 'b1' } },
+  });
+  const file = { name: 'a.pdf', type: 'application/pdf', size: 2 * MB };
+  tab.win.NaotaAttach.upload(file);
+  await tab.tick(0);
+  const card = () => tab.$('attachBar').querySelector('.dinh-the');
+  const text = () => card().querySelector('.the-phu').textContent;
+  assert.ok(card().classList.contains('uploading'));
+  for (const update of updates) {
+    seen.request.onUpdate(update);
+    await tab.tick(1000);
+    seen.texts.push(text());
+  }
+  end(outcome);
+  await tab.tick(0);
+  assert.ok(!card().classList.contains('uploading') && !card().innerHTML.includes('ic-spin'), 'the chip stops spinning');
+  return { ...seen, file, text: text(), failed: card().classList.contains('loi'), retry: !!card().querySelector('.the-lai'), saved: tab.cx.tray.files()[0] };
 }
 
 function teamChat(outcome, updates = []) {
@@ -109,23 +104,18 @@ check('main chat: progress, "trying again (2)", saving, then the saved file on t
     say('app.att_saving'),
   ]);
   const { file, name, brain } = seen.request;
-  assert.deepEqual([file, name, brain], ['FILE', 'a.pdf', 'b1']);
-  const { path: staged, name: shown, url, statusText, loi } = seen.chip;
-  assert.deepEqual([staged, shown, url, statusText, loi], ['/s/a.pdf', 'a_1.pdf', '/u', '', undefined]);
+  assert.deepEqual([file, name, brain], [seen.file, 'a.pdf', 'b1']);
+  assert.deepEqual([seen.failed, seen.text], [false, '9 B']);
+  const { staged, name: shown, url } = seen.saved;
+  assert.deepEqual([staged, shown, url], ['/s/a.pdf', 'a_1.pdf', '/u']);
 });
-check('main chat: dense progress repaints at most four times a second, other news always', async () => {
-  const dense = Array.from({ length: 40 }, (_, i) => ({ phase: 'sending', sent: i, total: 100, after: 10 }));
-  const seen = await mainChat(SAVED, [...dense, { phase: 'saving', after: 1 }]);
-  assert.ok(seen.texts.length <= 4, String(seen.texts.length));
-  assert.equal(seen.texts.at(-1), say('app.att_saving'));
-  assert.equal(seen.texts[0], say('app.att_progress', { pct: 0 }));
-});
+// Dense progress repaints at most four times a second: test_chat_composer.js, "2 progress redraws".
 
 const ENDINGS = [
   ['stalled', failure('stalled'), say('app.att_stalled'), say('app.att_stalled')],
   ['connection lost', failure('offline'), say('app.err_net_low'), say('teams.err_network')],
   ['server silent', failure('silent'), say('app.att_server_slow'), say('app.att_server_slow')],
-  ['browser refuses', failure('browser', 'x'.repeat(200)), say('app.att_client_err', { msg: 'x'.repeat(80) }), say('app.att_client_err', { msg: 'x'.repeat(80) })],
+  ['browser refuses', failure('browser', 'x'.repeat(200)), say('app.att_client_err', { msg: 'x'.repeat(80) + '…' }), say('app.att_client_err', { msg: 'x'.repeat(80) })],
   ['413 from a proxy, not JSON', answered(413, '<h1>413</h1>'), say('app.att_server_err', { code: 413 }), say('teams.attach_err')],
   ['413 with a reason', answered(413, '{"error":"too much"}'), say('app.att_server_err', { code: 413 }), 'too much'],
   ['413 with a detail', answered(413, '{"detail":"limit 5 MB"}'), say('app.att_server_err', { code: 413 }), 'limit 5 MB'],
@@ -137,8 +127,8 @@ const ENDINGS = [
 ];
 for (const [label, outcome, inMain, inTeam] of ENDINGS) {
   check(`both chats, ${label}: the chip ends and says so`, async () => {
-    const { chip } = await mainChat(outcome);
-    assert.deepEqual([chip.loi, chip.statusText], [true, inMain]);
+    const chip = await mainChat(outcome);
+    assert.deepEqual([chip.failed, chip.text, chip.retry, chip.saved], [true, inMain, true, undefined]);
     const { item } = await teamChip(outcome);
     assert.equal(item.err, inTeam);
     assert.equal(item.file, 'FILE', 'kept for the retry button');
@@ -160,14 +150,8 @@ check('Team chat: uploads without a chip (team documents) use it too', async () 
   assert.deepEqual([code, j.staged, seen.request.name], [200, '/s/a.pdf', undefined]);
 });
 
-check('main chat: an empty file is refused at once; a failed chip can be sent again', () => {
-  const send = between(app, 'async function sendFile(upFile, attEntry) {', '\n}\n');
-  assert.match(send, /if \(!upFile\.size\) \{[\s\S]*?att_empty/);
-  assert.match(send, /attEntry\.file = upFile;/);
-  assert.match(send, /if \(isNew\) queuedFiles\.push\(attEntry\)/);
-  assert.match(between(app, 'function retryAttachment(', '\n}\n'), /item\.uploading/);
-  assert.ok(/class="the-lai"/.test(app) && /retryAttachment\(\+node\.dataset\.i\)/.test(app));
-  assert.ok(!/forEach\(sendFile\)/.test(app), 'the index would land in the attEntry argument');
+check('main chat: a failed chip and its Retry have a look of their own', () => {
+  // An empty file, and sending the same file again: test_chat_composer.js, "2 ex.2 every way to fail".
   const css = read('style.css');
   assert.ok(/\.dinh-the\.loi/.test(css) && /\.dinh-the \.the-lai/.test(css));
 });
@@ -176,11 +160,11 @@ check('Team chat: a failed chip offers Retry, and Send says a file failed', () =
   assert.match(teams, /return item\.err;\s*\}\)\s*\) \{\s*showNote\(tr\('app\.att_failed_send'\)\);\s*return;/);
 });
 check('loaded before both chats; the former module is gone', () => {
-  assert.ok(napTruoc('upload.js', ['app.js', 'teams.js']));
-  assert.ok(!/NaotaUpload|chat-upload/.test(app + teams + read('index.html')));
+  assert.ok(napTruoc('upload.js', ['chat-wiring.js', 'app.js', 'teams.js']));
+  assert.ok(!/NaotaUpload|chat-upload/.test(tray + teams + read('index.html')));
 });
 check('every word exists in both languages, without long dashes', () => {
-  const keys = new Set((app + teams).match(/app\.att_\w+/g));
+  const keys = new Set((tray + teams).match(/app\.att_\w+/g));
   assert.ok(keys.size > 8);
   for (const key of keys) for (const words of [vi, en]) assert.ok(words[key] && !/[\u2013\u2014]/.test(words[key]), key);
 });

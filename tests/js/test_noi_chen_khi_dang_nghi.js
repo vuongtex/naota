@@ -8,16 +8,16 @@
 
    Problem 1: the mic keepalive loop in app.js required `!isProcessing`, so the mic stayed shut
    for the whole processing time, sometimes tens of seconds, and whatever the owner said went
-   nowhere. With that guard removed, a message spoken mid-thought goes through sendMessage,
-   which stops the old turn and sends again. The resend has to WAIT for `turn_done`, because the
-   server refuses a new message while the session still has a job ("Phiên này đang trả lời")
-   and Stop only cancels the job, it does not end it on the spot.
+   nowhere. With that guard removed, words spoken mid-thought are heard, shown, and go out as soon
+   as the server can take them: during a call when the turn is over, outside a call once the
+   stopped turn has really ended, because Stop only cancels the job.
 
    Problem 2: an <audio> element can stall without firing 'error' or 'ended' (an Edge TTS stream
    cut halfway). Reading stops there, `isPlaying` stays true, enqueueSpeak only queues and never
    restarts, so the rest of the reply goes silent with no error shown. */
 const fs = require('fs');
 const path = require('path');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 
 const REPO = path.join(__dirname, '..', '..');
 const readSource = (rel) => fs.readFileSync(path.join(REPO, rel), 'utf8');
@@ -86,71 +86,33 @@ voiceStub._awaitingFirstAudio = true;
 runKeepalive(true, 'standard', voiceStub, adaptiveAllowing(false));
 check('a hidden or suspended adaptive session cannot reopen capture', listenCalls.length === 1);
 
-/* ---- 2. A barge-in message WAITS until the old turn has really stopped ---- */
-check(
-  'sendMessage: busy plus mic message -> stopCurrent, then QUEUE it, no immediate send',
-  /stopTurn\(\);\s*\n\s*queueFiller\(note, options\);[\s\S]{0,80}return;/.test(appSource),
-);
-check(
-  'the queued message is sent only when turn_done arrives',
-  /if \(isViewed && queuedFiller\) flushFiller\(\);/.test(appSource),
-);
-check(
-  'a timer backs it up in case the old turn dies without turn_done',
-  /fillerTimer = setTimeout\(flushFiller, 5000\);/.test(appSource),
-);
-// A 1.5 second net fired BEFORE turn_done, so the message hit a session that still had a job
-// and was refused, or a late turn_done arrived and wiped the new turn. The net has to be wider
-// than the time it takes to kill the engine.
-check('the net is no longer 1.5 seconds', !/setTimeout\(flushFiller, 1500\)/.test(appSource));
-check(
-  'while waiting, the spoken sentence stays on screen as a draft bubble',
-  /function queueFiller\(txt, options\) \{[\s\S]{0,550}nhapGiong\(queuedFiller\)/.test(appSource),
-);
-check(
-  'the stopped turn is remembered by id, and its late turn_done leaves the new turn alone',
-  /stoppedTurns\[chatId\] = turns\[chatId\]\.id/.test(appSource) &&
-    /if \(run && run\.id && run\.id !== stoppedTurnId\) return;/.test(appSource),
-);
-check(
-  'a frame from the new turn ends the wait for the old turn_done (no stuck running flag)',
-  /run\.id !== stoppedTurns\[chatId\]\s*\)\s*delete stoppedTurns\[chatId\];/.test(appSource),
-);
-check(
-  'a reconnected socket clears the waiting list',
-  /stoppedTurns = \{\};\s*\/\/ new socket/.test(appSource),
-);
-
-// Run the real datTinCho/guiTinCho pair taken from the source, to be sure it never sends twice.
-const queueSource =
-  firstMatch(appSource, /let queuedFiller = null,\s*fillerTimer = null;[\s\S]*?\n\}\n/) +
-  firstMatch(appSource, /function flushFiller\(\) \{[\s\S]*?\n\}/);
-check('the queued-message pair can be lifted out', queueSource.indexOf('function flushFiller') > 0);
-const sentMessages = [];
-const buildQueue = new Function(
-  'sendMessage',
-  'setTimeout',
-  'clearTimeout',
-  queueSource + '\nreturn { datTinCho: queueFiller, guiTinCho: flushFiller, xem: () => queuedFiller };',
-);
-const queue = buildQueue(
-  (text) => sentMessages.push(text),
-  () => 1,
-  () => {},
-);
-const extraWords = 'nói thêm cái này nữa';
-queue.datTinCho(extraWords);
-check(
-  'once queued, the message waits and is not sent',
-  queue.xem() === extraWords && sentMessages.length === 0,
-);
-queue.guiTinCho();
-check(
-  'turn_done sends it exactly once',
-  sentMessages.length === 1 && sentMessages[0] === extraWords,
-);
-queue.guiTinCho();
-check('a second call (late timer) does NOT send it again', sentMessages.length === 1);
+/* ---- 2. Words spoken while Naota thinks, run for real (voice_app_kit.js) ----
+   Outside a call the chat pane does the waiting: test_chat_sending.js, 'microphone outside a
+   call: stops the old turn, waits for its end, sends once' (its late turn_done too). */
+test('thinking in a call: the mic opens again, the words stay on screen and go out once, after the answer', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  await tab.speak('hỏi');
+  const sid = tab.sid();
+  tab.server.start(sid);
+  await tab.tick(600);
+  assert.equal(tab.ear.isListening, true, 'it listens while Naota thinks');
+  await tab.speak('nói thêm cái này nữa');
+  assert.deepEqual([tab.draftWords(), tab.messages().length], [['nói thêm cái này nữa'], 1]);
+  assert.equal(tab.server.got.some((f) => f.action === 'stop'), false, 'the answer is not stopped');
+  tab.server.answer(sid, 'Dạ. ');
+  await tab.tick(9000);
+  assert.deepEqual([tab.draftWords(), tab.messages().length, tab.users()], [[], 2, ['hỏi', 'nói thêm cái này nữa']]);
+});
+test('spoken words that wait are shown under the answer being written, where they will land', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  await tab.speak('hỏi');
+  tab.server.say(tab.sid(), 'Dạ để em xem. ');
+  await tab.tick(300);
+  await tab.speak('nói thêm');
+  assert.deepEqual(tab.lines('.msg.tin-nguoi2, .msg.msg-naota').map((x) => x.trim()), ['hỏi', 'Dạ để em xem.', 'nói thêm']);
+});
 
 /* ---- 3. A stalled audio chunk is skipped instead of muting the reply ---- */
 check('a stall watchdog guards each audio chunk', /_canhTreo\(audio, failed\);/.test(voiceSource));
@@ -289,4 +251,4 @@ clock.advance(30000);
 check('a PAUSED chunk is not treated as stalled', paused.failures.count === 0);
 
 console.log(failed.length ? '\n' + failed.length + ' FAIL' : '\nTat ca OK');
-process.exit(failed.length ? 1 : 0);
+if (failed.length) process.exitCode = 1;

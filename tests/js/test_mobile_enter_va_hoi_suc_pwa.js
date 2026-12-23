@@ -11,10 +11,11 @@
  */
 const fs = require('fs');
 const path = require('path');
+const { assert, test, runInPage } = require('./voice_app_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const ROOT = path.join(__dirname, '..', '..');
 const fromDashboard = (name) => path.join(ROOT, 'dashboard', name);
-const appSource = fs.readFileSync(fromDashboard('app.js'), 'utf8');
 const indexHtml = fs.readFileSync(fromDashboard('index.html'), 'utf8');
 
 const failures = [];
@@ -32,6 +33,11 @@ const enterSends = (event, composing, page) => {
 };
 const touchScreen = { matchMedia: (query) => ({ matches: query === '(pointer: coarse)' }) };
 const mouseScreen = { matchMedia: () => ({ matches: false }) };
+// The message tools the chat pane asks for on the way; not what is tried here.
+const messageParts = {
+  NaotaMessageActions: { attach() {}, html: { actionRow: () => '', userBody: (text) => `<div class="utext">${text}</div>`, foldButton: () => '' } },
+  NaotaMessageText: { isLong: () => false, splitQuote: (text) => ({ quote: '', rest: text }) },
+};
 const plainEnter = { key: 'Enter', shiftKey: false, keyCode: 13 };
 const withKeys = (extra) => ({ ...plainEnter, ...extra });
 
@@ -51,41 +57,18 @@ check(
   enterSends(withKeys({ keyCode: 229 }), false, mouseScreen) === false &&
     enterSends(plainEnter, true, mouseScreen) === false,
 );
-check(
-  'the main chat keydown handler calls the shared rules',
-  /if \(window\.NaotaEnterKey\.shouldSend\(ev, imeWatch\)\) sendMessage\(\);/.test(
-    appSource,
-  ),
-);
+test('the main chat follows the shared rules', async () => {
+  for (const [page, sent] of [[touchScreen, 0], [mouseScreen, 1]]) {
+    const before = (win) => runInPage(win, 'enter-key.js');
+    const tab = await wiredTab({ use: ['msg'], media: (query) => page.matchMedia(query).matches, before, parts: messageParts });
+    await tab.send('một dòng');
+    assert.equal(tab.messages().length, sent);
+  }
+});
 
-// Part 2: healing after a background freeze.
-check(
-  'connect() refuses a second socket (it is reached from the 3s retry and from waking up)',
-  /readyState === WebSocket\.OPEN \|\| chatSocket\.readyState === WebSocket\.CONNECTING\)\s*\)\s*return;/.test(
-    appSource,
-  ),
-);
-check(
-  'visibilitychange tells the app it woke up',
-  /addEventListener\('visibilitychange'/.test(appSource),
-);
-check(
-  'pageshow catches a page restored from bfcache',
-  /addEventListener\('pageshow'/.test(appSource),
-);
-check(
-  'waking reconnects at once instead of waiting for the retry',
-  /resumeAfterSleep/.test(appSource) && /try \{\s*dialSocket\(\);\s*\}/.test(appSource),
-);
-check(
-  'the open conversation is fetched again to recover missed messages',
-  /loadSession\(activeSid\)/.test(appSource),
-);
-// A few seconds away (flicking between apps) should not trigger a reload, hence a threshold.
-check(
-  'a minimum sleep length gates the refetch',
-  /pageHiddenAt < 20000|20000 > /.test(appSource) || /pageHiddenAt < 20 \* 1000/.test(appSource),
-);
+// Part 2, healing after a background freeze, runs for real in test_chat_sending.js: 'one line at
+// /ws; never two', 'back to the app: seconds do nothing, longer checks, a running turn means a new
+// line' and 'the first hello compares the last message'.
 
 // Cache busting: phones must fetch the new app.js.
 const appVersionMatch = indexHtml.match(/app\.js\?v=(\d+)/);
@@ -96,6 +79,5 @@ if (failures.length) {
   console.log(
     `\nFAIL - test_mobile_enter_va_hoi_suc_pwa: ${failures.length} lỗi: ${failures.join(', ')}`,
   );
-  process.exit(1);
-}
-console.log('\nOK - test_mobile_enter_va_hoi_suc_pwa: tất cả pass');
+  process.exitCode = 1;
+} else console.log('\nOK - test_mobile_enter_va_hoi_suc_pwa: tất cả pass');

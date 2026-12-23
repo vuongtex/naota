@@ -1,10 +1,10 @@
-// send more while Naota is working. Typed text during a running turn goes to the server as action "steer"
-// (no more silent return), the send button comes back next to Stop when there is text, and the message's status line
-// follows steer_ack / steer_read / steer_turn.
+// send more while Naota is working: the words of its status line, and what a running /goal is told.
+// The sending itself is in test_chat_races.js (M8 to M10) and test_chat_sending.js (section 4).
 const fs = require('fs');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const R = path.join(__dirname, '../..');
-const app = fs.readFileSync(path.join(R, 'dashboard/app.js'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(R, 'dashboard/i18n/vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(R, 'dashboard/i18n/en.json'), 'utf8'));
 
@@ -14,68 +14,21 @@ function check(name, ok) {
   if (!ok) fails++;
 }
 
-check(
-  'typed text during a turn is sent as an add-on, not dropped',
-  /if \(!\(fromVoice \|\| talkMode\)\) \{\s*const hasGoal = [^\n]*\n\s*if \(sendAddon\(note, files, hasGoal\)/.test(
-    app,
-  ) && !/if \(!\(fromVoice \|\| talkMode\)\) return;/.test(app),
-);
-// 2026-11-16: a running /goal round is no longer stopped by typed text; the text joins the goal.
-check(
-  'typed text during a /goal round joins the goal, no stop',
-  /window\.NaotaLenh\.gopBoSung\(chatId, note\)/.test(app) &&
-    !/dangCoMucTieu\(\) && !\(fromVoice \|\| talkMode\)\) \{\s*chatInput\.value = '';\s*chatInput\.style\.height = 'auto';\s*stopTurn\(\)/.test(
-      app,
-    ),
-);
-check(
-  'steer_read tells the goal its round read the message',
-  /window\.NaotaLenh\.boSungDaDoc\(pkt\.session_id\)/.test(app) &&
-    /pkt\.mode === 'goal'\s*\? 'app\.steer_goal'/.test(app),
-);
-const g = app.slice(
-  app.indexOf('function sendAddon(note, files, goalInfo) {'),
-  app.indexOf('function addonStatus(pkt) {'),
-);
-check(
-  'sendAddon sends action steer with the chat id',
-  /action: 'steer',\s*session_id: chatId,\s*message: message,\s*client_id: clientId,\s*goal: !!goalInfo,/.test(g),
-);
-check(
-  'the message shows at once with a status line, input cleared',
-  /appendUserMessage\(note, fileAtts\)/.test(g) &&
-    /lai-ghi/.test(g) &&
-    /chatInput\.value = '';/.test(g),
-);
-check('files attached go along as their paths', /'\\uD83D\\uDCCE ' \+ item\.path/.test(g));
-check(
-  'the send button comes back next to Stop when there is text',
-  // outside a turn send shows only with text (voice chat sits there otherwise); tested in test_composer_dictate.js.
-  /sendBtn\.style\.display = \(busyNow \? canAddon : hasContent\) \? 'flex' : 'none';/.test(app) &&
-    /if \(isBusyTurn\) syncBusyUi\(\);/.test(app),
-);
-check(
-  'not in a voice call (that has its own queue)',
-  /isBusyTurn &&\s*!handsFreeActive\(\)/.test(app),
-);
-check(
-  'status frames handled and never revive a turn',
-  /pkt\.type === 'steer_ack' \|\|\s*pkt\.type === 'steer_read' \|\|\s*pkt\.type === 'steer_turn' \|\|\s*pkt\.type === 'steer_dropped'/.test(
-    app,
-  ) && !/TURN_FRAMES = \[[^\]]*steer/.test(app),
-);
-// Stop ended the turn a message waited for (server steer_dropped): its line stops saying it runs next, found by steer id
-// or, for a message queued without one, by the client_id it was sent with.
-const tb = app.slice(
-  app.indexOf('function addonStatus(pkt) {'),
-  app.indexOf('function placeTurnLast(run) {'),
-);
-check(
-  'steer_dropped relabels the message by steer id and by client id',
-  /pkt\.type === 'steer_dropped'\s*\? 'app\.steer_dropped'/.test(tb) &&
-    /addonStatusEls\['s' \+ sessId\], labelKey/.test(tb) &&
-    /\(pkt\.client_ids \|\| \[\]\)\.forEach\(\(each\) => saveLabel\(addonStatusEls\[each\], labelKey\)\)/.test(tb),
-);
+// 2026-11-16: a running /goal round is not stopped by typed text; the text joins the goal, and the
+// goal is told once the round has read it. Runs the real chat-wiring.js.
+test('typed text during a /goal round joins the goal, no stop; steer_read tells the goal', async () => {
+  const calls = [];
+  const Lenh = { dangCoMucTieu: () => true, tachMucTieu: (text) => ({ clean: text, goal: null }), docVong: () => null };
+  ['daGui', 'chenNgang', 'gopBoSung', 'boSungDaDoc', 'tamDungVi', 'dungMucTieu', 'ghiNhan', 'hetLuot'].forEach((name) => { Lenh[name] = (...a) => { calls.push([name, ...a]); }; });
+  const tab = await wiredTab({ use: ['goal'], parts: { NaotaLenh: Lenh } });
+  await tab.send('chạy');
+  const sid = tab.sid();
+  calls.length = 0;
+  await tab.send('nhớ giá sỉ');
+  assert.deepEqual([calls, tab.steers(), tab.server.got.some((f) => f.action === 'stop')], [[['gopBoSung', sid, 'nhớ giá sỉ']], ['app.steer_goal'], false]);
+  tab.server.news('steer_read', sid);
+  assert.deepEqual([calls.pop(), tab.steers()], [['boSungDaDoc', sid], ['app.steer_read']]);
+});
 const keys = [
   'app.steer_send',
   'app.steer_sent',
@@ -97,6 +50,5 @@ check(
 
 if (fails) {
   console.log(`\n${fails} FAILED`);
-  process.exit(1);
-}
-console.log('\nPASS');
+  process.exitCode = 1;
+} else console.log('\nPASS');

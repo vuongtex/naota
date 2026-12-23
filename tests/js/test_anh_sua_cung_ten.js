@@ -10,10 +10,8 @@
 
    Ghi chú: KHÔNG dùng ký tự em dash. */
 'use strict';
-const fs = require('fs');
-const path = require('path');
 const { mdToHtml } = require('../../dashboard/chat-render.js');
-const app = fs.readFileSync(path.join(__dirname, '..', '..', 'dashboard', 'app.js'), 'utf8');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const fails = [];
 function check(name, cond, extra) {
@@ -74,40 +72,46 @@ check(
   !/[?&]v=/.test(mdToHtml(ANH, null, { trinhSua: true })),
 );
 
-// ---- 3. Dây nối ở app.js ----
-// Gọi markdownToHtml(văn bản, undefined, <bong bóng>.dataset.anhV), prettier có thể ngắt dòng.
-const goiMd = (txt, bub) =>
-  new RegExp(
-    'markdownToHtml\\(\\s*' + txt + ',\\s*undefined,\\s*' + bub + '\\.dataset\\.anhV,?\\s*\\)',
-  ).test(app);
-check(
-  'markdownToHtml chuyển anhV sang chat-render',
-  /function markdownToHtml\(txt, brainPath, imageVersion\) \{[\s\S]{0,200}window\.mdToHtml\(\s*txt,\s*brainPath,\s*imageVersion \? \{ anhV: String\(imageVersion\) \} : undefined,?\s*\)/.test(
-    app,
-  ),
-);
-check(
-  'bong bóng stream có phiên bản riêng, giữ suốt lượt',
-  /function makeStreamBubble\(\) \{[\s\S]{0,160}elem\.dataset\.anhV = String\(Date\.now\(\)\);/.test(
-    app,
-  ),
-);
-check(
-  'tin dựng lại từ lịch sử dùng mốc giờ của chính nó',
-  /elem\.dataset\.anhV = String\(timeMs === undefined \? Date\.now\(\) : timeMs \|\| ''\);/.test(
-    app,
-  ),
-);
-check(
-  'mọi chỗ vẽ lại bong bóng của Naota đều chuyển phiên bản',
-  goiMd('run\\.text', 'run\\.bubble') &&
-    goiMd('displayText', 'msgNode') &&
-    goiMd('str\\.text', 'str\\.el') &&
-    goiMd('liveReplyText', 'liveReplyBubble'),
-);
+// ---- 3. The chat pane, with the real renderer behind chat-wiring.js ----
+async function checkChatPane() {
+  const tab = await wiredTab({ use: ['md'], parts: { mdToHtml, NaotaStreamCut: null } });
+  const shown = () => srcs(tab.all('.msg-naota').pop().querySelector('.bubble').innerHTML);
+  const version = (src) => (/[?&]v=(\d+)$/.exec(src || '') || [])[1];
 
-if (fails.length) {
-  console.log('\nFAIL:', fails.length, fails);
-  process.exit(1);
+  await tab.send('vẽ ảnh');
+  const sid = tab.sid();
+  tab.server.say(sid, ANH);
+  await tab.tick(300);
+  const first = shown()[0];
+  check('bong bóng đang viết: ảnh có phiên bản', !!version(first), first);
+  tab.server.say(sid, '\n\nảnh đây anh');
+  await tab.tick(2000);
+  check('viết tiếp vẫn đúng URL đó, không nạp lại mỗi khung', shown()[0] === first, shown()[0]);
+  const whole = ANH + '\n\nảnh đây anh';
+  tab.server.answer(sid, whole);
+  await tab.tick(10);
+  check('viết xong vẫn đúng URL đó', shown()[0] === first, shown()[0]);
+
+  await tab.tick(60000);
+  await tab.send('sửa lại ảnh, giữ nguyên tên');
+  tab.server.answer(sid, ANH);
+  await tab.tick(10);
+  const second = shown()[0];
+  check('ảnh sửa cùng tên: tin mới có URL khác tin cũ', !!version(second) && second !== first, second);
+
+  // Opened from the server: the version is the time of the message itself, the same every time.
+  tab.server.add('cu', 'user', 'vẽ');
+  tab.server.add('cu', 'assistant', ANH, { ts: 1790000000 });
+  await tab.win.NaotaSessions.open('cu');
+  check('tin dựng lại từ lịch sử dùng mốc giờ của chính nó', version(shown()[0]) === '1790000000000', shown()[0]);
 }
-console.log('\nOK - ảnh sửa cùng tên hiện ảnh mới');
+
+checkChatPane()
+  .catch((err) => check('khung chat chạy được', false, String((err && err.stack) || err)))
+  .then(() => {
+    if (fails.length) {
+      console.log('\nFAIL:', fails.length, fails);
+      process.exit(1);
+    }
+    console.log('\nOK - ảnh sửa cùng tên hiện ảnh mới');
+  });

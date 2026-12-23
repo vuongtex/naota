@@ -11,7 +11,6 @@ const path = require('path');
 const R = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(R, f), 'utf8');
 const SRC = read('dashboard/sessions-ui.js');
-const APP = read('dashboard/app.js');
 const STYLE = read('dashboard/style.css');
 const CONSOLE = read('dashboard/console.css');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
@@ -70,12 +69,7 @@ check(
   /function onSessionRead\(evt\) \{[\s\S]{0,120}dropUnreadDot\(sid\)/.test(SRC) &&
     SRC.includes("window.addEventListener('naota:session-read', onSessionRead);"),
 );
-check(
-  'app.js relays the session_read socket event',
-  /pkt\.type === 'session_read'[\s\S]{0,200}new CustomEvent\('naota:session-read', \{ detail: pkt \}\)/.test(
-    APP,
-  ),
-);
+// The session_read socket frame becomes that event in chat-frame.js: test_chat_turns.js, 'frames passed to others'.
 
 // ---- the helpers, run for real ----
 const start = SRC.indexOf('\tfunction chatVisible() {');

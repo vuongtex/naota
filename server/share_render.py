@@ -585,7 +585,7 @@ def json_an_toan(value) -> str:
 # hidden control blocks are removed: that is machine text, and the attachment block even holds
 # server paths.
 
-# Same list as `_KHOI_NGU_CANH` in dashboard/app.js (chuNguoiGo).
+# Same list as `_KHOI_NGU_CANH` in dashboard/chat-blocks.js (OPENERS).
 KHOI_NGU_CANH = (
     '[FILE ĐANG MỞ trong trình sửa của Naota:',
     '[File đính kèm',
@@ -603,7 +603,7 @@ _MAX_CONTEXT_BLOCKS = 6
 
 def chu_nguoi_go(message: str) -> str:
     """What the person actually typed: the leading context blocks peeled off (the same rule as
-    chuNguoiGo in the dashboard)."""
+    strip in dashboard/chat-blocks.js)."""
     rest = str(message or '')
     for _ in range(_MAX_CONTEXT_BLOCKS):
         head = rest.lstrip()

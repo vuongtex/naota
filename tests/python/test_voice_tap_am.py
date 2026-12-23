@@ -121,12 +121,8 @@ check(
     'if (Date.now() - this._batDauLuot >= NaotaVoice.TRAN_LUOT_MS) return this.stopListening();'
     in VOICE_JS,
 )
-APP_JS = read_repo('dashboard', 'app.js')
-# Removing the bubble and the stale raw-text guard are covered by test_voice_app_session.js.
-check(
-    'app.js shows a short passing note for a skipped turn',
-    "flashNote(window.t('app.tap_am_bo_qua'))" in APP_JS,
-)
+# The skipped turn on the page (bubble gone, a short passing note, the stale raw-text guard) is in
+# tests/js/test_chat_turns.js (user_text).
 CONSOLE_JS = read_repo('dashboard', 'console.js')
 INDEX_HTML = read_repo('dashboard', 'index.html')
 # The Focus switch is gone: 30 seconds of silence drops Live and speaking reconnects. The server

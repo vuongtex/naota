@@ -1,191 +1,123 @@
-// Voice capture versus chat sessions: switching or leaving a conversation must not let
-// half-heard speech, queued barge-ins or reconnect resends land in the wrong chat.
-// The real functions are cut out of dashboard/app.js and run against a stub page.
-const assert = require('node:assert/strict');
-const fs = require('node:fs');
-const vm = require('node:vm');
+// Voice capture versus chat sessions: switching or leaving a conversation must not let half-heard
+// speech, words lined up during an answer or words kept while offline land in the wrong chat; and
+// what belongs to one running answer (how far it was read, whether the owner cut in) stays with it.
+// The real voice part of dashboard/app.js runs on the real chat pane (voice_app_kit.js).
+//
+//     node tests/js/test_voice_app_session.js
+'use strict';
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 
-const APP_SOURCE = fs.readFileSync('dashboard/app.js', 'utf8');
-
-function installFunctions(sandbox, functionNames) {
-  for (const fnName of functionNames) {
-    const header = APP_SOURCE.indexOf('function ' + fnName + '(');
-    assert.ok(header >= 0, fnName);
-    const body = APP_SOURCE.slice(header, APP_SOURCE.indexOf('\n}', header) + 2);
-    vm.runInNewContext(body, sandbox);
-  }
+const eq = assert.deepEqual;
+const micClosed = (tab) => tab.voiceLog.filter((x) => x[0] === 'cancelListening').length;
+const sentTo = (tab, sid) => tab.messages().filter((m) => m.session_id === sid).map((m) => m.message.split('\n\n').pop());
+async function inChatA(o) {
+  const tab = await openVoiceTab(o);
+  ['A', 'B'].forEach((sid) => tab.server.seed(sid, 2));
+  for (const sid of ['B', 'A']) await tab.win.NaotaSessions.open(sid);
+  await tab.tick(10);
+  return tab;
 }
 
-const doNothing = () => {};
-const alwaysFalse = () => false;
-let listenCancels = 0;
-
-// Every global the extracted functions touch, with harmless stand-ins.
-const page = {
-  adaptUi: {
-    cancel: doNothing,
-    running: alwaysFalse,
-    input: alwaysFalse,
-    manual: alwaysFalse,
-    holding: alwaysFalse,
-    blocked: alwaysFalse,
-    start: doNothing,
-    save: doNothing,
-  },
-  adaptivePending: new Map(),
-  adaptiveCarry: '',
-  queuedFiller: null,
-  fillerTimer: null,
-  offlineQueue: [],
-  offlineQueueTimer: null,
-  uploadWait: null,
-  sendGeneration: 0,
-  fromVoice: false,
-  talkMode: false,
-  activeSid: 'old',
-  window: {},
-  chatArea: { innerHTML: '' },
-  listenGate: { stop: doNothing },
-  wakeVoice: { cancelListening: doNothing },
-  voiceBtn: { classList: { remove: doNothing } },
-  turnTaker: { micOff: () => [] },
-  voice: {
-    cancelListening: () => {
-      listenCancels++;
-    },
-    stopSpeaking: doNothing,
-  },
-  setTimeout: (callback) => callback,
-  clearTimeout: doNothing,
-  refreshVoiceFocus: doNothing,
-  stopLive: doNothing,
-  nhapGiong: doNothing,
-  applyActions: doNothing,
-  clearActivity: doNothing,
-  removeOlderPrompt: doNothing,
-  saveSession: doNothing,
-  announceSessions: doNothing,
-  syncBusyUi: doNothing,
-  forgetSessionIfChanged: doNothing,
-};
-
-installFunctions(page, [
-  'stopHandsFree',
-  'clearChatView',
-  'dropOldSessionWork',
-  'updateUserMsg',
-  'dropLastUserMsg',
-  'queueFiller',
-  'flushFiller',
-  'flushOffline',
-]);
-
-let failedCount = 0;
-function scenario(title, body) {
-  try {
-    body();
-    console.log('ok', title);
-  } catch (err) {
-    failedCount++;
-    console.error('FAIL', title, err.message);
-  }
-}
-
-// Collects whatever the code tries to send, so a scenario can prove nothing went out.
-function captureSends() {
-  const outbox = [];
-  page.sendMessage = (text) => outbox.push(text);
-  return outbox;
-}
-
-scenario('closing a chat stops the microphone even when no call is running', () => {
-  page.clearChatView();
-  assert.equal(listenCancels, 1);
-  assert.equal(page.activeSid, null);
-});
-
-// Mid-call navigation (Partners page, history list) must keep the call alive and only
-// throw away the work that was addressed to the conversation being left.
-scenario('a call survives leaving the chat while its pending sends are discarded', () => {
-  const realHangUp = page.stopHandsFree;
-  let hangUps = 0;
-  page.stopHandsFree = () => {
-    hangUps++;
-  };
-  try {
-    Object.assign(page, {
-      talkMode: true,
-      callMode: 'basic',
-      sendGeneration: 0,
-      offlineQueue: ['câu ở A'],
-    });
-    listenCancels = 0;
-    page.clearChatView();
-    assert.equal(hangUps, 0, 'call keeps running');
-    assert.equal(page.talkMode, true);
-    assert.equal(page.sendGeneration, 1, 'replies still travelling to the old chat are voided');
-    assert.equal(page.offlineQueue.length, 0, 'the resend queue is emptied before the new chat');
-    assert.equal(listenCancels, 1, 'partial speech is discarded and listening restarts');
-  } finally {
-    page.stopHandsFree = realHangUp;
-    page.talkMode = false;
-    page.activeSid = 'old';
+test('closing a chat stops the microphone even when no call is running', async () => {
+  const tab = await inChatA();
+  for (const leave of [() => tab.win.NaotaSessions.blank(), () => tab.win.NaotaSessions.new(), () => tab.win.NaotaSessions.open('B')]) {
+    const before = micClosed(tab);
+    leave();
+    await tab.tick(10);
+    assert.ok(micClosed(tab) > before);
+    await tab.win.NaotaSessions.open('A');
   }
 });
 
-scenario('a late speech correction leaves a newer user message alone', () => {
-  page.chatLog = [{ role: 'user', text: 'câu mới' }];
-  const bubble = { dataset: { text: 'câu mới' }, querySelector: () => null };
-  page.chatArea.querySelectorAll = () => [bubble];
-  page.updateUserMsg('Naota', 'câu cũ');
-  assert.equal(bubble.dataset.text, 'câu mới');
-  assert.equal(page.chatLog[0].text, 'câu mới');
+// Mid-call navigation (Partners page, history list) must keep the call alive.
+test('a call survives leaving the chat; the words half heard are thrown away', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  tab.ear.hear('đang nói dở');
+  eq(tab.draftWords(), ['đang nói dở']);
+  const before = micClosed(tab);
+  await tab.win.NaotaSessions.open('B');
+  await tab.tick(10);
+  eq([tab.app2.calling, micClosed(tab) - before, tab.draftWords(), tab.messages().length], [true, 1, [], 0]);
+  await tab.tick(600);
+  assert.equal(tab.ear.isListening, true, 'listening starts again in the new chat');
+  await tab.speak('hỏi ở B');
+  eq([sentTo(tab, 'A'), sentTo(tab, 'B')], [[], ['hỏi ở B']]);
 });
 
-scenario('a barge-in queued in chat A is dropped once the session is cancelled', () => {
-  const outbox = captureSends();
-  page.activeSid = 'A';
-  page.queueFiller('câu ở A');
-  page.stopHandsFree();
-  page.activeSid = 'B';
-  page.flushFiller();
-  assert.equal(outbox.length, 0);
+test('choosing another brain ends the call', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  tab.app.brainChanged('D:/khac');
+  eq([tab.app2.calling, tab.mouth.ttsEnabled, tab.app2.callChat], [false, false, null]);
 });
 
-scenario('a resend timer armed for chat A fires harmlessly after moving to chat B', () => {
-  const timers = [];
-  page.setTimeout = (callback) => {
-    timers.push(callback);
-  };
-  const outbox = captureSends();
-  page.offlineQueue = ['câu ở A'];
-  page.flushOffline();
-  page.stopHandsFree();
-  page.activeSid = 'B';
-  timers.forEach((callback) => callback());
-  assert.equal(outbox.length, 0);
+test('words said to chat A while it answers never go to chat B', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  await tab.speak('hỏi A');
+  tab.server.say('A', 'Đang trả lời A. ');
+  await tab.tick(200);
+  await tab.speak('nói thêm cho A');
+  assert.equal(tab.messages().length, 1, 'it waits for the answer');
+  await tab.win.NaotaSessions.open('B');
+  await tab.tick(20000);
+  eq([tab.app2.calling, sentTo(tab, 'B')], [true, []]);
 });
 
-scenario('dropping a noise message only removes the matching sent bubble', () => {
-  page.chatLog = [{ role: 'user', text: 'câu mới' }];
-  let bubblesRemoved = 0;
-  const sentBubble = {
-    parentNode: {
-      removeChild: () => {
-        bubblesRemoved++;
-      },
-    },
-  };
-  page.chatArea.querySelectorAll = (selector) => {
-    assert.equal(selector, '.tin-nguoi2:not(.tin-nhap-giong)');
-    return [sentBubble];
-  };
-  assert.equal(page.dropLastUserMsg('câu cũ'), false);
-  assert.equal(bubblesRemoved, 0);
-  assert.equal(page.chatLog.length, 1);
-  assert.equal(page.dropLastUserMsg('câu mới'), true);
-  assert.equal(bubblesRemoved, 1);
-  assert.equal(page.chatLog.length, 0);
+test('words said while offline do not go out after moving to chat B', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  tab.server.down();
+  await tab.speak('câu ở A');
+  tab.win.NaotaSessions.open('B');
+  await tab.tick(100);
+  tab.server.back();
+  await tab.tick(20000);
+  eq([tab.sid(), tab.messages(), tab.box()], ['B', [], 'câu ở A']);
 });
 
-if (failedCount) process.exitCode = 1;
+test('hanging up drops the heard words that wait and gives the typed ones back, the answer goes on', async () => {
+  for (const hangUp of ['hang', 'esc']) {
+    const tab = await inChatA();
+    await tab.call();
+    await tab.speak('hỏi');
+    await tab.speak('nghe thêm');
+    await tab.send('gõ thêm');
+    await tab[hangUp]();
+    eq([tab.app2.calling, tab.box(), tab.draftWords()], [false, 'gõ thêm', []], hangUp);
+    assert.equal(tab.server.got.some((f) => f.action === 'stop'), false);
+    tab.server.answer('A', 'xong rồi');
+    await tab.tick(9000);
+    eq([tab.messages().length, tab.answers().pop(), tab.mouth.said], [1, 'xong rồi', []], hangUp);
+  }
+});
+
+test('cutting in on the answer of chat A does not silence the answer of chat B', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  await tab.speak('hỏi A');
+  tab.server.start('B');
+  tab.server.say('A', 'Một hai ba bốn năm sáu bảy tám chín mười. ');
+  await tab.tick(400);
+  tab.ear.hooks.onBargeConfirm();
+  await tab.win.NaotaSessions.open('B');
+  const before = tab.mouth.said.length;
+  tab.server.say('B', 'Đây là câu trả lời của B. ');
+  tab.server.answer('B', 'Đây là câu trả lời của B. ');
+  await tab.tick(4000);
+  eq(tab.mouth.said.slice(before), ['Đây là câu trả lời của B.']);
+});
+
+test('coming back to an answer that is being read shows its words, not an empty bubble', async () => {
+  const tab = await inChatA();
+  await tab.call();
+  await tab.speak('hỏi A');
+  tab.server.say('A', 'Một hai ba bốn năm. ');
+  await tab.tick(400);
+  eq(tab.bubbles().pop(), 'Một hai ba bốn năm.');
+  await tab.win.NaotaSessions.open('B');
+  await tab.win.NaotaSessions.open('A');
+  await tab.tick(100);
+  eq(tab.bubbles().pop().trim(), 'Một hai ba bốn năm.');
+});

@@ -4,12 +4,13 @@
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
+const { test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const assert = require('assert');
 
 const ROOT = path.join(__dirname, '..', '..');
 const dash = (name) => fs.readFileSync(path.join(ROOT, 'dashboard', name), 'utf8');
 const HTML = dash('index.html');
-const APP = dash('app.js');
 const VI = JSON.parse(dash('i18n/vi.json'));
 const EN = JSON.parse(dash('i18n/en.json'));
 
@@ -107,49 +108,6 @@ const tests = {
       assert(!Object.keys(words).some((key) => key.startsWith('lres.')));
       assert(words['cs.si_left_min'] && words['cs.si_left_hm']);
     }
-  },
-
-  'app.js makes one card: it sends through the chat socket and finds the last NAOTA bubble'() {
-    const start = APP.indexOf('let resumeCardApi = null;');
-    const source = APP.slice(start, APP.indexOf('\n}\n', start) + 3);
-    assert(start > 0 && source.includes('function resumeCard()'));
-    const sent = [];
-    let made = 0;
-    let options = null;
-    const inner = { name: 'inner bubble' };
-    const replies = [{ querySelector: () => null }, { querySelector: (sel) => (sel === '.bubble' ? inner : null) }];
-    const box = {
-      activeSid: null,
-      chatArea: { querySelectorAll: (sel) => (sel === '.msg.msg-naota' ? replies : []) },
-      window: {
-        NaotaWsSend: (frame) => (sent.push(frame), 'socket says'),
-        NaotaResumeCard: { create: (given) => { made += 1; options = given; return { made }; } },
-      },
-    };
-    vm.runInNewContext(source + '\nthis.first = resumeCard(); this.second = resumeCard();', box);
-    assert(made === 1 && box.first === box.second);
-    assert.strictEqual(options.send({ action: 'resume_now' }), 'socket says');
-    assert.deepStrictEqual(sent, [{ action: 'resume_now' }]);
-    assert.strictEqual(options.lastBubble(), inner);
-    replies.pop();
-    assert.strictEqual(options.lastBubble(), replies[0]); // a reply without an inner bubble is used whole
-    replies.pop();
-    assert.strictEqual(options.lastBubble(), null);
-    assert.strictEqual(options.currentChat(), '');
-    vm.runInNewContext(source + '\nthis.none = resumeCard();', { window: {} });
-  },
-
-  'app.js hands the card every frame it needs and tells it when a chat is opened'() {
-    const branch = (type) => {
-      const from = APP.indexOf("pkt.type === '" + type + "'");
-      return APP.slice(from, APP.indexOf('} else if (pkt.type ===', from + 10));
-    };
-    assert(/card\.handle\(pkt, \{ chat: chatId, bubble: limitBubble \}\)/.test(branch('error')));
-    assert(/limitBubble = errorEl\.querySelector\('\.bubble'\) \|\| errorEl/.test(branch('error')));
-    assert(/card\.handle\(pkt, \{ chat: chatId \}\)/.test(branch('resume')));
-    assert(/card\.handle\(pkt\);/.test(APP) && /card\.turnEnded\(chatId\)/.test(APP));
-    assert.strictEqual((APP.match(/card\.opened\(/g) || []).length, 3);
-    assert(!/NaotaResume\b(?!Card)/.test(APP));
   },
 
   'what release 1.175.0 put in hello is shown as before by the new card'() {
@@ -250,6 +208,54 @@ const tests = {
   },
 };
 
+// The chat pane with the real chat-wiring.js, and a card that writes down what it is told.
+async function wiredCard() {
+  const made = [];
+  const calls = [];
+  const card = {
+    handle: (packet, at) => calls.push(['handle', packet.type, at && at.chat, at && at.bubble && at.bubble.textContent]),
+    opened: (chat, how) => calls.push(['opened', chat, how.busy]),
+    turnEnded: (chat) => calls.push(['ended', chat]),
+  };
+  const tab = await wiredTab({ use: ['resume'], parts: { NaotaResumeCard: { create: (options) => { made.push(options); return card; } } } });
+  await tab.tick(10);
+  return { tab, made, calls, server: tab.server };
+}
+test('one card: it sends through the chat socket and finds the last NAOTA bubble', async () => {
+  const { tab, made, server } = await wiredCard();
+  assert.strictEqual(made.length, 1);
+  const [options] = made;
+  assert.deepStrictEqual([options.lastBubble(), options.currentChat()], [null, '']);
+  await tab.send('hỏi');
+  server.answer(tab.sid(), 'đáp một');
+  server.cut();
+  await tab.tick(3000);
+  assert.strictEqual(made.length, 1, 'a new line does not make a second card');
+  assert.strictEqual(options.lastBubble(), tab.all('.msg-naota')[0].querySelector('.bubble'));
+  assert.strictEqual(options.currentChat(), tab.sid());
+  options.send({ action: 'resume_now', session_id: tab.sid() });
+  assert.deepStrictEqual(server.got.pop(), { action: 'resume_now', session_id: tab.sid() });
+});
+test('the card gets hello, resume and error with the bubble that told of the limit, the end of a turn and every opening', async () => {
+  const { tab, calls, server } = await wiredCard();
+  assert.deepStrictEqual(calls[0], ['handle', 'hello', undefined, undefined]);
+  await tab.send('hỏi');
+  const sid = tab.sid();
+  calls.length = 0;
+  server.all({ type: 'error', session_id: sid, content: 'hết lượt', limit: { resume_at: 1 } });
+  server.all({ type: 'resume', session_id: sid });
+  server.end(sid);
+  assert.deepStrictEqual(calls, [['handle', 'error', sid, 'hết lượt'], ['handle', 'resume', sid, null], ['ended', sid]]);
+  assert.deepStrictEqual(tab.answers(), ['hết lượt'], 'no empty answer under it');
+  server.seed('b', 2);
+  server.start('b');
+  calls.length = 0;
+  await tab.win.NaotaSessions.open('b');
+  assert.deepStrictEqual(calls.pop(), ['opened', 'b', true]);
+  await tab.win.NaotaSessions.open(sid);
+  assert.deepStrictEqual((await tab.reload()).answers(), ['hết lượt'], 'it is still there after a reload');
+});
+
 let bad = 0;
 for (const [name, run] of Object.entries(tests)) {
   try {
@@ -261,4 +267,4 @@ for (const [name, run] of Object.entries(tests)) {
   }
 }
 console.log(`${Object.keys(tests).length - bad}/${Object.keys(tests).length}`);
-process.exit(bad ? 1 : 0);
+if (bad) process.exitCode = 1;

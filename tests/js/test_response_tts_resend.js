@@ -6,55 +6,70 @@
  * The second frame is the corrected copy sent after the NAOTA_LESSON line of an assistant session
  * on the Cộng sự page is stripped. The server first sends a "response" frame with the RAW text
  * (lesson line included), then another one with the clean text and "tts": false so the bubble is
- * redrawn with the right words.
+ * redrawn with the right words. The speech used to be cut off and restarted from the top.
  *
- * The "response" branch of app.js ends with a FALLBACK voice.speak() for engines that only speak
- * once (API keys, assistant sessions...). The `t.spoke` flag was only set from the "stream"
- * branch (docCum), never by that fallback, so the second frame called speak() again: the speech
- * was cut off and restarted from the top. app.js must therefore:
- *   1. set t.spoke = true right after the fallback voice.speak(), so later frames of the SAME
- *      turn stay silent;
- *   2. skip the whole TTS block (docCum and speak) when data.tts === false, the same way the
- *      "stream" branch already honours data.tts !== false.
+ * Here the real voice part of app.js runs on the real chat pane (voice_app_kit.js).
  */
-const fs = require('fs');
-const path = require('path');
+'use strict';
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 
-// app.js contains NUL bytes (inlined SVG icons). Reading it as utf8 still yields text that string
-// search and regexes handle, which is how the other tests in tests/js/ read it too.
-const appSource = fs.readFileSync(path.join(__dirname, '../../dashboard/app.js'), 'utf8');
-
-const failures = [];
-function check(label, passed) {
-  console.log(`${passed ? 'ok   ' : 'FAIL '}${label}`);
-  if (!passed) failures.push(label);
+const eq = assert.deepEqual;
+const RAW = 'Một hai ba bốn năm. Sáu bảy tám chín mười. NAOTA_LESSON: bán áo';
+const CLEAN = 'Một hai ba bốn năm. Sáu bảy tám chín mười.';
+async function asked() {
+  const tab = await openVoiceTab();
+  await tab.call();
+  await tab.speak('hỏi');
+  const sid = tab.sid();
+  return { tab, sid, server: tab.server, frame: (type, more) => tab.server.all({ type, session_id: sid, ...more }) };
 }
+const once = (tab) => assert.equal(tab.mouth.said.join(' ').split('Một hai').length, 2, 'read once');
 
-// Locate the "response" branch: from its own else-if to the "error" branch that follows it.
-const branchStart = appSource.indexOf("else if (pkt.type === 'response')");
-check('the data.type === "response" branch was found', branchStart !== -1);
-const branchEnd = appSource.indexOf("else if (pkt.type === 'error')", branchStart);
-check('its end (the next "error" branch) was found', branchEnd !== -1 && branchEnd > branchStart);
-const responseBranch = appSource.slice(branchStart, branchEnd);
+// Engines that cannot be read while they write (API keys, assistant sessions) send tts: false.
+test('an answer that could not be read while it was written is read once at the end', async () => {
+  const { tab, server, sid, frame } = await asked();
+  frame('stream', { content: RAW, tts: false });
+  await tab.tick(300);
+  eq(tab.mouth.said, []);
+  frame('response', { content: RAW });
+  await tab.tick(300);
+  frame('response', { content: CLEAN, replace: true, tts: false });
+  await tab.tick(300);
+  assert.equal(tab.mouth.stops, 0, 'the speech is not cut off');
+  frame('response', { content: CLEAN, replace: true });
+  server.end(sid);
+  await tab.tick(9000);
+  once(tab);
+  assert.equal(tab.mouth.stops, 0);
+});
 
-// Rule 2 above: data.tts === false turns the TTS block off, as in the "stream" branch.
-check(
-  'CANARY: the TTS block of the response branch is gated on data.tts !== false',
-  /voice\.ttsEnabled\s*&&\s*run\s*&&\s*pkt\.tts\s*!==\s*false/.test(responseBranch),
-);
+test('a corrected copy of an answer read piece by piece is silent too', async () => {
+  const { tab, server, sid, frame } = await asked();
+  server.say(sid, RAW);
+  frame('response', { content: RAW });
+  await tab.tick(300);
+  frame('response', { content: CLEAN, replace: true, tts: false });
+  server.end(sid);
+  await tab.tick(9000);
+  once(tab);
+  assert.equal(tab.mouth.stops, 0);
+});
 
-// Rule 1 above. The pattern matches `if (!t.spoke && finalText) ... voice.speak(finalText) ...
-// t.spoke = true` whether the body is braced or chained with &&; all that matters is that the
-// flag is set AFTER the call within that one statement.
-const fallbackSpeak =
-  /if\s*\(!run\.spoke\s*&&\s*answerText\)\s*\{?\s*voice\.speak\(answerText\);\s*run\.spoke\s*=\s*true;/;
-check(
-  'CANARY: the fallback voice.speak(finalText) sets t.spoke = true in the same statement',
-  fallbackSpeak.test(responseBranch),
-);
+test('a frame marked tts: false alone is never read', async () => {
+  const { tab, server, sid, frame } = await asked();
+  frame('response', { content: CLEAN, tts: false });
+  server.end(sid);
+  await tab.tick(5000);
+  eq([tab.mouth.said, tab.bubbles()], [[], [CLEAN]]);
+});
 
-if (failures.length) {
-  console.log(`\nFAIL - test_response_tts_resend: ${failures.length} lỗi: ${failures.join(', ')}`);
-  process.exit(1);
-}
-console.log('\nOK - test_response_tts_resend: tất cả pass');
+test('the corrected words are what stays on screen after the reading', async () => {
+  const { tab, server, sid, frame } = await asked();
+  server.say(sid, RAW);
+  frame('response', { content: RAW });
+  await tab.tick(300);
+  frame('response', { content: CLEAN, replace: true, tts: false });
+  server.end(sid);
+  await tab.tick(9000);
+  eq([tab.app.cx.room.cur.convo.pop().text, tab.bubbles()], [CLEAN, [CLEAN]]);
+});

@@ -1,11 +1,15 @@
-// What the owner typed in the main chat (dashboard/app.js) while the server is away is either sent or back in the
-// box. It used to be thrown away when they opened another chat or pressed the mic during the gap, when a sixth
-// message was typed, and when a message that never got through came back to a box that already held other words.
+// What the owner typed in the main chat while the server is away is either sent or back in the box. It used to be
+// thrown away when they opened another chat or pressed the mic during the gap, when a sixth message was typed, and
+// when a message that never got through came back to a box that already held other words.
+//
+// The chat pane keeps its own half in test_chat_races.js (M1, M12) and test_chat_sending.js ("3 thirty minutes",
+// "3 three lines", "3 a message to give back"). This file runs the other half, the mic button of app.js, over a
+// real chat pane.
 //
 //     node tests/js/test_typed_text_never_lost.js
 const fs = require('fs');
 const path = require('path');
-const vm = require('vm');
+const { openTab } = require('./chat_frame_kit.js');
 
 let fails = 0;
 function check(name, ok) {
@@ -13,161 +17,82 @@ function check(name, ok) {
   if (!ok) fails++;
 }
 const APP = fs.readFileSync(path.join(__dirname, '../../dashboard/app.js'), 'utf8');
-const take = (name) => {
-  const at = APP.indexOf('\nfunction ' + name + '(') + 1;
-  return at ? APP.slice(at, APP.indexOf('\n}', at) + 2) : '';
+const between = (start, end) => {
+  const at = APP.indexOf(start);
+  if (at < 0) throw new Error('missing in app.js: ' + start);
+  return APP.slice(at, APP.indexOf(end, at) + end.length);
 };
 
-function page() {
-  const nothing = () => {};
-  const box = {
-    chatInput: { value: '', style: {}, scrollHeight: 20 },
-    chatArea: { innerHTML: '' },
-    offlineQueue: [],
-    offlineQueueTimer: null,
-    offlineTimer: null,
-    reportingDrop: false,
-    fillerQueue: [],
-    fillerOpts: null,
-    fillerTimer: null,
-    queuedFiller: null,
-    queuedFiles: [],
-    unackedList: [],
-    adaptivePending: new Map(),
-    adaptUi: { cancel: nothing },
-    listenGate: { stop: nothing },
-    wakeVoice: { cancelListening: nothing },
-    voiceBtn: { classList: { remove: nothing } },
-    turnTaker: { micOff: () => [] },
-    voice: { cancelListening: nothing, stopSpeaking: nothing },
-    Icons: { warn: (x) => x },
-    window: { t: (k) => k },
-    notes: [],
-    flashNote: (x) => box.notes.push(x),
+// Everything else app.js calls on the way (call bar, speaker, orb): takes any call, answers with itself.
+const anything = new Proxy(function () {}, {
+  get: (target, key) => (key === Symbol.toPrimitive ? () => '' : anything),
+  set: () => true,
+  apply: () => anything,
+});
+
+// The mic button of app.js on a chat pane; returns {tab, press, hangUpByError, calling}.
+async function page() {
+  let tab = null;
+  let onPress = null;
+  const app = {
     talkMode: false,
     callMode: 'basic',
-    sendGeneration: 0,
-    activeSid: 'A',
-    turns: {},
-    chatLog: [],
-    turnCounter: 0,
-    stopTimer: null,
-    chatSocket: { readyState: 1 },
-    WebSocket: { OPEN: 1 },
-    setTimeout: () => 1,
-    clearTimeout: nothing,
-    RECONNECT_WAIT_MS: 25000,
-    PENDING_TTL_MS: 30 * 60 * 1000,
-    RESEND_LIMIT: 3,
-    ACK_TIMEOUT_MS: 15000,
-    Date,
-    Math,
-    String,
-    Number,
-    painted: [],
-    sentAgain: [],
+    voiceBtn: {
+      addEventListener: (type, run) => { onPress = run; },
+      classList: anything,
+      setAttribute() {},
+    },
+    chat: () => tab.app.voice,
   };
-  for (const name of [
-    'showActivity',
-    'clearActivity',
-    'refreshVoiceFocus',
-    'stopLive',
-    'applyActions',
-    'removeOlderPrompt',
-    'saveSession',
-    'announceSessions',
-    'syncBusyUi',
-    'forgetSessionIfChanged',
-    'hideSuggest',
-    'redrawSuggest',
-    'persistUnacked',
-    'markSessionRunning',
-  ])
-    box[name] = nothing;
-  box.appendUserMessage = (text) => box.painted.push(text);
-  box.transmitUnacked = (entry) => box.sentAgain.push(entry.msg);
-  box.normalizeNumberText = box.chuNguoiGo = (x) => x;
-  vm.createContext(box);
-  for (const name of [
-    'putBackInBox',
-    'giveBackHeld',
-    'holdWhileOffline',
-    'returnOffline',
-    'dropOldSessionWork',
-    'stopHandsFree',
-    'clearChatView',
-    'resendPending',
-    'paintUnacked',
-    'unackedLate',
-  ])
-    vm.runInContext(take(name), box);
-  return box;
+  const scope = new Proxy(app, {
+    has: (target, key) => typeof key === 'string' && key !== 'source',
+    get: (target, key) => (typeof key === 'symbol' || key in target ? target[key] : anything),
+  });
+  tab = await openTab({ hosts: { voice: { inCall: () => app.talkMode } } });
+  const source =
+    between('function stopHandsFree() {', '\n}\n') + between("voiceBtn.addEventListener('click', () => {", '\n});\n');
+  app.stopHandsFree = new Function('scope', 'with (scope) {' + source + '; return stopHandsFree; }')(scope);
+  await tab.send('chào');
+  tab.server.answer(tab.sid(), 'dạ');
+  await tab.tick(1000);
+  return { tab, press: () => onPress(), hangUpByError: () => app.stopHandsFree(), calling: () => app.talkMode };
 }
 
-let p = page();
-p.chatInput.value = 'Đơn của chị Lan giao thứ mấy?';
-p.holdWhileOffline(p.chatInput.value);
-check('a message typed while offline is held', p.offlineQueue.length === 1 && p.chatInput.value === '');
-p.clearChatView();
-check(
-  'opening another chat during the gap gives the words back',
-  p.chatInput.value === 'Đơn của chị Lan giao thứ mấy?',
-);
-check('and nothing is left to be sent into the wrong chat', p.offlineQueue.length === 0);
+async function main() {
+  let p = await page();
+  p.tab.server.down();
+  await p.tab.send('câu một');
+  p.tab.type('đang gõ dở');
+  p.press();
+  await p.tab.tick(0);
+  check('pressing the mic keeps the held words, before what is being typed', p.calling() && p.tab.box() === 'câu một\nđang gõ dở');
+  p.tab.server.back();
+  await p.tab.tick(20000);
+  check('and nothing is left to be sent behind the call', p.tab.messages().length === 1);
 
-p = page();
-p.holdWhileOffline('câu một');
-p.chatInput.value = 'đang gõ dở';
-p.stopHandsFree();
-check('pressing the mic keeps them too, before what is being typed', p.chatInput.value === 'câu một\nđang gõ dở');
+  p = await page();
+  p.press();
+  p.tab.server.down();
+  await p.tab.send('câu trong cuộc gọi');
+  p.hangUpByError();
+  await p.tab.tick(0);
+  check('a call that ends by a broken mic gives back what was typed in it', !p.calling() && p.tab.box() === 'câu trong cuộc gọi');
 
-p = page();
-p.talkMode = true;
-p.holdWhileOffline('câu trong cuộc gọi');
-p.dropOldSessionWork();
-check('switching chats during a call keeps them', p.chatInput.value === 'câu trong cuộc gọi');
+  // Typed while the last answer still runs: it waits for the turn, and the owner hangs up first.
+  p = await page();
+  p.press();
+  await p.tab.send('hỏi dài');
+  await p.tab.send('thêm ý này');
+  check('typed in a call, it waits for the answer', p.tab.box() === '' && p.tab.messages().length === 2);
+  p.press();
+  await p.tab.tick(0);
+  check('hanging up puts it back in the box', !p.calling() && p.tab.box() === 'thêm ý này');
 
-p = page();
-for (let i = 1; i <= 7; i++) p.holdWhileOffline('tin ' + i);
-p.returnOffline();
-check(
-  'seven messages typed in one outage all come back, in order',
-  p.chatInput.value === [1, 2, 3, 4, 5, 6, 7].map((i) => 'tin ' + i).join('\n'),
-);
+  console.log(fails ? fails + ' FAIL' : 'ALL OK');
+  process.exit(fails ? 1 : 0);
+}
 
-const pending = (over) => Object.assign({ id: 'x', sid: 'A', msg: 'tin cũ', payload: {}, at: Date.now(), tries: 0 }, over);
-p = page();
-p.chatInput.value = 'chữ mới';
-p.unackedList = [pending({ tries: 3 })];
-p.resendPending();
-check(
-  'a message the server never took comes back even when the box is not empty',
-  p.chatInput.value === 'tin cũ\nchữ mới' && p.notes.join() === 'app.ws_tin_loi',
-);
-p = page();
-p.chatInput.value = 'chữ mới';
-p.unackedList = [pending({ at: Date.now() - 31 * 60 * 1000 })];
-p.resendPending();
-check('so does one that waited too long', p.chatInput.value === 'tin cũ\nchữ mới');
-
-p = page();
-p.unackedList = [pending({ sid: 'B', tries: 3 })];
-p.resendPending();
-check('for another chat it is neither sent again nor dropped', !p.sentAgain.length && p.unackedList.length === 1);
-check('and the box of this chat stays as it is', p.chatInput.value === '');
-p.unackedList[0].sentAt = Date.now() - 60 * 1000;
-check('waiting there it does not make a good connection look dead', !p.unackedLate());
-p.activeSid = 'B';
-p.paintUnacked('B', []);
-check(
-  'it is back in the box when that chat is opened',
-  p.chatInput.value === 'tin cũ' && !p.painted.length && !p.unackedList.length,
-);
-
-p = page();
-p.unackedList = [pending({})];
-p.resendPending();
-check('a fresh one is simply sent again', p.sentAgain.join() === 'tin cũ' && p.chatInput.value === '');
-
-console.log(fails ? fails + ' FAIL' : 'ALL OK');
-process.exit(fails ? 1 : 0);
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

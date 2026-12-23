@@ -132,7 +132,7 @@ def find_rewind_anchor(messages, text: str, nth: int = 0):
 
     Walking back from the newest message, it is the (nth+1)-th user message whose typed text equals
     `text` once whitespace is folded. The stored content may start with the dashboard's context
-    blocks (`share_render.chu_nguoi_go` takes them off, as the bubble's chuNguoiGo does) and end with
+    blocks (`share_render.chu_nguoi_go` takes them off, as chat-blocks.js does) and end with
     attachment lines, so both go first. Only an exact match counts, because the dashboard numbers
     `nth` by equality: "ok" must never land on "ok làm đi"."""
     wanted = _squash(text)

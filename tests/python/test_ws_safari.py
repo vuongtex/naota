@@ -200,24 +200,8 @@ def check_drop_reports():
     expect('a garbled body is dropped quietly rather than rejected', garbled.status_code == 200)
 
 
-def check_dashboard_and_dashes():
-    page = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-    hooks = (
-        'logDisconnect(ev && ev.code',
-        "logDisconnect(cause || 'ping'",
-        "logDisconnect('connect_timeout'",
-        # Since 17/11/2026 a socket that turns out dead after the machine wakes up (in the middle
-        # of a turn, as far as the page knows) is recorded as a kind of its own.
-        "discardDeadSocket('resume')",
-    )
-    expect(
-        'the page records every kind of drop (close code, silent socket, stuck handshake)',
-        all(hook in page for hook in hooks),
-    )
-    expect(
-        'the page posts its report after reconnecting (on hello)',
-        'reportDropToServer();' in page and "'/diag/ws-drops'" in page,
-    )
+def check_dashes():
+    # What the page records and posts: tests/js/test_chat_sending.js (section 2, the line).
     for rel in ('server/ws_compat.py', 'server/loop_watch.py'):
         body = (ROOT / rel).read_text(encoding='utf-8')
         expect(f'{rel} contains no long dash', '\u2014' not in body and '\u2013' not in body)
@@ -227,7 +211,7 @@ check_uvicorn_cli()
 check_late_uvicorn_import()
 check_main_source()
 check_drop_reports()
-check_dashboard_and_dashes()
+check_dashes()
 
 verdict = f'FAIL - {len(failing)} check(s)' if failing else 'PASS - test_ws_safari'
 print('\n' + verdict)

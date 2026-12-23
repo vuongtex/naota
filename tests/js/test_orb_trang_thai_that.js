@@ -5,13 +5,14 @@
    Giữ chỗ nối giữa ba file, vì hỏng ở đây không ai thấy: thiếu một móc là orb báo sai (cứ "ĐANG NÓI" dù đã im,
    hoặc không bao giờ hiện "ĐANG KẾT NỐI LẠI") mà console không có lỗi gì.
      1. app.js: mọi lần đổi orb đi qua bộ đạo diễn, không còn gọi setOrbState("thinking"/"speaking") lẻ tẻ.
-     2. app.js: mất WebSocket gọi wsDown; hello gọi wsUp; tool_call gọi toolCall; turn_done gọi turnDone.
+     2. chạy thật app.js cùng khung chat (voice_app_kit.js): mất mạng, nối lại, gọi công cụ, xong lượt, bấm Dừng.
      3. voice.js: phải đủ 2 nhịp (200 ms) mới nghi là bị chen, rồi phát tiếng ngắn xác nhận; có thật
         pause/resume/lastSpokenPrefix; đang tạm dừng thì isSpeaking() trả false.
-     4. index.html nạp voice-turn.js trước voice.js, ui-context/ui-actions trước app.js; có hai hàng cài đặt mới;
+     4. index.html nạp voice-turn.js trước voice.js, chat-blocks/ui-actions trước app.js; có hai hàng cài đặt mới;
         từ điển vi và en đủ nhãn orb; CSS có lớp cho các trạng thái mới. */
 const fs = require('fs');
 const path = require('path');
+const { assert, test, openVoiceTab } = require('./voice_app_kit.js');
 const root = path.join(__dirname, '..', '..');
 const read = (p) => fs.readFileSync(path.join(root, p), 'utf8');
 const app = read('dashboard/app.js');
@@ -41,23 +42,54 @@ check(
 ); // định nghĩa + capNhatOrb
 
 // 2. sự kiện thật
-check('mất WS -> turn.wsDown', /chatSocket\.onclose = \((?:ev)?\) => \{[\s\S]{0,240}turnTaker\.wsDown\(\)/.test(app));
-check('hello -> turn.wsUp', /applyActions\(turnTaker\.wsUp\(\)\)/.test(app));
-check('tool_call -> turn.toolCall(data.tool)', /turnTaker\.toolCall\(pkt\.tool/.test(app));
-check(
-  'turn_done -> turn.turnDone',
-  /pkt\.type === 'turn_done'[\s\S]{0,1600}applyActions\(turnTaker\.turnDone\(\)\)/.test(app),
-);
-check(
-  'sendMessage -> turn.turnStart',
-  /markSessionRunning\(chatId, true\);\s*\n\s*applyActions\(turnTaker\.turnStart\(\)\);/.test(app),
-);
-check(
-  'tin nền: đọc ngay khi rảnh, hoãn khi bận',
-  /turnTaker\.canSpeakNow\(\)\) voice\.enqueueSpeak/.test(app) && /turnTaker\.defer\(/.test(app),
-);
+const orbOf = (tab) => [tab.app2.turnTaker.state, tab.$('orbState').textContent];
+test('mất mạng: orb báo đang kết nối lại, có mạng thì trở về', async () => {
+  const tab = await openVoiceTab();
+  assert.deepEqual(orbOf(tab), ['idle', 'orb.ready']);
+  tab.server.down();
+  await tab.tick(3000);
+  assert.deepEqual(orbOf(tab), ['reconnecting', 'app.orb_reconnecting']);
+  tab.server.back();
+  await tab.tick(9000);
+  assert.deepEqual(orbOf(tab), ['idle', 'orb.ready']);
+});
+test('một lượt: đang nghĩ, tên công cụ, rồi sẵn sàng; lượt của chat khác không đụng tới orb', async () => {
+  const tab = await openVoiceTab();
+  await tab.send('hỏi');
+  const sid = tab.sid();
+  assert.deepEqual(orbOf(tab), ['processing', 'app.orb_thinking']);
+  tab.server.all({ type: 'tool_call', session_id: sid, tool: 'pos' });
+  assert.deepEqual(orbOf(tab), ['processing', 'app.orb_tool pos']);
+  tab.server.answer(sid, 'đáp');
+  assert.deepEqual(orbOf(tab), ['idle', 'orb.ready']);
+  tab.server.seed('b', 2);
+  tab.server.start('b');
+  assert.deepEqual(orbOf(tab), ['idle', 'orb.ready']);
+  await tab.win.NaotaSessions.open('b');
+  assert.equal(orbOf(tab)[0], 'processing');
+  await tab.win.NaotaSessions.open(sid);
+  assert.equal(orbOf(tab)[0], 'idle');
+});
+test('đang đọc thì báo đang nói, đọc xong về nghe; bấm Dừng thì im và về nghe luôn', async () => {
+  const tab = await openVoiceTab();
+  await tab.call();
+  await tab.speak('hỏi');
+  tab.server.say(tab.sid(), 'Một hai ba bốn năm. ');
+  await tab.tick(300);
+  assert.equal(orbOf(tab)[0], 'speaking');
+  tab.app.voice.stop();
+  await tab.tick(100);
+  assert.deepEqual([orbOf(tab)[0], tab.mouth.isSpeaking(), tab.app.voice.running()], ['listening', false, false]);
+  await tab.speak('hỏi nữa');
+  tab.server.say(tab.sid(), 'Một hai ba. ');
+  tab.server.answer(tab.sid(), 'Một hai ba. ');
+  await tab.tick(200);
+  assert.equal(orbOf(tab)[0], 'speaking');
+  await tab.tick(3000);
+  assert.equal(orbOf(tab)[0], 'listening');
+});
 check('nghe xong đi qua veTinTuGiong (luật CHỜ/DỪNG)', /txt = drawVoiceMsg\(txt\);/.test(app));
-check('stop_turn bấm hộ nút Dừng', /case 'stop_turn':\s*stopTurn\(\)/.test(app));
+check('stop_turn bấm hộ nút Dừng', /case 'stop_turn':\s*chat\(\)\.stop\(\)/.test(app));
 check(
   'pause_tts đặt đồng hồ chen ngang giả theo falseInterruptMs',
   /case 'pause_tts':[\s\S]{0,300}turnTaker\.opts\.falseInterruptMs/.test(app),
@@ -112,13 +144,13 @@ check(
 // 4. index.html, i18n, css
 const iTurn = html.indexOf('voice-turn.js'),
   iVoice = html.indexOf('/static/voice.js');
-const iCtx = html.indexOf('ui-context.js'),
+const iBlocks = html.indexOf('/static/chat-blocks.js'), // NaotaUiContext lives there now
   iAct = html.indexOf('ui-actions.js'),
   iApp = html.indexOf('/static/app.js');
 check('index.html: voice-turn.js trước voice.js', iTurn > 0 && iTurn < iVoice);
 check(
-  'index.html: ui-context.js và ui-actions.js trước app.js',
-  iCtx > 0 && iAct > 0 && iCtx < iApp && iAct < iApp,
+  'index.html: chat-blocks.js (khối ngữ cảnh giao diện) và ui-actions.js trước app.js',
+  iBlocks > 0 && iAct > 0 && iBlocks < iApp && iAct < iApp,
 );
 const vVoice = +((html.match(/\/static\/voice\.js\?v=(\d+)/) || [])[1] || 0),
   vApp = +((html.match(/\/static\/app\.js\?v=(\d+)/) || [])[1] || 0);
@@ -153,6 +185,5 @@ check(
 
 if (fails.length) {
   console.log('\nFAIL:', fails.length, fails);
-  process.exit(1);
-}
-console.log('\nOK - orb trạng thái thật');
+  process.exitCode = 1;
+} else console.log('\nOK - orb trạng thái thật');

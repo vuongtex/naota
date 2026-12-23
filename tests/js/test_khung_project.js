@@ -28,7 +28,6 @@ const SESSIONS_UI = readDashboard('sessions-ui.js');
 const CONSOLE_JS = readDashboard('console.js');
 const INDEX_HTML = readDashboard('index.html');
 const STYLE_CSS = readDashboard('style.css');
-const APP_JS = readDashboard('app.js');
 const SESSIONS_PY = readServer('sessions.py');
 const VI = JSON.parse(readDashboard(path.join('i18n', 'vi.json')));
 const EN = JSON.parse(readDashboard(path.join('i18n', 'en.json')));
@@ -316,7 +315,7 @@ function uploadsGoToSources() {
 
 function multiFileAndLocalDrop() {
   // The file picker used to take one file, and a file dropped on "drag files here" jumped into the
-  // chat: app.js has a page-wide drop handler, and the old drop zone prevented the default but let
+  // chat: the chat has a page-wide drop handler, and the old drop zone prevented the default but let
   // the event bubble, so window handled it as well.
   check(
     'ô chọn file nhận nhiều file',
@@ -336,11 +335,7 @@ function multiFileAndLocalDrop() {
     /\.setAttribute\('data-localdrop', '1'\)/.test(SESSIONS_UI) &&
       /panel\.addEventListener\('drop', \(evt\) => \{[\s\S]{0,160}evt\.stopPropagation\(\);/.test(SESSIONS_UI),
   );
-  check(
-    'CANARY: app.js bỏ qua drop rơi vào vùng thả riêng',
-    /closest\('\[data-localdrop\]'\)/.test(APP_JS) &&
-      /if \(isLocalDrop\(ev\)\) return;/.test(APP_JS),
-  );
+  // The chat keeps out of [data-localdrop]: test_chat_composer.js, "ex.5 3 other drop places".
   check(
     'và ô .ngan-tha không còn bắt drop lần thứ hai (thả trúng nút là tải lên hai lần)',
     !/drop\.ondrop/.test(SESSIONS_UI),

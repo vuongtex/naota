@@ -141,9 +141,9 @@ function checkWiring() {
   const vi = JSON.parse(source('dashboard/i18n/vi.json'));
   const en = JSON.parse(source('dashboard/i18n/en.json'));
 
-  assert.match(
-    indexHtml,
-    /screen-awake\.js\?v=\d+"><\/script>[\s\S]{0,200}<script src="\/static\/app\.js/,
+  const awakeAt = indexHtml.search(/<script src="\/static\/screen-awake\.js\?v=\d+"><\/script>/);
+  assert.ok(
+    awakeAt > 0 && awakeAt < indexHtml.indexOf('<script src="/static/app.js'),
     'screen-awake.js loads before app.js',
   );
   assert.match(appJs, /window\.NaotaScreenAwake\.hold\(\)/, 'opening a call keeps the screen on');

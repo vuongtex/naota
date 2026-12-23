@@ -111,6 +111,7 @@
   <!-- Sau console.css: phần nhìn của cảm xúc, bảng giữ, dấu vuốt (message-tools), thanh ghim và mục lục (chat-nav). -->
   <link rel="stylesheet" href="/static/message-tools.css?v=1">
   <link rel="stylesheet" href="/static/chat-nav.css?v=1">
+  <link rel="stylesheet" href="/static/chat-frame.css?v=1">
   <link rel="stylesheet" href="/static/logins.css?v=1">
   <link rel="stylesheet" href="/static/remote-access.css?v=1">
   <link rel="stylesheet" href="/static/think-bar.css?v=2">
@@ -654,7 +655,7 @@
           <button type="button" class="mic-lon" id="voiceBtn" title="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-title="bar.mic" aria-label="Đàm thoại: nói chuyện trực tiếp với Naota" data-i18n-aria="bar.mic">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3"/></svg>
           </button>
-          <button type="button" class="dung-nut" id="stopBtn" title="Ngắt lệnh / dừng đọc (Esc)" data-i18n-title="bar.stop" style="display:none">
+          <button type="button" class="dung-nut cf-off" id="stopBtn" title="Ngắt lệnh / dừng đọc (Esc)" data-i18n-title="bar.stop" hidden>
             <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
           </button>
           <button type="button" class="gui-nut" id="sendBtn" aria-label="Gửi đi" data-i18n-aria="bar.send">
@@ -1174,17 +1175,37 @@
   <script src="/static/chat-card.js?v=2"></script>
   <script src="/static/chat-resonance.js?v=4"></script>
   <script src="/static/resonance-agent.js?v=9"></script>
-  <!-- Kéo đổi bề rộng cột (đồ thị, Trò chuyện), ngữ cảnh giao diện và bộ nhận lệnh ui_action: trước app.js
+  <!-- Kéo đổi bề rộng cột (đồ thị, Trò chuyện), bộ nhận lệnh ui_action: trước app.js
        và console.js. voice-live.js (nói chuyện trực tiếp) thì app.js gọi khi bấm mic ở chế độ Live. -->
   <script src="/static/col-resize.js?v=2"></script>
-  <script src="/static/ui-context.js?v=1"></script>
   <script src="/static/ui-actions.js?v=4"></script>
   <script src="/static/voice-live.js?v=9"></script>
   <script src="/static/voice-sample.js?v=1"></script>
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=201"></script>
+  <!-- Khung chat: các mảnh của chat-frame.js, theo đúng thứ tự này; chat-wiring.js nối nó với phần còn lại
+       của trang. app.js khởi động nó ở mục Boot. -->
+  <script src="/static/chat-base.js?v=1"></script>
+  <script src="/static/chat-blocks.js?v=1"></script>
+  <script src="/static/chat-link.js?v=1"></script>
+  <script src="/static/chat-outbox.js?v=1"></script>
+  <script src="/static/chat-records.js?v=1"></script>
+  <script src="/static/chat-view.js?v=1"></script>
+  <script src="/static/chat-room.js?v=1"></script>
+  <script src="/static/chat-turns.js?v=1"></script>
+  <script src="/static/chat-sender.js?v=1"></script>
+  <script src="/static/chat-intake.js?v=1"></script>
+  <script src="/static/chat-history.js?v=1"></script>
+  <script src="/static/chat-actions.js?v=1"></script>
+  <script src="/static/chat-composer.js?v=1"></script>
+  <script src="/static/attach-tray.js?v=1"></script>
+  <script src="/static/composer-menu.js?v=1"></script>
+  <script src="/static/pinned-folder.js?v=1"></script>
+  <script src="/static/folder-picker.js?v=3"></script>
+  <script src="/static/chat-frame.js?v=1"></script>
+  <script src="/static/chat-wiring.js?v=1"></script>
+  <script src="/static/app.js?v=202"></script>
 
   <!-- Sau app.js: background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/background-strip.js?v=5"></script>
@@ -1196,8 +1217,6 @@
   <script src="/static/provider-logos.js?v=3"></script>
   <script src="/static/plan-limit.js?v=4"></script>
   <script src="/static/model-picker.js?v=28"></script>
-  <script src="/static/composer-plus.js?v=4"></script>
-  <script src="/static/composer-folder.js?v=6"></script>
   <script src="/static/github-connect.js?v=15"></script>
   <!-- Sao lưu bộ não lên tài khoản GitHub đã đăng nhập: phần đầu hộp đồng bộ của trang Tự học. -->
   <script src="/static/backup-link.js?v=2"></script>
@@ -1206,7 +1225,6 @@
   <!-- gate-kit.js: phần chung của thẻ Vào từ nơi khác và trang Phiên đăng nhập (logins.js, nạp dưới kia). -->
   <script src="/static/gate-kit.js?v=1"></script>
   <script src="/static/remote-access.js?v=4"></script>
-  <script src="/static/chat-zoom.js?v=6"></script>
   <script src="/static/brains-ui.js?v=11"></script>
   <!-- Bảng chọn bộ não vẽ đè lên #graphSource: sau brains-ui.js và app.js. -->
   <script src="/static/brain-picker.js?v=9"></script>
@@ -1233,7 +1251,6 @@
        messenger-connect.js thuộc nhóm lười "packs". -->
   <script src="/static/inbox-media.js?v=1"></script>
   <script src="/static/code-term.js?v=3"></script>
-  <script src="/static/folder-picker.js?v=2"></script>
   <script src="/static/coding.js?v=15"></script>
   <script src="/static/mcp-form-parse.js?v=1"></script>
   <script src="/static/health-panel.js?v=1"></script>
@@ -1251,7 +1268,7 @@
   <script src="/static/settings-page.js?v=1"></script>
   <script src="/static/release-list.js?v=1"></script>
   <script src="/static/update-page.js?v=1"></script>
-  <script src="/static/console.js?v=276"></script>
+  <script src="/static/console.js?v=277"></script>
   <script src="/static/mobile-chat.js?v=25"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>

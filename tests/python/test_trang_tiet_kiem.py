@@ -27,6 +27,7 @@ import tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-tk-')
 
+from _chat_frame import run_case  # noqa: E402
 import config as cfg  # noqa: E402
 import context_runtime  # noqa: E402,F401
 import main  # noqa: E402
@@ -480,9 +481,17 @@ expect(
 )
 expect('có cộng dồn token vào của lượt', MAIN_PY.count('t.tokens_in +=') >= 3)
 expect('giao diện có hàm vẽ dòng đó', 'function drawContextLine(' in APP_JS and 'tin-canh2' in APP_JS)
-# The definition also contains "drawContextLine(msgNode, pkt", so the check looks for the CALL with
-# its semicolon; otherwise removing the call would stay green (verified by mutation, it slipped once).
-expect('CANARY: và THẬT SỰ gọi khi lượt kết thúc', 'drawContextLine(msgNode, pkt);' in APP_JS)
+wrong = run_case("""
+const drawn = [];
+const tab = await wiredTab({ use: ['misc'], app: { costLine: (el, packet) => drawn.push([el, packet.engine, packet.ctx_path]) } });
+await tab.send('hỏi');
+const answer = { type: 'response', session_id: tab.sid(), content: 'đáp', engine: 'cli', model: 'm', ctx_path: 'adaptive' };
+tab.server.all(answer);
+eq(drawn.map((one) => one.slice(1)), [['cli', 'adaptive']]);
+assert.equal(drawn[0][0], tab.all('.msg-naota').pop());
+""")
+expect('CANARY: và THẬT SỰ gọi khi lượt kết thúc' + wrong, not wrong)
+expect('khung chat được giao đúng hàm vẽ đó', 'costLine: drawContextLine,' in APP_JS)
 expect('CSS cho dòng đó có thật', '.tin-canh2' in read_repo('dashboard', 'style.css'))
 expect('bấm vào dòng đó thì sang trang Mức dùng', "usageGoto = 'usage'" in APP_JS)
 

@@ -8,7 +8,6 @@ const fs = require('fs');
 const path = require('path');
 const ROOT = path.join(__dirname, '../..');
 const consoleSrc = fs.readFileSync(path.join(ROOT, 'dashboard/console.js'), 'utf8');
-const plusSrc = fs.readFileSync(path.join(ROOT, 'dashboard/composer-plus.js'), 'utf8');
 const css = fs.readFileSync(path.join(ROOT, 'dashboard/console.css'), 'utf8');
 let fails = [];
 function check(name, cond) {
@@ -26,14 +25,7 @@ check(
     body.search(/kind === ['"]starting['"]/) < body.search(/classList\.add\(['"]herr['"]\)/),
 );
 check('the amber dot class exists in console.css', /\.na-cdot\.hunk\s*\{[^}]*warn/.test(css));
-check(
-  'the + menu does not count a starting connection as needing a reconnect',
-  /ok === false && h\[k\]\.kind !== 'starting'/.test(plusSrc),
-);
-check(
-  'the + menu shows a starting connection with the neutral (amber) dot, not the red one',
-  /state\.kind === 'starting'\) dot = 'unknown'/.test(plusSrc),
-);
+// The + menu (count and dot of a starting connection): test_chat_composer.js, "4 entries in order" and "ex.7".
 
 if (fails.length) {
   console.log('\nFAIL - test_conn_health_starting_dot: ' + fails.length);

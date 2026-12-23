@@ -6,7 +6,7 @@ The bug: in a long chat, the conversation marks bar showed twenty identical line
 starting "[FILE ĐANG MỞ trong trình sửa của Naota: ...", so no message could be told from
 another. Only the last line, the message just typed, was readable.
 
-That "only the last one" detail points straight at the cause. While typing, app.js builds the
+That "only the last one" detail points straight at the cause. While typing, the page builds the
 bubble from the clean text and adds the context block only to the copy it SENDS. Reopening an
 old chat (F5, or a click in History) builds bubbles from the text the SERVER stored, which
 already has the block. The "open file" block is sent again on EVERY turn, so the longer the
@@ -23,11 +23,11 @@ One bug on two layers, and the second is a REPEAT:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json
-import re
 import shutil
 import subprocess
 import sys
 
+from _chat_frame import run_case  # noqa: E402
 import sessions  # noqa: E402
 
 failures = []
@@ -40,7 +40,7 @@ def check(name, cond, detail=''):
         failures.append(name)
 
 
-# The two blocks app.js adds, as it writes them (shortened from dashboard/app.js).
+# The two blocks the chat adds, as it writes them (shortened from dashboard/chat-blocks.js).
 OPEN_FILE_BLOCK = (
     '[FILE ĐANG MỞ trong trình sửa của Naota: /home/user/brain/Wiki/checkout.md\n'
     'Đây là file người dùng ĐANG LÀM VIỆC TRÊN ĐÓ - coi như đầu vào của cuộc trò chuyện '
@@ -61,13 +61,6 @@ OWNER_QUESTION = 'kiểm tra bên webcake xem liệu có thể là 2 trang check
 SKILL_REQUEST = (
     'vậy hãy tạo cho tôi 1 workflow riêng. Skill viet-bai-trang-chu-igaming sẽ là skill chính.'
 )
-APP_JS = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
-
-
-def top_level_function(source, header):
-    """The text of one top-level JS function, from `header` up to the next `function`."""
-    body = source[source.index(header) :]
-    return body[: body.index('\nfunction ', 1)]
 
 
 def chat_titles():
@@ -118,52 +111,44 @@ def chat_titles():
     )
 
 
-def dashboard_source_contract():
-    check('có hàm gỡ khối ngữ cảnh', 'function chuNguoiGo(' in APP_JS)
-    # Strip at the ONE place that builds an owner bubble. Stripping at each caller means a
-    # fourth caller added later forgets, the very trap the pin block fell into on the server.
-    append = top_level_function(APP_JS, 'function appendUserMessage(')
-    cleaned = re.search(r'(\w+) = chuNguoiGo\(\1\);', append)
-    check(
-        'CANARY: gỡ ngay đầu appendUserMessage - cửa duy nhất dựng bong bóng người dùng',
-        cleaned is not None and cleaned.start() < append.index('dataset.text'),
+def reopened_chat_is_clean():
+    # The bubble, the marks bar, resend and edit all read `data-text`; the copy kept for F5 must be
+    # clean too, or the clutter lives on in the browser.
+    wrong = run_case(
+        'const stored = ' + json.dumps(OPEN_FILE_BLOCK + ATTACHMENT_BLOCK + OWNER_QUESTION) + """;
+const tab = await openTab();
+tab.server.seed('cu', 1);
+for (let i = 0; i < 60; i += 1) tab.server.add('cu', 'user', stored);
+await tab.win.NaotaSessions.open('cu');
+await tab.win.NaotaSessions.older();
+const texts = tab.all('.msg.tin-nguoi2').map((el) => el.getAttribute('data-text'));
+eq([texts.length, new Set(texts.slice(1)).size, texts[1]], [61, 1, texts[60]]);
+assert.ok(texts[1].startsWith('kiểm tra bên webcake'), texts[1]);
+const kept = tab.storage.getItem('naota.session.v1');
+assert.ok(kept.includes('webcake') && !kept.includes('FILE ĐANG MỞ') && !kept.includes('[File đính kèm'));
+"""
     )
-    check(
-        'CANARY: dataset.text cũng sạch - thanh mốc, gửi lại, sửa câu hỏi đều đọc ké nó',
-        cleaned is not None
-        and re.search(r'\w+\.dataset\.text = ' + cleaned.group(1) + r'\b', append) is not None,
-    )
-    # veTinDaLuu rebuilds one stored message and returns its convo entry. Opening a chat and
-    # scrolling up for older messages both use it, so checking it covers both paths.
-    check(
-        'lượt nạp hội thoại cũ ghi bản SẠCH vào convo (localStorage), không để lỗi sống qua F5',
-        re.search(r"(\w+) = chuNguoiGo\(msg\.content \|\| ''\)", APP_JS) is not None
-        and re.search(r"return \{\s*role: 'user',\s*text: cleanText,", APP_JS) is not None
-        and "const cleanText = chuNguoiGo(msg.content || '');" in APP_JS,
-    )
-    check(
-        'nhận cả hai loại khối',
-        '[FILE ĐANG MỞ trong trình sửa của Naota:' in APP_JS
-        and ('"[File đính kèm"' in APP_JS or "'[File đính kèm'" in APP_JS),
-    )
+    check('CANARY: mở lại chat cũ, kể cả trang cũ hơn: data-text và bản lưu đều sạch' + wrong, not wrong)
 
 
 def strip_with_node(samples):
-    """Run the real chuNguoiGo from app.js over `samples` in node and return its outputs."""
-    start = APP_JS.index('const CONTEXT_BLOCKS')
-    stop = APP_JS.index('window.NaotaChuNguoiGo')
+    """Run the real strip() of chat-blocks.js over `samples` in node and return its outputs."""
     script = (
-        APP_JS[start:stop] + '\nconst ca = JSON.parse(process.argv[1]);'
-        '\nconsole.log(JSON.stringify(ca.map(chuNguoiGo)));'
+        "const { strip } = require('./dashboard/chat-blocks.js');"
+        '\nconsole.log(JSON.stringify(JSON.parse(process.argv[1]).map(strip)));'
     )
     run = subprocess.run(
-        ['node', '-e', script, json.dumps(samples)], capture_output=True, text=True, timeout=30
+        ['node', '-e', script, json.dumps(samples)],
+        capture_output=True,
+        text=True,
+        encoding='utf-8',
+        timeout=30,
+        cwd=ROOT,
     )
     return json.loads(run.stdout)
 
 
 def stripping_behaviour():
-    # The real function when node is around; without node the source contract above suffices.
     if not shutil.which('node'):
         print('bỏ qua  chạy thật bằng node (máy này không có node)')
         return
@@ -232,7 +217,7 @@ def marks_bar_reads_dataset_text():
 
 
 chat_titles()
-dashboard_source_contract()
+reopened_chat_is_clean()
 stripping_behaviour()
 marks_bar_reads_dataset_text()
 

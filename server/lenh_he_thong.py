@@ -15,7 +15,7 @@ capabilities do not change with the model".
 The two instruction blocks (`/plan`, `/goal`) take the same form as `[SKILL: ...]`: a square
 bracket block placed BEFORE the user's sentence and closed by ]\\n\\n. That way the chat bubble,
 the conversation title and the "send again" button all see exactly what the user typed (see
-dashboard/app.js::chuNguoiGo and sessions.py::title_from_message).
+dashboard/chat-blocks.js (strip) and sessions.py::title_from_message).
 """
 
 import contextlib

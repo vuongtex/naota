@@ -321,32 +321,21 @@ check(
 );
 
 // ---- 7. Thêm thư mục là DUYỆT rồi bấm chọn, không phải gõ đường dẫn ----
+// Hộp duyệt (folder-picker.js) và chỗ mở nó (pinned-folder.js) chạy thật ở test_chat_composer.js
+// ("5 the dialog", "ex.6 5 the dialog", "5 choosing outside the brain"), test_composer_menu_details.js
+// ("N2 N29", "N31") và test_hop_chon_thu_muc.js. Ở đây còn phần của trang Coding, server và từ điển.
 // Bản cũ chỉ có một ô chữ trống: trên điện thoại là gõ tay cả đường dẫn tuyệt đối, sai
 // một ký tự thì nhận câu "không phải thư mục" mà không biết sai ở đâu.
 // Bóc chú thích trước khi soi: file này NÓI về prompt() trong phần giải thích vì sao không
 // dùng nó, mà một khẳng định đỏ vì đúng câu giải thích của chính nó thì vô nghĩa.
 const CD_MA = CD.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const FP = D('folder-picker.js');
-const FP_MA = FP.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 const STYLE = D('style.css');
 check('KHÔNG gọi window.prompt', !/\bprompt\s*\(/.test(CD_MA));
 check('KHÔNG gọi window.alert', !/\balert\s*\(/.test(CD_MA));
-const CF = fs.readFileSync(path.join(ROOT, 'dashboard', 'composer-folder.js'), 'utf8');
-check(
-  'browsing for a folder opens the shared folder picker (from the composer since then)',
-  /NaotaFolderPicker\.open\(/.test(CF),
-);
 check(
   'KHÔNG còn ô gõ đường dẫn làm đường chính',
   !/cd-tam-nen|id="cdPath"/.test(CD) && !VI['coding.path_ph'] && !EN['coding.path_ph'],
-);
-check(
-  'hộp duyệt đứng trên chính endpoint /browse đã có, không đẻ endpoint mới',
-  /fetch\(\s*'\/browse\?/.test(FP_MA),
-);
-check(
-  'and asks for md=0: picking a code folder must not count .md files',
-  /var countFlag = opts\.demMd \? '1' : '0'/.test(FP_MA) && /'\/browse\?md=' \+ countFlag/.test(FP_MA) && /demMd: false/.test(CF),
 );
 check(
   'server có đường md=0 và báo thư mục nào là repo git',
@@ -361,21 +350,10 @@ check(
 );
 check(
   'hộp duyệt MẶC lại bộ lớp .thumuc-hop2/.fm-* có sẵn, không vẽ kiểu riêng',
-  /class="thumuc-hop2"/.test(FP) &&
-    /class="fm-list"/.test(FP) &&
+  /div\.thumuc-hop2/.test(FP) &&
+    /div\.fm-list/.test(FP) &&
     /\.thumuc-hop2 \{/.test(STYLE) &&
     !/\.fp-modal|\.fp-list|\.fp-row/.test(STYLE + CSS),
-);
-check(
-  'bấm lên trên và bấm vào thư mục con đều duyệt tiếp',
-  /navigate\(parent\)/.test(FP_MA) && /navigate\(entry\.path\)/.test(FP_MA),
-);
-check('vẫn dán được đường dẫn dài rồi Enter', /fp-go/.test(FP_MA) && /key !== 'Enter'/.test(FP_MA));
-check(
-  'a pin error shows IN the picker and keeps it open',
-  /chon: \((\w+)\) => pinTo\(\1\)/.test(CF) &&
-    /return \(reply && reply\.error\) \|\| tr\('cp\.pin_failed'\)/.test(CF) &&
-    /if \(problem\) \{\s*setHint\(problem, true\);\s*\} else \{\s*close\(\);/.test(FP_MA),
 );
 check(
   'chữ của hộp duyệt có ở cả hai từ điển',
@@ -383,15 +361,6 @@ check(
 );
 // Hộp duyệt mở ra ở thư mục nhà thì trên VPS chỗ đó chỉ có file ẩn, mà /browse lọc hết file
 // ẩn, nên hộp hiện ra TRỐNG TRƠN và người dùng lại phải gõ tay đường dẫn (đã được báo).
-check(
-  'chưa gắn gì thì hộp mở ở màn ĐIỂM XUẤT PHÁT, không đổ thẳng vào thư mục nhà',
-  /function showStarts\(\)/.test(FP_MA) &&
-    /if \(!target\) return showStarts\(\);\s*return browseFolder\(target\);/.test(FP_MA),
-);
-check(
-  'điểm xuất phát lấy từ server, có brain đang mở',
-  /fetch\('\/browse\/starts\?brain='/.test(FP_MA) && /brain: brain\(\)/.test(CD_MA),
-);
 check(
   'server trả điểm xuất phát: bộ não, thư mục chứa các bộ não, thư mục nhà',
   (() => {
@@ -412,11 +381,6 @@ check(
     return /os\.path\.isdir\(folder\)/.test(kh) && /normcase/.test(kh);
   })(),
 );
-check(
-  'không lấy được điểm nào thì vẫn duyệt thư mục nhà như bản trước',
-  /if \(starts\.length === 0\) return browseFolder\(''\)/.test(FP_MA),
-);
-check('có đường VỀ màn điểm xuất phát khi đã duyệt sâu', /data-nha/.test(FP_MA));
 check(
   'chữ của màn điểm xuất phát có ở cả hai từ điển',
   ['fp.starts', 'fp.starts_note', 'fp.start_brain', 'fp.start_brains', 'fp.start_home'].every(

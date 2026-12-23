@@ -1,4 +1,4 @@
-// NAOTA chat history column. chat-zoom.js and the Partners page give it a container through
+// NAOTA chat history column. chat-frame.js and the Partners page give it a container through
 // window.NaotaChatSide.attach; it draws the "new chat" button, the search box, the project picker and the
 // chats grouped by day. Each row has one "..." menu (pin, move, rename, share, export, read state, archive,
 // delete), shown as a dropdown on a desktop and as a bottom sheet on a phone. The same file owns the

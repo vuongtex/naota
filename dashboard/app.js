@@ -1,212 +1,27 @@
 // Build the socket host from the page location so another device or a changed
 // port still works; localhost is never hardcoded.
 const SOCKET_ORIGIN = `${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}`;
-const SOCKET_URL = `${SOCKET_ORIGIN}/ws`;
-let chatSocket = null;
 // Shared no-op for promises whose failure does not matter.
 const ignoreError = () => {};
-let isBusyTurn = false; // true when the chat on screen has a turn running (from turns[activeSid])
-let turnWasCancelled = false; // kept only for compatibility, unused now
-// Several chats can stream at once: each session keeps its own stream state,
-// routed by session_id. Starting a new chat leaves a running one alive in the
-// background, saving itself; reopen it from History to keep watching.
-const turns = {}; // sid -> { text, bubble, spoke, running }
-if (!window.NaotaRunning) window.NaotaRunning = new Set(); // sids generating now; sidebar shows a running icon
-function newSid() {
-	try {
-		return crypto.randomUUID().replace(/-/g, '');
-	} catch (err) {
-		return Date.now().toString(36) + Math.random().toString(36).slice(2, 10);
-	}
-}
-function markSessionRunning(chatId, enabled) {
-	if (!chatId) return;
-	if (enabled) window.NaotaRunning.add(chatId);
-	else window.NaotaRunning.delete(chatId);
-	try {
-		if (window.NaotaChatSide && window.NaotaChatSide.refresh) window.NaotaChatSide.refresh();
-	} catch (err) {}
-	announceTurn(chatId);
-}
-// Fires when a chat turn starts, takes a step or finishes. agent-jobs.js (Jobs
-// tab on the Partners page) listens so it can list the running chat turn and its
-// plan; such a turn is not a queued job, so without this the tab sat empty while
-// work was visibly going on.
-function announceTurn(chatId) {
-	try {
-		window.dispatchEvent(new CustomEvent('naota:chat-turn', { detail: { sid: chatId } }));
-	} catch (err) {}
-}
-// Returns { sid, running, steps, buoc } for one chat's turn (the chat on screen
-// if `sid` is blank), or null if no turn ran in this page.
-window.NaotaChatLive = {
-	turn: function (chatId) {
-		const sessId = chatId || activeSid;
-		const run = sessId ? turns[sessId] : null;
-		if (!run) return null;
-		return {
-			sid: sessId,
-			running: !!run.running,
-			steps: (run.buoc && run.buoc.so) || 0,
-			buoc: run.buoc || null,
-		};
-	},
+// The chat pane (chat-frame.js) starts in the boot section below. Until then the voice code asks
+// a closed door: no chat, no line, nothing running.
+const CLOSED_CHAT = {
+	sid: () => null,
+	running: () => false,
+	linkUp: () => false,
+	sync() {},
+	send() {},
+	stop() {},
+	quiet() {},
+	callStarts() {},
+	dropQueue() {},
+	append() {},
+	flash() {},
+	context: () => '',
 };
-
-// Persist and restore the latest session: messages, figures and the Claude
-// session.
-const LAST_SESSION_KEY = 'naota.session.v1';
-let chatLog = []; // [{role:"user"|"naota", text, atts}]
-let activeSid = null; // Claude session_id, used to resume after F5
-// localStorage copy of typed messages still lacking a chat_ack, so that a page
-// the phone killed in the background resends them once it reloads. See
-// rememberUnacked.
-const PENDING_KEY = 'naota.unacked.v1';
-let unackedList = [];
-try {
-	const item = JSON.parse(localStorage.getItem(PENDING_KEY) || '[]');
-	if (Array.isArray(item)) unackedList = item;
-} catch (err) {}
-const stopBtn = document.getElementById('stopBtn');
-let stopToken = null; // server tag from hello; Stop only ends our own chat
-
-function refreshStopBtn() {
-	const busyNow = isBusyTurn || voice.isSpeaking();
-	// Typed text may still be sent while Naota is working, as an add-on to the turn
-	// in progress. To save room, Stop and the add-on send occupy a single slot:
-	// anything in the box (text or an attachment) turns Stop into send, and clearing
-	// the box restores Stop.
-	const canAddon = canSendAddon();
-	stopBtn.style.display = busyNow && !canAddon ? 'flex' : 'none';
-	// Since send now sits where Stop was, it has to be clickable. Input that arrives
-	// without a keypress (dictation, an attachment) reaches only this function and
-	// not syncBusyUi, so the lock gets recomputed here as well.
-	if (isBusyTurn) sendBtn.disabled = !canAddon || (sendBtn.dataset || {}).wsLock === '1';
-	// Two buttons. With the box empty, the voice chat button shows; text or an
-	// attachment swaps it for send. During a call the button remains the red hang-up
-	// and the dictation mic moves out of the way.
-	const inCall = handsFreeActive();
-	const hasContent = composerHasContent();
-	sendBtn.style.display = (busyNow ? canAddon : hasContent) ? 'flex' : 'none';
-	sendBtn.title = canAddon ? window.t('app.steer_send') : window.t('bar.send');
-	voiceBtn.style.display = inCall || (!busyNow && !hasContent) ? '' : 'none';
-	const dictateBtn = document.getElementById('dictBtn');
-	if (dictateBtn) dictateBtn.style.display = inCall ? 'none' : '';
-}
-function composerHasContent() {
-	try {
-		return !!(chatInput.value.trim() || queuedFiles.some((item) => item.path));
-	} catch (err) {
-		return false;
-	}
-}
-function canSendAddon() {
-	try {
-		return (
-			isBusyTurn &&
-			!handsFreeActive() &&
-			!!(chatInput.value.trim() || queuedFiles.some((item) => item.path))
-		);
-	} catch (err) {
-		return false;
-	}
-}
-
-// Match the send/stop button and the isBusyTurn flag to the turn of the chat
-// being viewed (activeSid).
-function syncBusyUi() {
-	const run = activeSid ? turns[activeSid] : null;
-	isBusyTurn = !!(run && run.running);
-	// Workspace can also block send until its session is ready (dataset.wsLock);
-	// either cause disables it.
-	sendBtn.disabled = (isBusyTurn && !canSendAddon()) || sendBtn.dataset.wsLock === '1';
-	// While an answer is in progress, disable the resend button on every message
-	// (CSS .transcript.busy) so turns cannot pile up.
-	try {
-		chatArea.classList.toggle('busy', isBusyTurn);
-	} catch (err) {}
-	refreshStopBtn();
-}
-
-function stopTurn() {
-	try {
-		endFollow(false);
-	} catch (err) {}
-	voice.stopSpeaking();
-	const chatId = activeSid;
-	try {
-		if (window.NaotaLenh) window.NaotaLenh.tamDungVi(chatId);
-	} catch (err) {} // Stop also pauses /goal without deleting it
-	if (chatId && adaptiveLive.has(chatId)) adaptiveDropped.add(adaptiveLive.get(chatId));
-	// Stop only the chat on screen; other background chats keep going. The server
-	// cancels the turn and sends turn_done back.
-	if (chatId && chatSocket && chatSocket.readyState === WebSocket.OPEN) {
-		try {
-			chatSocket.send(JSON.stringify({ action: 'stop', session_id: chatId }));
-		} catch (err) {}
-	}
-	// Once stopped, any message of this chat still awaiting its ack must not be
-	// resent over the next socket.
-	if (chatId && unackedList.some((entry) => entry.sid === chatId)) {
-		unackedList = unackedList.filter((entry) => entry.sid !== chatId);
-		persistUnacked();
-	}
-	if (chatId) {
-		// Always send over HTTP too: a socket can report OPEN yet be dead (sleeping
-		// device, Wi-Fi switch), and a Stop pushed into it vanishes. A double Stop is
-		// harmless since the server cancels per session, and because jobs do not depend
-		// on the connection, HTTP always hits the right turn.
-		fetch('/stop', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify({ session_id: chatId }),
-		}).catch(ignoreError);
-	}
-	clearActivity();
-	// Remember the turn just stopped: its turn_done may arrive after a newer turn
-	// has already started (see stoppedTurns).
-	if (chatId && turns[chatId] && turns[chatId].running && turns[chatId].id)
-		stoppedTurns[chatId] = turns[chatId].id;
-	if (chatId && turns[chatId]) turns[chatId].running = false;
-	markSessionRunning(chatId, false);
-	try {
-		applyActions(turnTaker.turnDone());
-	} catch (err) {} // Stop pressed: turn over, orb follows the director
-	syncBusyUi();
-}
+const chat = () => (window.NaotaChatFrame && window.NaotaChatFrame.voice) || CLOSED_CHAT;
 function handsFreeActive() {
 	return typeof talkMode !== 'undefined' && talkMode;
-}
-// Naota Core spec 9: a single chat line noting that the open chat belongs to a
-// different brain, plus a button that switches the dashboard over. The server
-// already answers on that brain; this just makes it visible.
-function drawBrainLabel(nameKey, uiValue) {
-	try {
-		const chatBox = document.getElementById('chatArea');
-		if (!chatBox || !nameKey) return;
-		const existing = chatBox.querySelector('.nt-brain-note');
-		if (existing) existing.remove();
-		const obj = document.createElement('div');
-		obj.className = 'nt-brain-note';
-		obj.setAttribute('role', 'status');
-		const spanEl = document.createElement('span');
-		spanEl.textContent = window.t('app.brain_of_chat', { name: nameKey });
-		obj.appendChild(spanEl);
-		const sourceSel = document.getElementById('graphSource');
-		if (sourceSel && uiValue && [...sourceSel.options].some((opt2) => opt2.value === uiValue)) {
-			const node = document.createElement('button');
-			node.type = 'button';
-			node.className = 'nt-brain-note-btn';
-			node.textContent = window.t('app.brain_switch_to', { name: nameKey });
-			node.onclick = () => {
-				sourceSel.value = uiValue;
-				sourceSel.dispatchEvent(new Event('change'));
-				obj.remove();
-			};
-			obj.appendChild(node);
-		}
-		chatBox.insertBefore(obj, chatBox.firstChild);
-	} catch (err) {}
 }
 function currentBrainPath() {
 	const val2 = document.getElementById('graphSource').value;
@@ -216,7 +31,6 @@ function currentBrainPath() {
 // == Elements ==
 const chatArea = document.getElementById('chatArea');
 const chatInput = document.getElementById('chatInput');
-const sendBtn = document.getElementById('sendBtn');
 const voiceBtn = document.getElementById('voiceBtn');
 const voiceInterim = document.getElementById('voiceInterim');
 
@@ -224,7 +38,7 @@ const voiceInterim = document.getElementById('voiceInterim');
 // at the bottom, where the real message lands once sent (like ChatGPT Voice),
 // instead of over the brain block (#voiceInterim), far from the conversation.
 // Empty text removes the bubble. The draft is never added to convo or saved;
-// appendUserMessage replaces it on send.
+// the real message replaces it on send.
 let dictationBubble = null;
 function nhapGiong(txt) {
 	txt = String(txt || '').trim();
@@ -242,11 +56,11 @@ function nhapGiong(txt) {
 		const elem = document.createElement('div');
 		elem.className = 'msg tin-nguoi2 tin-nhap-giong';
 		elem.innerHTML = '<div class="bubble"><div class="utext"></div></div>';
-		appendToChat(elem);
+		chat().append(elem);
 		dictationBubble = elem;
 	}
 	dictationBubble.querySelector('.utext').textContent = txt;
-	stickToBottom();
+	window.NaotaChatWiring.grew();
 }
 const orbState = document.getElementById('orbState');
 
@@ -289,7 +103,7 @@ const voice = new NaotaVoice({
 	// still got Chrome's Vietnamese transcript turning English words into "clash" or
 	// "cloud Play". Chrome's text shows temporarily while speaking; the final
 	// sentence sent is Groq's, falling back to Chrome's if Groq fails.
-	onPlaybackError: () => flashNote(window.t('app.voice_playback_failed')),
+	onPlaybackError: () => chat().flash(window.t('app.voice_playback_failed')),
 	acceptTranscript: (txt) => !talkMode || listenGate.accept(txt),
 	// An utterance blocked by the attention gate but starting close to the name
 	// ("Nau ta oi"): let the ear re-listen, then judge it again on the ear's text
@@ -320,7 +134,7 @@ const voice = new NaotaVoice({
 		if (adaptUi.manual(txt)) return;
 		nhapGiong('');
 		txt = drawVoiceMsg(txt); // director's WAIT/STOP rule: "" means do not send
-		if (txt) sendMessage(txt);
+		if (txt) chat().send(txt, { mic: takeFromVoice() });
 	},
 	onEnd() {
 		voiceBtn.classList.remove('recording');
@@ -355,8 +169,8 @@ const voice = new NaotaVoice({
 	onSpeakStart: () => applyActions(turnTaker.ttsStart()),
 	onSpeakEnd: () => {
 		applyActions(turnTaker.ttsEnd());
-		setTimeout(sendQueuedFiller, 0);
-	}, // speaker is silent: send the pending sentence
+		setTimeout(() => chat().quiet(), 0); // speaker is silent: send the pending sentence
+	},
 	onSlow: (isSlow) => applyActions(turnTaker.setSlow(isSlow)),
 });
 
@@ -376,7 +190,7 @@ const adaptUi = window.NaotaAdaptiveUI({
 	browserMode: () => callMode !== 'live',
 	capable: () => supportsAdaptive,
 	handsFree: () => talkMode,
-	connected: () => !!chatSocket && chatSocket.readyState === WebSocket.OPEN,
+	connected: () => chat().linkUp(),
 	speaking: () => voice.isSpeaking(),
 	managed: (enabled) => {
 		voice.managedEndpoint = enabled && !listenGate.waiting() && !adaptUi.blocked();
@@ -385,7 +199,6 @@ const adaptUi = window.NaotaAdaptiveUI({
 	draft: nhapGiong,
 	preserve: (txt) => {
 		chatInput.value = [chatInput.value, txt].filter(Boolean).join('\n');
-		redrawSuggest();
 	},
 	accept: (txt) => !talkMode || listenGate.accept(txt),
 	state: (isHolding) => {
@@ -400,25 +213,32 @@ const adaptUi = window.NaotaAdaptiveUI({
 	keepAttention: () => listenGate.keepActive(),
 	openAttention: () => listenGate.start(),
 	listen: () => voice.startListening(true),
-	stop: () => stopTurn(),
+	stop: () => chat().stop(),
 	interrupt: () => {
-		if ((isBusyTurn || voice._awaitingFirstAudio) && activeSid) {
-			adaptiveCarry = adaptiveLive.get(activeSid) || '';
+		const chatId = chat().sid();
+		if ((chat().running() || voice._awaitingFirstAudio) && chatId) {
+			adaptiveCarry = adaptiveLive.get(chatId) || '';
 			if (adaptiveCarry) adaptiveDropped.add(adaptiveCarry);
-			stopTurn();
+			chat().stop();
 			voiceChunker.reset();
 		}
 	},
 	send: (txt) => {
-		fromVoice = true;
-		sendMessage(txt, {
-			adaptive: {
-				utterance_id: newSid(),
-				response_policy: 'ack_only',
-				continuation_of: adaptiveCarry,
-			},
-		});
+		const spoken = {
+			utterance_id: window.NaotaChatBase.newId(),
+			response_policy: 'ack_only',
+			continuation_of: adaptiveCarry,
+			voice_text: txt,
+		};
 		adaptiveCarry = '';
+		if (chat().send(txt, { mic: true, ...spoken }) === false) return;
+		const mine = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
+		adaptiveLive.set(chat().sid(), spoken.utterance_id);
+		adaptivePending.set(spoken.utterance_id, {
+			payload: { ...spoken, message: txt, session_id: chat().sid(), brain: currentBrainPath(), voice: true, voice_input: true },
+			element: mine[mine.length - 1],
+			since: performance.now(),
+		});
 	},
 	// Natural mode finalizes a sentence: split the recording off for the ear to
 	// re-listen before cancelling recognition, then send. Without an ear,
@@ -435,20 +255,16 @@ function drawVoiceReceipt(elm, pkt) {
 		node.className = 'js-btn';
 		node.textContent = window.t('app.adaptive_answer');
 		node.onclick = () => {
-			if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN || isBusyTurn) return;
+			if (!chat().linkUp() || chat().running()) return;
 			adaptiveDropped.delete(pkt.utterance_id);
 			adaptiveLive.set(pkt.session_id, pkt.utterance_id);
-			turns[pkt.session_id] = { text: '', bubble: null, spoke: false, running: true };
-			chatSocket.send(
-				JSON.stringify({
-					action: 'voice_answer',
-					session_id: pkt.session_id,
-					message_id: pkt.message_id,
-					brain: currentBrainPath(),
-				}),
-			);
+			window.NaotaWsSend({
+				action: 'voice_answer',
+				session_id: pkt.session_id,
+				message_id: pkt.message_id,
+				brain: currentBrainPath(),
+			});
 			node.disabled = true;
-			syncBusyUi();
 			applyActions(turnTaker.turnStart());
 		};
 		const labelText = document.createElement('span');
@@ -462,35 +278,69 @@ function onAdaptiveReceipt(pkt) {
 		adaptivePending.delete(pkt.utterance_id);
 		if (waiting.retryButton) waiting.retryButton.remove();
 	}
-	if (pkt.session_id !== activeSid) return;
+	if (pkt.session_id !== chat().sid()) return;
 	if (
 		adaptiveDropped.has(pkt.utterance_id) ||
 		(adaptiveLive.has(pkt.session_id) && adaptiveLive.get(pkt.session_id) !== pkt.utterance_id)
 	)
 		return;
 	if (pkt.type === 'voice_commit_error') {
-		addErrorMessage(pkt.content);
+		chat().addError(pkt.content);
 		applyActions(turnTaker.turnDone());
 		return;
 	}
 	if (pkt.response_policy === 'ack_only' && !pkt.answer_requested) {
 		const elm = waiting && waiting.element;
 		drawVoiceReceipt(elm, pkt);
-		delete turns[pkt.session_id];
-		markSessionRunning(pkt.session_id, false);
-		clearActivity();
-		syncBusyUi();
-		applyActions(turnTaker.turnDone());
+		endSpokenTurn(pkt.session_id);
 	} else if (pkt.created === false && !pkt.answer_requested && !pkt.running) {
 		// A retry only retrieves a receipt; an action that may already have run is never
 		// generated again.
-		delete turns[pkt.session_id];
-		markSessionRunning(pkt.session_id, false);
-		clearActivity();
-		syncBusyUi();
-		applyActions(turnTaker.turnDone());
-		flashNote(window.t('app.adaptive_received'));
+		endSpokenTurn(pkt.session_id);
+		chat().flash(window.t('app.adaptive_received'));
 	}
+}
+// A spoken message that only needed a receipt: its turn ends without an answer.
+function endSpokenTurn(chatId) {
+	window.NaotaChatFrame.cx.turns.finish(chatId, 'cancel');
+	applyActions(turnTaker.turnDone());
+}
+// voice_receipt, voice_commit_error, voice_busy, voice_answer_unavailable.
+function onVoiceFrame(pkt) {
+	if (pkt.type === 'voice_receipt' || pkt.type === 'voice_commit_error') {
+		onAdaptiveReceipt(pkt);
+		return;
+	}
+	const waiting = pkt.type === 'voice_busy' && adaptivePending.get(pkt.utterance_id);
+	if (waiting) {
+		// Never retry an outdated utterance into a new session or on top of a newer request.
+		const tryAgain = () => {
+			const current = adaptivePending.get(pkt.utterance_id) === waiting;
+			if (current && !adaptiveDropped.has(pkt.utterance_id)) window.NaotaWsSend(waiting.payload);
+		};
+		if (performance.now() - waiting.since < 30000) {
+			setTimeout(tryAgain, 1000);
+			return;
+		}
+		if (waiting.retryButton || !waiting.element) return;
+		const node = document.createElement('button');
+		node.className = 'js-btn';
+		node.type = 'button';
+		node.textContent = window.t('app.adaptive_retry');
+		node.onclick = () => {
+			waiting.since = performance.now();
+			tryAgain();
+		};
+		waiting.element.appendChild(node);
+		waiting.retryButton = node;
+		if (pkt.session_id !== chat().sid()) return;
+		endSpokenTurn(pkt.session_id);
+		chat().flash(window.t('app.adaptive_not_sent'));
+		return;
+	}
+	if (pkt.session_id !== chat().sid()) return;
+	chat().flash(window.t('app.adaptive_received'));
+	endSpokenTurn(pkt.session_id);
 }
 let bargeTimer = null; // no words 2s after pausing -> false barge-in
 let fillerHoldTimer = null; // "khoan" then a long silence -> stop waiting
@@ -503,6 +353,8 @@ let cutSpeechText = ''; // Naota sentence cut while reading; sent next, then cle
 // instead of a few words at a time.
 const voiceChunker = new window.NaotaVoiceChunker.Chunker();
 let chunkTimer = null;
+// The turn being read aloud: {spoke, imLoa}. imLoa: the user cut in, so the rest is only shown.
+let readTurn = { spoke: false, imLoa: false };
 function speakChunks(pieces, run) {
 	if (run && run.imLoa) return; // user cut this turn off: show the rest, do not read it
 	(pieces || []).forEach((each) => {
@@ -519,14 +371,13 @@ function speakChunks(pieces, run) {
 function startChunkClock() {
 	if (chunkTimer) return;
 	chunkTimer = setInterval(() => {
-		const run = activeSid ? turns[activeSid] : null;
-		if (!run || !run.running) {
+		if (!chat().running()) {
 			clearInterval(chunkTimer);
 			chunkTimer = null;
 			return;
 		}
 		if (!voice.ttsEnabled || adaptUi.holding()) return;
-		speakChunks(voiceChunker.tick(Date.now(), !voice.isSpeaking()), run);
+		speakChunks(voiceChunker.tick(Date.now(), !voice.isSpeaking()), readTurn);
 		if (talkMode) applyActions(turnTaker.fillerCheck(Date.now()));
 	}, 150);
 }
@@ -561,6 +412,8 @@ function startFollow(elm, txt, askBlock, isLive) {
 		text: String(txt || ''),
 		ask: askBlock || (existing && existing.ask) || null,
 		live: !!isLive,
+		version: existing ? existing.version : Date.now(), // one image version per bubble
+		whenShown: existing ? existing.whenShown : null,
 		shown: existing ? existing.shown : -1,
 		chuaXong: existing ? existing.chuaXong : true,
 	};
@@ -588,7 +441,7 @@ function drawFollow() {
 	str.shown = num;
 	str.el.querySelector('.bubble').innerHTML =
 		num > 0 ? escapeHtml(chunker.takeWords(fullText, num)) : '<span class="theo-loi3-cho">…</span>';
-	stickToBottom();
+	window.NaotaChatWiring.grew();
 }
 // Finish: render fully (reading done or turn changed), or freeze at the point
 // reached (interrupted).
@@ -602,9 +455,10 @@ function endFollow(interrupted) {
 	if (interrupted && str.shown > 0 && str.shown < totalBytes) {
 		hostEl.innerHTML = escapeHtml(window.NaotaVoiceChunker.takeWords(fullText, str.shown)) + ' …';
 	} else {
-		hostEl.innerHTML = markdownToHtml(str.text, undefined, str.el.dataset.anhV);
+		hostEl.innerHTML = window.mdToHtml(str.text, undefined, { anhV: String(str.version) });
 	}
 	if (str.ask) window.NaotaAsk.render(str.el, str.ask, true);
+	if (str.whenShown) str.whenShown(interrupted && str.shown > 0 && str.shown < totalBytes);
 	if (str.live && window.NaotaVoiceLive) window.NaotaVoiceLive.resetProgress();
 }
 // Called about 20 times a second from the orb draw loop: updates the text, and
@@ -618,8 +472,7 @@ function followTick() {
 		isRunning = str.chuaXong;
 		speakerQuiet = !(window.NaotaVoiceLive && window.NaotaVoiceLive.isSpeaking());
 	} else {
-		const run = activeSid ? turns[activeSid] : null;
-		isRunning = !!(run && run.running);
+		isRunning = chat().running();
 		speakerQuiet =
 			!voice.isSpeaking() &&
 			!voice.isPaused() &&
@@ -705,9 +558,8 @@ function applyActions(actionList) {
 				// The turn keeps running to the end without stopping, but the remainder is only
 				// shown, not read aloud; otherwise Naota would talk over what the user just
 				// interjected.
-				const openTurn = activeSid ? turns[activeSid] : null;
-				if (openTurn && openTurn.running) {
-					openTurn.imLoa = true;
+				if (chat().running()) {
+					readTurn.imLoa = true;
 					voiceChunker.reset();
 				}
 				break;
@@ -730,7 +582,7 @@ function applyActions(actionList) {
 				voice._muteRecognition();
 				break; // close recognition; mic reopens after reading
 			case 'stop_turn':
-				stopTurn();
+				chat().stop();
 				break;
 			case 'flush_deferred':
 				(item.texts || []).forEach((run) => {
@@ -756,6 +608,11 @@ function drawVoiceMsg(txt) {
 	return each ? each.text : '';
 }
 let fromVoice = false;
+function takeFromVoice() {
+	const was = fromVoice;
+	fromVoice = false;
+	return was;
+}
 
 // == Voice settings: modes, Groq listening, Live tier ==
 let callMode = 'standard'; // standard | fast | live (from /voice/call, napCaiDatGiong)
@@ -790,24 +647,11 @@ var callMicMuted = false;
 // (the server stores every turn there regardless). Reset on hang-up.
 var callSessionId = null;
 function callOnScreen() {
-	return !callSessionId || callSessionId === activeSid;
+	return !callSessionId || callSessionId === chat().sid();
 }
-// Switching conversation mid-call: discard anything still bound for the old one
-// (half-heard words, a queued barge-in, a reconnect resend) while keeping the
-// call alive. These are the lines stopHandsFree runs before hanging up.
+// Switching conversation mid-call: discard half-heard words while keeping the call alive. What was
+// lined up to be sent is the chat pane's own business.
 function dropOldSessionWork() {
-	sendGeneration++;
-	clearTimeout(fillerTimer);
-	fillerTimer = null;
-	queuedFiller = null;
-	fillerQueue = [];
-	fillerOpts = null;
-	clearTimeout(offlineQueueTimer);
-	offlineQueueTimer = null;
-	try {
-		giveBackHeld();
-	} catch (err) {} // tests extract this function on its own
-	offlineQueue = [];
 	if (callMode !== 'live') voice.cancelListening(); // hands-free loop reopens the mic
 }
 var callStrip = window.NaotaCallBar
@@ -877,13 +721,13 @@ function fallBackToStandard(spokenSoFar = '', noteKey = 'call.fallback') {
 		return false;
 	}
 	setVoiceMode(callState.basic_mode || 'standard');
-	flashNote(window.t(noteKey));
+	chat().flash(window.t(noteKey));
 	if (callStrip) callStrip.setEngine(window.t('call.engine_basic'));
 	voice.handsFree = true;
 	adaptUi.start();
 	// What was about to go to Live is kept: the main model receives it as an
 	// ordinary turn.
-	if (spokenSoFar) sendMessage(spokenSoFar);
+	if (spokenSoFar) chat().send(spokenSoFar);
 	else voice.startListening();
 	return true;
 }
@@ -959,7 +803,7 @@ async function loadVoiceSettings() {
 }
 // A call or dictation in a partner's chat is heard by the ear of that partner's
 // own model.
-voice.sttSession = () => activeSid || '';
+voice.sttSession = () => chat().sid() || '';
 loadVoiceSettings();
 window.NaotaVoiceMode = { refresh: loadVoiceSettings, get: () => callMode, voice: voice };
 
@@ -1043,7 +887,7 @@ function reconnectBroken(txt, tryNo) {
 		}, RECONNECT_RETRY_MS);
 		return false;
 	}
-	flashNote(window.t('call.reconnect_failed'));
+	chat().flash(window.t('call.reconnect_failed'));
 	liveAwaitingWake = true; // listener waits for the next sentence (voiceFocusTick)
 	refreshCallBar();
 	return false;
@@ -1076,7 +920,7 @@ async function resumeEarlySession(liveSession, wakePhrase) {
 	if (liveSession.ticket !== liveStartCounter || !talkMode) return false;
 	if (!wasReleased) {
 		stopHandsFree();
-		addErrorMessage(window.t('app.voice_focus_mic_busy'));
+		chat().addError(window.t('app.voice_focus_mic_busy'));
 		return false;
 	}
 	liveSession.pendingWake = wakePhrase;
@@ -1199,7 +1043,7 @@ function voiceFocusTick() {
 				(Date.now() < liveBusyTill ||
 					liveToolCalls > 0 ||
 					(window.NaotaVoiceLive && window.NaotaVoiceLive.isSpeaking()))
-			: isBusyTurn || voice.isSpeaking() || voice.isTranscribing;
+			: chat().running() || voice.isSpeaking() || voice.isTranscribing;
 	if (isBusy) listenGate.keepActive();
 	if (listenGate.waiting() && callMode === 'live' && !liveAwaitingWake) {
 		liveAwaitingWake = true;
@@ -1221,11 +1065,21 @@ function voiceFocusTick() {
 function pushLiveContext() {
 	try {
 		if (!window.NaotaVoiceLive || !window.NaotaVoiceLive.isOn()) return;
-		const audioCtx = window.NaotaUiContext
-			? window.NaotaUiContext.build({ page: pageContext(), selection: selectionContext() })
-			: '';
-		window.NaotaVoiceLive.sendContext(audioCtx);
+		window.NaotaVoiceLive.sendContext(chat().context().trim());
 	} catch (err) {}
+}
+// The spoken reply becomes an ordinary message, once its words are all on screen.
+function keepLiveReply() {
+	const text = liveReplyText.trim();
+	const reply = liveReplyBubble;
+	if (!text || !callOnScreen()) return;
+	if (!reply) {
+		chat().addNaota(text);
+		return;
+	}
+	const keep = (cutOff) => reply.done(text, !!cutOff); // cut off: the words already spoken stay as they are
+	if (followState && followState.live && followState.el === reply.el) followState.whenShown = keep;
+	else keep();
 }
 async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 0 } = {}) {
 	if (!window.NaotaVoiceLive) {
@@ -1242,7 +1096,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 		if (token !== liveStartCounter || !talkMode) return false;
 		if (!wasReleased) {
 			stopHandsFree();
-			addErrorMessage(window.t('app.voice_focus_mic_busy'));
+			chat().addError(window.t('app.voice_focus_mic_busy'));
 			return false;
 		}
 	}
@@ -1262,10 +1116,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 		const txt = liveSession.pendingWake;
 		liveSession.pendingWake = ''; // some providers fire ready twice
 		window.NaotaVoiceLive.sendText(txt);
-		if (callOnScreen()) {
-			appendUserMessage(txt, []);
-			logTurn('user', txt, []);
-		}
+		if (callOnScreen()) chat().addUser(txt);
 		liveBusyTill = Date.now() + 120000;
 	};
 	if (early) {
@@ -1281,7 +1132,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 	liveReplyBubble = null;
 	const liveStart = window.NaotaVoiceLive.start({
 		deferMic: early,
-		sessionId: () => callSessionId || activeSid,
+		sessionId: () => callSessionId || chat().sid(),
 		brain() {
 			return currentBrainPath();
 		},
@@ -1297,8 +1148,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 			clearInterval(liveContextTimer);
 			liveContextTimer = null;
 			nhapGiong('');
-			if (liveReplyText.trim() && callOnScreen())
-				logTurn('naota', liveReplyText.trim(), null, null);
+			keepLiveReply();
 			if (followState && followState.live) endFollow(true);
 			liveReplyText = '';
 			liveReplyBubble = null;
@@ -1314,10 +1164,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 				liveBusyTill = 0;
 				listenGate.keepActive();
 			}
-			if (obj && obj.session_id && !activeSid) {
-				activeSid = obj.session_id;
-				saveSession();
-			}
+			if (obj && obj.session_id && !chat().sid()) chat().setChat(obj.session_id);
 			if (obj && obj.session_id && !callSessionId) callSessionId = obj.session_id;
 			// Early connect: with the mic not yet attached, the wake sentence waits for
 			// resumeEarlySession to send it after attaching.
@@ -1341,8 +1188,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 		// figures would disappear.
 		onToolResult: (tname, txt) => {
 			if (!String(txt || '').trim() || !callOnScreen()) return;
-			addAssistantMessage(txt, Date.now(), currentBrainPath());
-			logTurn('naota', txt, null, null);
+			chat().addNaota(txt);
 		},
 		onTool: (tname, toolStatus) => {
 			// A running tool means real work, not idleness: only done, connection close or a
@@ -1366,33 +1212,27 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 				if (!onScreen) return;
 				if (isFinal && txt.trim()) {
 					nhapGiong('');
-					appendUserMessage(txt.trim(), []);
-					logTurn('user', txt.trim(), []);
+					chat().addUser(txt.trim());
 				} else nhapGiong(txt);
 				return;
 			}
 			liveReplyText += txt;
 			if (!onScreen) return;
-			if (!liveReplyBubble) liveReplyBubble = makeStreamBubble();
-			liveReplyBubble.dataset.md = liveReplyText; // copy yields source markdown, voice chats included
+			if (!liveReplyBubble) liveReplyBubble = chat().addStream();
+			const bubble = liveReplyBubble.el;
+			bubble.dataset.md = liveReplyText; // copy yields source markdown, voice chats included
 			if (followActive())
-				startFollow(liveReplyBubble, liveReplyText, null, true); // text follows speech
+				startFollow(bubble, liveReplyText, null, true); // text follows speech
 			else {
-				liveReplyBubble.querySelector('.bubble').innerHTML = markdownToHtml(
-					liveReplyText,
-					undefined,
-					liveReplyBubble.dataset.anhV,
-				);
-				stickToBottom();
+				bubble.querySelector('.bubble').innerHTML = window.mdToHtml(liveReplyText);
+				window.NaotaChatWiring.grew();
 			}
 		},
 		onTurnDone() {
 			liveBusyTill = 0;
 			listenGate.keepActive();
-			if (liveReplyText.trim() && callOnScreen())
-				logTurn('naota', liveReplyText.trim(), null, null);
-			if (followState && followState.live && followState.el === liveReplyBubble)
-				followState.chuaXong = false; // render fully once speaker is silent
+			keepLiveReply();
+			if (followState && followState.live) followState.chuaXong = false; // render fully once speaker is silent
 			liveReplyText = '';
 			liveReplyBubble = null;
 			applyActions(turnTaker.turnDone());
@@ -1403,7 +1243,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 				// Not an error worth retrying: this route is exhausted (ChatGPT plan out of
 				// quota). Show one quiet line and move to the next route.
 				liveSession.doiDuong = true;
-				if (earlyLiveSession !== liveSession) flashNote(String(note || ''));
+				if (earlyLiveSession !== liveSession) chat().flash(String(note || ''));
 				applyActions(turnTaker.turnDone());
 				// Mid-call with the line up, the provider may leave the dead session open, so
 				// close it and move on right away. Before the line is up, the failed-handshake
@@ -1415,7 +1255,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 				return;
 			}
 			if (earlyLiveSession === liveSession) return; // early connect failed: stay silent, final reopens
-			addErrorMessage(
+			chat().addError(
 				String(note || '').startsWith('mic:')
 					? window.t('app.mic_denied')
 					: window.t('app.live_error') + ' ' + note,
@@ -1440,7 +1280,7 @@ async function startLive(wakePhrase = '', { som: early = false, lanThu: tryNo = 
 			// whole call. Now the call waits as it does after a silence, and speaking
 			// reopens Live. Only the Hang up button, the mascot or Esc ends the call.
 			if (!talkMode) return;
-			flashNote(window.t('call.dropped'));
+			chat().flash(window.t('call.dropped'));
 			liveAwaitingWake = true; // voiceFocusTick opens the wake listener
 			refreshCallBar();
 			refreshVoiceFocus();
@@ -1535,3242 +1375,6 @@ function checkBackgroundJobs() {
 }
 checkInTimer = setInterval(checkBackgroundJobs, 2000);
 
-// == WebSocket ==
-function dialSocket() {
-	// Guard against a duplicate connection: connect() has two callers now (the 3 s
-	// retry chain from onclose, and the revival after iOS froze the home-screen app
-	// in the background). Without this guard both could run, giving two parallel
-	// sockets and every message arriving twice.
-	if (
-		chatSocket &&
-		(chatSocket.readyState === WebSocket.OPEN || chatSocket.readyState === WebSocket.CONNECTING)
-	)
-		return;
-	chatSocket = new WebSocket(SOCKET_URL);
-	lastFrameAt = Date.now();
-	lastPingAt = 0;
-	// A stalled handshake (busy server, a proxy holding the request) used to leave
-	// the page "reconnecting" for minutes because nothing retried a socket stuck in
-	// CONNECTING. Allow it SOCKET_OPEN_MS, then close it so onclose retries.
-	const openSocket = chatSocket;
-	setTimeout(() => {
-		if (openSocket === chatSocket && openSocket.readyState === WebSocket.CONNECTING) {
-			logDisconnect('connect_timeout', false, 0);
-			try {
-				openSocket.close();
-			} catch (err) {}
-		}
-	}, SOCKET_OPEN_MS);
-	chatSocket.onopen = () => {
-		socketOpenedAt = Date.now();
-	};
-	// A lost socket is a real state the user must see ("RECONNECTING"), not a guess.
-	chatSocket.onclose = (ev) => {
-		logDisconnect(ev && ev.code, !!(ev && ev.wasClean), socketOpenedAt);
-		if (!socketOpenedAt) recheckLoginAfterRefusal();
-		socketOpenedAt = 0;
-		try {
-			applyActions(turnTaker.wsDown());
-		} catch (err2) {}
-		showOffline(true);
-		setTimeout(dialSocket, 3000);
-	};
-	chatSocket.onmessage = (ev) => {
-		lastFrameAt = Date.now();
-		lastPingAt = 0;
-		const pkt = JSON.parse(ev.data);
-		if (pkt.type !== 'pong') onServerMessage(pkt);
-	};
-}
-
-// Sockets that die without closing. A sleeping device, a Wi-Fi change or a
-// router drop leaves the browser holding an OPEN socket that never fires
-// onclose. The turn still completes on the server but the answer never arrives,
-// so "Naota is thinking..." counts forever and the user must resend. After
-// SOCKET_QUIET_MS of silence, ping the server; no reply within SOCKET_PONG_MS means the
-// socket is truly dead, so drop it and open a new one, whose "hello" resyncs
-// running turns and answers completed during the gap. The pong wait is 20 s
-// rather than 10 s: a server busy for a few seconds replies late, and dropping a
-// healthy socket then just adds a reconnect on top of the wait.
-const SOCKET_QUIET_MS = 30000,
-	SOCKET_PONG_MS = 20000,
-	SOCKET_OPEN_MS = 10000;
-let lastFrameAt = 0,
-	lastPingAt = 0;
-
-// Disconnect trail. Safari was once seen losing its connection for up to 10
-// minutes while Chrome alongside kept working, and without data every case was
-// guesswork. Each drop records the close code (1006 = dropped without a close
-// frame, "ping" = silent socket with no reply, "connect_timeout" = stalled
-// handshake), how long the socket lived and when the drop began; after
-// reconnecting, the record is sent once to the server (POST /diag/ws-drops,
-// visible at /health/loop). Only the latest 10 are kept, and a failed send is
-// discarded.
-let socketOpenedAt = 0,
-	socketDrops = [],
-	socketDropsSince = 0;
-function logDisconnect(errCode, cleanClose, openedAt) {
-	const nowTs = Date.now();
-	if (!socketDropsSince) socketDropsSince = nowTs;
-	socketDrops.push({
-		code: String(errCode == null ? '' : errCode),
-		clean: !!cleanClose,
-		open_s: openedAt ? (nowTs - openedAt) / 1000 : 0,
-		at: nowTs / 1000,
-	});
-	if (socketDrops.length > 10) socketDrops.shift();
-}
-// A socket rejected at the handshake can mean the login, not the network. The
-// server refuses /ws once the session cookie is invalid (expired after 30 days,
-// a password change, or a reset that signed out every browser). The browser just
-// sees a socket that never opened, so the page showed "Mat ket noi toi may chu",
-// retried every 3 seconds indefinitely, every list read 0, and restarting the
-// server did nothing. Query /auth/status (public, cheap) no more than once per
-// 15 s; signed out means the sign-in screen, not "reconnecting".
-let loginCheckedAt = 0;
-// Becomes true once this page has seen a valid session. A browser never signed
-// in (first visit, another person's device) also gets its socket refused and
-// must see a plain sign-in screen rather than "your sign-in has expired".
-let signedInHere = false;
-async function recheckLoginAfterRefusal() {
-	if (Date.now() - loginCheckedAt < 15000) return;
-	loginCheckedAt = Date.now();
-	const str = await fetchAuthState(1, 0);
-	if (!(str && str.auth_required && !str.authed)) return;
-	showOffline(false);
-	await setupAuthGate();
-	const failure = document.getElementById('dangnhapLoi');
-	if (signedInHere && failure && authOverlay && authOverlay.classList.contains('open'))
-		failure.textContent = window.t('app.ws_login_lost');
-}
-// Run the same check when an HTTP call returns 401 while the socket is still
-// open (fetch-gop.js fires the event): the session expired during use, so chat
-// kept answering while images and lists failed without a word.
-window.addEventListener('naota:unauthorized', () => {
-	recheckLoginAfterRefusal();
-});
-function reportDropToServer() {
-	if (!socketDrops.length) return;
-	const payload = {
-		ua: navigator.userAgent,
-		down_s: socketDropsSince ? (Date.now() - socketDropsSince) / 1000 : 0,
-		drops: socketDrops,
-	};
-	socketDrops = [];
-	socketDropsSince = 0;
-	try {
-		fetch('/diag/ws-drops', {
-			method: 'POST',
-			headers: { 'Content-Type': 'application/json' },
-			body: JSON.stringify(payload),
-		}).catch(ignoreError);
-	} catch (err) {}
-}
-function discardDeadSocket(cause) {
-	logDisconnect(cause || 'ping', false, socketOpenedAt);
-	socketOpenedAt = 0;
-	const existing = chatSocket;
-	chatSocket = null;
-	if (existing) {
-		existing.onclose = null;
-		existing.onmessage = null;
-		try {
-			existing.close();
-		} catch (err) {}
-	}
-	try {
-		applyActions(turnTaker.wsDown());
-	} catch (err) {}
-	showOffline(true);
-	dialSocket();
-}
-function probeSocket() {
-	if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN || document.hidden) return;
-	const nowTs = Date.now();
-	if (lastPingAt) {
-		if (nowTs - lastPingAt > SOCKET_PONG_MS) discardDeadSocket();
-		return;
-	}
-	if (nowTs - lastFrameAt < SOCKET_QUIET_MS) return;
-	pingServer();
-}
-// Ping the server now; probeSocket drops the socket if no pong arrives within
-// SOCKET_PONG_MS.
-function pingServer() {
-	if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN || lastPingAt) return;
-	lastPingAt = Date.now();
-	try {
-		chatSocket.send(JSON.stringify({ action: 'ping' }));
-	} catch (err) {
-		discardDeadSocket();
-	}
-}
-setInterval(probeSocket, 5000);
-
-// Revival after background sleep (iPhone "Add to Home Screen" app). iOS freezes
-// all JS when such an app goes to the background: the socket dies and messages
-// sent meanwhile never reach the live stream. A normal Safari tab can be
-// refreshed by the user, but a standalone app has no reload button at all, so it
-// must revive itself: reconnect the socket immediately (not waiting for the 3 s
-// retry chain) and reload the open conversation from the server to fill in
-// missed messages.
-let pageHiddenAt = 0;
-let greetedOnce = false; // seen "hello" before: next one is a reconnect
-document.addEventListener('visibilitychange', () => {
-	if (document.hidden) {
-		pageHiddenAt = Date.now();
-		adaptUi.save('hidden');
-		return;
-	}
-	resumeAfterSleep(false);
-});
-// bfcache restored the page from memory (persisted): its state is an old
-// snapshot, so always revive.
-window.addEventListener('pageshow', (ev) => {
-	if (ev.persisted) resumeAfterSleep(true);
-});
-function resumeAfterSleep(forced) {
-	// A message sent before the app went to the background is still unconfirmed,
-	// meaning the socket died beneath it. Reconnect now regardless of sleep length;
-	// `hello` sends it again.
-	if (chatSocket && chatSocket.readyState === WebSocket.OPEN && unackedLate()) {
-		pageHiddenAt = 0;
-		discardDeadSocket();
-		return;
-	}
-	// Under 20 seconds asleep (switching apps) the socket usually survives, so skip
-	// a noisy conversation reload, unless bfcache forced it, since then the sleep
-	// length is unknown.
-	if (!forced && (!pageHiddenAt || Date.now() - pageHiddenAt < 20000)) return;
-	pageHiddenAt = 0;
-	const socketAlive = !!(chatSocket && chatSocket.readyState === WebSocket.OPEN);
-	try {
-		dialSocket();
-	} catch (err) {} // duplicate guard exists, extra call is harmless
-	// A live socket means messages already reached the current view: keep the DOM,
-	// scroll position and the text being typed. Sync from the server only when the
-	// socket dropped or the page came back from bfcache.
-	if (activeSid && (forced || !socketAlive)) {
-		try {
-			loadSession(activeSid);
-		} catch (err) {}
-	} else if (activeSid && turns[activeSid] && turns[activeSid].running) {
-		// Customer report: asked something on the phone, locked the screen, returned,
-		// and the answer never appeared, with no reload button in the home-screen app.
-		// The page still believed the turn was running, so the last-message check below
-		// stayed out of it, and a frozen socket was only dropped after the pong wait (up
-		// to 20 s more). The turn may have ended while the phone slept, its `turn_done`
-		// lost along with the socket: reconnect now, and `hello` returns the turns truly
-		// running plus answers finished in the meantime.
-		discardDeadSocket('resume');
-	} else if (activeSid) {
-		// A socket "alive" only on paper: iOS often hands back a socket with readyState
-		// OPEN that actually died while the app slept, and messages sent then are lost
-		// (a question once got no answer in the chat and had to be asked again). Cheaply
-		// ask the server for the last message and reload only if it differs from what is
-		// shown; otherwise leave things alone.
-		syncIfDrifted();
-		// Such a socket used to be caught only after SOCKET_QUIET_MS of silence plus the pong
-		// wait, up to 50 s of a chat that seemed stalled while its turn ran on the
-		// server. Ask the server immediately instead.
-		pingServer();
-	}
-}
-
-// Compare the server's last message with the last one on screen, and reload the
-// conversation from the server if they differ. Hidden <!-- ... --> blocks and
-// whitespace are stripped first, since the live and stored copies may differ in
-// just those places.
-function normalizeNumberText(str) {
-	return String(str || '')
-		.replace(/<!--[\s\S]*?-->/g, '')
-		.replace(/\s+/g, ' ')
-		.trim()
-		.slice(0, 80);
-}
-async function syncIfDrifted(retrying) {
-	const chatId = activeSid;
-	if (!chatId || (turns[chatId] && turns[chatId].running)) return;
-	// If a chat is being opened in the meantime (the Partners page reopening its
-	// chat after a reload), it takes priority: never redraw on top of it.
-	const openSeq = openCounter;
-	try {
-		const str = await (await fetch(`/sessions/${encodeURIComponent(chatId)}?limit=1`)).json();
-		if (
-			chatId !== activeSid ||
-			openSeq !== openCounter ||
-			!str ||
-			str.error ||
-			(turns[chatId] && turns[chatId].running)
-		)
-			return;
-		const msg = (str.messages || []).slice(-1)[0];
-		if (!msg) return;
-		const each = chatLog.length ? chatLog[chatLog.length - 1] : null;
-		const sameRole = !!each && (msg.role === 'assistant') === (each.role === 'naota');
-		const serverText = msg.role === 'user' ? chuNguoiGo(msg.content || '') : msg.content || '';
-		if (!sameRole || normalizeNumberText(serverText) !== normalizeNumberText(each.text))
-			loadSession(chatId);
-		else clearOpenNotice(); // the screen was up to date after all
-	} catch (err) {
-		// A phone just woken often lacks network for a second or two: try once more
-		// rather than giving up.
-		if (!retrying) setTimeout(() => syncIfDrifted(true), 2000);
-		// Customer report: giving up used to happen silently, so the copy this browser
-		// held looked current.
-		else if (chatId === activeSid && openSeq === openCounter && chatLog.length)
-			showOpenNoticeLine(chatId, 'stale');
-	}
-}
-
-function onServerMessage(pkt) {
-	// Server greeting on connect: resync jobs still running. Jobs belong to the
-	// server rather than the WebSocket, so after closing or refreshing the tab they
-	// can still be watched and stopped.
-	if (pkt.type === 'hello') {
-		// On a reconnect, messages sent during the gap may be lost, e.g. the answer of a
-		// turn that finished while the phone screen was off, so do a light sync. The
-		// first hello checks as well: a home-screen app that iOS closed in the
-		// background restarts from this browser's own chat copy (reloadSession), so an
-		// answer completed while closed never appeared when only reconnects asked the
-		// server. One cheap last-message read, reloading only on a difference.
-		setTimeout(syncIfDrifted, 300);
-		reportDropToServer();
-		// Team chat: team_message/team_replies packets missed while disconnected are
-		// never resent, so on reconnect the Teams page reloads the messages and the
-		// reply outcome of the open team.
-		if (greetedOnce) {
-			try {
-				window.dispatchEvent(
-					new CustomEvent('naota:team-event', { detail: { type: 'team_resync' } }),
-				);
-			} catch (err) {}
-		}
-		// T2: chat_reaction packets (host state changes) missed while disconnected:
-		// fetch the open chat's reactions again.
-		if (greetedOnce) {
-			try {
-				if (activeSid) chatReactions.refresh();
-			} catch (err) {}
-		}
-		// Live inbox: a customer chat that changed while the socket was down sent its
-		// event nowhere, so the open inbox reloads.
-		if (greetedOnce) {
-			try {
-				window.dispatchEvent(
-					new CustomEvent('naota:conversations-changed', { detail: { ids: [], all: true } }),
-				);
-			} catch (err) {}
-		}
-		greetedOnce = true;
-		supportsAdaptive = (pkt.capabilities || []).includes('adaptive_voice_v1');
-		stopToken = pkt.stop_tag || null;
-		if (window.NaotaRunning) window.NaotaRunning.clear();
-		Object.keys(turns).forEach((chatId) => {
-			if (turns[chatId]) turns[chatId].running = false;
-		});
-		stoppedTurns = {}; // new socket: old socket's stopped turn_done won't come
-
-		(pkt.running || []).forEach((jobInfo) => {
-			const chatId = jobInfo.session_id;
-			if (!chatId) return;
-			const prevTurn = turns[chatId] || {};
-			turns[chatId] = {
-				text: jobInfo.text || prevTurn.text || '',
-				bubble: prevTurn.bubble || null,
-				spoke: !!prevTurn.spoke,
-				running: true,
-			};
-			markSessionRunning(chatId, true);
-		});
-		// Resend typed messages the previous socket may have swallowed (the server
-		// ignores a copy it already holds).
-		resendPending();
-		// The viewed chat's turn ended during the outage (error or no text means nothing
-		// to reload): remove any leftover "thinking" chip, or it keeps counting while
-		// Send is already enabled again.
-		if (activeSid && !(turns[activeSid] && turns[activeSid].running)) clearActivity();
-		syncBusyUi();
-		announceSessions();
-		// Questions kept until a plan opens again: the card learns the server's list, then
-		// redraws for the chat on screen (a turn that is no longer running ends its "running").
-		try {
-			const card = resumeCard();
-			if (card) {
-				card.handle(pkt);
-				if (activeSid)
-					card.opened(activeSid, { busy: !!(turns[activeSid] && turns[activeSid].running) });
-			}
-		} catch (err) {}
-		applyActions(turnTaker.wsUp()); // socket up: orb drops "RECONNECTING"
-		showOffline(false);
-		repaintRunningTurn(); // after showOffline, which removes the shared chip too
-		if (supportsAdaptive)
-			adaptivePending.forEach((prog) => chatSocket.send(JSON.stringify(prog.payload)));
-		flushOffline(); // utterances made while offline get sent, not lost
-		return;
-	}
-	if (['voice_receipt', 'voice_commit_error'].includes(pkt.type)) {
-		onAdaptiveReceipt(pkt);
-		return;
-	}
-	if (pkt.type === 'voice_busy' && pkt.utterance_id) {
-		const waiting = adaptivePending.get(pkt.utterance_id);
-		if (waiting) {
-			// Never retry an outdated utterance into a new session or on top of a newer
-			// request.
-			const tryAgain = () => {
-				if (
-					adaptivePending.get(pkt.utterance_id) === waiting &&
-					!adaptiveDropped.has(pkt.utterance_id) &&
-					chatSocket &&
-					chatSocket.readyState === WebSocket.OPEN
-				)
-					chatSocket.send(JSON.stringify(waiting.payload));
-			};
-			if (performance.now() - waiting.since < 30000) setTimeout(tryAgain, 1000);
-			else if (!waiting.retryButton && waiting.element) {
-				const node = document.createElement('button');
-				node.className = 'js-btn';
-				node.type = 'button';
-				node.textContent = window.t('app.adaptive_retry');
-				node.onclick = () => {
-					waiting.since = performance.now();
-					tryAgain();
-				};
-				waiting.element.appendChild(node);
-				waiting.retryButton = node;
-				if (pkt.session_id === activeSid) {
-					delete turns[pkt.session_id];
-					clearActivity();
-					syncBusyUi();
-					applyActions(turnTaker.turnDone());
-					flashNote(window.t('app.adaptive_not_sent'));
-				}
-			}
-		}
-		return;
-	}
-	if (['voice_busy', 'voice_answer_unavailable'].includes(pkt.type)) {
-		if (pkt.session_id === activeSid) {
-			flashNote(window.t('app.adaptive_received'));
-			delete turns[pkt.session_id];
-			syncBusyUi();
-			applyActions(turnTaker.turnDone());
-		}
-		return;
-	}
-	if (
-		pkt.utterance_id &&
-		(adaptiveDropped.has(pkt.utterance_id) ||
-			(adaptiveLive.has(pkt.session_id) && adaptiveLive.get(pkt.session_id) !== pkt.utterance_id))
-	) {
-		if (pkt.type === 'turn_done' && pkt.session_id === activeSid && queuedFiller) flushFiller();
-		return;
-	}
-	if (pkt.type === 'chat_ack') {
-		handleChatAck(pkt);
-		return;
-	}
-	if (pkt.type === 'ui_action') {
-		// The server tool naota_ui asks the dashboard to open a page, file or task.
-		// ui-actions.js validates and performs it, then sends ui_result back so the tool
-		// can answer the model within the same turn.
-		try {
-			if (window.NaotaUiActions) window.NaotaUiActions.handle(pkt);
-		} catch (err) {}
-		return;
-	}
-
-	// Route by session_id: events for the chat on screen render immediately;
-	// background chats only accumulate in a buffer and get marked "running" in
-	// History (the server already saved them to the DB).
-	const chatId = pkt.session_id || null;
-	const isViewed = !!chatId && chatId === activeSid;
-	// Only frames belonging to a turn may create a buffer and mark the chat as
-	// running. Frames outside a turn (background job pushes, inbox...) must never do
-	// so: `turn_done` deleted turns[sid] when the turn ended, so rebuilding it here
-	// would revive a dead turn with running=true and no turn_done left to clear it.
-	// The knock-on effects: syncBusyUi locks send, sendMessage silently swallows
-	// every later message, and the mic loop never reopens because it thinks work is
-	// in progress, so the chat freezes on "thinking" right after a background job
-	// reports. Users saw exactly this: no more speaking or typing after a background
-	// run.
-	const TURN_FRAMES = [
-		'status',
-		'tool_call',
-		'tool_result',
-		'stream',
-		'response',
-		'error',
-		'turn_done',
-	];
-	const run = !chatId
-		? null
-		: turns[chatId] ||
-			(TURN_FRAMES.includes(pkt.type)
-				? (turns[chatId] = { text: '', bubble: null, spoke: false, running: true })
-				: null);
-	// A frame of a new turn has arrived. The server accepts a new message only after
-	// the old job ended, and that job's turn_done travels first on the same socket,
-	// so it can no longer come: stop waiting (see stoppedTurns).
-	if (
-		chatId &&
-		stoppedTurns[chatId] != null &&
-		pkt.type !== 'turn_done' &&
-		TURN_FRAMES.includes(pkt.type) &&
-		run &&
-		run.id &&
-		run.id !== stoppedTurns[chatId]
-	)
-		delete stoppedTurns[chatId];
-
-	if (pkt.type === 'turn_saved' || pkt.type === 'chat_unread') {
-		// An answer got saved somewhere, so the red dots on the rail (rail-unread.js)
-		// refresh their counts.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:chat-activity', { detail: pkt }));
-		} catch (err) {}
-		if (pkt.type === 'chat_unread') return;
-	}
-	if (pkt.type === 'chat_agent_reaction') {
-		// The chat's assistant reacted with an emoji to the owner's message: chips under
-		// that bubble, stored in convo to survive F5.
-		try {
-			chatReactions.onAgentReaction(pkt);
-			// A chat held in the cache but not displayed: reload it so returning to it shows
-			// the chip.
-			if (chatId && chatId !== activeSid && sessionCache.has(chatId))
-				fetchSession(chatId).catch(ignoreError);
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'turn_saved' || pkt.type === 'chat_reaction') {
-		// T2: turn_saved carries the message id of the answer just stored (the finalized
-		// bubble gets data-mid and shows the reaction button); chat_reaction redraws
-		// that message's reactions in every open bubble, even when changed from another
-		// tab. Running turns are untouched, since both packets sit outside TURN_FRAMES
-		// and never rebuild turns[sid].
-		try {
-			if (pkt.type === 'turn_saved') chatReactions.onTurnSaved(pkt);
-			else chatReactions.onReaction(pkt);
-		} catch (err) {}
-		// A chat got its answer while another was on screen (the owner switched away
-		// mid-turn): refresh its stored copy now so switching back shows the answer
-		// immediately.
-		try {
-			if (pkt.type === 'turn_saved' && chatId && chatId !== activeSid && sessionCache.has(chatId))
-				fetchSession(chatId).catch(ignoreError);
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'route') {
-		// Each turn reports the model actually answering. The model chip follows it
-		// (amber dot on a fallback card), and the chat gets a single quiet line when the
-		// turn moves to a fallback card or back. Kept outside TURN_FRAMES because it
-		// precedes "status" and must not open a turn itself.
-		let pendingLine = '';
-		try {
-			if (window.NaotaModelBar && window.NaotaModelBar.noteRoute)
-				pendingLine = window.NaotaModelBar.noteRoute(chatId, pkt);
-		} catch (err) {}
-		if (isViewed && pendingLine) noteRouteSwitch(pendingLine);
-		return;
-	}
-	if (pkt.type === 'external_message') {
-		// An outside AI posted into this chat via Naota Gate (server/chat_bridge.py).
-		// The server already stored it; the tab viewing the chat draws the bubble now,
-		// and the reply then streams in like any other turn.
-		if (isViewed) {
-			appendUserMessage(pkt.content || '', [], Date.now());
-			logTurn('user', chuNguoiGo(pkt.content || ''), null, null);
-			stickToBottom(true);
-		}
-		announceSessions();
-		return;
-	}
-	if (pkt.type === 'push') {
-		// A message pushed by background work (a finished Kanban task, loop or
-		// reminder), unrelated to any question-answer turn. turns[sid] is left alone: a
-		// running turn keeps streaming normally and this only inserts an extra bubble.
-		// The server saved it in the session store, so F5 keeps it. A "call me" reminder
-		// rings in whichever chat is open: its message normally lands in the brain's
-		// Naota Core chat (reminders made without a chat id), so ringing only when that
-		// chat was open meant it hardly ever called.
-		const wasCalled = incomingFromReminder(pkt.content || '');
-		if (isViewed) {
-			const elm = addAssistantMessage(pkt.content || '');
-			logTurn('naota', pkt.content || '', null, null);
-			// A reminder created with "call me" rings like an incoming call; otherwise a
-			// read-aloud reminder plays its voice note right away.
-			if (!wasCalled) playReminder(elm, pkt.content || '');
-			// The memory receipt line is not a real message: no reactions and never spoken.
-			if (elm && elm.classList.contains('tin-nho')) {
-				stickToBottom();
-				announceSessions();
-				return;
-			}
-			// A pushed message with a message id gets the six-reaction row immediately, goal
-			// notices included (no separate A3 row any more).
-			if (elm && pkt.message_id != null) {
-				chatReactions.register(elm, chatLog[chatLog.length - 1], { fresh: true });
-				chatReactions.giveId(elm, pkt.message_id, pkt.content_sha || '');
-				saveSession();
-			}
-			stickToBottom();
-			// Read background messages aloud only when the user is neither speaking nor
-			// mid-way through hearing Naota (Voice V1): dropping a bulletin into the user's
-			// sentence interrupts them, so defer until free. The goal card block (Resonance
-			// M4, chat-resonance.js) was already drawn in the bubble above, so strip it from
-			// the text that gets spoken.
-			if (window.NaotaResonance) pkt.content = window.NaotaResonance.tach(pkt.content || '').clean;
-			if (voice.ttsEnabled) {
-				// Speak the text only, not the hidden NAOTA_VIEC block.
-				const taskCard = window.NaotaViec
-					? window.NaotaViec.tach(pkt.content || '').clean
-					: pkt.content || '';
-				if (turnTaker.canSpeakNow()) voice.enqueueSpeak(taskCard, { uncounted: true });
-				else turnTaker.defer(taskCard);
-			}
-			try {
-				if (elm) elm.scrollIntoView({ block: 'nearest' });
-			} catch (err) {}
-		}
-		// If another chat is on screen, the message is still in the session store (the
-		// server writes before broadcasting), just not in the open view. Refresh History
-		// so that chat rises to the top; otherwise the result would sit in the DB with
-		// no way for the user to notice it.
-		announceSessions();
-		// A background job reporting completion means the queue changed. Query now
-		// rather than waiting out the 6-second cycle so the status strip stops showing a
-		// job that already ended.
-		try {
-			if (window.NaotaBackground) window.NaotaBackground.refresh();
-		} catch (err) {}
-		return;
-	}
-	if (
-		pkt.type === 'steer_ack' ||
-		pkt.type === 'steer_read' ||
-		pkt.type === 'steer_turn' ||
-		pkt.type === 'steer_dropped'
-	) {
-		// A message sent while Naota works was received, read by the running turn, or
-		// became a turn of its own. steer_dropped: Stop ended the turn it was waiting
-		// on, so it will not run by itself (server _start_steer_turn).
-		try {
-			addonStatus(pkt);
-		} catch (err) {}
-		// The running turn absorbed the message, so its answer now addresses it: move
-		// that answer underneath it.
-		if (pkt.type === 'steer_read' && isViewed && run) {
-			try {
-				placeTurnLast(run);
-			} catch (err) {}
-		}
-		return;
-	}
-	if (pkt.type === 'session_read') {
-		// A chat was read (here or in another tab): remove its red unread dot from every
-		// history list.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:session-read', { detail: pkt }));
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'agent_read') {
-		// A partner chat was read or muted (here or in another tab): the Partners list
-		// refetches its counts.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:agent-read', { detail: pkt }));
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'conversations_changed') {
-		// Live inbox (server/inbox_live.py): these customer chats changed. The
-		// Conversations page reloads its list and open chat on this signal rather than
-		// polling every 5 seconds; other pages ignore it.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:conversations-changed', { detail: pkt }));
-		} catch (err) {}
-		return;
-	}
-	if (
-		pkt.type === 'team_message' ||
-		pkt.type === 'team_state' ||
-		pkt.type === 'team_replies' ||
-		pkt.type === 'team_typing' ||
-		pkt.type === 'team_read'
-	) {
-		// Team chat (T1): new member message or queue change. The Teams page (teams.js)
-		// listens and redraws; other pages ignore it. The main chat is not touched.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:team-event', { detail: pkt }));
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'resonance_agents') {
-		// Team chat T0: an assistant had Resonance switched on or off (this tab or
-		// another). The Partners page, right panel and Settings page reload the real
-		// state.
-		try {
-			window.dispatchEvent(new CustomEvent('naota:resonance-agents-changed'));
-		} catch (err) {}
-		return;
-	}
-	if (pkt.type === 'brain_follow') {
-		// The turn ran on the brain this chat belongs to rather than the one selected on
-		// screen; note that in the chat.
-		if (isViewed) drawBrainLabel(pkt.brain_name || '', pkt.brain_ui || '');
-		return;
-	}
-	if (pkt.type === 'inbox') {
-		// A background job just left an inbox item, so the bell's red dot updates
-		// immediately without a page reload. If the item belongs to the conversation
-		// already open, mark it read straight away: the user is looking right at it, and
-		// requiring another click in the inbox would count it twice.
-		try {
-			if (window.NaotaInbox) {
-				if (chatId && chatId === activeSid) window.NaotaInbox.docPhien(chatId);
-				else window.NaotaInbox.refresh();
-			}
-		} catch (err) {}
-		// `cleared`: a notice became read (approval answered), not new work.
-		if (!pkt.cleared) {
-			try {
-				if (window.NaotaStar) window.NaotaStar.moment('work');
-			} catch (err) {}
-		}
-		return;
-	}
-	if (pkt.type === 'status') {
-		if (run) run.running = true;
-		markSessionRunning(chatId, true);
-		if (isViewed) {
-			applyActions(turnTaker.turnStart());
-			showActivity(escapeHtml(pkt.content || ''));
-			syncBusyUi();
-		}
-	} else if (pkt.type === 'tool_call') {
-		if (run && window.NaotaSteps) run.buoc = window.NaotaSteps.nhan(run.buoc, pkt);
-		announceTurn(chatId);
-		if (isViewed) {
-			applyActions(turnTaker.toolCall(pkt.tool || ''));
-			drawSteps(run, true);
-			// The chip is the running line plus a clock, always below the block. It shows
-			// the same concrete label as the block ("Chay lenh: git status") instead of
-			// "Dang goi: Bash".
-			const stepLabel = window.NaotaSteps ? window.NaotaSteps.nhanDong(pkt) : pkt.content || '';
-			// A fresh plan arrived from the engine; the chip shows the current position in
-			// it, e.g. "Plan 2/5: Write the tests".
-			const planText =
-				pkt.plan && window.NaotaSteps && window.NaotaSteps.planLine
-					? window.NaotaSteps.planLine(run && run.buoc)
-					: '';
-			showActivity(escapeHtml(planText || stepLabel));
-		}
-	} else if (pkt.type === 'thinking') {
-		// Antigravity (agy acp, server/agy_acp.py) sent a summary of its reasoning: add
-		// a step to the block and let the chip show what the model is considering until
-		// answer text begins.
-		if (run && window.NaotaSteps) run.buoc = window.NaotaSteps.nhan(run.buoc, pkt);
-		announceTurn(chatId);
-		if (isViewed) {
-			drawSteps(run, true);
-			if (run && !run.bubble && window.NaotaSteps)
-				showActivity(Icons.msg('brain', window.NaotaSteps.nhanDong(pkt)));
-		}
-	} else if (pkt.type === 'tool_result') {
-		if (run && window.NaotaSteps) run.buoc = window.NaotaSteps.nhan(run.buoc, pkt);
-		announceTurn(chatId);
-		if (isViewed) {
-			drawSteps(run, true);
-			showActivity(Icons.msg('check', window.t('app.act_analyzing'), { cls: 'hinh-on' }));
-		}
-	} else if (pkt.type === 'stream') {
-		if (!run) return;
-		run.text += pkt.content || '';
-		if (isViewed) {
-			petReaction('viet'); // answer text is arriving: mascot switches from thinking to writing
-			if (!run.bubble) {
-				run.bubble = makeStreamBubble();
-				showActivity(Icons.msg('pen-line', window.t('app.act_writing')));
-			}
-			run.bubble.dataset.md = run.text; // a mid-stream copy still yields the source markdown, even in voice mode
-			// During a voice conversation, reveal text in step with the spoken audio instead
-			// of ahead of the speaker.
-			if (followActive() && pkt.tts !== false && !run.imLoa)
-				startFollow(run.bubble, run.text, null, false);
-			else scheduleStreamPaint(run); // batch fragments instead of re-rendering every few chars
-			// Speak intermediate text right away, only for the session on screen. Stream
-			// text is grouped into speakable chunks by voice-chunker.js rather than voicing
-			// each fragment: the main brain's stream frames carry only a few words each, and
-			// one TTS request per frame sounded choppy. The fast lane sends whole sentences,
-			// which still play immediately here. OpenRouter sends tts:false, so it is spoken
-			// once at the end.
-			if (voice.ttsEnabled && pkt.tts !== false) {
-				speakChunks(voiceChunker.push(pkt.content || '', Date.now()), run);
-				startChunkClock();
-			}
-		}
-	} else if (pkt.type === 'response') {
-		// A turn that hit the subscription plan limit already has its message in the
-		// error bubble (with the auto-retry card) and the server sends no answer, so
-		// skip the extra "(không có nội dung)" bubble. The same goes for every engine
-		// error (bad key, model 404, CLI exiting with 1): the red bubble explains it,
-		// and a grey empty bubble right below makes it look like two failures.
-		if (
-			run &&
-			(run.limit || (run.errored && !(run.text || '').trim())) &&
-			!(pkt.content || '').trim()
-		) {
-			if (isViewed) {
-				clearActivity();
-				drawSteps(run, false);
-				applyActions(turnTaker.turnDone());
-			}
-			updateUsage();
-			return;
-		}
-		// /goal: the hidden NAOTA_GOAL line is extracted before the ask-back block, and
-		// is also searched in the streamed text when the response frame carries no
-		// content. This only records it; whether to continue is decided in turn_done.
-		const commandInfo = window.NaotaLenh
-			? window.NaotaLenh.tachMucTieu(pkt.content || '')
-			: { clean: pkt.content || '', goal: null };
-		const { clean: askStripped, ask: askBlock } = window.NaotaAsk.extract(commandInfo.clean);
-		try {
-			if (window.NaotaLenh) {
-				const goalText =
-					commandInfo.goal || window.NaotaLenh.tachMucTieu((run && run.text) || '').goal;
-				window.NaotaLenh.ghiNhan(chatId, goalText, !!askBlock);
-			}
-		} catch (err) {}
-		cancelStreamPaint(run); // final render goes right below; a pending paint must not overwrite it
-		// `replace` carries the server's cleaned-up answer for this turn, with assistant
-		// marker lines removed. If it is empty there is nothing to display (say, a bare
-		// emoji), so remove the bubble and its stored copy rather than falling back to
-		// raw text.
-		if (pkt.replace && run && !(pkt.content || '').trim()) {
-			if (run.rec) {
-				const convoIndex = chatLog.indexOf(run.rec);
-				if (convoIndex >= 0) {
-					chatLog.splice(convoIndex, 1);
-					saveSession();
-				}
-				run.rec = null;
-			}
-			run.text = '';
-			if (isViewed) {
-				clearActivity();
-				drawSteps(run, false);
-				if (run.bubble && run.bubble.parentNode) run.bubble.parentNode.removeChild(run.bubble);
-			}
-			run.bubble = null;
-			updateUsage();
-			return;
-		}
-		const answerText = askStripped || (run && run.text) || '';
-		const displayText = answerText || window.t('app.no_content');
-		if (run) run.text = displayText;
-		if (isViewed) {
-			clearActivity();
-			drawSteps(run, false); // turn over: collapse the step block into "Da chay N buoc"
-			let msgNode = run && run.bubble;
-			if (!msgNode) msgNode = addAssistantMessage(displayText);
-			if (run && run.bubble) msgNode.dataset.md = displayText; // copy yields source markdown, voice playback or not
-			if (followActive() && run && answerText && !run.imLoa) {
-				startFollow(msgNode, displayText, askBlock, false); // text follows speech until done, then full render + chips
-			} else {
-				if (run && run.bubble)
-					msgNode.querySelector('.bubble').innerHTML = markdownToHtml(
-						displayText,
-						undefined,
-						msgNode.dataset.anhV,
-					);
-				if (askBlock) window.NaotaAsk.render(msgNode, askBlock, true); // chips only appear once the turn completes
-			}
-			drawContextLine(msgNode, pkt); // which route this turn took and what it cost
-			// The voice brain just handed off a background job, keeping talking separate
-			// from doing. Mark it under the confirmation so the user knows it was accepted;
-			// the outcome arrives later as a push frame and is read aloud when the speaker
-			// is free. chat-viec.js draws it as a compact line with an icon, and the
-			// NAOTA_VIEC block is saved into the local copy so the line survives F5. The
-			// server keeps that block in the session store too.
-			let persistText = answerText;
-			if (pkt.background) {
-				const voiceJob = {
-					kind: 'voice',
-					status: 'giao',
-					title: String(pkt.background).slice(0, 160),
-				};
-				if (window.NaotaViec) window.NaotaViec.ve(msgNode, voiceJob);
-				persistText = answerText + '\n\n<!-- NAOTA_VIEC: ' + JSON.stringify(voiceJob) + ' -->';
-			}
-			if (answerText.trim()) {
-				// Apply the corrected answer (`replace`) to this turn's stored copy so the
-				// answer is not kept twice.
-				if (run && run.rec && pkt.replace) {
-					run.rec.text = persistText;
-					run.rec.ask = askBlock || null;
-					saveSession();
-				} else {
-					logTurn('naota', persistText, null, askBlock, run && run.buoc);
-					if (run) run.rec = chatLog[chatLog.length - 1];
-				}
-			}
-			// The just-finished bubble waits for the turn_saved packet to bring its message
-			// id; the reaction button only appears once that id exists.
-			try {
-				awaitMessageId(
-					chatId,
-					msgNode,
-					answerText.trim() ? (run && run.rec) || chatLog[chatLog.length - 1] : null,
-				);
-			} catch (err) {}
-			// A real answer earns the mascot a short happy beat. If audio is still playing,
-			// pet.js holds the choXong flag and waits for playback to end before jumping, so
-			// calling it now is enough.
-			if (answerText.trim()) petReaction('xong');
-			// Naota just finished multi-step work for the user, a good moment to ask for a
-			// GitHub star. star-nudge.js waits until the user is idle, and the server
-			// decides whether to ask at all.
-			try {
-				if (answerText.trim() && run && ((run.buoc && run.buoc.so) || 0) >= 3 && window.NaotaStar)
-					window.NaotaStar.moment('work');
-			} catch (err) {}
-			// After every turn Claude Code / Codex report fresh plan limits, so the ring
-			// next to the Effort chip rereads them (plan-limit.js).
-			try {
-				if (window.NaotaPlanLimit) window.NaotaPlanLimit.refresh();
-			} catch (err) {}
-			// When data.tts is false this "response" frame must stay silent (for example the
-			// rewrite after an assistant session's NAOTA_LESSON was stripped), mirroring how
-			// the "stream" branch already honors data.tts.
-			if (voice.ttsEnabled && run && pkt.tts !== false) {
-				speakChunks(voiceChunker.flush(), run); // flush the trailing text that never closed a sentence
-				// Set the spoken flag immediately after the call, not just test it: otherwise a
-				// second "response" frame of the same turn (such as a correction) calls speak()
-				// again, interrupting and restarting playback.
-				if (!run.spoke && answerText) {
-					voice.speak(answerText);
-					run.spoke = true;
-				} // engine sent tts:false: speak once at the end
-			} else voiceChunker.reset();
-			autoLearnIfDue();
-		}
-		updateUsage(); // refresh the Usage panel after each turn
-	} else if (pkt.type === 'error') {
-		let limitBubble = null; // the bubble that just said the plan ran out, when it is on screen
-		if (run && pkt.limit) run.limit = pkt.limit;
-		if (run) run.errored = true; // a trailing empty response adds no "(không có nội dung)"
-		try {
-			if (window.NaotaLenh) window.NaotaLenh.baoLoi(chatId);
-		} catch (err) {} // /goal does not continue through an error round
-		if (isViewed) {
-			clearActivity();
-			drawSteps(run, false);
-			const errorEl = addErrorMessage(pkt.content);
-			applyActions(turnTaker.turnDone()); // an error ends the turn too; the later turn_done is a repeat
-			if (pkt.limit) {
-				// Subscription plan exhausted: this notice is the turn's last message since the
-				// server sends nothing more. Log it to convo so it survives F5; the card saying
-				// when the question is asked again goes under it (resume-card.js).
-				logTurn('naota', pkt.content || '', null, null);
-				limitBubble = errorEl.querySelector('.bubble') || errorEl;
-			}
-		}
-		// Every error goes to the card: one with `limit` places it, and one without may be
-		// the "this chat is busy" answer to its ask-again button.
-		try {
-			const card = resumeCard();
-			if (card) card.handle(pkt, { chat: chatId, bubble: limitBubble });
-		} catch (err) {}
-	} else if (pkt.type === 'resume') {
-		// Booked, switched off, running, cancelled or gone: the card redraws itself where it
-		// is (resume-card.js). With no card on screen yet it goes under the last NAOTA
-		// bubble of the chat.
-		try {
-			const card = resumeCard();
-			if (card) card.handle(pkt, { chat: chatId });
-		} catch (err) {}
-	} else if (pkt.type === 'reroute') {
-		// The active route ran out of quota before producing text or calling any tool,
-		// so the server reruns this same turn on the next route. Remove whatever the
-		// first attempt painted (a leaked "out of quota" line), leave one line
-		// explaining the route change, then treat the new route's reply as a normal
-		// turn.
-		if (run) {
-			run.text = '';
-			run.limit = null;
-			run.errored = false;
-			run.spoke = false;
-		}
-		if (isViewed) {
-			cancelStreamPaint(run);
-			if (run && run.bubble) {
-				try {
-					run.bubble.remove();
-				} catch (err) {}
-				run.bubble = null;
-			}
-			voiceChunker.reset();
-			noteRouteSwitch(pkt.content || '');
-			showActivity(escapeHtml(pkt.content || ''));
-		}
-	} else if (pkt.type === 'wf_event') {
-		// Per-step progress of a workflow run, drawn in the right column of the Partners
-		// page. The chat draws nothing here, because the status chip travels in its own
-		// status frame.
-		try {
-			if (window.NaotaWorkspace) window.NaotaWorkspace.onWfEvent(pkt);
-		} catch (err) {}
-	} else if (pkt.type === 'user_text') {
-		if (pkt.voice_turn_id && (!run || String(run.id) !== String(pkt.voice_turn_id))) return;
-		// Spoken turn reinterpreted by the server (the correction layer, or the voice
-		// brain rewriting the NAOTA_NGHE line): show the interpreted sentence in the
-		// bubble with the raw recognizer text small underneath, so "Nauta" heard as
-		// "Naota" is visibly understood. NOISE GATE: the voice brain decided the whole
-		// turn was TV or room chatter. Drop the bubble (the server already removed the
-		// message, so F5 will not bring it back) and leave a short self-dismissing note,
-		// because silent filtering would look like a broken mic.
-		if (pkt.bo_qua) {
-			if (isViewed && dropLastUserMsg(pkt.raw || '')) flashNote(window.t('app.tap_am_bo_qua'));
-		} else if (isViewed) updateUserMsg(pkt.text || '', pkt.raw || '');
-	} else if (pkt.type === 'system') {
-		if (isViewed) addAssistantMessage(pkt.content);
-	} else if (pkt.type === 'turn_done') {
-		// This session's turn ended (finished, failed or stopped): clear the running
-		// flag, empty the buffer, refresh History. A turn_done from a STOPPED turn that
-		// arrives after a new turn was already sent (an interrupting utterance, or the
-		// fallback timer firing first) is only an echo: ignore it and leave the new
-		// turn's state alone.
-		const stoppedTurnId = stoppedTurns[chatId];
-		if (stoppedTurnId != null) {
-			delete stoppedTurns[chatId];
-			if (run && run.id && run.id !== stoppedTurnId) return;
-		}
-		try {
-			const card = resumeCard();
-			if (card) card.turnEnded(chatId);
-		} catch (err) {}
-		// The Partners page needs to learn the turn closed: a workflow left at "running"
-		// keeps its icon spinning in the left column forever, even if the turn died
-		// without emitting any event.
-		try {
-			if (window.NaotaWorkspace) window.NaotaWorkspace.onTurnDone(chatId);
-		} catch (err) {}
-		if (run) run.running = false;
-		markSessionRunning(chatId, false);
-		// The "Đang soạn câu trả lời..." chip must be switched OFF here, not only in the
-		// `response` branch: a workflow session on the Partners page ends with `stream`
-		// + `turn_done` and never sends a `response`, so the chip used to keep counting
-		// after the result had printed. Calling it again for a normal turn is harmless
-		// since clearActivity() does not accumulate.
-		if (isViewed) {
-			clearActivity();
-			drawSteps(run, false);
-			syncBusyUi();
-			applyActions(turnTaker.turnDone());
-			voiceChunker.reset();
-		}
-		// Any bubble or message id from this turn still waiting to be paired gets only a
-		// short grace period (see chat-reactions.js).
-		try {
-			chatReactions.turnDone(chatId);
-		} catch (err) {}
-		// The finished turn may have created or installed a skill, agent or workflow, so
-		// the "/" menu reloads next time rather than reusing the old list.
-		try {
-			if (window.NaotaSlash && window.NaotaSlash.boCache) window.NaotaSlash.boCache();
-		} catch (err) {}
-		if (chatId) delete turns[chatId];
-		if (isViewed && queuedFiller) flushFiller(); // interrupting message: send once the old turn fully stops
-		if (isViewed) sendQueuedFiller(); // message spoken mid-answer (call): send if speaker is silent
-		// A completed turn may have altered what the console pages display (a skill, a
-		// connection, a setting), so drop the cached copies they would paint first
-		// (fetch-gop.js).
-		try {
-			if (window.NaotaFetchGop && window.NaotaFetchGop.forget) window.NaotaFetchGop.forget();
-		} catch (err) {}
-		announceSessions();
-		// The finished turn may have dispatched background jobs. This is exactly when
-		// the user reads "em đã giao 3 việc" and wonders if they really run, so the
-		// strip must answer immediately.
-		try {
-			if (window.NaotaBackground) window.NaotaBackground.refresh();
-		} catch (err) {}
-		// /goal: the turn just closed, the only point where we decide whether to send
-		// the next round automatically. Called for background chats too, so that chat's
-		// goal records the round as done and resumes when the chat is reopened.
-		try {
-			if (window.NaotaLenh) window.NaotaLenh.hetLuot(chatId);
-		} catch (err) {}
-		// Suggest the probable next message in the empty input (suggest.js).
-		// Skipped during a voice call since nobody types then.
-		try {
-			if (
-				isViewed &&
-				suggestCtl &&
-				!handsFreeActive() &&
-				chatLog.length &&
-				chatLog[chatLog.length - 1].role === 'naota'
-			) {
-				const wantedSid = chatId;
-				suggestCtl
-					.suggest(
-						chatLog
-							.slice(-6)
-							.map((msg) => ({ role: msg.role === 'user' ? 'user' : 'assistant', text: msg.text })),
-					)
-					.then(() => {
-						if (activeSid !== wantedSid) hideSuggest();
-					});
-			}
-		} catch (err) {}
-	}
-}
-
-// == Messages == An Enter press waiting for file uploads to finish. Only one is
-// kept, so pressing Enter twice while waiting cannot produce two messages.
-let uploadWait = null;
-// A working-folder pin set on the empty chat: the first turn goes out once its
-// /pin request resolves.
-let pinPending = null;
-let sendGeneration = 0; // callbacks from an old voice/chat context must not send
-
-// -- Messages waiting for the previous turn to end -- The server refuses a new
-// message while a job runs, and Stop cancels rather than halts instantly (a CLI
-// engine may need a second or more). Sending right after stopTurn() would be
-// refused and the words lost, so we wait for `turn_done`, with a 5 s fallback
-// timer in case the old turn dies quietly. A shorter timer fired before slow
-// engines stopped, and a late `turn_done` from the old turn could wipe the new
-// one; the old turn is therefore marked (see stoppedTurns) so its late event is
-// ignored.
-let queuedFiller = null,
-	fillerTimer = null;
-let queuedFillerOpts = null;
-function queueFiller(txt, options) {
-	queuedFillerOpts = options;
-	queuedFiller = String(txt || '');
-	clearTimeout(fillerTimer);
-	fillerTimer = setTimeout(flushFiller, 5000);
-	// While waiting, the just-spoken words must stay visible as a draft bubble;
-	// otherwise the text disappears for a few seconds and the user assumes it was
-	// lost.
-	try {
-		nhapGiong(queuedFiller);
-	} catch (err) {}
-}
-function flushFiller() {
-	clearTimeout(fillerTimer);
-	fillerTimer = null;
-	const run = queuedFiller;
-	queuedFiller = null;
-	// Timer fired before turn_done: assume the old turn will report nothing more and
-	// stop waiting on it.
-	try {
-		if (activeSid) delete stoppedTurns[activeSid];
-	} catch (err) {}
-	const options = queuedFillerOpts;
-	queuedFillerOpts = null;
-	if (run) sendMessage(run, options); // stopTurn() cleared running, so this won't loop back here
-}
-// -- Speech while Naota is answering, during a call -- The running turn is not
-// stopped. The utterance is queued (several are merged), shown as a draft
-// bubble, and sent only when the previous turn is done AND playback has
-// finished, because sending cuts off the current audio. Triggered from turn_done
-// and from playback end; whichever condition is still missing, the next call
-// sends it.
-let fillerQueue = [],
-	fillerOpts = null;
-function queueTurnFiller(txt, options) {
-	const run = String(txt || '').trim();
-	if (run) fillerQueue.push(run);
-	if (options) fillerOpts = options;
-	try {
-		nhapGiong(fillerQueue.join(' '));
-	} catch (err) {}
-}
-function sendQueuedFiller() {
-	if (!fillerQueue.length || !talkMode) return;
-	const chatId = activeSid;
-	if (chatId && turns[chatId] && turns[chatId].running) return;
-	if (
-		voice.isSpeaking() ||
-		voice.isPaused() ||
-		(voice.speechQueue && voice.speechQueue.length)
-	)
-		return;
-	const run = fillerQueue.join(' '),
-		options = fillerOpts;
-	fillerQueue = [];
-	fillerOpts = null;
-	sendMessage(run, options || undefined);
-}
-// Turns stopped by the Stop button (or by an interrupting utterance) that have
-// not yet received turn_done: sid -> turn id. A turn_done arriving after a NEW
-// turn started belongs to the old one and must not clear the new turn's state.
-let stoppedTurns = {},
-	turnCounter = 0;
-
-// Show the connection loss INSIDE the chat. The orb already says "ĐANG KẾT NỐI
-// LẠI", but it lives in .man-than, which is hidden entirely on the Chat page, so
-// where the user types there is no sign at all. The chat area is visible on
-// every page. Wait 2.5 seconds before showing it: iOS closes the socket whenever
-// the page is hidden and reconnects a beat later, so reporting instantly would
-// flicker constantly over a problem that heals itself.
-let offlineTimer = null,
-	reportingDrop = false;
-function showOffline(isOffline) {
-	if (isOffline) {
-		if (offlineTimer || reportingDrop) return;
-		offlineTimer = setTimeout(() => {
-			offlineTimer = null;
-			if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
-				reportingDrop = true;
-				showActivity(Icons.warn(window.t('app.ws_mat_ket_noi')));
-			}
-		}, 2500);
-		return;
-	}
-	clearTimeout(offlineTimer);
-	offlineTimer = null;
-	// Clear only our own line: the running turn shares activity, and wiping it
-	// blindly loses the "thinking" indicator.
-	if (reportingDrop) {
-		reportingDrop = false;
-		clearActivity();
-	}
-}
-
-// -- Messages typed while the WebSocket is down -- Returning silently here used
-// to lose the text, often on iPhone where Safari closes the socket whenever the
-// page is hidden (see dialSocket()), and the reconnect state lives on the orb,
-// which the Chat page hides. Now the message is held, the outage is shown inside
-// the chat, and it is sent after reconnecting; if that takes too long the text
-// goes back to the input so the user can resend rather than wait for nothing.
-const RECONNECT_WAIT_MS = 25000;
-let offlineQueue = [],
-	offlineQueueTimer = null;
-function holdWhileOffline(note) {
-	const run = String(note || '').trim();
-	if (!run) return;
-	// During a long outage at most 5 messages go out at once; further ones join the last.
-	if (offlineQueue.length >= 5) offlineQueue[4] += '\n' + run;
-	else offlineQueue.push(run);
-	chatInput.value = '';
-	chatInput.style.height = 'auto';
-	clearTimeout(offlineTimer);
-	offlineTimer = null;
-	reportingDrop = true;
-	showActivity(Icons.warn(window.t('app.ws_giu_tin')));
-	clearTimeout(offlineQueueTimer);
-	offlineQueueTimer = setTimeout(returnOffline, RECONNECT_WAIT_MS);
-}
-// Reconnected: send them in order. Triggered from the `hello` branch rather than
-// onopen, since hello is when the server has finished setting up the session and
-// accepts messages.
-function flushOffline() {
-	clearTimeout(offlineQueueTimer);
-	offlineQueueTimer = null;
-	const list = offlineQueue;
-	offlineQueue = [];
-	if (!list.length) return;
-	clearActivity();
-	const generation = sendGeneration;
-	list.forEach((run, idx) =>
-		setTimeout(() => {
-			if (generation === sendGeneration) sendMessage(run);
-		}, idx * 150),
-	);
-}
-// Never reconnected: put the text back in the input box and say plainly it was
-// not sent.
-function returnOffline() {
-	clearTimeout(offlineQueueTimer);
-	offlineQueueTimer = null;
-	if (!offlineQueue.length) return;
-	giveBackHeld();
-	showActivity(Icons.warn(window.t('app.ws_tra_tin')));
-}
-// Words that were not sent go back to the input box, before whatever is there now.
-function putBackInBox(texts) {
-	const now = chatInput.value.trim();
-	const all = texts.concat(now).filter((each) => String(each || '').trim());
-	chatInput.value = all.join('\n');
-	chatInput.style.height = 'auto';
-	chatInput.style.height = Math.min(chatInput.scrollHeight, 200) + 'px';
-	redrawSuggest();
-}
-// Messages held while offline return to the box: at the end of the wait, and when the chat they
-// were typed in is left (they must not go to another chat, and must not vanish either).
-function giveBackHeld() {
-	const list = offlineQueue;
-	offlineQueue = [];
-	if (list.length) putBackInBox(list);
-}
-
-// -- Sent messages awaiting the server's acknowledgement -- A phone can keep a
-// dead socket looking OPEN in the background, so ws.send() fails silently and a
-// typed message vanished, even from History. Each typed message now carries a
-// `client_msg_id` and waits here for `chat_ack`. With no ack within ACK_TIMEOUT_MS
-// the socket is treated as dead and dropped, and the next `hello` resends what
-// is left. The server stores the id, so a duplicate only earns an ack and never
-// runs twice.
-const ACK_TIMEOUT_MS = 15000,
-	PENDING_TTL_MS = 30 * 60 * 1000;
-// How many sockets a message may be sent on without an ack before it returns to
-// the input box. Without this cap, a message the server always fails on (a bug,
-// a broken disk) would be resent on every reconnect indefinitely.
-const RESEND_LIMIT = 3;
-function persistUnacked() {
-	try {
-		if (unackedList.length)
-			localStorage.setItem(PENDING_KEY, JSON.stringify(unackedList.slice(-10)));
-		else localStorage.removeItem(PENDING_KEY);
-	} catch (err) {}
-}
-function rememberUnacked(chatId, note, files, packet) {
-	unackedList.push({
-		id: packet.client_msg_id,
-		sid: chatId,
-		msg: note,
-		atts: files,
-		payload: packet,
-		at: Date.now(),
-		sentAt: 0,
-	});
-	if (unackedList.length > 10) unackedList.shift();
-	persistUnacked();
-}
-function forgetUnacked(sessId) {
-	const num = unackedList.length;
-	unackedList = unackedList.filter((entry) => entry.id !== sessId);
-	if (unackedList.length !== num) persistUnacked();
-}
-function transmitUnacked(entry) {
-	entry.sentAt = Date.now();
-	entry.tries = (entry.tries || 0) + 1;
-	persistUnacked();
-	const socket = chatSocket;
-	try {
-		socket.send(JSON.stringify(entry.payload));
-	} catch (err) {}
-	setTimeout(() => {
-		if (!unackedList.some((other) => other.id === entry.id)) return;
-		// Hidden page: timers are throttled and the phone may be asleep; resumeAfterSleep
-		// rechecks when the page returns.
-		if (socket === chatSocket && chatSocket.readyState === WebSocket.OPEN && !document.hidden)
-			discardDeadSocket();
-	}, ACK_TIMEOUT_MS);
-}
-// A message pending longer than ACK_TIMEOUT_MS on an open socket means that socket
-// is dead, regardless of readyState.
-function unackedLate() {
-	const nowTs = Date.now();
-	const late = (entry) => entry.sentAt && !entry.parked && nowTs - entry.sentAt > ACK_TIMEOUT_MS;
-	return unackedList.some(late);
-}
-// Called from `hello`: the new socket resends anything the old one may have
-// dropped. Messages that are too old (the owner may have moved on) go back to
-// the input box rather than running unattended.
-function resendPending() {
-	if (!unackedList.length || !(chatSocket && chatSocket.readyState === WebSocket.OPEN)) return; // held: the next hello will send them
-	const nowTs = Date.now();
-	const tooOld = (entry) => nowTs - entry.at > PENDING_TTL_MS;
-	const givenUp = (entry) => entry.tries >= RESEND_LIMIT;
-	const back = unackedList.filter((entry) => tooOld(entry) || givenUp(entry));
-	if (back.length) {
-		const own = back.filter((entry) => entry.sid === activeSid);
-		// Those of another chat wait, unsent, until that chat is opened (paintUnacked).
-		back.forEach((entry) => {
-			entry.parked = true;
-		});
-		unackedList = unackedList.filter((entry) => !own.includes(entry));
-		persistUnacked();
-		if (own.length) {
-			putBackInBox(own.map((entry) => entry.msg));
-			flashNote(window.t(own.some(givenUp) ? 'app.ws_tin_loi' : 'app.ws_tra_tin'));
-		}
-	}
-	unackedList.forEach((entry) => {
-		if (entry.parked) return;
-		if (!(turns[entry.sid] && turns[entry.sid].running)) {
-			turns[entry.sid] = {
-				text: '',
-				bubble: null,
-				spoke: false,
-				running: true,
-				id: Number(entry.payload.voice_turn_id) || ++turnCounter,
-			};
-		}
-		markSessionRunning(entry.sid, true);
-		transmitUnacked(entry);
-	});
-}
-function handleChatAck(obj) {
-	forgetUnacked(obj.client_msg_id);
-	if (!obj.dup || obj.running) return;
-	// The server already received this message and its turn finished while the
-	// socket was down: close the turn locally and load the saved answer.
-	const chatId = obj.session_id;
-	if (!chatId || !(turns[chatId] && turns[chatId].running)) return;
-	onServerMessage({ type: 'turn_done', session_id: chatId });
-	if (chatId === activeSid) loadSession(chatId);
-}
-// Messages still pending for this chat, painted below the server's list so a
-// resync during sending does not erase them. `ds`: the stored messages just
-// painted.
-function paintUnacked(sessId, list) {
-	// Messages this chat's server never took while another chat was open: back to the box.
-	const parked = unackedList.filter((entry) => entry.parked && entry.sid === sessId);
-	if (parked.length) {
-		unackedList = unackedList.filter((entry) => !parked.includes(entry));
-		persistUnacked();
-		putBackInBox(parked.map((entry) => entry.msg));
-		flashNote(window.t('app.ws_tin_loi'));
-	}
-	const latest = (list || [])
-		.slice(-6)
-		.filter((msg) => msg.role === 'user')
-		.map((msg) => normalizeNumberText(chuNguoiGo(msg.content || '')));
-	unackedList.forEach((entry) => {
-		if (entry.sid !== sessId || latest.includes(normalizeNumberText(entry.msg))) return;
-		const elm = appendUserMessage(entry.msg, entry.atts || [], entry.at);
-		const record = { role: 'user', text: entry.msg, atts: entry.atts || [], ts: entry.at };
-		chatLog.push(record);
-		chatReactions.register(elm, record, { fresh: true });
-	});
-}
-
-// Partner session (agent:/workflow:) -> the Chat session that invoked it with a
-// "/" command. Kept only in page memory: a reload forgets it, which is intended,
-// since by then the user is no longer following that call.
-const agentOriginals = {};
-// Set while the "/" command list reloads before a message is sent (see
-// sendMessage).
-let commandLoadWait = null;
-// The Partners page code (workspace.js, lazy-loaded) is being fetched for a
-// "/agent" or "/workflow" command.
-let partnerScriptLoad = null;
-
-// `opts.wfRun`: this message came from the RUN button on the Partners page. The
-// server uses the flag to skip re-guessing intent (see
-// workflow_chat.decide): pressing Run means run, even if the input text
-// sounds like it is discussing the workflow itself.
-function sendMessage(txt, options) {
-	if (window.NaotaWorkspace && !window.NaotaWorkspace.canSend()) return;
-	try {
-		hideSuggest();
-	} catch (err) {} // a suggestion belongs to the reply it came after
-	let note = (txt || chatInput.value).trim();
-	// Slash commands: a session-command runs locally; a skill-command expands into a
-	// skill call. `opts.prefix` marks a message sent by /plan, /goal (or a /goal
-	// auto round): the instruction block is prebuilt, and `msg` is the user's text,
-	// so it must NOT be routed again (it might happen to start with "/").
-	const slashInfo =
-		options && options.prefix
-			? { type: 'prefix', prefix: options.prefix, message: note }
-			: window.NaotaSlash && note
-				? window.NaotaSlash.route(note)
-				: { type: 'passthrough' };
-	// A message containing "/name" mid-sentence that the page's cached
-	// skill/agent/workflow list lacks (installed during the conversation): reload
-	// the list ONCE and route again, instead of quietly sending it as plain chat.
-	// The repo owner reported that something installed mid-chat could not be invoked
-	// unless typed at the very start of a message.
-	if (
-		slashInfo.type === 'passthrough' &&
-		!(options && (options.prefix || options._lenhMoi)) &&
-		window.NaotaSlash &&
-		window.NaotaSlash.lamMoi &&
-		window.NaotaSlash.coLenhLa(note)
-	) {
-		if (commandLoadWait) return; // Enter again while loading: first message goes, no duplicate
-		const opt2 = Object.assign({}, options || {}, { _lenhMoi: true });
-		const generation = sendGeneration;
-		const proceed = () => {
-			commandLoadWait = null;
-			// Another chat was opened meanwhile: the words are still in the box, not sent there.
-			if (generation !== sendGeneration) return;
-			const typed = chatInput.value.trim();
-			sendMessage(note, opt2);
-			// Words typed after that Enter stay in the box for the next message.
-			if (!txt && typed !== note && typed.startsWith(note) && !chatInput.value)
-				chatInput.value = typed.slice(note.length).trim();
-		};
-		commandLoadWait = Promise.resolve(window.NaotaSlash.lamMoi()).then(proceed, proceed);
-		return;
-	}
-	if (slashInfo.type === 'system') {
-		// System command (chat-lenh.js): handled locally, nothing goes to the model.
-		// /plan and /goal fetch their instruction block from the server and then call
-		// sendMessage again with `opts.prefix`.
-		chatInput.value = '';
-		chatInput.style.height = 'auto';
-		if (window.NaotaLenh) window.NaotaLenh.chay(slashInfo.cmd, slashInfo.arg);
-		return;
-	}
-	if (slashInfo.type === 'agent' || slashInfo.type === 'workflow') {
-		// workspace.js is lazy-loaded. If it is missing, load its group first and then
-		// open the partner below; a second Enter during loading does not open it twice.
-		if (!window.NaotaWorkspace && (!window.NaotaNapCham || partnerScriptLoad)) return;
-		// The chat the USER was in when typing the command. Typing "/quy-trinh" jumps to
-		// the Partners page, where the job runs, and the Chat view just left would never
-		// learn the outcome, which felt absurd to users. Remember the source and send it
-		// with each message so the server pushes the result BACK here with a link to
-		// reopen the conversation that did the work.
-		const startSid = activeSid;
-		const goPartner = () =>
-			window.NaotaWorkspace
-				? window.NaotaWorkspace.openCommand(slashInfo.type, slashInfo.slug)
-				: false;
-		const onLoaded = () => {
-			partnerScriptLoad = null;
-			return goPartner();
-		};
-		const openPromise = window.NaotaWorkspace
-			? goPartner()
-			: (partnerScriptLoad = window.NaotaNapCham.cho('congviec').then(onLoaded, onLoaded));
-		Promise.resolve(openPromise).then(function (didOpen) {
-			if (!didOpen) return;
-			if (startSid && activeSid && activeSid !== startSid) agentOriginals[activeSid] = startSid;
-			chatInput.value = slashInfo.message || '';
-			if (slashInfo.message) sendMessage(slashInfo.message);
-			else chatInput.focus();
-		});
-		return;
-	}
-	if (slashInfo.type === 'session') {
-		chatInput.value = '';
-		chatInput.style.height = 'auto';
-		if (slashInfo.cmd === 'stop') {
-			try {
-				stopTurn();
-			} catch (err) {}
-		} else {
-			try {
-				startNewChat();
-			} catch (err) {}
-		} // new | reset -> new conversation on the web
-		return;
-	}
-	if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
-		if (options && options.adaptive) {
-			chatInput.value = note;
-			flashNote(window.t('app.ws_mat_ket_noi'));
-			return;
-		}
-		holdWhileOffline(note);
-		return;
-	}
-	// Files still UPLOADING: wait until they finish and then send, never send
-	// without them. Previously the `a.path` filter below silently dropped unfinished
-	// uploads: paste an image or a long text, type a question, hit Enter at once,
-	// and the message left empty-handed, with no image in the bubble and no file for
-	// Naota. The attachment bar chip still reads "đang tải..." so the user can see
-	// why the message is held.
-	const stillUploading = queuedFiles.filter((item) => item.uploading);
-	if (stillUploading.length) {
-		if (!uploadWait) {
-			showActivity(escapeHtml(window.t('app.att_wait_send')));
-			const generation = sendGeneration;
-			uploadWait = Promise.all(stillUploading.map((item) => item.xong || Promise.resolve())).then(
-				() => {
-					if (generation !== sendGeneration) return;
-					uploadWait = null;
-					const viewedTurn = activeSid && turns[activeSid];
-					if (!(viewedTurn && viewedTurn.running)) clearActivity();
-					sendMessage(txt, options);
-				},
-			);
-		}
-		return;
-	}
-	// A FAILED upload must not be skipped silently either: the chip already states
-	// the reason, so add a plain line telling the user to remove or retry the broken
-	// file, then send.
-	if (queuedFiles.some((item) => !item.uploading && !item.path)) {
-		attachmentNote = window.t('app.att_failed_send');
-		drawChips();
-		return;
-	}
-	const files = queuedFiles.filter((item) => item.path);
-	if (!note && files.length === 0) return;
-	// Quote: the excerpt goes at the start of the message as "> ...", as part of the
-	// message text. Attached only to ordinary messages, not to "/" commands or
-	// automatic rounds, and the chip is cleared afterwards so the next message does
-	// not carry it.
-	if (
-		quoteDraft &&
-		slashInfo.type === 'passthrough' &&
-		!(options && options.adaptive)
-	) {
-		note = window.NaotaMessageText.composeQuote(quoteDraft.text, note);
-		quoteDraft = null;
-		drawChips();
-	}
-	if (!activeSid) {
-		activeSid = newSid(); // new conversation -> mint an id for routing
-		// If a project is open in the History column, the new conversation goes straight
-		// into it without manual assignment. Assigned right here because this is the
-		// only place that knows the id was just created.
-		let projectClaim = null;
-		try {
-			if (window.NaotaProjects) projectClaim = window.NaotaProjects.claim(activeSid) || null;
-		} catch (err) {}
-		// The first turn waits for that claim (below, along with the pin and repos), so
-		// the project's instructions and GitHub repos reach this very first message
-		// rather than the next. A model picked while the chat was still empty gets
-		// pinned to the freshly minted session (model-picker.js).
-		try {
-			if (window.NaotaModelBar) window.NaotaModelBar.claimPending(activeSid);
-		} catch (err) {}
-		// A working folder pinned on the empty chat moves to the session just created.
-		try {
-			if (window.NaotaPinnedFolder) pinPending = window.NaotaPinnedFolder.claimPending(activeSid);
-		} catch (err) {}
-		// GitHub repos chosen on the empty chat are attached AFTER the pin, never in
-		// parallel (both rewrite the session's folder list), and before the turn runs so
-		// it starts inside them.
-		try {
-			if (window.NaotaGithubRepos) {
-				const freshSid = activeSid;
-				pinPending = (pinPending || Promise.resolve()).then(
-					() => window.NaotaGithubRepos.claimPending(freshSid),
-					() => window.NaotaGithubRepos.claimPending(freshSid),
-				);
-			}
-		} catch (err) {}
-		if (projectClaim && projectClaim.then) {
-			const prevPinWait = pinPending || Promise.resolve();
-			pinPending = Promise.all([prevPinWait.catch(ignoreError), projectClaim.catch(ignoreError)]);
-		}
-	}
-	const chatId = activeSid;
-	// Do not stack a turn on a session that is still answering. BUT a message from
-	// the MIC (or typed while hands-free) is the user INTERRUPTING: they cut Naota
-	// off and said something new, so the new message must win: stop the old turn,
-	// then send. Silently dropping it, as before, deadlocked: the director had
-	// already set `processing` in endpoint() before calling here, and a dropped turn
-	// never yields a turn_done to clear it, so the orb stayed on "thinking" forever
-	// and the user's message showed up nowhere.
-	if (
-		(turns[chatId] && turns[chatId].running) ||
-		(options && options.adaptive && stoppedTurns[chatId] != null)
-	) {
-		// Behaves like Claude Code, where you can keep typing and sending while it
-		// works: typed text joins the running turn, which reads it at its next step or
-		// runs it right after (server steer_inbox.py). A /goal round is not stopped
-		// either: the message steers the goal, the round picks it up at its next step,
-		// and the goal keeps it for all later rounds (chat-lenh.js gopBoSung), so it
-		// adapts and continues instead of pausing.
-		if (!(fromVoice || talkMode)) {
-			const hasGoal = !!(window.NaotaLenh && window.NaotaLenh.dangCoMucTieu());
-			if (sendAddon(note, files, hasGoal) && hasGoal) {
-				try {
-					window.NaotaLenh.gopBoSung(chatId, note);
-				} catch (err) {}
-			}
-			return;
-		}
-		// In a call: do NOT stop the running turn. The new utterance is queued and sent
-		// after the old turn ends and playback finishes. Interrupting with one sentence
-		// used to produce "Đã dừng lượt này", and the model kept getting cut off so
-		// nothing flowed; a call should only stop when the mic button is pressed again.
-		if (talkMode) {
-			queueTurnFiller(note, options);
-			return;
-		}
-		stopTurn();
-		queueFiller(note, options); // send after old turn fully stops (see note at queueFiller)
-		return;
-	}
-	// Sending while the brain view is EXPANDED full screen (mobile) collapses it: in
-	// that state the chat is fully hidden, and without collapsing the user would
-	// type and never see where the reply went. Click the real button so it follows
-	// the same path (aria update + graph frame realignment).
-	if (document.body.classList.contains('brain-max')) {
-		try {
-			document.getElementById('brainMaxBtn').click();
-		} catch (err) {}
-	}
-	voice.stopSpeaking();
-	voiceChunker.reset();
-	endFollow(false); // previous bubble renders fully
-	voice.resetSpokenWords(); // new turn restarts the spoken-word count at 0
-	nhapGiong(''); // draft bubble (text being heard) gives way to real msg
-	// In a Live session, TYPED text is pushed straight into the Live session (same
-	// conversation, Naota answers by voice) instead of opening a separate chat turn.
-	// With attachments, use the normal path.
-	if (
-		callMode === 'live' &&
-		!files.length &&
-		window.NaotaVoiceLive &&
-		window.NaotaVoiceLive.isOn()
-	) {
-		chatInput.value = '';
-		chatInput.style.height = 'auto';
-		appendUserMessage(note, []);
-		logTurn('user', note, []);
-		window.NaotaVoiceLive.sendText(note);
-		return;
-	}
-	// With files attached, still do NOT open a normal chat turn. Previously the chat
-	// turn read the image and spoke via the Edge voice while the Live model, hearing
-	// "xem ảnh này", passed the same image to ask_naota: two brain turns and two
-	// overlapping voices. Now an "ask" frame is sent so the server runs ONE turn and
-	// the Live model reads the result; only if the socket is not open does it fall
-	// back to the normal path.
-	if (
-		callMode === 'live' &&
-		files.length &&
-		slashInfo.type === 'passthrough' &&
-		window.NaotaVoiceLive &&
-		window.NaotaVoiceLive.isOn() &&
-		window.NaotaVoiceLive.ask
-	) {
-		const liveText = wrapContext(withFileNote(files, note), true);
-		if (
-			window.NaotaVoiceLive.ask(
-				liveText,
-				note,
-				files.map((item) => item.name),
-			)
-		) {
-			chatInput.value = '';
-			chatInput.style.height = 'auto';
-			appendUserMessage(note, files);
-			logTurn(
-				'user',
-				note,
-				files.map((item) => ({ name: item.name, kind: item.kind, url: item.url || '' })),
-			);
-			dropAttachments();
-			return;
-		}
-	}
-	window.NaotaAsk.freezeAll(); // answered: the previous turn's chips are no longer clickable
-	// An automatic /goal round (its block contains NAOTA_GOAL_ROUND) is rendered as
-	// a collapsible round line.
-	const goalRoundInfo =
-		slashInfo.type === 'prefix' && window.NaotaLenh && window.NaotaLenh.docVong
-			? window.NaotaLenh.docVong(slashInfo.prefix)
-			: null;
-	const userMsgEl = goalRoundInfo
-		? addGoalRound(goalRoundInfo, true)
-		: appendUserMessage(note, files);
-	// /goal is active: a message sent by the auto round is tied to this session; a
-	// message the user typed is merged into the goal (no longer pausing it), and the
-	// next round follows right after this message's turn.
-	try {
-		if (window.NaotaLenh) {
-			if (slashInfo.type === 'prefix') window.NaotaLenh.daGui(chatId, options);
-			else window.NaotaLenh.chenNgang(chatId, note);
-		}
-	} catch (err) {}
-	// Also store `url` (the staged file's /upload/raw path): without it, after F5 an
-	// image in an old message has nothing to point to and the bubble shows only a
-	// bare filename.
-	logTurn(
-		'user',
-		note,
-		files.map((item) => ({ name: item.name, kind: item.kind, url: item.url || '' })),
-	);
-	if (goalRoundInfo) {
-		chatLog[chatLog.length - 1].goalRound = goalRoundInfo;
-		saveSession();
-	}
-
-	// Build the message for Naota (with file paths inside Sources).
-	const slashIsSkill = slashInfo.type === 'skill';
-	// For /plan and /goal the instruction block sits directly BEFORE the user's text
-	// and AFTER all other context blocks (attachments, pinned file, UI context).
-	// chuNguoiGo strips the blocks one by one in order, so the bubble still shows
-	// only what was typed.
-	const slashIsPrefix = slashInfo.type === 'prefix';
-	const bodyText = slashIsPrefix ? slashInfo.prefix + slashInfo.message : note;
-	let outgoing = slashIsSkill ? slashInfo.message : bodyText;
-	if (files.length) {
-		const pathLines = files.map((item) => `- ${item.path}`).join('\n');
-		const source2 = (files.find((item) => item.sources) || {}).sources || '',
-			attachDir = (files.find((item) => item.attachments) || {}).attachments || '';
-		if (slashIsSkill) {
-			// For a skill command (e.g. /notes), pass the path as data and let the skill
-			// decide where to save.
-			outgoing = `[File đính kèm (đường dẫn), Sources="${source2}", Attachments="${attachDir}":\n${pathLines}]\n\n${slashInfo.message}`;
-		} else {
-			outgoing = withFileNote(files, bodyText);
-		}
-	}
-	// The pinned file comes FIRST: it is background context for the whole turn, not
-	// a one-off attachment. It is resent every turn because API engines rebuild the
-	// payload from SQLite each time and keep no "open file" state between turns. UI
-	// context (spec section 5): the open page, the highlighted selection, the
-	// sentence Naota was interrupted on. It goes AFTER the pinned-file block and
-	// BEFORE the question; when empty nothing is inserted. `voice`: the conversation
-	// is spoken (mic input, OR typing while hands-free mic is on), so the reply will
-	// be read aloud and the model must keep it short like speech.
-	outgoing = wrapContext(outgoing, fromVoice || talkMode);
-
-	chatInput.value = '';
-	chatInput.style.height = 'auto';
-	dropAttachments();
-	turns[chatId] = { text: '', bubble: null, spoke: false, running: true, id: ++turnCounter };
-	markSessionRunning(chatId, true);
-	applyActions(turnTaker.turnStart());
-	showActivity(window.t('app.act_thinking')); // show it right away in chat, without waiting for server
-	syncBusyUi();
-	// The server stamps the running model on the session from the very first
-	// message, so the bar shows "pinned" in place.
-	try {
-		if (window.NaotaModelBar) window.NaotaModelBar.noteStamped(chatId);
-	} catch (err) {}
-	// A message from the MIC carries the `voice` flag so the server routes it
-	// through the fast lane (the voice brain) when that setting is on. Typing while
-	// hands-free also takes the fast lane, since it is still the spoken conversation
-	// (talking and typing additions in one stream). With the mic off it goes to the
-	// main brain as before. `origin_chat` is attached to EXACTLY ONE message: the
-	// one created by typing "/" in the Chat view. After that the user is on the
-	// Partners page and knows where the result is, so copying every later turn back
-	// to the old chat would flood it with someone else's conversation.
-	const originalAgentText = agentOriginals[chatId] || '';
-	delete agentOriginals[chatId];
-	const adaptiveOpts = supportsAdaptive && options && options.adaptive;
-	const packet = {
-		message: outgoing,
-		voice_text: adaptiveOpts ? note : undefined,
-		brain: currentBrainPath(),
-		session_id: chatId,
-		voice: fromVoice || talkMode,
-		origin_chat: originalAgentText,
-		voice_input: fromVoice,
-		voice_turn_id: String(turns[chatId].id),
-		wf_run: !!(options && options.wfRun),
-		...(adaptiveOpts || {}),
-	};
-	if (adaptiveOpts) {
-		adaptiveLive.set(chatId, adaptiveOpts.utterance_id);
-		adaptivePending.set(adaptiveOpts.utterance_id, {
-			payload: packet,
-			element: userMsgEl,
-			since: performance.now(),
-		});
-	}
-	// Kept until the server acknowledges it (chat_ack), otherwise resent on the next
-	// socket (see rememberUnacked). Adaptive voice has its own receipt mechanism
-	// (adaptivePending).
-	let heldText = null;
-	if (!adaptiveOpts) {
-		packet.client_msg_id = newSid();
-		rememberUnacked(
-			chatId,
-			note,
-			files.map((item) => ({ name: item.name, kind: item.kind, url: item.url || '' })),
-			packet,
-		);
-		heldText = unackedList[unackedList.length - 1];
-	}
-	const doSend = () => {
-		if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
-			// The socket dropped while the first turn waited on the folder pin: nothing went
-			// out, so end the turn here and return the text rather than losing it silently.
-			if (heldText) forgetUnacked(heldText.id);
-			if (turns[chatId]) turns[chatId].running = false;
-			markSessionRunning(chatId, false);
-			clearActivity();
-			syncBusyUi();
-			putBackInBox([note]);
-			if (files.length) {
-				queuedFiles = files.concat(queuedFiles);
-				drawChips();
-			}
-			flashNote(window.t('app.ws_mat_ket_noi'));
-			return;
-		}
-		if (heldText) {
-			transmitUnacked(heldText);
-			return;
-		}
-		try {
-			chatSocket.send(JSON.stringify(packet));
-		} catch (err) {}
-	};
-	const waitingPin = pinPending;
-	pinPending = null;
-	if (waitingPin) waitingPin.then(doSend, doSend);
-	else doSend();
-	fromVoice = false;
-}
-// The "[File đính kèm để ĐỌC ...]" block placed before the user's typed text.
-// Shared by normal chat turns and by file messages sent during a Live call, so
-// F5 rebuilds the image bubble identically.
-function withFileNote(files, msgBody) {
-	const firstWith = (key) => (files.find((item) => item[key]) || {})[key] || '';
-	const sourcesDir = firstWith('sources');
-	const attachDir = firstWith('attachments');
-	const paths = files.map((item) => `- ${item.path}`).join('\n');
-	const note = `[File đính kèm để ĐỌC (đường dẫn):\n${paths}\nMặc định: chỉ đọc file rồi trả lời, KHÔNG tự lưu đi đâu.\nCHỈ khi user yêu cầu rõ (vd "lưu vào source", "ingest", "ghi vào second brain") thì mới: chuyển thành .md (ảnh thì đọc hiểu + mô tả) lưu vào Sources="${sourcesDir}" (ảnh gốc chuyển vào Attachments="${attachDir}"), kèm frontmatter source.]`;
-	const tail = msgBody || 'Hãy đọc (các) file trên và phản hồi / tóm tắt nội dung chính.';
-	return `${note}\n\n${tail}`;
-}
-// Wraps the message OUTSIDE with UI context (page, selection, interrupted
-// sentence) and then the pinned file. chuNguoiGo can undo this order in reverse,
-// so the bubble still shows only the user's own text.
-function wrapContext(outgoing, spoken) {
-	try {
-		const uiContext = window.NaotaUiContext
-			? window.NaotaUiContext.build({
-					page: pageContext(),
-					selection: selectionContext(),
-					interruptedAt: cutSpeechText,
-					voice: spoken,
-				})
-			: '';
-		if (uiContext) outgoing = `${uiContext}\n\n${outgoing}`;
-	} catch (err) {}
-	cutSpeechText = '';
-	if (pinnedDoc) {
-		const pinHeader = `[FILE ĐANG MỞ trong trình sửa của Naota: ${pinnedDoc.abs}\n`;
-		const pinRule = `Đây là file người dùng ĐANG LÀM VIỆC TRÊN ĐÓ - coi như đầu vào của cuộc trò chuyện này. Đọc nó trước khi trả lời. Khi được yêu cầu sửa/viết thêm/dọn lại mà không nói rõ file nào thì ghi thẳng vào chính file này.]`;
-		outgoing = `${pinHeader}${pinRule}\n\n${outgoing}`;
-	}
-	return outgoing;
-}
-// The open page and the highlighted text, for the UI CONTEXT block. A selection
-// inside the chat input is ignored, since that is text being typed, not what the
-// user is looking at.
-function pageContext() {
-	try {
-		return (window.Alpine && Alpine.store('nav') && Alpine.store('nav').active) || '';
-	} catch (err) {
-		return '';
-	}
-}
-function selectionContext() {
-	try {
-		const selection = window.getSelection ? window.getSelection() : null;
-		if (!selection || selection.isCollapsed) return '';
-		const graphNode =
-			selection.anchorNode &&
-			(selection.anchorNode.nodeType === 1
-				? selection.anchorNode
-				: selection.anchorNode.parentElement);
-		if (graphNode && graphNode.closest && graphNode.closest('#chatInput, .chat-input, .tin-nguoi2'))
-			return '';
-		return String(selection.toString() || '').trim();
-	} catch (err) {
-		return '';
-	}
-}
-// The choice chips (chat-ask.js) submit their answer here: clicking a chip is
-// the same as typing that label by hand.
-window.NaotaSend = sendMessage;
-// Bridge for chat-lenh.js (system "/" commands). Exposes only what the commands
-// need and no internal state: post a note to the chat, read the open
-// session/brain, send a message, read the user's latest typed text, and strip
-// context blocks from user messages when exporting a conversation.
-window.NaotaChatApi = {
-	note: addCommandReply,
-	sid: () => activeSid,
-	brain() {
-		return currentBrainPath();
-	},
-	send: sendMessage,
-	lastUserText: latestUserText,
-	dangChay: (chatId) => !!(chatId && turns[chatId] && turns[chatId].running),
-	sach: chuNguoiGo,
-};
-// Lets an outside module (ui-actions.js, workspace.js) send a raw control frame to the
-// server; true means sent. Also reports whether the dashboard socket is up, so
-// pages waiting for pushed events (the inbox) can fall back to polling.
-window.NaotaWsOpen = function () {
-	return !!chatSocket && chatSocket.readyState === WebSocket.OPEN;
-};
-window.NaotaWsSend = function (frame) {
-	if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) return false;
-	try {
-		chatSocket.send(JSON.stringify(frame));
-		return true;
-	} catch (err) {
-		return false;
-	}
-};
-
-// The card under a "plan ran out" bubble (resume-card.js), made on first use. It says when the
-// question is asked again and carries the "continue by itself" box and the ask-again button.
-let resumeCardApi = null;
-function resumeCard() {
-	if (!resumeCardApi && window.NaotaResumeCard) {
-		resumeCardApi = window.NaotaResumeCard.create({
-			send: (frame) => window.NaotaWsSend(frame),
-			lastBubble: () => {
-				const replies = chatArea.querySelectorAll('.msg.msg-naota');
-				const last = replies[replies.length - 1];
-				return last ? last.querySelector('.bubble') || last : null;
-			},
-			currentChat: () => activeSid || '',
-		});
-	}
-	return resumeCardApi;
-}
-
-// == Save / restore session ==
-function saveSession() {
-	try {
-		localStorage.setItem(
-			LAST_SESSION_KEY,
-			JSON.stringify({
-				convo: chatLog.slice(-200),
-				sessionId: activeSid,
-				// The brain of the open session. Images in messages use RELATIVE paths, so the
-				// root brain must be known; without it, an F5 followed by a brain switch points
-				// old images at the wrong place and they 404.
-				brain: typeof currentBrainPath === 'function' ? currentBrainPath() : '',
-				// Cursor for older messages, so scrolling up to read more still works after F5.
-				// Saved ONLY if convo was not trimmed by the slice(-200) above: once trimmed,
-				// the cursor points at a message no longer in view, and the next load would
-				// leave an invisible gap mid-conversation.
-				tinCu: oldestMsgEl && chatLog.length <= 200 ? oldestMsgEl : null,
-				savedAt: Date.now(),
-			}),
-		);
-	} catch (err) {}
-}
-// Replace the text of the LAST user message with the interpreted sentence
-// (user_text event), both in the bubble and in convo so F5 stays correct. `raw`
-// is the recognizer's raw text: used ONLY to find the right bubble, never
-// displayed. Decision: no small "Máy nghe: ..." line underneath; the bubble
-// shows only the recognized sentence (the older version did show it).
-function updateUserMsg(txt, rawText) {
-	if (!txt || !txt.trim()) return;
-	const lastUserMsg = [...chatLog].reverse().find((msg) => msg.role === 'user');
-	if (rawText && (!lastUserMsg || lastUserMsg.text.trim() !== rawText.trim())) return;
-	const userNodes = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
-	const elem = userNodes[userNodes.length - 1];
-	if (elem) {
-		elem.dataset.text = txt;
-		const entry = elem.querySelector('.utext');
-		if (entry) entry.textContent = txt;
-	}
-	for (let idx = chatLog.length - 1; idx >= 0; idx--) {
-		if (chatLog[idx].role === 'user') {
-			chatLog[idx].text = txt;
-			break;
-		}
-	}
-	saveSession();
-}
-// Remove the LAST user bubble from the chat view and from convo (noise gate).
-// The server has already deleted it from the session store; this is the
-// browser-side copy, and without removing it the open screen would keep showing
-// the noise until an F5.
-function dropLastUserMsg(rawText) {
-	const lastUserMsg = [...chatLog].reverse().find((msg) => msg.role === 'user');
-	if (rawText && (!lastUserMsg || lastUserMsg.text.trim() !== rawText.trim())) return false;
-	const userNodes = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
-	const elem = userNodes[userNodes.length - 1];
-	if (elem && elem.parentNode) elem.parentNode.removeChild(elem);
-	for (let idx = chatLog.length - 1; idx >= 0; idx--) {
-		if (chatLog[idx].role === 'user') {
-			chatLog.splice(idx, 1);
-			break;
-		}
-	}
-	saveSession();
-	return true;
-}
-// A TRANSIENT note in the middle of the chat: appears and fades by itself, never
-// enters convo or localStorage, is not spoken, and is excluded from the next
-// turn's context. Used for decisions Naota just made that do not deserve a turn
-// in the conversation.
-const NOTE_SHOW_MS = 6000;
-function flashNote(txt) {
-	if (!txt) return;
-	const elm = document.createElement('div');
-	elm.className = 'msg tin-ghichu';
-	elm.textContent = txt;
-	appendToChat(elm);
-	stickToBottom();
-	setTimeout(() => {
-		if (elm.parentNode) elm.parentNode.removeChild(elm);
-	}, NOTE_SHOW_MS);
-}
-// A single quiet line where a turn switched to the next route ("Đang dùng
-// ChatGPT vì Claude hết lượt"). Unlike flashNote it persists, so the owner
-// can later see which route answered and why.
-function noteRouteSwitch(txt) {
-	if (!txt) return;
-	const elm = document.createElement('div');
-	elm.className = 'msg tin-ghichu msg-doiduong';
-	elm.textContent = txt;
-	appendToChat(elm);
-	stickToBottom();
-}
-function logTurn(speaker, txt, files, askBlock, steps) {
-	chatLog.push({
-		role: speaker,
-		text: txt || '',
-		atts: files || [],
-		ask: askBlock || null,
-		ts: Date.now(),
-		// The step trail is only stored when the turn actually called tools; direct
-		// answers lack this field, so messages stored before this version are fine.
-		buoc: steps && window.NaotaSteps && window.NaotaSteps.tomTat(steps).hien ? steps : undefined,
-	});
-	if (speaker === 'user') bindOwnerRecord(chatLog[chatLog.length - 1]);
-	if (chatLog.length > 200) chatLog = chatLog.slice(-200);
-	saveSession();
-}
-// The owner's bubble was drawn just before its record was kept: tie the two together, so an
-// assistant's reaction to the message lands in the stored copy as well.
-function bindOwnerRecord(record) {
-	const drawn = chatArea.querySelectorAll('.tin-nguoi2:not(.tin-nhap-giong)');
-	const last = drawn[drawn.length - 1];
-	if (last && !last._jr) chatReactions.register(last, record, { fresh: true });
-}
-// The bubble a turn just finished. Its message id comes with the turn_saved packet, before or
-// after it (chat-reactions.js pairs them). A turn that answered twice may already have the id
-// while its second record does not.
-function awaitMessageId(chatId, elm, record) {
-	if (!elm) return;
-	if (record && record.mid == null && elm.dataset.mid) {
-		record.mid = Number(elm.dataset.mid) || elm.dataset.mid;
-		record.sha = (elm._jr && elm._jr.entry.sha) || '';
-		saveSession();
-	}
-	chatReactions.bubbleDone(chatId, elm, record);
-}
-function reloadSession() {
-	let str = null;
-	try {
-		str = JSON.parse(localStorage.getItem(LAST_SESSION_KEY) || 'null');
-	} catch (err) {}
-	if (!str) return;
-	chatLog = Array.isArray(str.convo) ? str.convo : [];
-	activeSid = str.sessionId || null;
-	// brains-ui loads brains from the server AFTER this restore step. If the viewed
-	// chat's brain option is not in the dropdown yet, graphSource is temporarily
-	// "brain"; the change event when the option appears is startup completing, not a
-	// user switching brains. Remember the restored chat's real brain so the handler
-	// neither wipes the chat view nor overwrites localStorage with an empty session.
-	if (activeSid && str.brain) prevBrainPath = str.brain;
-	// Rebuild the conversation bubbles.
-	buildingBatch = true;
-	// Each stored message is drawn separately (drawSafely), so one failure no longer
-	// halts the whole restore.
-	try {
-		// chatFollow.edit: nothing scrolls while the chat is built, only once at the end.
-		chatFollow.edit(() => chatLog.forEach((run, idx) =>
-			drawSafely(
-				() => {
-					// t.ts is missing on messages saved before this version -> pass 0 to hide the
-					// time rather than show the F5 time.
-					if (run.role === 'user') {
-						if (run.goalRound && window.NaotaLenh && window.NaotaLenh.vongHtml) {
-							addGoalRound(run.goalRound, false);
-							return;
-						}
-						const userEl = appendUserMessage(run.text, run.atts || [], run.ts || 0);
-						chatReactions.register(userEl, run);
-						return;
-					}
-					// t.brain is missing on messages saved before this version -> fall back to the
-					// session's brain, then the selected brain. If neither exists, behavior is
-					// unchanged and nothing extra breaks.
-					if (run.buoc && window.NaotaSteps && window.NaotaSteps.tomTat(run.buoc).hien)
-						appendToChat(window.NaotaSteps.ve(null, run.buoc, false));
-					const elm = addAssistantMessage(run.text, run.ts || 0, run.brain || str.brain);
-					// Messages that have an id (from history or a turn_saved packet) get their
-					// reaction button back. The local copy may be out of date or lack ids, so
-					// chat-reactions.js asks the server once the whole chat is drawn.
-					try {
-						chatReactions.register(elm, run, { saved: !elm.classList.contains('tin-nho') });
-					} catch (err) {}
-					if (run.pinned && run.mid != null) setPinned(elm, true);
-					// Chips come back only on the LAST message: any later message means the question
-					// was already answered.
-					if (run.ask) window.NaotaAsk.render(elm, run.ask, idx === chatLog.length - 1);
-				},
-				{
-					role: run.role === 'user' ? 'user' : 'assistant',
-					content: run.text,
-					ts: (run.ts || 0) / 1000,
-					id: run.mid,
-					content_sha: run.sha,
-				},
-				run.brain || str.brain,
-			),
-		));
-	} finally {
-		buildingBatch = false;
-	}
-	if (chatLog.length) stickToBottom(true);
-	// The older-message cursor survives F5 -> scrolling up still loads more without
-	// reopening the conversation from the list.
-	oldestMsgEl = str.tinCu && activeSid ? { ...str.tinCu, sid: activeSid, dangTai: false } : null;
-	showOlderPrompt();
-	// hello usually arrives AFTER this step; if it came first (fast connection), the
-	// card of a kept question is drawn here.
-	try {
-		const card = resumeCard();
-		if (card && activeSid) card.opened(activeSid);
-	} catch (err) {}
-	announceSessions(); // History panel highlights the viewed session, not none
-	syncBusyUi();
-}
-
-// -- Load older messages gradually -- Building every bubble of a conversation
-// with hundreds of turns at once stalled each open for seconds, and the view
-// often stopped halfway instead of landing on the latest reply (images loading
-// later pushed the height). So opening a chat pulls only the last MSGS_PER_PAGE
-// messages; scrolling up to the trigger fetches the next older chunk.
-const MSGS_PER_PAGE = 30;
-// {sid, brain, ts, id, con, dangTai}: ts/id point at the OLDEST message
-// currently shown.
-let oldestMsgEl = null;
-let olderPrompt = null,
-	newMsgObserver = null;
-
-// -- A single bad message must not truncate a chat -- A customer saw a stale
-// last message on desktop for a week while the phone showed newer ones, and one
-// 193-message chat would not open at all. Rendering ran every message inside one
-// try/catch that swallowed errors, so a message the renderer choked on halted
-// drawing there, leaving the screen on an older message with nothing logged. Now
-// each message renders independently; a failing one is shown as plain text and
-// reported to the Health page.
-function reportClientError(place, failure) {
-	try {
-		if (window.NaotaLoiMayKhach && window.NaotaLoiMayKhach.report)
-			window.NaotaLoiMayKhach.report(place, failure);
-	} catch (err) {}
-	try {
-		console.error('[naota] ' + place, failure);
-	} catch (err) {}
-}
-// Renders a stored message as plain text: no markdown, no cards, hidden blocks
-// stripped. Returns its convo entry.
-function drawPlainMsg(msg, brainPath) {
-	if (!msg || (msg.role !== 'user' && msg.role !== 'assistant')) return null;
-	const timeMs = msg.ts ? Math.round(msg.ts * 1000) : 0;
-	const rawText = String(msg.content || '');
-	let txt = rawText;
-	try {
-		txt = (msg.role === 'user' ? chuNguoiGo(rawText) : rawText)
-			.replace(/<!--[\s\S]*?-->/g, '')
-			.trim();
-	} catch (err) {}
-	const elem = document.createElement('div');
-	elem.className = 'msg ' + (msg.role === 'user' ? 'tin-nguoi2' : 'msg-naota') + ' tin-plain';
-	if (msg.role === 'user') elem.dataset.text = txt;
-	const bubbleEl = document.createElement('div');
-	bubbleEl.className = 'bubble';
-	bubbleEl.textContent = txt;
-	elem.appendChild(bubbleEl);
-	appendToChat(elem);
-	return msg.role === 'user'
-		? { role: 'user', text: txt, atts: [], ts: timeMs }
-		: {
-				role: 'naota',
-				text: txt,
-				atts: [],
-				ts: timeMs,
-				brain: brainPath,
-				mid: msg.id,
-				sha: msg.content_sha || '',
-			};
-}
-// Renders one stored message via `draw`; on an exception it reports and falls
-// back to plain text, unless the bubble already appeared and only something
-// added after it failed.
-function drawSafely(drawFn, msg, brainPath) {
-	const countBefore = chatArea.querySelectorAll('.msg').length;
-	try {
-		return drawFn();
-	} catch (err) {
-		reportClientError('chat.message', err);
-		if (chatArea.querySelectorAll('.msg').length > countBefore) return null;
-		try {
-			return drawPlainMsg(msg, brainPath);
-		} catch (err2) {
-			return null;
-		}
-	}
-}
-
-// Renders ONE stored message and returns its convo entry (null if skipped). Used
-// both when opening a chat and when loading older pages. convo is persisted for
-// the next F5, so it receives the CLEAN text, never the version containing
-// hidden blocks.
-function drawStoredMsg(msg, ownerBrain) {
-	const timeMs = msg.ts ? Math.round(msg.ts * 1000) : 0; // server stores epoch seconds (sessions.py)
-	if (msg.role === 'user') {
-		// The server keeps only the sent TEXT (with its context block), not a separate
-		// attachment list. Recover attachments from that block; otherwise reopening a
-		// conversation drops images and files from the bubble, and the user cannot see
-		// what they sent (a bug that occurred).
-		const cleanText = chuNguoiGo(msg.content || '');
-		const previousRounds =
-			window.NaotaLenh && window.NaotaLenh.docVong
-				? window.NaotaLenh.docVong(msg.content || '')
-				: null;
-		if (previousRounds) {
-			addGoalRound(previousRounds, false);
-			return { role: 'user', text: cleanText, atts: [], ts: timeMs, goalRound: previousRounds };
-		}
-		const parsedAtts = readAttachments(msg.content || '');
-		// The Naota Gate sender ("from ChatGPT") is parsed from the stored text, which
-		// still includes its block.
-		const elm = appendUserMessage(cleanText, parsedAtts, timeMs, gateSource(msg.content || ''));
-		addTimestamp(elm, msg);
-		if (
-			msg.voice_metadata &&
-			msg.voice_metadata.response_policy === 'ack_only' &&
-			!msg.voice_metadata.answer_requested
-		)
-			drawVoiceReceipt(elm, { ...msg.voice_metadata, session_id: activeSid });
-		// Emoji the chat's assistant placed on this message (read-only chips beneath the
-		// bubble).
-		const agentReacts = (msg.agent_reactions || []).length ? msg.agent_reactions : null;
-		const record = {
-			role: 'user',
-			text: cleanText,
-			atts: parsedAtts,
-			ts: timeMs,
-			voice_metadata: msg.voice_metadata,
-			mid: msg.id,
-			agentReactions: agentReacts || undefined,
-		};
-		try {
-			chatReactions.register(elm, record, { fresh: true });
-		} catch (err) {}
-		return record;
-	}
-	// ownerBrain is the chat's own brain, so images in a chat belonging to another
-	// brain still resolve; it is kept in convo as well.
-	if (msg.role === 'assistant') {
-		const elm = addAssistantMessage(msg.content || '', timeMs, ownerBrain);
-		addTimestamp(elm, msg);
-		// Message id, content_sha and reactions travel with both the bubble and convo,
-		// so reacting works and survives F5.
-		const record = {
-			role: 'naota',
-			text: msg.content || '',
-			atts: [],
-			ts: timeMs,
-			brain: ownerBrain,
-			mid: msg.id,
-			sha: msg.content_sha || '',
-			reaction: msg.reaction || null,
-		};
-		record.pinned = !!msg.pinned; // pinned into the chat contents (marks rail)
-		try {
-			chatReactions.register(elm, record, {
-				fresh: true,
-				saved: !elm.classList.contains('tin-nho'),
-			});
-		} catch (err) {}
-		if (msg.pinned) setPinned(elm, true);
-		return record;
-	}
-	return null;
-}
-
-// Stored time (epoch seconds) on a rendered message: a history search hit opens
-// the chat at that point (chat-search-jump.js).
-function addTimestamp(elm, msg) {
-	if (elm && msg.ts) elm.dataset.ts = String(msg.ts);
-}
-
-// The FIRST bubble in the view. Reverse insertion must anchor to it, not to
-// firstChild: the top of the view holds pre-placed fixtures (the outline, the pin bar) that
-// would count as first, and inserting ahead pushes them out of place. With no
-// messages it returns null and appendToChat falls back to inserting before
-// #moiTinNut.
-function chatTop() {
-	return chatArea.querySelector('.msg');
-}
-
-function removeOlderPrompt() {
-	if (newMsgObserver) {
-		try {
-			newMsgObserver.disconnect();
-		} catch (err) {}
-		newMsgObserver = null;
-	}
-	if (olderPrompt && olderPrompt.parentNode) olderPrompt.parentNode.removeChild(olderPrompt);
-	olderPrompt = null;
-}
-
-// The trigger sits at the TOP of the view, serving both as the observation point
-// for auto-loading and as a manual button. Inserted only when older messages
-// DEFINITELY exist: `.transcript:empty::after` is the "Nói hoặc gõ để bắt đầu"
-// prompt, and a permanent child node would silently hide it (the same trap noted
-// for #moiTinNut).
-function showOlderPrompt() {
-	removeOlderPrompt();
-	if (!oldestMsgEl || !oldestMsgEl.con) return;
-	const obj = document.createElement('div');
-	obj.className = 'cu-seed';
-	obj.innerHTML = `<button type="button" class="cu-nut">${escapeHtml(window.t('app.older_load'))}</button>`;
-	obj.querySelector('.cu-nut').onclick = () => loadEarlierMsgs();
-	chatArea.insertBefore(obj, chatTop());
-	olderPrompt = obj;
-	if (typeof IntersectionObserver !== 'function') return; // without it, the manual button still works
-	newMsgObserver = new IntersectionObserver(
-		(levels) => {
-			if (levels.some((msg) => msg.isIntersecting)) loadEarlierMsgs();
-		},
-		{ root: chatArea, rootMargin: '240px 0px 0px 0px' },
-	);
-	newMsgObserver.observe(obj);
-}
-
-async function loadEarlierMsgs() {
-	const snap = oldestMsgEl;
-	if (!snap || !snap.con || snap.dangTai) return;
-	snap.dangTai = true;
-	const olderBtn = olderPrompt && olderPrompt.querySelector('.cu-nut');
-	if (olderBtn) {
-		olderBtn.disabled = true;
-		olderBtn.textContent = window.t('app.older_loading');
-	}
-	try {
-		const entry =
-			`/sessions/${encodeURIComponent(snap.sid)}/messages?limit=${MSGS_PER_PAGE}&tools=0` +
-			`&before_ts=${encodeURIComponent(snap.ts)}&before_id=${encodeURIComponent(snap.id)}`;
-		const obj = await (await fetch(entry)).json();
-		// If the session changed meanwhile, this chunk belongs to another chat: discard
-		// it rather than inserting it wrongly.
-		if (!oldestMsgEl || oldestMsgEl !== snap || snap.sid !== activeSid || !obj || obj.error) return;
-		const list = obj.messages || [];
-		if (!list.length) {
-			snap.con = false;
-			removeOlderPrompt();
-			return;
-		}
-		insertingOlder = true;
-		olderAnchor = olderPrompt ? olderPrompt.nextSibling : chatTop();
-		const added = [];
-		// chatFollow.edit keeps the message being read where it is on screen, so everything
-		// that changes the height above it happens inside.
-		chatFollow.edit(() => {
-			outsideAlpine(() =>
-				list.forEach((msg) => {
-					const run = drawSafely(() => drawStoredMsg(msg, snap.brain), msg, snap.brain);
-					if (run) added.push(run);
-				}),
-			);
-			olderAnchor = null;
-			insertingOlder = false;
-			chatLog = added.concat(chatLog);
-			snap.ts = list[0].ts;
-			snap.id = list[0].id;
-			snap.con = !!obj.has_more;
-			// Rebuild the trigger (or remove it when nothing is left) instead of reusing it:
-			// IntersectionObserver does NOT fire again while a node stays continuously
-			// visible, so a chunk shorter than the view would get stuck and further
-			// scrolling would load nothing. A fresh observe() always yields an initial
-			// callback.
-			showOlderPrompt();
-		});
-		saveSession();
-	} catch (err) {
-		if (olderBtn) {
-			olderBtn.disabled = false;
-			olderBtn.textContent = window.t('app.older_load');
-		}
-	} finally {
-		snap.dangTai = false;
-		insertingOlder = false;
-		olderAnchor = null;
-	}
-}
-
-// == Chat sessions stored in the DB (History panel, called by sessions-ui.js
-// through window.NaotaSessions) ==
-let openCounter = 0;
-
-// -- Cache of opened sessions -- Switching between chats used to always wait for
-// a network round trip (150-400ms through Cloudflare, 1-2 seconds when the
-// server was busy) before painting. Now the last chunk of a few recent chats
-// stays in memory: reopening paints from it IMMEDIATELY while asking the server
-// for a fresh copy, redrawing only if it differs (no flicker). Hovering or
-// touching a list item also fetches ahead (warmSession), so even the FIRST
-// open is often ready. It holds 50 chats, persists in this browser across
-// reloads (chat-cache.js), and has no 5-minute expiry. The copy only ever serves
-// the first paint: the server is always asked and the chat redrawn when its
-// answer differs, so stale data cannot stick.
-const SESSION_CACHE_LIMIT = 50;
-const SESSION_CACHE_AGE = 7 * 24 * 3600 * 1000;
-const PREFETCH_FRESH_MS = 15 * 1000; // a prefetch this fresh is reused without asking again
-const WARM_LIMIT = 8; // chats the history list prewarms once the page is idle
-const WARM_FRESH_FOR = 10 * 60 * 1000; // ...unless a copy at least this fresh is already kept
-const sessionCache = new Map(); // id -> { sess, at }
-const sessionLoads = new Map(); // id -> Promise<sess> (dedupes concurrent requests)
-let openedSnapshot = null; // { id, len }: convo length at open, to detect changes on leave
-const OPEN_SLOW_MS = 8000; // slower answers than this get a notice line
-let openNoticeEl = null; // that notice line while visible (showOpenNoticeLine)
-// Copies saved by earlier visits, read once at startup (oldest first so the
-// newest end up last in LRU order). loadSession only waits on this read
-// while racing the server's reply.
-let keptChatsPromise = null;
-try {
-	if (window.NaotaChatCache)
-		keptChatsPromise = window.NaotaChatCache.all()
-			.then((list) => {
-				for (let idx = Math.min(list.length, SESSION_CACHE_LIMIT) - 1; idx >= 0; idx--) {
-					if (!sessionCache.has(list[idx].id))
-						sessionCache.set(list[idx].id, { sess: list[idx].sess, at: list[idx].at });
-				}
-			})
-			.catch(ignoreError)
-			.finally(() => {
-				keptChatsPromise = null;
-			});
-} catch (err) {}
-
-// tools=0: the chat view never displays stored tool calls, and they can make up
-// most of the payload (see sessions_get).
-function sessionUrl(sessId) {
-	return `/sessions/${encodeURIComponent(sessId)}?limit=${MSGS_PER_PAGE}&tools=0`;
-}
-function writeSessionCache(sessId, session) {
-	if (!sessId || !session || session.error) return;
-	const stamp = Date.now();
-	sessionCache.delete(sessId);
-	sessionCache.set(sessId, { sess: session, at: stamp });
-	while (sessionCache.size > SESSION_CACHE_LIMIT)
-		sessionCache.delete(sessionCache.keys().next().value);
-	try {
-		if (window.NaotaChatCache) window.NaotaChatCache.put(sessId, session, stamp);
-	} catch (err) {}
-}
-function readSessionCache(sessId) {
-	const ev = sessionCache.get(sessId);
-	if (!ev) return null;
-	if (Date.now() - ev.at > SESSION_CACHE_AGE) {
-		sessionCache.delete(sessId);
-		return null;
-	}
-	return ev;
-}
-// Fingerprint of a message chunk: if equal, the new copy changes nothing on
-// screen, so skip the redraw.
-function sessionFingerprint(session) {
-	const list = (session && session.messages) || [];
-	return [session && session.brain, session && session.has_more ? 1 : 0, list.length]
-		.concat(
-			list.map(
-				(msg) =>
-					`${msg.id}:${msg.content_sha || (msg.content || '').length}:${msg.reaction ? JSON.stringify(msg.reaction) : ''}:${msg.pinned ? 1 : 0}` +
-					`:${msg.agent_reactions ? JSON.stringify(msg.agent_reactions) : ''}`,
-			),
-		)
-		.join('|');
-}
-function fetchSession(sessId) {
-	// A load still pending after STALE_AFTER is not reused. Retry on the Partners page
-	// used to attach to the very request that was hanging, so it hung as well; now
-	// it queries the server again (the old request still fills the cache if it ever
-	// returns).
-	const STALE_AFTER = 10 * 1000;
-	const current = sessionLoads.get(sessId);
-	if (current && Date.now() - (current.at || 0) < STALE_AFTER) return current;
-	const prog = fetch(sessionUrl(sessId))
-		.then((resp2) => resp2.json())
-		.then((session) => {
-			if (session && !session.error) writeSessionCache(sessId, session);
-			return session;
-		})
-		.finally(() => {
-			if (sessionLoads.get(sessId) === prog) sessionLoads.delete(sessId);
-		});
-	prog.at = Date.now();
-	sessionLoads.set(sessId, prog);
-	return prog;
-}
-// Prefetch one chat (on hover or touch of a list item). Paints nothing, only
-// warms the cache.
-function warmSession(sessId) {
-	if (!sessId || sessId === activeSid) return;
-	const ev = sessionCache.get(sessId);
-	if (ev && Date.now() - ev.at < PREFETCH_FRESH_MS) return;
-	fetchSession(sessId).catch(ignoreError);
-}
-// Phones lack hover: once the history list is rendered and the page is idle,
-// warm its first chats one by one. Skipped on a data-saver connection; a chat
-// with a recent enough copy is not requested again.
-let warmingUp = false;
-function prefetchMany(idList) {
-	if (warmingUp || !Array.isArray(idList)) return;
-	try {
-		if (navigator.connection && navigator.connection.saveData) return;
-	} catch (err) {}
-	const nowTs = Date.now();
-	const toFetch = idList
-		.filter((sessId) => {
-			const ev = sessId && sessionCache.get(sessId);
-			return (
-				sessId &&
-				sessId !== activeSid &&
-				!sessionLoads.has(sessId) &&
-				!(ev && nowTs - ev.at < WARM_FRESH_FOR)
-			);
-		})
-		.slice(0, WARM_LIMIT);
-	if (!toFetch.length) return;
-	warmingUp = true;
-	const onIdle = (callback) =>
-		typeof requestIdleCallback === 'function'
-			? requestIdleCallback(callback, { timeout: 2000 })
-			: setTimeout(callback, 400);
-	const step = () => {
-		const sessId = toFetch.shift();
-		if (!sessId) {
-			warmingUp = false;
-			return;
-		}
-		onIdle(() => {
-			fetchSession(sessId).catch(ignoreError).finally(step);
-		});
-	};
-	step();
-}
-// Leaving a chat that gained messages (sent by us or answered by Naota) leaves
-// the cached copy stale. Request the new copy immediately rather than discarding
-// the old one: discarding is why returning to the chat being taught always
-// waited on the server, while now the copy is usually fresh before the owner
-// comes back.
-function forgetSessionIfChanged() {
-	if (openedSnapshot && openedSnapshot.id === activeSid && chatLog.length !== openedSnapshot.len) {
-		fetchSession(openedSnapshot.id).catch(ignoreError);
-	}
-}
-
-async function loadSession(sessId, isCurrent, options) {
-	// A call survives a chat switch (see callSessionId); it ends only via the Hang up
-	// button, the mascot, Esc or a brain change. With no call running, this simply
-	// cancels capture like before.
-	if (talkMode) dropOldSessionWork();
-	else stopHandsFree();
-	const token = ++openCounter;
-	clearOpenNotice();
-	forgetSessionIfChanged();
-	const stillValid = () => token === openCounter && (!isCurrent || isCurrent());
-	// Speed: a chat the caller just made (Partners page, New conversation) holds no
-	// messages yet, so fetching them cost a pointless back-to-back round trip. Paint
-	// it blank immediately.
-	if (options && options.empty) {
-		const emptySess = { messages: [], has_more: false, brain: currentBrainPath() };
-		writeSessionCache(sessId, emptySess);
-		repaintSession(sessId, emptySess, token, false);
-		return;
-	}
-	// Stage 2: from the second switch onward, every read a chat switch triggers
-	// (messages, model bar, jobs strip, coding and GitHub chips) goes out as one
-	// batch (fetch-gop.js visit).
-	try {
-		if (window.NaotaFetchGop && window.NaotaFetchGop.visit)
-			window.NaotaFetchGop.visit('chat', { sid: sessId });
-	} catch (err) {}
-	// A cached copy exists: paint it now, then diff against the fresh one.
-	let cachedSess = readSessionCache(sessId);
-	const freshLoad = fetchSession(sessId); // always query the server, cache or not
-	if (!cachedSess && keptChatsPromise) {
-		// Right after a reload the cached copies may still be loading from IndexedDB, so
-		// use whichever settles first.
-		await Promise.race([keptChatsPromise, freshLoad.catch(ignoreError)]);
-		if (!stillValid()) return;
-		cachedSess = readSessionCache(sessId);
-	}
-	let paintedText = '';
-	if (cachedSess) {
-		repaintSession(sessId, cachedSess.sess, token, false);
-		paintedText = sessionFingerprint(cachedSess.sess);
-	}
-	// A user found that a slow or failing server reply gave no feedback: the cached
-	// copy looked current and an uncached chat never opened. Now a late or failed
-	// reply puts a single line with a Retry button under the chat; a reply that
-	// arrives later still renders and clears it.
-	const slowTimer = setTimeout(() => {
-		if (stillValid()) showOpenNoticeLine(sessId, cachedSess ? 'stale' : 'slow');
-	}, OPEN_SLOW_MS);
-	try {
-		const session = await freshLoad;
-		if (!stillValid()) return;
-		if (!session || session.error) {
-			if (session && session.error === 'not found') {
-				sessionCache.delete(sessId);
-				try {
-					if (window.NaotaChatCache) window.NaotaChatCache.del(sessId);
-				} catch (err) {}
-			}
-			showOpenNoticeLine(sessId, cachedSess ? 'stale' : 'failed');
-			return;
-		}
-		clearOpenNotice();
-		// Fresh copy matches what is painted: leave the screen alone (no flicker, scroll
-		// position kept).
-		if (paintedText && paintedText === sessionFingerprint(session)) return;
-		// The user sent something while we waited (the convo grew): do not wipe the turn
-		// they are looking at.
-		if (
-			paintedText &&
-			openedSnapshot &&
-			openedSnapshot.id === sessId &&
-			chatLog.length !== openedSnapshot.len
-		)
-			return;
-		repaintSession(sessId, session, token, !!paintedText);
-	} catch (err) {
-		// Either fetch-gop.js gave up retrying on a dead network, or JSON came back as
-		// an HTML error page.
-		if (stillValid()) showOpenNoticeLine(sessId, cachedSess ? 'stale' : 'failed');
-	} finally {
-		clearTimeout(slowTimer);
-	}
-}
-
-// Notice shown when a chat cannot be refreshed (see loadSession). `kind`
-// values: "slow" = nothing painted yet for the chosen chat and the server is
-// lagging; "stale" = a browser-kept copy is shown without the latest messages;
-// "failed" = the chat could not load at all.
-function clearOpenNotice() {
-	if (openNoticeEl && openNoticeEl.parentNode) openNoticeEl.parentNode.removeChild(openNoticeEl);
-	openNoticeEl = null;
-}
-function showOpenNoticeLine(sessId, noticeKind) {
-	clearOpenNotice();
-	const elm = document.createElement('div');
-	elm.className = 'msg tin-ghichu tin-mo-notice';
-	elm.setAttribute('role', 'status');
-	const txt = document.createElement('span');
-	const noticeKeys = { slow: 'app.open_slow', stale: 'app.open_stale', failed: 'app.open_failed' };
-	txt.textContent = window.t(noticeKeys[noticeKind] || noticeKeys.failed);
-	const button = document.createElement('button');
-	button.type = 'button';
-	button.className = 'cu-nut';
-	button.textContent = window.t('app.open_retry');
-	button.onclick = () => {
-		clearOpenNotice();
-		sessionLoads.delete(sessId); // do not reuse the stuck read: fetch fresh
-		loadSession(sessId);
-	};
-	elm.appendChild(txt);
-	elm.appendChild(button);
-	appendToChat(elm);
-	stickToBottom();
-	openNoticeEl = elm;
-}
-
-// `isUpdate`: a second paint of the same chat because the fresh copy differs from
-// the cached one. Work tied to SWITCHING chats (announcing the list, clearing
-// the jobs strip) already ran on the first paint, so skip it here.
-function repaintSession(sessId, session, token, isUpdate) {
-	try {
-		try {
-			if (!isUpdate) hideSuggest();
-		} catch (err) {} // tests extract this function on its own
-		// The fresh copy may land when the owner has already scrolled up (or a search hit
-		// opened the chat at its message): then the view stays on what is being read.
-		const isReading = isUpdate && !chatFollow.isFollowing();
-		chatFollow.edit(() => rebuildChatView(sessId, session));
-		saveSession();
-		openedSnapshot = { id: sessId, len: chatLog.length };
-		if (!isReading) stickToBottom(true);
-		syncBusyUi();
-		if (isUpdate) return;
-		announceSessions('open');
-		// The jobs strip marks jobs belonging to this chat by chat_id, so a session
-		// switch makes it wrong instantly. Clear and refetch rather than leave the
-		// previous session's chips up for a few seconds.
-		try {
-			if (window.NaotaBackground) window.NaotaBackground.reset();
-		} catch (err) {}
-	} catch (err) {
-		// Errors are still caught (a single faulty extra must not crash the chat page),
-		// just no longer hidden.
-		try {
-			reportClientError('chat.open', err);
-		} catch (err2) {}
-	}
-}
-// The drawing half of repaintSession.
-function rebuildChatView(sessId, session) {
-	activeSid = sessId; // before drawing: every message is tied to the chat on screen
-	chatLog = [];
-	clearActivity();
-	removeOlderPrompt();
-	chatArea.innerHTML = '';
-	const list = session.messages || [];
-	buildingBatch = true;
-	try {
-		outsideAlpine(() =>
-			list.forEach((msg) => {
-				const run = drawSafely(
-					() => drawStoredMsg(msg, session.brain),
-					msg,
-					session.brain,
-				);
-				if (run) chatLog.push(run);
-			}),
-		);
-	} finally {
-		buildingBatch = false;
-	}
-	paintUnacked(sessId, list);
-	oldestMsgEl = list.length
-		? {
-				sid: sessId,
-				brain: session.brain,
-				ts: list[0].ts,
-				id: list[0].id,
-				con: !!session.has_more,
-				dangTai: false,
-			}
-		: null;
-	showOlderPrompt();
-	// a chat from another brain (via the bell, history or a link) labels its owner.
-	if (session.brain_ui && session.brain_ui !== graphSource.value)
-		drawBrainLabel(session.brain_name || '', session.brain_ui);
-	try {
-		if (window.NaotaInbox) window.NaotaInbox.docPhien(sessId);
-	} catch (err) {}
-	// This session is generating in the BACKGROUND: attach the LIVE bubble (with
-	// what has streamed so far) so the user keeps watching it.
-	const run = turns[sessId];
-	if (run && run.running) {
-		// returning to a chat whose turn has produced no text yet (thinking, running
-		// tools) used to show an empty answer bubble above the activity chip. Paint the
-		// steps so far, add a bubble only once text exists (the "stream" frame creates
-		// it with the first words), then the chip. Mirrors repaintRunningTurn.
-		if (run.buocEl) appendToChat(run.buocEl);
-		run.bubble = null;
-		if (run.text) {
-			run.bubble = makeStreamBubble();
-			run.bubble.dataset.md = run.text;
-			run.bubble.querySelector('.bubble').innerHTML = markdownToHtml(
-				run.text,
-				undefined,
-				run.bubble.dataset.anhV,
-			);
-		}
-		showActivity(
-			run.text
-				? Icons.msg('pen-line', window.t('app.act_writing'))
-				: window.t('app.act_thinking'),
-		);
-		applyActions(turnTaker.turnStart());
-	} else {
-		applyActions(turnTaker.turnDone()); // idle session: don't stay stuck on "thinking"
-	}
-	// A question of this chat is kept until the plan opens again: its card goes under
-	// the last NAOTA bubble.
-	try {
-		const card = resumeCard();
-		if (card) card.opened(sessId, { busy: !!(run && run.running) });
-	} catch (err) {}
-}
-// Reset the chat pane to a blank "new conversation" state; used by the + New
-// conversation button and on a BRAIN SWITCH (input is not focused, so a brain
-// switch does not pop the mobile keyboard).
-function clearChatView() {
-	// a blank chat view also keeps a call alive (the call stays in its own
-	// conversation, see callSessionId): leaving the Partners page opens one, which used
-	// to drop the call. A brain switch still hangs up, at its own call site.
-	if (talkMode) dropOldSessionWork();
-	else stopHandsFree();
-	forgetSessionIfChanged();
-	try {
-		hideSuggest();
-	} catch (err) {} // tests extract this function on its own
-	chatLog = [];
-	clearActivity(); // clear chip and timer before blanking the pane
-	oldestMsgEl = null;
-	removeOlderPrompt();
-	chatArea.innerHTML = '';
-	activeSid = null;
-	saveSession();
-	announceSessions();
-	syncBusyUi();
-	try {
-		if (window.NaotaBackground) window.NaotaBackground.reset();
-	} catch (err) {}
-}
-// Speed: empty the chat view the moment New conversation is clicked on the
-// Partners page, while the server creates the chat; previously the old chat
-// lingered until the new one returned, which felt laggy. Deliberately silent:
-// nothing is saved or announced, the following open handles both.
-function clearChat() {
-	openCounter++;
-	if (talkMode) dropOldSessionWork();
-	else stopHandsFree();
-	forgetSessionIfChanged();
-	try {
-		hideSuggest();
-	} catch (err) {} // tests extract this function on its own
-	chatLog = [];
-	clearActivity();
-	oldestMsgEl = null;
-	removeOlderPrompt();
-	chatArea.innerHTML = '';
-	activeSid = null;
-	syncBusyUi();
-}
-function startNewChat() {
-	openCounter++;
-	// Does NOT reset the server or touch running turns of other sessions; they keep
-	// going in the background and save themselves, reopen them from History. This
-	// only shows an empty pane for a new chat (the id is minted on send).
-	clearChatView();
-	try {
-		chatInput.focus();
-	} catch (err) {}
-}
-// older is for chat-search-jump.js. hold() is called right before the page
-// scrolls the owner to some message (a search hit, an outline mark, a pin), so
-// the chat stops following its end.
-window.NaotaSessions = {
-	open: loadSession,
-	new: startNewChat,
-	blank: clearChat,
-	brain() {
-		return currentBrainPath();
-	},
-	current: () => activeSid,
-	prefetch: warmSession,
-	prefetchMany: prefetchMany,
-	older: fetchOlderPage,
-	hold: () => chatFollow.release(),
-};
-// Tell other UI (the History sidebar in the chat workspace) that the session or
-// list changed. Speed: `reason` "open" means only the visible chat changed (a
-// switch) and no message was added, so listeners that count or list messages
-// (history list, unread and job counts) skip their network call.
-function announceSessions(why2) {
-	try {
-		const evt =
-			typeof CustomEvent === 'function'
-				? new CustomEvent('naota:sessions-changed', { detail: { reason: why2 || '' } })
-				: new Event('naota:sessions-changed');
-		window.dispatchEvent(evt);
-	} catch (err) {}
-}
-
-// What the owner typed last in the open chat ("/" commands read it).
-function latestUserText() {
-	const userEls = chatArea.querySelectorAll('.tin-nguoi2');
-	const elm = userEls.length ? userEls[userEls.length - 1] : null;
-	return elm ? elm.dataset.text || '' : '';
-}
-// A missing ts means "now"; restored messages pass their real ts, or 0 for ones
-// saved before timestamps existed (hides the time). The prefixes below mark
-// blocks the dashboard itself puts in front of a message before sending (pinned
-// file, attached paths, the "[SKILL: " block from chat-slash.js, "[CUSTOMER
-// CHAT:" for a "Talk to the agent" turn from inbox_agent_chat.py). They instruct
-// the model and are hidden from the bubble. test_dinh_kem_khong_roi.js reads this
-// list from the source to run readAttachments under node. The Naota Gate block stays LAST because GATE_BLOCK takes it from the
-// end.
-const CONTEXT_BLOCKS = [
-	'[FILE ĐANG MỞ trong trình sửa của Naota:',
-	'[File đính kèm',
-	'[NGỮ CẢNH GIAO DIỆN:',
-	'[SKILL: ',
-	'[CHẾ ĐỘ KẾ HOẠCH:',
-	'[MỤC TIÊU:',
-	'[CUSTOMER CHAT:',
-	'[GỬI QUA NAOTA GATE:',
-];
-// messages an external AI (ChatGPT, Claude...) posts via Naota Gate begin with
-// "[GỬI QUA NAOTA GATE: <name>. ...]" (server/chat_bridge.py). Like other blocks
-// it is removed; this recovers the name so the bubble can show the sender.
-const GATE_BLOCK = CONTEXT_BLOCKS[CONTEXT_BLOCKS.length - 1]; // Naota Gate block, last entry in the list
-function gateSource(txt) {
-	const run = String(txt == null ? '' : txt).replace(/^\s+/, '');
-	if (!run.startsWith(GATE_BLOCK + ' ')) return '';
-	const msg = /^([^.\]\n]{1,40})/.exec(run.slice(GATE_BLOCK.length + 1));
-	return msg ? msg[1].trim() : '';
-}
-
-// Recover exactly what the user typed by removing those blocks. Typing hands
-// clean text to `appendUserMessage`, but reopening a chat (F5, the list) builds
-// bubbles from the stored server text, which includes the blocks; the
-// pinned-file block is resent every turn, so without this long chats filled with
-// machine-only bubbles and identical rail marks. Stripping here, the single
-// entry point for user bubbles, also cleans `dataset.text` for its readers: the
-// marks rail, resend and edit-question (which used to resend the blocks plus a
-// new copy).
-function chuNguoiGo(txt) {
-	let str = String(txt == null ? '' : txt);
-	for (let pass2 = 0; pass2 < 4; pass2++) {
-		// pinned and attachment blocks may be nested
-		const run = str.replace(/^\s+/, '');
-		if (!CONTEXT_BLOCKS.some((keyName) => run.startsWith(keyName))) break;
-		const idx = run.indexOf(']\n\n');
-		if (idx < 0) break; // no closing marker: keep all, don't cut the question
-		str = run.slice(idx + 3);
-	}
-	return str;
-}
-// The reverse of chuNguoiGo: recover the ATTACHMENT LIST from the "[File đính
-// kèm ...]" block sendMessage put at the start of the message. The server stores
-// only the sent text, not attachments separately, so this is the only way a
-// reopened chat still shows images and file cards. Each "- <stage path>" line is
-// one file; the name is the last path segment (both "/" and "\" accepted since
-// the server may run Windows). Images point to /upload/raw?name=<name>, the same
-// URL /upload returned at upload time, so they reopen exactly as sent; once the
-// stage is cleaned they fall into the usual "can no longer be viewed" frame.
-const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
-function readAttachments(txt) {
-	const result2 = [];
-	let str = String(txt == null ? '' : txt);
-	for (let pass2 = 0; pass2 < 4; pass2++) {
-		const run = str.replace(/^\s+/, '');
-		if (!CONTEXT_BLOCKS.some((keyName) => run.startsWith(keyName))) break;
-		const idx = run.indexOf(']\n\n');
-		if (idx < 0) break;
-		const block = run.slice(0, idx);
-		if (block.startsWith('[File đính kèm')) {
-			block.split('\n').forEach((lineText) => {
-				const msg = /^- (.+)$/.exec(lineText.trim());
-				if (!msg) return;
-				const nameKey = msg[1].trim().split(/[\\/]/).pop();
-				if (!nameKey) return;
-				result2.push({
-					name: nameKey,
-					kind: IMAGE_EXT_RE.test(nameKey) ? 'image' : 'file',
-					url: '/upload/raw?name=' + encodeURIComponent(nameKey),
-				});
-			});
-		}
-		str = run.slice(idx + 3);
-	}
-	return result2;
-}
-window.NaotaChuNguoiGo = chuNguoiGo; // reused by console.js for chat previews
-
-// Attached images and files render INSIDE the user's bubble. They used to use
-// `URL.createObjectURL(file)`, a URL that lives only in the current tab and that
-// `dropAttachments()` revoked right after sending: the image broke immediately,
-// vanished on F5 (history kept only name and type) and could not be enlarged.
-// They now point at `/upload/raw`, the actual file in the server's temp stage
-// folder, so they survive a reload, and are wrapped in `a.nt-img-link` to share
-// the lightbox with all other images. Staging is a transit area cleared after a
-// few days; a 404 image must not stay a broken box, `patchBrokenImages` turns it into a
-// frame that says plainly it is gone.
-function attachmentsMarkup(attList) {
-	if (!attList || !attList.length) return '';
-	return (
-		`<div class="tin-dinh">` +
-		attList
-			.map((item) => {
-				const link = item.url || item.preview || '';
-				if (item.kind === 'image' && link) {
-					const escapedUrl = escapeHtml(link),
-						viewedTurn = escapeHtml(item.name || '');
-					return (
-						`<a class="nt-img-link kem-anh" href="${escapedUrl}" data-img-ten="${viewedTurn}"` +
-						` target="_blank" rel="noopener" data-i18n-title="chat.att_zoom"` +
-						` title="${escapeHtml(t('chat.att_zoom'))}">` +
-						`<img src="${escapedUrl}" alt="${viewedTurn}" loading="lazy"></a>`
-					);
-				}
-				// An image with no URL at all (old message from an earlier build, only name and
-				// type): say it can't be viewed again rather than pretending it is a normal
-				// attachment.
-				if (item.kind === 'image') return isImageExpired(item.name);
-				return `<span class="tep2-nhan">${ic('file-text')} ${escapeHtml(item.name || '')}</span>`;
-			})
-			.join('') +
-		`</div>`
-	);
-}
-// `data-i18n*` goes ALONGSIDE the already translated text, not in place of it:
-// the dictionary is fetched, so a message rebuilt on F5 may paint BEFORE it
-// arrives, and `t()` then returns the bare key. With this attribute, the
-// `applyDom()` pass that runs when the dictionary lands fixes it.
-function isImageExpired(nameKey) {
-	return (
-		`<span class="kem-mat3" data-i18n-title="chat.att_gone_hint"` +
-		` title="${escapeHtml(t('chat.att_gone_hint'))}">` +
-		`${ic('image')}<span class="kem-mat3-ten2">${escapeHtml(nameKey || '')}</span>` +
-		`<span class="kem-mat3-ghi" data-i18n="chat.att_gone">` +
-		`${escapeHtml(t('chat.att_gone'))}</span></span>`
-	);
-}
-// The temp file was cleaned, so the image 404s. Swap the <img> for a "can no
-// longer be viewed" frame instead of letting the browser draw a broken image box
-// (users read that as "the app is broken", not "expired").
-function patchBrokenImages(rootEl) {
-	if (!rootEl) return;
-	rootEl.querySelectorAll('.tin-dinh img').forEach((imgEl) => {
-		imgEl.addEventListener(
-			'error',
-			() => {
-				const linkEl = imgEl.closest('a.kem-anh') || imgEl;
-				const nameKey = imgEl.getAttribute('alt') || '';
-				const tempEl = document.createElement('span');
-				tempEl.innerHTML = isImageExpired(nameKey);
-				if (linkEl.parentNode) linkEl.replaceWith(tempEl.firstElementChild || tempEl);
-			},
-			{ once: true },
-		);
-	});
-}
-
-function appendUserMessage(txt, attList, timeMs, sourceVia) {
-	const source = sourceVia || gateSource(txt);
-	txt = chuNguoiGo(txt);
-	const elem = document.createElement('div');
-	elem.className = 'msg tin-nguoi2';
-	elem.dataset.text = txt || ''; // keep the original text so rewind is exact
-	const attMarkup = attachmentsMarkup(attList);
-	// The quoted passage, the words, and "Xem tiếp" on a long message (message-actions.js)
-	const textMarkup = txt ? window.NaotaMessageActions.html.userBody(txt) : '';
-	const sourceLabel = source
-		? `<div class="tin-via">${escapeHtml(window.t('chat.via_gate', { src: source }))}</div>`
-		: '';
-	elem.innerHTML =
-		`${sourceLabel}<div class="bubble">${textMarkup}${attMarkup}</div>` +
-		window.NaotaMessageActions.html.actionRow({
-			mine: true,
-			text: txt,
-			ts: timeMs === undefined ? Date.now() : timeMs,
-		});
-	if (source) elem.classList.add('msg-gate');
-	patchBrokenImages(elem);
-	appendToChat(elem);
-	stickToBottom(true);
-	return elem; // callers add to it (emoji chips, voice receipt)
-}
-// sending more while Naota works. The message is saved and shown right away; a
-// small status line tracks what the server reports: read by the running turn, or
-// queued to run right after it.
-let addonCounter = 0;
-const addonStatusEls = {}; // client_id or "s<steer_id>" -> its status line
-// `goal`: a /goal is running in this chat, so the message attaches to it (the
-// server never runs it as a separate turn).
-function sendAddon(note, files, goalInfo) {
-	const chatId = activeSid;
-	const fileAtts = (files || []).filter((item) => item.path);
-	let message = String(note || '');
-	if (fileAtts.length)
-		message +=
-			(message ? '\n\n' : '') + fileAtts.map((item) => '\uD83D\uDCCE ' + item.path).join('\n');
-	if (!message.trim() || !chatId || !chatSocket || chatSocket.readyState !== WebSocket.OPEN)
-		return false;
-	const clientId = 'bs' + ++addonCounter + '-' + Date.now().toString(36);
-	chatInput.value = '';
-	chatInput.style.height = 'auto';
-	if (fileAtts.length) dropAttachments();
-	appendUserMessage(note, fileAtts);
-	const userBubbles = chatArea.querySelectorAll('.tin-nguoi2'),
-		elem = userBubbles[userBubbles.length - 1];
-	logTurn('user', message, fileAtts);
-	if (elem) {
-		elem.classList.add('msg-steer');
-		const noteEl = document.createElement('div');
-		noteEl.className = 'lai-ghi';
-		noteEl.textContent = window.t('app.steer_sent');
-		elem.appendChild(noteEl);
-		addonStatusEls[clientId] = noteEl;
-	}
-	chatSocket.send(
-		JSON.stringify({
-			action: 'steer',
-			session_id: chatId,
-			message: message,
-			client_id: clientId,
-			goal: !!goalInfo,
-		}),
-	);
-	syncBusyUi();
-	return true;
-}
-function addonStatus(pkt) {
-	const saveLabel = (elm, labelKey) => {
-		if (elm) elm.textContent = window.t(labelKey);
-	};
-	if (pkt.type === 'steer_ack') {
-		const elm = addonStatusEls[pkt.client_id];
-		if (elm && pkt.steer_id) addonStatusEls['s' + pkt.steer_id] = elm;
-		saveLabel(
-			elm,
-			pkt.mode === 'live'
-				? 'app.steer_live'
-				: pkt.mode === 'goal'
-					? 'app.steer_goal'
-					: 'app.steer_after',
-		);
-	} else {
-		// The running /goal round has read the owner's message, so its verdict now
-		// includes it (chat-lenh.js boSungDaDoc).
-		if (pkt.type === 'steer_read') {
-			try {
-				if (window.NaotaLenh) window.NaotaLenh.boSungDaDoc(pkt.session_id);
-			} catch (err) {}
-		}
-		const labelKey =
-			pkt.type === 'steer_read'
-				? 'app.steer_read'
-				: pkt.type === 'steer_dropped'
-					? 'app.steer_dropped'
-					: 'app.steer_turn';
-		(pkt.ids || []).forEach((sessId) => saveLabel(addonStatusEls['s' + sessId], labelKey));
-		// A message that waited without a steer id (queue too full) is identified by the
-		// client_id it was sent with.
-		(pkt.client_ids || []).forEach((each) => saveLabel(addonStatusEls[each], labelKey));
-	}
-}
-// A message sent while Naota is working got read by the running turn
-// (steer_read). That turn's step block and answer bubble were painted before the
-// message, so the reply appeared ABOVE it and the owner assumed it was ignored.
-// The server saves the reply after the message, so move both under it, matching
-// what a reload shows. The activity chip stays at the bottom; appendToChat on a
-// node already present moves it without redrawing.
-function placeTurnLast(run) {
-	[run.buocEl, run.bubble].forEach((elm) => {
-		if (elm && elm.isConnected) appendToChat(elm);
-	});
-	if (activityNode && activityNode.isConnected) appendToChat(activityNode);
-	stickToBottom();
-}
-// renders one automatic /goal round as a collapsible line with a Stop goal
-// button (HTML from chat-lenh.js). `live`: painted while the goal runs so the
-// button is active; restored rounds show it disabled.
-function addGoalRound(roundInfo, isLive) {
-	const elem = document.createElement('div');
-	elem.className = 'msg tin-muctieu-vong';
-	const busyNow = !!(isLive && window.NaotaLenh && window.NaotaLenh.dangCoMucTieu());
-	elem.innerHTML = window.NaotaLenh.vongHtml(roundInfo, busyNow);
-	const button = elem.querySelector('.muctieu-vong-dung');
-	if (button)
-		button.addEventListener('click', () => {
-			if (window.NaotaLenh) window.NaotaLenh.dungMucTieu();
-		});
-	appendToChat(elem);
-	stickToBottom(true);
-	return elem;
-}
-// brain (optional): the brain of the CONVERSATION holding this message; empty
-// means the selected brain (new messages). Pass it when rebuilding OLD messages
-// so images resolve against their own brain rather than the selected one,
-// otherwise opening an old chat from another brain gives 404 images that become
-// grey boxes. Plays a reminder's voice note pushed into the open chat; if the
-// browser blocks autoplay the player stays for a manual press.
-function playReminder(elm, rawText) {
-	if (!elm || !/NAOTA_VIEC:[^>]*"kind":\s*"reminder"/.test(rawText)) return;
-	const item = elm.querySelector('audio.nt-audio');
-	if (!item) return;
-	try {
-		const prog = item.play();
-		if (prog && prog.catch) prog.catch(function () {});
-	} catch (err) {
-		// autoplay was blocked
-	}
-}
 // (incoming-call.js) handles "Naota calls you at a set time". Answering means
 // pressing the mic, and the call's first line asks Naota to read the reminder
 // out. If a call is already on, nothing rings and the message just lands in the
@@ -4796,187 +1400,11 @@ function incomingFromReminder(rawText) {
 				voiceBtn.click();
 			} else {
 				voiceBtn.click();
-				if (talkMode) sendMessage(opener);
+				if (talkMode) chat().send(opener);
 			}
 		},
 	});
 	return true;
-}
-function addAssistantMessage(txt, timeMs, brainPath) {
-	// Messages pushed by background jobs carry a hidden NAOTA_VIEC block
-	// (chat-viec.js): extract it and draw a job CARD (status icon, job name, button
-	// to the Tasks page) instead of a plain text bubble.
-	const taskInfo = window.NaotaViec ? window.NaotaViec.tach(txt) : { clean: txt, viec: null };
-	// Goal card (Resonance M4, chat-resonance.js): extract the NAOTA_RESONANCE block
-	// and draw a live card under the bubble.
-	const resonance = window.NaotaResonance
-		? window.NaotaResonance.tach(taskInfo.clean)
-		: { clean: taskInfo.clean, cards: [] };
-	taskInfo.clean = resonance.clean;
-	// the "Đã nhớ · Hoàn tác" line (chat-nho.js): a pushed message containing a
-	// NAOTA_NHO block is rendered as that line.
-	const noteInfo = window.NaotaNho
-		? window.NaotaNho.tach(taskInfo.clean)
-		: { clean: taskInfo.clean, nho: null };
-	taskInfo.clean = noteInfo.clean;
-	// the "Đã tạo · Hoàn tác" line (chat-doi.js) for schedules, loops, partners,
-	// workflows and skills.
-	const reminderInfo = window.NaotaDoi
-		? window.NaotaDoi.tach(taskInfo.clean)
-		: { clean: taskInfo.clean, doi: null };
-	taskInfo.clean = reminderInfo.clean;
-	const elem = document.createElement('div');
-	elem.className = 'msg msg-naota';
-	// IMAGE version for this message (see markdownToHtml): a rebuilt old message
-	// reuses its own timestamp so a reload still hits the cache, while a new one
-	// gets a new stamp so a freshly edited image always reloads.
-	elem.dataset.anhV = String(timeMs === undefined ? Date.now() : timeMs || '');
-	elem.innerHTML =
-		`<div class="bubble">${markdownToHtml(taskInfo.clean, brainPath, elem.dataset.anhV)}</div>` +
-		window.NaotaMessageActions.html.actionRow({ ts: timeMs === undefined ? Date.now() : timeMs });
-	if (taskInfo.viec) window.NaotaViec.ve(elem, taskInfo.viec);
-	for (const each of resonance.cards) window.NaotaResonance.ve(elem, each);
-	if (noteInfo.nho) window.NaotaNho.ve(elem, noteInfo.nho);
-	if (reminderInfo.doi) window.NaotaDoi.ve(elem, reminderInfo.doi);
-	elem.dataset.md = taskInfo.clean || ''; // copy the markdown, minus the background-job marker
-	appendToChat(elem);
-	stickToBottom();
-	return elem;
-}
-// ERROR bubble. The icon must NOT go through addAssistantMessage: that runs
-// content via markdownToHtml, whose renderer escapes HTML, so an <svg> tag would
-// show as text and any pre-escaped text would be escaped twice (the user sees
-// "&quot;" mid log line). So the text takes the normal markdown path and the
-// icon is attached to the bubble as real HTML.
-function addErrorMessage(txt) {
-	const elem = addAssistantMessage(txt);
-	const bubbleEl = elem.querySelector('.bubble');
-	if (bubbleEl)
-		bubbleEl.insertAdjacentHTML('afterbegin', ic('triangle-alert', { cls: 'ic-warn' }) + ' ');
-	return elem;
-}
-// Reply bubble for a built-in "/" command (chat-lenh.js). LOCAL ONLY: never sent
-// to the model or saved in the chat, gone when the tab closes, like a terminal
-// command's output. No button row under it (resend / edit / copy) since it is
-// not a conversation turn.
-function addCommandReply(markdownText) {
-	const elem = document.createElement('div');
-	elem.className = 'msg msg-naota tin-lenh';
-	elem.innerHTML = `<div class="bubble">${markdownToHtml(String(markdownText || ''))}</div>`;
-	elem.dataset.md = String(markdownText || '');
-	appendToChat(elem);
-	stickToBottom(true);
-	return elem;
-}
-function makeStreamBubble() {
-	const elem = document.createElement('div');
-	elem.className = 'msg msg-naota';
-	elem.dataset.anhV = String(Date.now()); // fixed for the whole stream: no image reload per frame
-	elem.innerHTML =
-		`<div class="bubble"></div>` +
-		window.NaotaMessageActions.html.actionRow({ ts: Date.now() });
-	appendToChat(elem);
-	stickToBottom();
-	return elem;
-}
-// anhV: the bubble's image "version", appended to its /files/raw image paths.
-// Seen in practice: when the AI edits an image and OVERWRITES the same path, the
-// chat kept showing the old one until a page reload, because the browser reuses
-// an image for an identical URL. One version per bubble suffices: new messages
-// always fetch fresh images, old ones keep their URL and are not refetched
-// needlessly.
-function markdownToHtml(txt, brainPath, imageVersion) {
-	// The full renderer (markdown, code highlighting, artifacts) lives in
-	// chat-render.js.
-	if (typeof window.mdToHtml === 'function')
-		return window.mdToHtml(
-			txt,
-			brainPath,
-			imageVersion ? { anhV: String(imageVersion) } : undefined,
-		);
-	// Fallback while chat-render.js is not loaded: the older compact renderer (no
-	// artifacts).
-	const escapeText = (str) =>
-		str
-			.replace(/&/g, '&amp;')
-			.replace(/</g, '&lt;')
-			.replace(/>/g, '&gt;')
-			.replace(/"/g, '&quot;')
-			.replace(/'/g, '&#39;');
-	const cleanHref = (other) =>
-		/^(https?:\/\/|mailto:|\/)/i.test((other || '').trim()) ? other : '';
-	// 1) Pull ``` code blocks out into placeholders so nothing else mangles them
-	const parts = [];
-	txt = txt.replace(/```(?:\w+)?\n?([\s\S]*?)```/g, (whole, errCode) => {
-		parts.push(
-			`<div class="ma-bao"><button class="ma-chep" type="button">⧉ Copy</button><pre class="ma-khoi">${escapeText(errCode.replace(/\n$/, ''))}</pre></div>`,
-		);
-		return ` B${parts.length - 1} `;
-	});
-
-	// 2) Markdown tables |a|b| with a |---| separator row
-	txt = txt.replace(/(^\|.+\|[ \t]*\n\|[ \t:|-]+\|[ \t]*\n(?:\|.*\|[ \t]*\n?)*)/gm, (table) => {
-		const tableRows = table
-			.trim()
-			.split('\n')
-			.filter((resp2) => resp2.trim());
-		const splitCells = (resp2) =>
-			resp2
-				.replace(/^\||\|$/g, '')
-				.split('|')
-				.map((each) => each.trim());
-		const headCells = splitCells(tableRows[0]);
-		const payload = tableRows.slice(2).map(splitCells);
-		const headMarkup = headCells.map((each) => `<th>${escapeText(each)}</th>`).join('');
-		const rowsMarkup = payload
-			.map((resp2) => `<tr>${resp2.map((each) => `<td>${escapeText(each)}</td>`).join('')}</tr>`)
-			.join('');
-		return ` T${parts.push(`<table class="vban-bang3"><thead><tr>${headMarkup}</tr></thead><tbody>${rowsMarkup}</tbody></table>`) - 1} `;
-	});
-
-	// 2b) Images and links go through NUL placeholders so their URLs stay unescaped;
-	// vault paths become /files/raw.
-	const rawFileUrl = (prog) =>
-		`/files/raw?brain=${encodeURIComponent(brainPath || currentBrainPath())}&path=${encodeURIComponent((prog || '').replace(/^\.?\//, ''))}`;
-	const resolveImageSrc = (str) => {
-		str = (str || '').trim();
-		return /^(https?:|data:|blob:|\/)/i.test(str) ? str : rawFileUrl(str);
-	};
-	const imageTag = (entry, altText) => {
-		const safeLink = cleanHref(entry);
-		const imgMarkup = `<img class="tro-anh" style="max-width:min(100%,440px);border-radius:8px;display:block;margin:6px 0;cursor:zoom-in" src="${escapeText(entry)}" alt="${escapeText(altText || '')}" loading="lazy">`;
-		return safeLink
-			? `<a href="${escapeText(safeLink)}" target="_blank" rel="noopener">${imgMarkup}</a>`
-			: imgMarkup;
-	};
-	txt = txt.replace(
-		/!\[\[([^\]|]+?)(?:\|[^\]]*)?\]\]/g,
-		(whole, tname) => ` B${parts.push(imageTag(resolveImageSrc(tname.trim()), tname.trim())) - 1} `,
-	);
-	txt = txt.replace(
-		/!\[([^\]]*)\]\(([^)\s]+)[^)]*\)/g,
-		(whole, altText, source2) => ` B${parts.push(imageTag(resolveImageSrc(source2), altText)) - 1} `,
-	);
-	txt = txt.replace(/\[([^\]]+)\]\(([^)\s]+)[^)]*\)/g, (whole, run, linkHref) => {
-		linkHref = linkHref.trim();
-		const entry = /^(https?:|mailto:)/i.test(linkHref) ? linkHref : resolveImageSrc(linkHref);
-		return ` B${parts.push(`<a href="${escapeText(entry)}" target="_blank" rel="noopener">${escapeText(run)}</a>`) - 1} `;
-	});
-
-	// 3) Everything else: escape, then apply inline, list and heading rules
-	let markup = escapeText(txt)
-		.replace(/\*\*(.+?)\*\*/g, '<strong>$1</strong>')
-		.replace(/`(.+?)`/g, '<code>$1</code>')
-		.replace(/^#{2,6} (.+)$/gm, '<h3>$1</h3>')
-		.replace(/^\s*[-*] (.+)$/gm, '<li>$1</li>')
-		.replace(/^\s*\d+[.)] (.+)$/gm, '<li>$1</li>')
-		.replace(/(<li>[\s\S]*?<\/li>\n?)+/g, (msg) => `<ul>${msg}</ul>`)
-		.replace(/\n{2,}/g, '<br><br>')
-		.replace(/\n/g, '<br>');
-
-	// 4) Put the saved blocks and tables back
-	markup = markup.replace(/ [BT](\d+) (?:<br>)?/g, (whole, idx) => parts[+idx]);
-	return markup;
 }
 function escapeHtml(run) {
 	return run
@@ -4986,654 +1414,6 @@ function escapeHtml(run) {
 		.replace(/"/g, '&quot;')
 		.replace(/'/g, '&#39;');
 }
-// -- Activity chip inside the transcript. It replaces the old #toolBar, which
-// sat outside #chatArea and disappeared when the chat was maximised. The chip is
-// a "bubble" of three bouncing dots + status line + seconds counter, always LAST
-// in the chat and present in zoom mode too. --
-let activityNode = null,
-	activityStart = 0,
-	activityTick = null;
-// Readable durations for long tasks: "45s" -> "1m 56s" -> "1h 30m 40s". A
-// background job running tens of minutes showing "1856s" was impossible to read
-// at a glance.
-function formatElapsed(str) {
-	if (str < 60) return str + 's';
-	const hours = Math.floor(str / 3600),
-		msg = Math.floor((str % 3600) / 60),
-		secs = str % 60;
-	return (hours ? hours + 'h ' + msg + 'm ' : msg + 'm ') + secs + 's';
-}
-// Activity chip at the bottom of the chat. The ARGUMENT IS HTML, not plain text:
-// several callers include an icon (Icons.msg), so textContent would print the
-// raw <svg ...> tag. Server text MUST be passed through escapeHtml first.
-function showActivity(markup) {
-	if (!activityNode) {
-		activityNode = document.createElement('div');
-		activityNode.className = 'msg tin-activity';
-		const dots = '<i></i>'.repeat(3);
-		activityNode.innerHTML = `<div class="hd-bubble"><span class="hd-chams">${dots}</span><span class="act-text"></span><span class="hd-gio"></span></div>`;
-		activityStart = Date.now();
-		activityTick = setInterval(() => {
-			if (!activityNode) return;
-			const waitedSec = Math.floor((Date.now() - activityStart) / 1000);
-			// Hide the number for the first 3s to reduce clutter; slow calls (CLI/MCP) then
-			// show how long they have waited
-			activityNode.querySelector('.hd-gio').textContent =
-				waitedSec >= 3 ? formatElapsed(waitedSec) : '';
-		}, 1000);
-	}
-	activityNode.querySelector('.act-text').innerHTML = markup || window.t('app.act_processing');
-	appendToChat(activityNode); // re-append keeps it last, even below a streaming bubble
-	stickToBottom();
-}
-// Progress block for ONE turn: the list of tools called, placed just above the
-// answer bubble. Unlike the chip (a single line where each new step overwrites
-// the previous and which is removed at turn end), this block KEEPS every step
-// and survives F5. A turn with no tool calls gets no block.
-function drawSteps(run, isRunning) {
-	if (!run || !window.NaotaSteps || !window.NaotaSteps.tomTat(run.buoc).hien) return null;
-	const isNew = !run.buocEl;
-	run.buocEl = window.NaotaSteps.ve(run.buocEl, run.buoc, isRunning);
-	if (isNew) {
-		appendToChat(run.buocEl);
-		stickToBottom();
-	}
-	return run.buocEl;
-}
-function clearActivity() {
-	if (activityTick) {
-		clearInterval(activityTick);
-		activityTick = null;
-	}
-	if (activityNode && activityNode.parentNode) activityNode.parentNode.removeChild(activityNode);
-	activityNode = null;
-}
-// the socket reconnected (the phone had switched apps) while the open chat's
-// turn is still running server side. The "connection lost" note had replaced the
-// activity chip and vanished with it, and frames sent in between were lost, so
-// the chat looked frozen until the answer arrived. Redraw the turn: its chip,
-// plus the text the server has so far (from `hello`) in its bubble.
-function repaintRunningTurn() {
-	const chatId = activeSid,
-		run = chatId ? turns[chatId] : null;
-	if (!run || !run.running) return;
-	if (run.text) {
-		if (!(run.bubble && run.bubble.isConnected)) run.bubble = makeStreamBubble();
-		run.bubble.dataset.md = run.text;
-		if (!followActive())
-			run.bubble.querySelector('.bubble').innerHTML = markdownToHtml(
-				run.text,
-				undefined,
-				run.bubble.dataset.anhV,
-			);
-	}
-	if (!activityNode)
-		showActivity(
-			run.text ? Icons.msg('pen-line', window.t('app.act_writing')) : window.t('app.act_thinking'),
-		);
-	else appendToChat(activityNode); // chip stays under the bubble
-	stickToBottom();
-}
-function markBusy(str) {
-	isBusyTurn = str;
-	sendBtn.disabled = str || sendBtn.dataset.wsLock === '1';
-}
-// called by workspace.js after it changes its lock, so send gets disabled for
-// the correct reason.
-window.NaotaSyncActiveUI = syncBusyUi;
-// composer-dictate.js uses the same transient note to report mic issues.
-window.NaotaNoteFlash = flashNote;
-// the input is cleared or filled from many places (send, restore after a dropped
-// connection, slash menu, "ask again"...). Observing the value directly keeps
-// the voice chat / send button correct without patching every caller.
-(() => {
-	if (typeof HTMLTextAreaElement === 'undefined' || !(chatInput instanceof HTMLTextAreaElement))
-		return;
-	const nativeValue = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value');
-	if (!nativeValue || !nativeValue.get || !nativeValue.set) return;
-	Object.defineProperty(chatInput, 'value', {
-		configurable: true,
-		get() {
-			return nativeValue.get.call(this);
-		},
-		set(next) {
-			nativeValue.set.call(this, next);
-			try {
-				refreshStopBtn();
-			} catch (err) {}
-		},
-	});
-})();
-try {
-	refreshStopBtn();
-} catch (err) {} // first paint: empty input shows voice chat, not send
-
-// == Smart scrolling == chat-follow.js (shared with the Team chat) keeps the
-// newest message in view while the owner is at the end, never moves someone
-// reading higher up, and owns the "back to the end" button. The button is
-// inserted lazily with the first message so .transcript:empty::after keeps
-// working. Nothing else here may set the chat's scroll position.
-const chatFollow = window.followChat(chatArea, {
-	message: '.msg',
-	tools: '.tin-lam, .camxuc-tro',
-	key: 'data-mid',
-	id: 'moiTinNut',
-});
-const newMsgButton = chatFollow.button;
-// What the message tools (chat-kit.js and the files after it) borrow from this page: the open
-// chat, its older messages, the stored copies of the messages, and letting go of the end of the
-// chat before they scroll to a pin, a mark or a quoted passage.
-window.NaotaChatKit.connect({
-	chatId: () => activeSid,
-	hasOlder: () => !!(oldestMsgEl && oldestMsgEl.con && oldestMsgEl.sid === activeSid),
-	loadingOlder: () => !!(oldestMsgEl && oldestMsgEl.dangTai),
-	async loadOlder() {
-		const snap = oldestMsgEl;
-		const mark = snap && snap.id;
-		await loadEarlierMsgs();
-		if (!snap || !snap.con) return false;
-		// Still the same oldest message although more exist: that page did not arrive.
-		if (snap === oldestMsgEl && snap.id === mark) throw new Error('older messages did not load');
-		return true;
-	},
-	setPinMark: markUnpinned,
-	assistantName: () =>
-		(window.NaotaWorkspace && window.NaotaWorkspace.currentName && window.NaotaWorkspace.currentName()) || '',
-	stripHidden: (md) => window.NaotaVisibleMarkdown(md),
-	brain: currentBrainPath,
-	saveRecords: saveSession,
-	stopFollowing: () => chatFollow.release(),
-});
-window.NaotaMessageActions.attach(); // "Xem tiếp" and the labels, for every chat on the page
-// Reactions on an answer, and the assistants' reactions to the owner (chat-reactions.js).
-const chatReactions = window.NaotaChatReactions.create({
-	scroller: chatArea,
-	liveBubble: () => activeSid && turns[activeSid] && turns[activeSid].bubble,
-});
-// Phones: hold the reaction corner for the six emoji (the text itself keeps the phone's own
-// selection), swipe a message left to press its Quote button.
-window.NaotaMessageGestures.attach(chatArea, {
-	hold: window.NaotaHoldSheet.holder(
-		(node) => node.closest('.camxuc-tro .nmsg-rx-btn'),
-		(corner) => {
-			const elm = corner.closest('.msg');
-			return {
-				message: elm,
-				bubble: elm.querySelector('.bubble'),
-				reactions: {
-					value: chatReactions.valueOf(elm),
-					pick: (value, msgNode) => chatReactions.choose(msgNode, value),
-				},
-				find: (mid) =>
-					[...chatArea.querySelectorAll('.msg-naota[data-mid]')].find(
-						(other) => other.dataset.mid === mid,
-					),
-			};
-		},
-	),
-	swipe: {
-		message: window.NaotaMessageGestures.hasQuote('.msg'),
-		fire: window.NaotaMessageGestures.pressQuote,
-	},
-});
-// A new message rises 6px into place (fadeIn in style.css), so the chat gets a
-// little shorter on every frame of that rise and the browser moves the scroll
-// position up with it. Looking on each of those frames lets chat-follow.js see
-// that for what it is, not as the owner scrolling up.
-let riseEndsAt = 0;
-chatArea.addEventListener('animationstart', (ev) => {
-	if (ev.animationName !== 'fadeIn') return;
-	const idle = riseEndsAt < performance.now();
-	riseEndsAt = performance.now() + 300;
-	if (idle) requestAnimationFrame(watchRise);
-});
-function watchRise() {
-	chatFollow.isFollowing();
-	if (performance.now() < riseEndsAt) requestAnimationFrame(watchRise);
-}
-
-// olderAnchor: when PREPENDING older messages (scrolling up to load more), every
-// bubble built must go BEFORE the oldest one shown, not at the end. Setting an
-// anchor here avoids adding a parameter to appendUserMessage/addAssistantMessage,
-// which are called from a dozen places that would all have to pass it correctly.
-let olderAnchor = null,
-	insertingOlder = false,
-	buildingBatch = false;
-function appendToChat(elm) {
-	// Speed: bubbles inserted while a whole chat is built (opening from History, F5)
-	// or while older messages load above skip the fade-in. With 30-60 bubbles
-	// animating together each got its own compositor layer, measured at ~660 ms of
-	// layer work per chat switch on a 4x slowed CPU, more than layout and paint
-	// combined. Live messages still fade in.
-	if ((buildingBatch || insertingOlder) && elm && elm.classList) elm.classList.add('msg-tinh');
-	if (newMsgButton.parentNode !== chatArea) chatArea.appendChild(newMsgButton);
-	chatArea.insertBefore(elm, olderAnchor || newMsgButton);
-}
-// The flag below is Alpine's documented opt-out:
-// hand-built bubbles have no x- directives, so Alpine skips walking them on
-// every insert (about 80 ms per 30-message open on a slowed CPU).
-chatArea._x_ignoreMutationObserver = true;
-// The flag above only covers bubbles added to the chat area itself; content
-// written INTO a bubble afterwards is still walked. Building a full chat (or a
-// page of older messages) runs inside Alpine.mutateDom, which pauses the
-// observer for that synchronous call. Nothing here ever builds an x- directive,
-// so nothing gets missed.
-function outsideAlpine(callback) {
-	const alpineLib = window.Alpine;
-	return alpineLib && typeof alpineLib.mutateDom === 'function'
-		? alpineLib.mutateDom(callback)
-		: callback();
-}
-// forced: the owner's own message or a chat just opened, go to the end. Otherwise
-// there is something new to read: the button says so to whoever is reading above.
-function stickToBottom(forced) {
-	if (forced) chatFollow.toBottom();
-	else chatFollow.grew();
-}
-
-// Streamed text arrives a few characters at a time. Previously EACH chunk
-// rebuilt the markdown of the WHOLE answer, replaced innerHTML and scrolled:
-// about 2,700 times for an 8,000 character reply, 1.6 s of CPU on string
-// building alone, plus repaints, which froze weak machines. Now the first chunk
-// paints at once, then updates are batched to at most one every 60-300 ms
-// depending on length. Text still flows smoothly at hundreds of times less cost.
-const streamPaintDelay = (num) => (num < 2000 ? 60 : num < 8000 ? 150 : 300);
-// Also, only the still-growing part is redrawn. Finished blocks (NaotaStreamCut
-// in chat-render.js) are rendered ONCE and kept in the bubble; each flush swaps
-// only the nodes after a marker comment. Previously every flush reparsed the
-// whole answer and rebuilt the bubble, so the browser relaid 20,000 characters
-// each time (a throttled phone logged 43 long tasks for one long reply, none
-// with this). The final `response` render still replaces the bubble with a full
-// render, so the end result on screen is unchanged.
-function fragmentFromHtml(markup) {
-	const resp2 = document.createRange();
-	resp2.selectNodeContents(document.body);
-	return resp2.createContextualFragment(markup);
-}
-function paintStreamNow(run) {
-	run._veLuc = Date.now();
-	if (!run.bubble) return;
-	const node = run.bubble.querySelector('.bubble');
-	if (!node) return;
-	const txt = run.text || '',
-		imageVersion = run.bubble.dataset.anhV;
-	const findCut = typeof window !== 'undefined' ? window.NaotaStreamCut : null;
-	if (typeof findCut !== 'function') {
-		// no chat-render.js: fall back to whole-bubble rendering
-		node.innerHTML = markdownToHtml(txt, undefined, imageVersion);
-		if (run.bubble.isConnected) stickToBottom();
-		return;
-	}
-	let snap = node._ntStream;
-	// Restart if something else redrew the bubble (marker missing) or the text is
-	// not the settled part plus an extension (a new turn reusing the bubble, a
-	// rewrite).
-	if (
-		!snap ||
-		snap.mark.parentNode !== node ||
-		txt.length < snap.len ||
-		txt.slice(0, snap.len) !== snap.src
-	) {
-		node.textContent = '';
-		snap = node._ntStream = { len: 0, src: '', mark: document.createComment('nt-stream-tail') };
-		node.appendChild(snap.mark);
-	}
-	const cutPoint = findCut(txt, snap.len);
-	if (cutPoint > snap.len) {
-		node.insertBefore(
-			fragmentFromHtml(markdownToHtml(txt.slice(snap.len, cutPoint), undefined, imageVersion)),
-			snap.mark,
-		);
-		snap.len = cutPoint;
-		snap.src = txt.slice(0, cutPoint);
-	}
-	while (snap.mark.nextSibling) node.removeChild(snap.mark.nextSibling);
-	const rest = txt.slice(snap.len);
-	if (rest.trim())
-		node.appendChild(fragmentFromHtml(markdownToHtml(rest, undefined, imageVersion)));
-	if (run.bubble.isConnected) stickToBottom();
-}
-function scheduleStreamPaint(run) {
-	if (!run || run._veHen) return;
-	const waitMs = streamPaintDelay((run.text || '').length) - (Date.now() - (run._veLuc || 0));
-	if (waitMs <= 0) {
-		paintStreamNow(run);
-		return;
-	}
-	run._veHen = setTimeout(() => {
-		run._veHen = 0;
-		paintStreamNow(run);
-	}, waitMs);
-}
-function cancelStreamPaint(run) {
-	if (run && run._veHen) {
-		clearTimeout(run._veHen);
-		run._veHen = 0;
-	}
-}
-
-// == Copy and expand actions == Copy code block / copy message / show more on
-// long messages, via event delegation (bubbles rerender constantly while
-// streaming, so no per-button handlers). Shared with the Team chat and the code
-// block Copy button (message-actions.js): clipboard API, with a textarea fallback over
-// plain HTTP.
-function copyText(str) {
-	return window.NaotaMessageActions.copy(str);
-}
-function showCopied(button, labelText) {
-	const prevTurn = button.textContent;
-	button.innerHTML = ic('check', { cls: 'hinh-on' }) + ' ' + window.t('app.copied');
-	setTimeout(() => {
-		button.textContent = labelText || prevTurn;
-	}, 1200);
-}
-// Handles a click in a .tin-lam row. Rewind uses the user's ORIGINAL text
-// (dataset.text) rather than reading the DOM, since long messages may be
-// collapsed and Naota messages are already HTML.
-function handleMsgAction(button) {
-	const msgNode = button.closest('.msg');
-	if (!msgNode) return;
-	const action = button.dataset.act;
-	if (action === 'quote') {
-		// If text inside this message is selected, quote just that; otherwise quote the
-		// whole message. For Naota messages use the source markdown (dataset.md) rather
-		// than rendered text, so bold, lists and links survive in the quote.
-		const selected = window.NaotaMessageActions.selectedText(msgNode);
-		const node = msgNode.querySelector('.bubble');
-		const roleLabel = msgNode.classList.contains('msg-naota')
-			? window.NaotaVisibleMarkdown(msgNode.dataset.md || (node ? node.innerText : ''))
-			: window.NaotaMessageText.splitQuote(msgNode.dataset.text || (node ? node.innerText : ''))
-					.rest;
-		const txt = (selected || roleLabel || '').trim();
-		if (!txt) return;
-		quoteDraft = { text: txt };
-		drawChips();
-		try {
-			chatInput.focus();
-		} catch (err) {}
-		return;
-	}
-	if (action === 'copy') {
-		const node = msgNode.querySelector('.bubble');
-		// Naota messages keep their source markdown in dataset.md: copy that so a post
-		// pasted into a CMS or site keeps headings, bold, links and tables. Hidden
-		// metadata exists only on Naota messages; user text is copied verbatim, even if
-		// they actually typed HTML comment syntax.
-		if (node) {
-			const val = msgNode.classList.contains('msg-naota')
-				? window.NaotaVisibleMarkdown(msgNode.dataset.md || node.innerText)
-				: msgNode.dataset.text || node.innerText;
-			copyText(val).then(() => showCopied(button, '⧉'));
-		}
-		return;
-	}
-	if (action === 'pin') {
-		doiGhim(msgNode, button);
-		return;
-	}
-	if (action === 'speak') {
-		readAloud(msgNode, button);
-		return;
-	}
-	// Only USER messages have the rewind button, so the original text always sits on
-	// the message itself. An older branch walked up to find the nearest user
-	// message; that served the removed "answer the question above again" button on
-	// Naota messages.
-	const txt = msgNode.dataset.text || '';
-	if (!txt) return;
-	if (action === 'rewind') rewindFrom(msgNode, txt);
-}
-// pins an answer into the chat's table of contents (the marks rail shows pinned
-// answers among the questions). The bubble gets data-pinned="1" and the convo
-// entry stores `pinned`, so a reload from local storage still shows it. Pinning
-// changes an attribute, not the chat's children, so the rail is notified with an
-// "nt-pins" event on #chatArea.
-function setPinned(msgNode, enabled) {
-	if (!msgNode) return;
-	if (enabled) msgNode.dataset.pinned = '1';
-	else delete msgNode.dataset.pinned;
-	const node = msgNode.querySelector('.tin-lam1[data-act="pin"]');
-	if (node) {
-		node.classList.toggle('on', !!enabled);
-		window.NaotaChatKit.relabel(node.parentNode); // the words follow the class
-	}
-	try {
-		chatArea.dispatchEvent(new CustomEvent('nt-pins'));
-	} catch (err) {}
-}
-async function doiGhim(msgNode, button) {
-	const msgId = msgNode.dataset.mid,
-		chatId = msgNode.dataset.sid || activeSid;
-	if (!msgId || !chatId || button.disabled) return;
-	const enabled = msgNode.dataset.pinned !== '1';
-	setPinned(msgNode, enabled); // show at once; revert if the server refuses
-	button.disabled = true;
-	let passed = false,
-		errorText = '';
-	try {
-		const resp2 = await fetch(
-			`/sessions/${encodeURIComponent(chatId)}/messages/${encodeURIComponent(msgId)}/pin`,
-			{
-				method: 'POST',
-				headers: { 'Content-Type': 'application/json' },
-				body: JSON.stringify({ pinned: enabled }),
-			},
-		);
-		const obj = await resp2.json().catch(() => ({}));
-		passed = resp2.ok && obj.ok;
-		errorText = obj.error || '';
-	} catch (err) {
-		errorText = String(err);
-	}
-	button.disabled = false;
-	if (!passed) {
-		setPinned(msgNode, !enabled);
-		alert(errorText || window.t('cact.pin_failed'));
-		return;
-	}
-	const record =
-		(msgNode._jr && msgNode._jr.entry) ||
-		chatLog.find((other) => other && other.role === 'naota' && String(other.mid) === String(msgId));
-	if (record) {
-		record.pinned = enabled;
-		saveSession();
-	}
-	// Once the server has it, the pin bar above the chat (chat-pins.js) rereads the
-	// list.
-	try {
-		chatArea.dispatchEvent(new CustomEvent('nt-pins-saved'));
-	} catch (err) {}
-}
-// The pin bar above the chat unpinned a message: its bubble and its stored copy follow.
-function markUnpinned(msgId, enabled) {
-	const elm = [...chatArea.querySelectorAll('.msg-naota[data-mid]')].find(
-		(other) => String(other.dataset.mid) === String(msgId),
-	);
-	if (elm) setPinned(elm, enabled);
-	const record =
-		(elm && elm._jr && elm._jr.entry) ||
-		chatLog.find((other) => other && other.role === 'naota' && String(other.mid) === String(msgId));
-	if (record) {
-		record.pinned = enabled;
-		saveSession();
-	}
-}
-// reads a single answer aloud regardless of the "read answers aloud" setting
-// (force). Pressing again mid-reading stops it; while that answer is being read
-// the button shows a stop square.
-let readingMsg = null;
-function readAloud(msgNode, button) {
-	// Pressing the same answer again means stop, even before its first audio arrives
-	// (isSpeaking() is still false at that point).
-	const readingThis = !!(readingMsg && readingMsg.el === msgNode);
-	voice.stopSpeaking();
-	if (readingMsg) {
-		clearInterval(readingMsg.hen);
-		drawReadBtn(readingMsg.btn, false);
-		readingMsg = null;
-	}
-	if (readingThis) return;
-	const node = msgNode.querySelector('.bubble');
-	const txt = window
-		.NaotaVisibleMarkdown(msgNode.dataset.md || (node ? node.innerText : ''))
-		.trim();
-	if (!txt) return;
-	voice.speak(txt, { force: true });
-	drawReadBtn(button, true);
-	const owner = { el: msgNode, btn: button };
-	// Detect the end by polling, since the voice queue has no per-request callback.
-	// A grace period covers the gap before the first audio starts, while
-	// isSpeaking() is still false.
-	const startedAt = Date.now();
-	owner.hen = setInterval(() => {
-		if (Date.now() - startedAt < 4000 || voice.isSpeaking()) return;
-		clearInterval(owner.hen);
-		drawReadBtn(button, false);
-		if (readingMsg === owner) readingMsg = null;
-	}, 500);
-	readingMsg = owner;
-}
-function drawReadBtn(button, enabled) {
-	if (!button) return;
-	button.classList.toggle('on', !!enabled);
-	window.NaotaChatKit.relabel(button.parentNode); // the words follow the class
-	button.innerHTML = ic(enabled ? 'square' : 'volume-2');
-}
-// Puts a question back in the composer UNSENT so it can be edited first.
-function putInComposer(txt) {
-	chatInput.value = txt;
-	chatInput.style.height = 'auto';
-	chatInput.style.height = Math.min(chatInput.scrollHeight, 200) + 'px';
-	redrawSuggest();
-	try {
-		chatInput.focus();
-		chatInput.setSelectionRange(txt.length, txt.length);
-	} catch (err) {}
-}
-// Rewind: delete this question and everything after it on the server (engine
-// threads included), redraw the chat from what remains, and place the question
-// back in the composer so the conversation continues from there. It replaces
-// "Send again" and "Edit": resending the restored question as is equals the old
-// resend. Deletion is permanent, so it confirms first, and it waits while Naota
-// is answering (press Stop first).
-async function rewindFrom(msgNode, txt) {
-	if (isBusyTurn) {
-		alert(window.t('cact.rewind_busy'));
-		return;
-	}
-	const chatId = activeSid;
-	if (!chatId) {
-		putInComposer(txt);
-		return;
-	}
-	if (!confirm(window.t('cact.rewind_confirm'))) return;
-	// The bubble only has the text, so the server locates the question by it,
-	// counting from the end: nth = number of later questions with identical text.
-	const after = [...chatArea.querySelectorAll('.tin-nguoi2')];
-	const nthIdx = after
-		.slice(after.indexOf(msgNode) + 1)
-		.filter((elm) => (elm.dataset.text || '') === txt).length;
-	const form = new FormData();
-	form.append('text', txt);
-	form.append('nth', String(nthIdx));
-	let obj = null;
-	try {
-		const resp2 = await fetch(`/sessions/${encodeURIComponent(chatId)}/rewind`, {
-			method: 'POST',
-			body: form,
-		});
-		obj = await resp2.json();
-	} catch (err) {
-		obj = { error: String((err && err.message) || err) };
-	}
-	if (!obj || !obj.ok) {
-		alert(
-			obj && obj.ly_do === 'dang_chay'
-				? window.t('cact.rewind_busy')
-				: window.t('cact.rewind_fail') + ((obj && obj.error) || ''),
-		);
-		return;
-	}
-	if (activeSid === chatId) await loadSession(chatId);
-	putInComposer(txt);
-}
-chatArea.addEventListener('click', (ev) => {
-	const run = ev.target;
-	const actionBtn = run.closest && run.closest('.tin-lam1');
-	if (actionBtn) {
-		handleMsgAction(actionBtn);
-		return;
-	}
-	const quotedEl = run.closest && run.closest('.tin-nguoi2 .na-uquote');
-	if (quotedEl) {
-		scrollToQuoted(quotedEl);
-		return;
-	}
-	// The code block Copy button (chat-render.js) and "Show more" on long messages
-	// (message-actions.js) are handled at document level so they work in any chat
-	// container.
-});
-// Tapping the quote at the top of a sent message scrolls to the exact quoted
-// words in the answer above and highlights them briefly (quote-jump.js). If they
-// are no longer on screen, older pages load until they are.
-function scrollToQuoted(quoteEl) {
-	const msgNode = quoteEl.closest('.msg');
-	// A press that ends a text selection inside the quote is not a jump.
-	if (!msgNode || window.NaotaMessageActions.selectedText(quoteEl)) return;
-	const chatId = activeSid;
-	window.NaotaQuoteJump.jump({
-		quote:
-			window.NaotaMessageText.splitQuote(msgNode.dataset.text || '').quote || quoteEl.textContent,
-		messages: () => window.NaotaQuoteJump.above(chatArea.querySelectorAll('.msg'), msgNode),
-		textOf: (elm) => elm.querySelector('.bubble'),
-		skip: '.ma-dau, script, style, svg, textarea, select, [aria-hidden="true"]',
-		scroller: chatArea,
-		loadOlder: fetchOlderPage,
-		alive: () => activeSid === chatId,
-		flashClass: 'quote-flash',
-	});
-}
-// Loads one more page of older messages; returns true if any were added. If a
-// page is already in flight (the list hit the top on its own), wait briefly and
-// check again.
-async function fetchOlderPage() {
-	const snap = oldestMsgEl;
-	if (!snap || !snap.con || snap.sid !== activeSid) return false;
-	if (snap.dangTai) {
-		await new Promise((resp2) => setTimeout(resp2, 500));
-		return true;
-	}
-	const num = chatArea.querySelectorAll('.msg').length;
-	await loadEarlierMsgs();
-	return chatArea.querySelectorAll('.msg').length > num;
-}
-// The quote is a span with role="button", so Enter and Space activate it like a
-// real button.
-chatArea.addEventListener('keydown', (ev) => {
-	if (ev.key !== 'Enter' && ev.key !== ' ') return;
-	const quotedEl = ev.target.closest && ev.target.closest('.tin-nguoi2 .na-uquote');
-	if (!quotedEl) return;
-	ev.preventDefault();
-	scrollToQuoted(quotedEl);
-});
-// Phones have no hover: tapping a message toggles the button row of that
-// message.
-chatArea.addEventListener('click', (ev) => {
-	try {
-		if (!window.matchMedia('(hover: none)').matches) return;
-	} catch (failure) {
-		return;
-	}
-	if (!ev.target.closest) return;
-	if (ev.target.closest('.tin-lam')) return; // tapping a button itself must not close the row
-	if (ev.target.closest('.na-uquote')) return; // quote tap jumps to its source, not this toggle
-	if (ev.target.closest('.camxuc-tro')) return; // the reaction row (T2) handles its own buttons
-	const msgNode = ev.target.closest('.msg');
-	chatArea.querySelectorAll('.msg.acts-on').forEach((msg) => {
-		if (msg !== msgNode) msg.classList.remove('acts-on');
-	});
-	if (msgNode) msgNode.classList.toggle('acts-on');
-});
 function shortToolLabel(tool) {
 	const rawText = String(tool || '').trim();
 	let labelText = rawText || 'Tool',
@@ -5959,30 +1739,16 @@ function pageKeepsChat() {
 		return false;
 	}
 }
-// On a brain switch the chat must follow (otherwise the transcript kept the old
-// brain's session, looked lost and needed a reload). Remember the viewed session
-// of EACH brain within this page only (deliberately not persisted, keeping the
-// boot rule "every page load starts a new conversation"): an unseen brain gets a
-// blank pane, returning to a known one reopens that session from the server.
+// The chat follows the brain the owner picks. The change event also fires when the option of the
+// brain already in use appears in the list; that is startup, not a switch.
 let prevBrainPath = currentBrainPath();
-const lastViewedByBrain = {}; // brain -> last viewed session id in this page load
 graphSource.addEventListener('change', () => {
 	localStorage.setItem('naota.graphSource', graphSource.value);
 	const newBrain = currentBrainPath();
 	if (newBrain !== prevBrainPath) {
-		// Partners (and Coding) rebuild for the new brain and open their own session.
-		// Saving that session in lastViewedByBrain would make Chat later open straight into
-		// an assistant's conversation, and restoring the main one here would OVERWRITE
-		// the session that page just opened (seen: "the middle of the chat pane shows
-		// the old conversation's data"). So only blank the pane and let that page open
-		// its session.
-		const wantsChat = pageKeepsChat();
-		if (activeSid && !wantsChat) lastViewedByBrain[prevBrainPath] = activeSid;
 		prevBrainPath = newBrain;
-		stopHandsFree(); // the call belongs to the old brain: end it
-		clearChatView(); // blank the old brain's pane right away
-		if (!wantsChat && lastViewedByBrain[newBrain]) loadSession(lastViewedByBrain[newBrain]); // known brain: reopen its unfinished session
-	}
+		window.NaotaChatFrame.brainChanged(newBrain);
+	} else window.NaotaChatFrame.brainsLoaded();
 	refreshMainPane();
 });
 
@@ -6373,20 +2139,19 @@ function pumpLevel() {
 	if (followState && stopBtnStamp % 3 === 0) followTick(); // caption follows speech about 20x per second
 	// Refresh the stop button about 6 times a second, also while Naota is speaking.
 	if (!isLive || stopBtnStamp % 10 === 0) {
-		refreshStopBtn();
+		window.NaotaChatWiring.syncButtons();
 		// The orb state comes from real events: voice.js fires onSpeakEnd once its queue
 		// drains. Safety net: if audio has gone quiet but the director still thinks
 		// speech is running (say the browser swallowed the ended event), force it back
 		// to the true state.
 		if (turnTaker.speaking && !voice.isSpeaking() && !voice.isPaused())
 			applyActions(turnTaker.ttsEnd());
-		if (fillerQueue.length) sendQueuedFiller(); // fallback for the waiting filler if audio events get lost
+		if (talkMode) chat().quiet(); // sends what waits for the speaker, should an audio event get lost
 	}
 	stopBtnStamp++;
 	if (isLive) requestAnimationFrame(pumpLevel);
 	else setTimeout(pumpLevel, LEVEL_IDLE_MS);
 }
-stopBtn.addEventListener('click', stopTurn);
 
 // == Starfield nebula background, brightening with the voice ==
 let thinkingOn = false;
@@ -6805,546 +2570,6 @@ function autoLearnIfDue() {
 	}
 }
 
-// == File attachments -> saved into Sources ==
-let queuedFiles = [];
-// The passage being quoted (message-text.js): {text}. It rides at the top of the
-// next message sent, then clears itself.
-let quoteDraft = null;
-const attachBar = document.getElementById('attachBar');
-const filePicker = document.getElementById('fileInput');
-const dropOverlay = document.getElementById('dropOverlay');
-
-// ---- The note open in the editor, PINNED to the chat box ---- It differs from
-// an attachment in two ways: (1) it survives sending, acting as the input file
-// for the whole conversation, so whatever file is open is the one being worked
-// on; (2) nothing is uploaded, it just points to a file already in the brain.
-// Opening another file replaces it; the chip's close button unpins it.
-let pinnedDoc = null; // {name, rel, abs, brain}
-const PINNED_NOTE_KEY = 'naota.pinnedNote';
-
-function storePinState() {
-	try {
-		if (pinnedDoc) localStorage.setItem(PINNED_NOTE_KEY, JSON.stringify(pinnedDoc));
-		else localStorage.removeItem(PINNED_NOTE_KEY);
-	} catch (err) {}
-}
-function restorePinState() {
-	try {
-		const rawText = localStorage.getItem(PINNED_NOTE_KEY);
-		const prog = rawText ? JSON.parse(rawText) : null;
-		// A pin from another brain is stray: its file is no longer inside the brain that
-		// is open.
-		if (prog && prog.abs && prog.brain === currentBrainPath()) pinnedDoc = prog;
-	} catch (err) {}
-}
-
-// Hint line right under the chips (e.g. "a file failed to upload"). Cleared on
-// the next file removal or new upload.
-let attachmentNote = '';
-function drawChips() {
-	try {
-		refreshStopBtn();
-	} catch (err) {} // attaching switches voice chat to send
-	attachBar.classList.toggle(
-		'co-cacmuc',
-		queuedFiles.length > 0 || !!pinnedDoc || !!attachmentNote || !!quoteDraft,
-	);
-	attachBar.innerHTML = '';
-	if (quoteDraft) {
-		const chipEl = document.createElement('div');
-		chipEl.className = 'dinh-the quote-chip';
-		chipEl.title = quoteDraft.text.slice(0, 600);
-		chipEl.innerHTML =
-			`<div class="the-hinh">${ic('quote')}</div>` +
-			`<div class="the-tin2"><span class="the-ten">${escapeHtml(window.NaotaMessageText.previewQuote(quoteDraft.text))}</span>` +
-			`<span class="the-phu">${escapeHtml(window.t('app.quote_meta'))}</span></div>` +
-			`<button class="the-x" data-unquote="1" title="${escapeHtml(window.t('app.quote_remove'))}"` +
-			` aria-label="${escapeHtml(window.t('app.quote_remove'))}">${ic('x')}</button>`;
-		attachBar.appendChild(chipEl);
-	}
-	if (pinnedDoc) {
-		const chipEl = document.createElement('div');
-		chipEl.className = 'dinh-the pinned';
-		chipEl.setAttribute('role', 'button');
-		chipEl.tabIndex = 0;
-		chipEl.title = `${pinnedDoc.abs}\n${window.t('app.pin_title')}`;
-		chipEl.innerHTML =
-			`<div class="the-hinh">${ic('file-text')}</div>` +
-			`<div class="the-tin2"><span class="the-ten">${escapeHtml(pinnedDoc.name)}</span>` +
-			`<span class="the-phu">${window.t('app.pin_meta')}</span></div>` +
-			`<span class="the-sua" aria-hidden="true">${ic('pen-line')}</span>` +
-			`<button class="the-x" data-unpin="1" title="${window.t('app.unpin_file')}">${ic('x')}</button>`;
-		// Clicking the chip goes back to the spot being edited. The X button sits inside
-		// the chip and must be excluded, otherwise unpinning would immediately reopen
-		// the file just dropped.
-		chipEl.addEventListener('click', (ev) => {
-			if (ev.target.closest && ev.target.closest('.the-x')) return;
-			reopenPinnedDoc();
-		});
-		chipEl.addEventListener('keydown', (ev) => {
-			if (ev.key !== 'Enter' && ev.key !== ' ') return;
-			ev.preventDefault();
-			reopenPinnedDoc();
-		});
-		attachBar.appendChild(chipEl);
-	}
-	queuedFiles.forEach((item, idx) => {
-		const chipEl = document.createElement('div');
-		chipEl.className =
-			'dinh-the' + (item.uploading ? ' uploading' : '') + (item.loi ? ' loi' : '');
-		// A freshly pasted or picked image must be ZOOMABLE straight from the attachment
-		// bar; it used to be a static thumbnail you had to send and reopen to view
-		// properly. Prefer the server URL once uploaded, and fall back to the blob
-		// during upload so the picture shows without waiting.
-		const thumbUrl = item.kind === 'image' ? item.url || item.preview || '' : '';
-		const thumbMarkup = thumbUrl
-			? `<a class="nt-img-link the-anhnho" href="${escapeHtml(thumbUrl)}"` +
-				` data-img-ten="${escapeHtml(item.name || '')}" target="_blank"` +
-				` rel="noopener" data-i18n-title="chat.att_zoom"` +
-				` title="${escapeHtml(t('chat.att_zoom'))}">` +
-				`<img src="${escapeHtml(thumbUrl)}" alt=""></a>`
-			: `<div class="the-hinh">${item.uploading ? ic('loader', { cls: 'ic-spin' }) : ic('file-text')}</div>`;
-		const metaText = item.uploading
-			? item.statusText || window.t('app.att_processing')
-			: item.statusText
-				? item.statusText
-				: fmtSize(item.size) + (item.folder ? ` → ${escapeHtml(item.folder)}` : '');
-		const reloadBtnMarkup =
-			item.loi && item.file && !item.uploading
-				? `<button class="the-lai" data-i="${idx}" title="${escapeHtml(window.t('app.att_retry'))}" aria-label="${escapeHtml(window.t('app.att_retry'))}">${ic('rotate-cw')}</button>`
-				: '';
-		chipEl.innerHTML = `${thumbMarkup}<div class="the-tin2"><span class="the-ten">${escapeHtml(item.name)}</span><span class="the-phu">${metaText}</span></div>${reloadBtnMarkup}<button class="the-x" data-i="${idx}">${ic('x')}</button>`;
-		attachBar.appendChild(chipEl);
-	});
-	if (attachmentNote) {
-		const noteEl = document.createElement('div');
-		noteEl.className = 'dinh-ghi';
-		noteEl.textContent = attachmentNote;
-		attachBar.appendChild(noteEl);
-	}
-	attachBar
-		.querySelectorAll('.the-lai')
-		.forEach((node) => node.addEventListener('click', () => retryAttachment(+node.dataset.i)));
-	attachBar.querySelectorAll('.the-x').forEach((node) =>
-		node.addEventListener('click', () => {
-			if (node.dataset.unquote) {
-				quoteDraft = null;
-				drawChips();
-			} else if (node.dataset.unpin) NaotaPin.clear();
-			else dropAttachment(+node.dataset.i);
-		}),
-	);
-}
-
-// Clicking the pinned chip returns to editing that file. Three routes, tried in
-// order: 1. The DOCKED editor in console.js (NaotaOpenNoteAt), the same one used
-// initially, with the vault tree beside it; if the file is already open it just
-// brings it into view without reloading, keeping unsaved typing. It returns
-// false on narrow screens or before console.js has loaded. 2. The centered
-// pop-up editor (file-editor.js), the phone fallback. 3. The Files page, the
-// route that file links in chat already use. pinnedNote.rel is a BROWSE-relative
-// path (openNote pins exactly what it was given), and routes 2 and 3 accept both
-// bare and brain-rooted paths, so no trimming is needed.
-function reopenPinnedDoc() {
-	if (!pinnedDoc || !pinnedDoc.rel) return;
-	const relPath = pinnedDoc.rel;
-	try {
-		if (
-			typeof window.NaotaOpenNoteAt === 'function' &&
-			window.NaotaOpenNoteAt(relPath, pinnedDoc.name)
-		)
-			return;
-	} catch (err) {}
-	if (typeof window.NaotaEditFile === 'function') {
-		window.NaotaEditFile(relPath);
-		return;
-	}
-	if (typeof window.NaotaOpenFiles === 'function') window.NaotaOpenFiles(relPath);
-}
-
-// API that console.js (the note editor) calls when opening or closing a file.
-const NaotaPin = {
-	get() {
-		return pinnedDoc;
-	},
-	set(noteEl) {
-		if (!noteEl || !noteEl.abs) return;
-		pinnedDoc = {
-			name: noteEl.name || noteEl.rel || '',
-			rel: noteEl.rel || '',
-			abs: noteEl.abs,
-			brain: currentBrainPath(),
-		};
-		storePinState();
-		drawChips();
-	},
-	clear() {
-		pinnedDoc = null;
-		storePinState();
-		drawChips();
-	},
-};
-window.NaotaPin = NaotaPin;
-function fmtSize(node) {
-	if (node < 1024) return node + ' B';
-	if (node < 1048576) return (node / 1024).toFixed(0) + ' KB';
-	return (node / 1048576).toFixed(1) + ' MB';
-}
-function dropAttachment(idx) {
-	const item = queuedFiles[idx];
-	if (item && item.preview) URL.revokeObjectURL(item.preview);
-	queuedFiles.splice(idx, 1);
-	attachmentNote = '';
-	drawChips();
-}
-function dropAttachments() {
-	queuedFiles.forEach((item) => {
-		if (item.preview) URL.revokeObjectURL(item.preview);
-	});
-	queuedFiles = [];
-	attachmentNote = '';
-	drawChips();
-}
-
-// Chat file upload. The chip shows the percent sent and tells the two phases
-// apart ("sending 45%" is the network, "server saving" is the server), so a
-// stuck upload points at its cause. Sending, giving up on a dead connection and
-// sending again live in upload.js, shared with Team chat; here is only the chip.
-// After a failure the chip offers a retry that resends the same file.
-async function sendFile(upFile, attEntry) {
-	const isImage = upFile.type.startsWith('image/');
-	let doneCb = null;
-	const isNew = !attEntry;
-	if (isNew) {
-		attEntry = {
-			name: upFile.name || 'paste.png',
-			kind: isImage ? 'image' : 'file',
-			preview: isImage ? URL.createObjectURL(upFile) : null,
-			path: null,
-			size: upFile.size,
-			sources: null,
-			attachments: null,
-		};
-	}
-	// Keep the File object itself so the chip's retry button can resend without
-	// picking it again.
-	attEntry.file = upFile;
-	// Empty (0-byte) file: uploading only yields a cryptic server error. Flag it on
-	// the chip at once and suggest another way to add the image (images dragged on
-	// iPhone sometimes reach the browser empty).
-	if (!upFile.size) {
-		attEntry.uploading = false;
-		attEntry.loi = true;
-		attEntry.statusText = window.t('app.att_empty');
-		attEntry.xong = Promise.resolve();
-		if (isNew) queuedFiles.push(attEntry);
-		drawChips();
-		return;
-	}
-	attEntry.uploading = true;
-	attEntry.loi = false;
-	attEntry.statusText = window.t('app.att_uploading');
-	// An "upload finished" promise (resolved on success or failure) so sendMessage
-	// can wait instead of sending without the file.
-	attEntry.xong = new Promise((resp2) => {
-		doneCb = resp2;
-	});
-	if (isNew) queuedFiles.push(attEntry);
-	attachmentNote = '';
-	drawChips();
-	try {
-		await sendUploadRequest(upFile, attEntry);
-	} finally {
-		attEntry.uploading = false;
-		drawChips();
-		if (doneCb) doneCb();
-	}
-}
-function toMegabytes(node) {
-	return (node / 1048576).toFixed(1).replace(/\.0$/, '');
-}
-const UPLOAD_FAILURE_WORDS = {
-	stalled: 'app.att_stalled',
-	silent: 'app.att_server_slow',
-	offline: 'app.err_net_low',
-};
-function uploadProgressText({ phase, sent, total, attempt }) {
-	if (phase === 'saving') return window.t('app.att_saving');
-	if (phase === 'retrying') return window.t('app.att_retrying', { n: attempt });
-	// 100% is only shown once the server has the file.
-	const pct = Math.min(99, Math.floor((sent * 100) / total));
-	if (total < 1048576) return window.t('app.att_progress', { pct });
-	return window.t('app.att_progress_mb', {
-		pct,
-		done: toMegabytes(sent),
-		total: toMegabytes(total),
-	});
-}
-async function sendUploadRequest(upFile, attEntry) {
-	// Only STAGE the file for Naota to read; no automatic convert or save. Saving to
-	// Sources happens only on user request.
-	let painted = 0;
-	const outcome = await window.naotaUpload.send({
-		file: upFile,
-		name: attEntry.name,
-		brain: currentBrainPath(),
-		onUpdate(update) {
-			attEntry.statusText = uploadProgressText(update);
-			// Progress comes in densely; four repaints a second are enough to show movement.
-			const nowMs = Date.now();
-			if (update.phase === 'sending' && nowMs - painted <= 250) return;
-			painted = nowMs;
-			drawChips();
-		},
-	});
-	const fail = (text) => {
-		attEntry.loi = true;
-		attEntry.statusText = text;
-	};
-	if (!outcome.answered) {
-		if (outcome.failure !== 'browser') return fail(window.t(UPLOAD_FAILURE_WORDS[outcome.failure]));
-		console.error('[upload] browser-side error:', outcome.reason);
-		return fail(window.t('app.att_client_err', { msg: outcome.reason.slice(0, 80) }));
-	}
-	if (outcome.status < 200 || outcome.status >= 300)
-		return fail(window.t('app.att_server_err', { code: outcome.status }));
-	let saved = null;
-	try {
-		saved = JSON.parse(outcome.body);
-	} catch (err) {}
-	if (!saved || !saved.ok) {
-		const why = saved && saved.error;
-		return fail(why ? window.t('app.err_low') + ': ' + why : window.t('app.att_upload_err'));
-	}
-	attEntry.path = saved.staged;
-	attEntry.name = saved.name;
-	attEntry.size = saved.size;
-	attEntry.kind = saved.kind;
-	attEntry.url = saved.url || ''; // server URL for viewing again (used by bubbles, not blob)
-	attEntry.sources = saved.sources;
-	attEntry.attachments = saved.attachments;
-	attEntry.statusText = '';
-}
-function retryAttachment(idx) {
-	const item = queuedFiles[idx];
-	if (!item || item.uploading || !item.file) return;
-	sendFile(item.file, item);
-}
-
-const attachBtn = document.getElementById('attachBtn');
-if (attachBtn) attachBtn.addEventListener('click', () => filePicker.click());
-filePicker.addEventListener('change', () => {
-	[...filePicker.files].forEach((fileObj) => sendFile(fileObj));
-	filePicker.value = '';
-});
-
-// The composer "+" menu (composer-plus.js) uses the same upload path and
-// attachment list.
-window.NaotaAttach = {
-	pick: () => filePicker.click(),
-	upload: (fileObj) => sendFile(fileObj),
-	addBrainFile: (row) => {
-		if (!row || !row.path || queuedFiles.some((item) => item.path === row.path)) return;
-		queuedFiles.push({
-			name: row.name,
-			kind: row.kind || 'file',
-			preview: null,
-			url: row.url || null,
-			path: row.path,
-			size: row.size || 0,
-			sources: null,
-			attachments: null,
-			uploading: false,
-			loi: false,
-			xong: Promise.resolve(),
-		});
-		drawChips();
-	},
-	note: (str) => {
-		attachmentNote = String(str || '');
-		drawChips();
-	},
-};
-
-// Pasting an image adds it as an attachment. Text pastes normally; a very long
-// one is asked about first (long-paste.js): paste, send as .txt, or cancel.
-// Files only go to the main chat while it is visible (Naota screen, or a page
-// with body.on-chat).
-function chatIsVisible() {
-	const pageCtx = pageContext();
-	return !pageCtx || pageCtx === 'home' || document.body.classList.contains('on-chat');
-}
-document.addEventListener('paste', (ev) => {
-	if (ev.defaultPrevented || !chatIsVisible()) return;
-	const clipItems = ev.clipboardData?.items;
-	if (!clipItems) return;
-	for (const row of clipItems) {
-		if (row.kind === 'file') {
-			const fileObj = row.getAsFile();
-			if (fileObj) {
-				snapshotFile(fileObj).then(sendFile);
-				ev.preventDefault();
-			} // copy immediately, same as on drop
-		}
-	}
-	// Chat box only. Other fields (Connections form, brain naming...) keep ordinary
-	// Ctrl+V.
-	if (ev.defaultPrevented || ev.target !== chatInput) return;
-	const chatAtPaste = activeSid;
-	const asked = window.askLongPaste({
-		text: ev.clipboardData.getData('text/plain'),
-		box: chatInput,
-		attach: (fileObj) => sendFile(fileObj),
-		isCurrent: () => activeSid === chatAtPaste,
-	});
-	if (asked) ev.preventDefault(); // else moderate text: the browser pastes, so Ctrl+Z works
-});
-
-// Drag and drop. Boxes with their own drop target (project drawer, Teams, a
-// customer reply) carry [data-localdrop], and files dropped there stay there.
-const isLocalDrop = (ev) =>
-	!!(ev.target && ev.target.closest && ev.target.closest('[data-localdrop]'));
-let dragNesting = 0;
-window.addEventListener('dragenter', (ev) => {
-	if (ev.dataTransfer && [...ev.dataTransfer.types].includes('Files')) {
-		dragNesting++;
-		if (!isLocalDrop(ev) && chatIsVisible()) dropOverlay.classList.add('show');
-	}
-});
-// dragover fires continuously, so it drives the overlay toggle.
-window.addEventListener('dragover', (ev) => {
-	ev.preventDefault();
-	if (isLocalDrop(ev) || !chatIsVisible()) dropOverlay.classList.remove('show');
-	else if (dragNesting > 0) dropOverlay.classList.add('show');
-});
-window.addEventListener('dragleave', () => {
-	if (--dragNesting <= 0) {
-		dragNesting = 0;
-		dropOverlay.classList.remove('show');
-	}
-});
-// Capture phase: a drop stopped by a local zone never bubbles up here, which
-// would leave the overlay stuck.
-window.addEventListener(
-	'drop',
-	() => {
-		dragNesting = 0;
-		dropOverlay.classList.remove('show');
-	},
-	true,
-);
-window.addEventListener('drop', (ev) => {
-	if (isLocalDrop(ev)) return; // the local zone handled it
-	ev.preventDefault(); // otherwise the browser opens the file over Naota
-	if (!chatIsVisible()) return;
-	// snapshotFile runs inside the event handler, before any await (see that function).
-	if (ev.dataTransfer?.files)
-		[...ev.dataTransfer.files]
-			.map(snapshotFile)
-			.forEach((prog) => prog.then((fileObj) => sendFile(fileObj)));
-});
-// Copy the file's data AT the moment of drop or paste. iPhone allows reading a
-// dragged file (say a fresh screenshot dragged from the screen corner) only
-// while the event is running; the upload reads it LATER, after access has
-// lapsed, so the chip shows the image yet sending fails. The read must START
-// synchronously inside the event; if it succeeds, wrap the copy in a new File,
-// otherwise return the original file as before.
-function snapshotFile(fileObj) {
-	let docText;
-	try {
-		docText = fileObj.arrayBuffer();
-	} catch (failure) {
-		return Promise.resolve(fileObj);
-	}
-	return Promise.resolve(docText)
-		.then((samples) =>
-			samples && samples.byteLength
-				? new File([samples], fileObj.name || 'anh-keo-tha.png', {
-						type: fileObj.type || 'application/octet-stream',
-						lastModified: fileObj.lastModified || Date.now(),
-					})
-				: fileObj,
-		)
-		.catch(() => fileObj);
-}
-
-// == Events == Maximum height the chat box may reach, computed on demand so a
-// resized window still gets the right limit.
-function capChatInput() {
-	return document.body.classList.contains('on-chat') ? Math.round(window.innerHeight * 0.4) : 200;
-}
-chatInput.addEventListener('input', () => {
-	// With text present the send button appears beside Stop, replacing voice chat.
-	if (isBusyTurn) syncBusyUi();
-	else refreshStopBtn();
-	chatInput.style.height = 'auto';
-	// The input GROWS WITH ITS TEXT like claude.ai: a new line reveals the whole
-	// message instead of scrolling inside a 3-line box. On the Chat page the cap is
-	// 40% of the screen (measured while typing, so resizing stays correct); on the
-	// main screen the input sits in a narrower right column, so it caps at 200px and
-	// scrolls beyond that. CSS keeps only a 45vh safety net and no longer limits it.
-	chatInput.style.height = Math.min(chatInput.scrollHeight, capChatInput()) + 'px';
-	notifyTyping();
-});
-// Notify the server that the owner began typing, no more than once per 20 s per
-// conversation, so it can reopen that conversation's engine process before the
-// message arrives (warm_pool.prewarm). Nothing is sent during a running turn.
-let typingHintSentAt = 0,
-	typingHintFor = '';
-function notifyTyping() {
-	// Just a hint, not a message: without an open socket there is nothing to warm
-	// up.
-	const chatId = activeSid,
-		nowTs = Date.now();
-	const isOpen = !!chatSocket && chatSocket.readyState === WebSocket.OPEN;
-	const isDue = chatId !== typingHintFor || nowTs - typingHintSentAt >= 20000;
-	if (chatId && isOpen && isDue && !isBusyTurn && chatInput.value.trim()) {
-		typingHintSentAt = nowTs;
-		typingHintFor = chatId;
-		try {
-			chatSocket.send(JSON.stringify({ action: 'typing', session_id: chatId }));
-		} catch (err) {}
-	}
-}
-// Enter sends on desktop; during IME composition or on touch screens (Enter =
-// newline) it never sends. The logic lives in enter-key.js
-// (NaotaEnterKey) so Team chat behaves the same.
-const imeWatch = window.NaotaEnterKey.watch(chatInput);
-// After Naota replies, a predicted next message appears grey in the empty box;
-// Tab (or the ">" next to it) accepts it. It persists while the owner types
-// matching text, Right Arrow takes one word, and a draft that diverges is
-// completed after a brief pause. Shared with Team chat (suggest.js). It must be attached AFTER the
-// input listener above: it draws once the box has been sized to its text.
-const suggestCtl = window.NaotaSuggest
-	? window.NaotaSuggest.attach({
-			field: () => chatInput,
-			composing: () => imeWatch.busy(),
-			maxHeight: () => capChatInput(),
-			// No draft is completed while dictation or a voice call types into the box, or while the
-			// owner is not typing in it.
-			quiet: () =>
-				handsFreeActive() ||
-				!!document.querySelector('#hudVoice.dictating') ||
-				document.activeElement !== chatInput,
-		})
-	: null;
-function hideSuggest() {
-	try {
-		if (suggestCtl) suggestCtl.discard();
-	} catch (err) {}
-}
-// For code that puts words in the box without an input event, once the box has its height.
-function redrawSuggest() {
-	try {
-		if (suggestCtl) suggestCtl.redraw();
-	} catch (err) {}
-}
-chatInput.addEventListener('keydown', (ev) => {
-	if (suggestCtl && suggestCtl.handleKey(ev)) return;
-	if (window.NaotaEnterKey.shouldSend(ev, imeWatch)) sendMessage();
-});
-sendBtn.addEventListener('click', () => sendMessage());
-
 // Always-listening (hands-free) mode: one press listens continuously until
 // pressed again.
 let talkMode = false;
@@ -7362,20 +2587,8 @@ function stopHandsFree() {
 	liveBusyTill = 0;
 	liveToolCalls = 0;
 	wakeVoice.cancelListening();
-	sendGeneration++;
-	clearTimeout(fillerTimer);
-	fillerTimer = null;
-	queuedFiller = null;
-	fillerQueue = [];
-	fillerOpts = null; // hanging up drops the pending filler line
-	clearTimeout(offlineQueueTimer);
-	offlineQueueTimer = null;
-	try {
-		giveBackHeld();
-	} catch (err) {} // tests extract this function on its own
-	offlineQueue = [];
-	uploadWait = null;
 	fromVoice = false;
+	const wasCalling = talkMode;
 	talkMode = false;
 	voice.handsFree = false; // stop barge-in watch now, skip the 500 ms loop
 	voiceBtn.classList.remove('na-handsfree');
@@ -7415,9 +2628,8 @@ function stopHandsFree() {
 	try {
 		if (window.NaotaTts) window.NaotaTts.set(false);
 	} catch (err) {}
-	try {
-		refreshStopBtn();
-	} catch (err) {} // tests run this function on its own
+	if (wasCalling) chat().callStarts(); // what was typed but not sent goes back to the box
+	chat().dropQueue();
 }
 
 // Mic error message. Name the ACTUAL cause, since the three causes need very
@@ -7456,12 +2668,13 @@ voiceBtn.addEventListener('click', () => {
 	talkMode = !talkMode;
 	if (talkMode) listenGate.start();
 	voiceBtn.classList.toggle('na-handsfree', talkMode);
-	refreshStopBtn();
+	if (talkMode) chat().callStarts();
+	chat().sync();
 	if (talkMode) {
 		// Pressing the mic starts a CALL: the call bar appears and the mic button
 		// becomes Hang up.
 		callMicMuted = false;
-		callSessionId = activeSid || null;
+		callSessionId = chat().sid();
 		voiceBtn.classList.add('trong-goi');
 		voiceBtn.title = window.t('call.hangup');
 		voiceBtn.setAttribute('aria-label', window.t('call.hangup'));
@@ -7577,17 +2790,6 @@ document.addEventListener('keydown', (ev) => {
 		} catch (err2) {} // Esc = leave voice conversation
 		if (typeof hideNodePopup === 'function') hideNodePopup();
 	}
-});
-
-// Reset button.
-document.getElementById('resetBtn').addEventListener('click', () => {
-	stopHandsFree();
-	if (chatSocket && chatSocket.readyState === WebSocket.OPEN)
-		chatSocket.send(JSON.stringify({ action: 'reset' }));
-	chatArea.innerHTML = '';
-	chatLog = [];
-	activeSid = null; // forget the saved session (stats kept)
-	saveSession();
 });
 
 // ---- Voice / speed / listening language pickers ---- The seven voice radio
@@ -7981,7 +3183,6 @@ async function setupAuthGate() {
 	// expose an actually expired session.
 	if (!str) return;
 	if (str.authed) {
-		signedInHere = true;
 		runSetupWizard();
 		return;
 	}
@@ -8490,6 +3691,7 @@ if (document.getElementById('settingsBtn')) {
 	});
 	document.getElementById('logoutBtn').addEventListener('click', async () => {
 		await fetch('/auth/logout', { method: 'POST' });
+		await window.NaotaChatFrame.forget(); // what this browser kept of the chats leaves too
 		location.reload();
 	});
 	document.getElementById('disableDnhapNut').addEventListener('click', async (ev) => {
@@ -8758,29 +3960,174 @@ if (document.getElementById('dau2Finish')) {
 	});
 })();
 
+// == What the chat pane asks of the voice, and tells it (chat-frame.js, hosts.voice) ==
+let readingDone = null; // the answer being read on its own: {timer, done}
+function stopReading() {
+	if (readingDone) clearInterval(readingDone.timer);
+	readingDone = null;
+}
+const chatVoice = {
+	inCall: () => handsFreeActive(),
+	liveCall: () => talkMode && callMode === 'live' && !!window.NaotaVoiceLive && window.NaotaVoiceLive.isOn(),
+	speakerBusy: () =>
+		voice.isSpeaking() || voice.isPaused() || !!(voice.speechQueue && voice.speechQueue.length),
+	interrupted() {
+		const text = cutSpeechText;
+		cutSpeechText = '';
+		return text;
+	},
+	// A frame of an utterance the user spoke over or dropped.
+	skip: (pkt) =>
+		adaptiveDropped.has(pkt.utterance_id) ||
+		(adaptiveLive.has(pkt.session_id) && adaptiveLive.get(pkt.session_id) !== pkt.utterance_id),
+	typed(text, words, names) {
+		const live = window.NaotaVoiceLive;
+		if (!names) {
+			live.sendText(text);
+			return true;
+		}
+		const pinned = window.NaotaPin.get();
+		const around = window.NaotaChatBlocks.openFileBlock(pinned && pinned.abs) + chat().context();
+		return !!live.ask && !!live.ask(around + text, words, names);
+	},
+	net: (isUp) => applyActions(isUp ? turnTaker.wsUp() : turnTaker.wsDown()),
+	turnStarted() {
+		readTurn = { spoke: false, imLoa: false };
+		applyActions(turnTaker.turnStart());
+	},
+	tool: (chatId, tool) => applyActions(turnTaker.toolCall(tool || '')),
+	turnDone() {
+		applyActions(turnTaker.turnDone());
+		voiceChunker.reset();
+	},
+	turnFailed: () => applyActions(turnTaker.turnDone()),
+	beforeSend() {
+		stopReading();
+		voice.stopSpeaking();
+		voiceChunker.reset();
+		endFollow(false);
+		voice.resetSpokenWords();
+		nhapGiong('');
+	},
+	stream({ text, delta, speak, el }) {
+		if (!speak || !voice.ttsEnabled) return false;
+		speakChunks(voiceChunker.push(delta, Date.now()), readTurn);
+		startChunkClock();
+		if (!followActive() || readTurn.imLoa) return false;
+		startFollow(el, text, null, false);
+		return true;
+	},
+	final({ text, speak, el }) {
+		// A corrected answer while the first one is still being read: the words follow the new one.
+		if (!speak && followState && followState.el === el) {
+			startFollow(el, text, null, false);
+			return true;
+		}
+		if (!speak || !voice.ttsEnabled) {
+			voiceChunker.reset();
+			return false;
+		}
+		const follows = followActive() && !readTurn.imLoa && !!el && !!text;
+		if (follows) startFollow(el, text, null, false);
+		speakChunks(voiceChunker.flush(), readTurn);
+		if (!readTurn.spoke && !readTurn.imLoa && text) {
+			voice.speak(text); // the engine could not be read while it wrote: read it once now
+			readTurn.spoke = true;
+		}
+		return follows;
+	},
+	background({ text, el }) {
+		if (!voice.ttsEnabled || (el && el.classList.contains('tin-nho'))) return;
+		if (turnTaker.canSpeakNow()) voice.enqueueSpeak(text, { uncounted: true });
+		else turnTaker.defer(text);
+	},
+	reminder: (pkt) => incomingFromReminder(pkt.content || ''),
+	stopped() {
+		const chatId = chat().sid();
+		if (adaptiveLive.has(chatId)) adaptiveDropped.add(adaptiveLive.get(chatId));
+		endFollow(false);
+		voice.stopSpeaking();
+	},
+	chatChanged() {
+		readTurn = { spoke: false, imLoa: false }; // cutting in on one chat does not silence the next
+		if (talkMode) dropOldSessionWork();
+		else stopHandsFree();
+		applyActions(chat().running() ? turnTaker.turnStart() : turnTaker.turnDone());
+	},
+	brainChanged: () => stopHandsFree(),
+	hangUp: () => stopHandsFree(),
+	frame: (pkt) => onVoiceFrame(pkt),
+	capabilities(list) {
+		supportsAdaptive = (list || []).includes('adaptive_voice_v1');
+		if (supportsAdaptive) adaptivePending.forEach((prog) => window.NaotaWsSend(prog.payload));
+	},
+	metadata(info, elm) {
+		if (info.response_policy === 'ack_only' && !info.answer_requested)
+			drawVoiceReceipt(elm, { ...info, session_id: chat().sid() });
+	},
+	// Reads one answer aloud, whatever the setting says. The voice queue has no callback per
+	// request, so the end is polled, with a grace period before the first audio starts.
+	speakOne(text, done) {
+		stopReading();
+		voice.stopSpeaking();
+		if (!text) return false;
+		voice.speak(text, { force: true });
+		const since = Date.now();
+		const timer = setInterval(() => {
+			if (Date.now() - since < 4000 || voice.isSpeaking()) return;
+			stopReading();
+			done();
+		}, 500);
+		readingDone = { timer };
+		return true;
+	},
+	stopOne() {
+		stopReading();
+		voice.stopSpeaking();
+	},
+};
+document.addEventListener('visibilitychange', () => {
+	if (document.hidden) adaptUi.save('hidden');
+});
+
+function startChat() {
+	window.NaotaChatWiring.start({
+		voice: chatVoice,
+		brain: currentBrainPath,
+		picker: graphSource,
+		borrowed: pageKeepsChat,
+		costLine: drawContextLine,
+		usage: updateUsage,
+		learn: autoLearnIfDue,
+		keepAsk(elm, ask) {
+			if (!followState || followState.el !== elm) return false;
+			followState.ask = ask;
+			return true;
+		},
+		// The sign-in screen; when a sign-in that worked here has run out, it says so.
+		async openLogin(expired) {
+			await setupAuthGate();
+			const failure = document.getElementById('dangnhapLoi');
+			if (expired && failure && authOverlay && authOverlay.classList.contains('open'))
+				failure.textContent = window.t('app.ws_login_lost');
+		},
+	});
+	// The restored chat may belong to a brain whose option is not in the list yet: its arrival
+	// must not look like a switch.
+	const kept = window.NaotaChatFrame.cx.room.cur;
+	if (kept.sid && kept.brain) prevBrainPath = kept.brain;
+}
+
 // == Boot ==
 setupAuthGate();
 updateUsage();
-dialSocket();
+startChat();
 startStarfield();
 setTimeout(graphIfHome, 4000); // graph starts from NaotaCockpit.firstPage / veManChinh
 pumpLevel();
 fetchMemoryStats();
 loadBrainStats();
 probeVault();
-// By default, reloading the page (or opening another tab) RETURNS TO THE
-// CONVERSATION IN PROGRESS. It briefly always opened an empty chat, but in real
-// use every F5 lost the thread and you had to reopen it from History. Press +
-// (new conversation) for an empty chat. Restoration reads localStorage so it
-// appears instantly, keeping attached images and answer-choice chips, which
-// reloading from the server (/sessions) does not provide. activeSid is
-// revived too, so a background turn for this session keeps streaming into the
-// right panel after reload.
-reloadSession();
-// The pinned file also survives F5: losing the working file on reload is exactly
-// the annoyance the conversation restore above exists to prevent.
-restorePinState();
-drawChips();
 
 // == "Open as app" (PWA install), on desktop and Android, not only mobile ==
 // Chrome/Edge fire beforeinstallprompt once the manifest qualifies (square PNG

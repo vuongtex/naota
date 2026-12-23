@@ -5,7 +5,6 @@ const path = require('path');
 const R = path.join(__dirname, '../..');
 const read = (f) => fs.readFileSync(path.join(R, f), 'utf8');
 const ws = read('dashboard/workspace.js');
-const app = read('dashboard/app.js');
 const css = read('dashboard/console.css');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
 const en = JSON.parse(read('dashboard/i18n/en.json'));
@@ -45,14 +44,13 @@ check(
   /view\.agents = sortByRecent\(view\.agents, 'last_chat_at'\);/.test(td) &&
     /if \(sessionId\) scheduleUnread\(\);/.test(td),
 );
-// A chat read, marked unread or answered anywhere recounts; a plain chat switch still does not.
+// A chat read, marked unread or answered anywhere recounts; a plain chat switch still does not. The socket frames
+// become these events in chat-frame.js (test_chat_turns.js, 'frames passed to others').
 check(
   'events read the counts again',
   /\[\s*'naota:sessions-changed',\s*'naota:agent-read',\s*'naota:session-read',\s*'naota:chat-activity',\s*\]\.forEach\(function \(eventName\) \{\s*window\.addEventListener\(eventName, function \(evt\) \{\s*if \(!isPlainSwitch\(evt\)\) scheduleUnread\(\);\s*\}\);/.test(
     ws,
-  ) &&
-    /pkt\.type === 'agent_read'/.test(app) &&
-    /pkt\.type === 'session_read'/.test(app),
+  ),
 );
 // Only when something is unread (or the counts are not loaded yet): a zero count skips the POST.
 // Opening a partner no longer marks the

@@ -5,6 +5,8 @@
 const fs = require('fs');
 const path = require('path');
 const root = path.join(__dirname, '..', '..');
+const { assert, test, openVoiceTab, runInPage } = require('./voice_app_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const N = require(path.join(root, 'dashboard', 'chat-nho.js'));
 const read = (f) => fs.readFileSync(path.join(root, 'dashboard', f), 'utf8');
 const vi = JSON.parse(read('i18n/vi.json'));
@@ -61,20 +63,52 @@ check(
   src.includes("fetch('/memory/forget'") &&
     /(\w+)\.status !== 200 && \1\.status !== 404\) throw/.test(src),
 );
-const app = read('app.js');
-check(
-  'every Naota message goes through it (live push and reopened chat)',
-  app.includes('window.NaotaNho.tach(taskInfo.clean)') &&
-    app.includes('if (noteInfo.nho) window.NaotaNho.ve(elem, noteInfo.nho);'),
-);
-check(
-  'the line is not a message: no reactions (live or reopened), never read aloud',
-  /if \(elm && elm\.classList\.contains\('tin-nho'\)\) \{\s*stickToBottom\(\);\s*announceSessions\(\);\s*return;\s*\}/.test(
-    app,
-  ) &&
-    (app.match(/saved: !elm\.classList\.contains\('tin-nho'\)/g) || [])
-      .length === 2,
-);
+// The real chat-nho.js behind the real chat-wiring.js, on the chat pane.
+const pushed = { type: 'push', session_id: 'a', content: 'Đã nhớ: Kênh bán\n' + block, message_id: 50, content_sha: 'z' };
+test('a pushed memory line and the same one in a reopened chat are drawn as the quiet line, without reactions', async () => {
+  const taken = [];
+  const tab = await wiredTab({
+    use: ['cards', 'reactions'],
+    parts: { NaotaChatReactions: { create: () => ({ register: (el, rec, o) => taken.push([rec.text.slice(0, 7), o.saved]) }) } },
+    before: (win) => runInPage(win, 'chat-nho.js'),
+  });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  tab.server.all(pushed);
+  await tab.tick(10);
+  const line = () => tab.all('.tin-nho')[0];
+  const looks = () => [tab.all('.tin-nho').length, line().querySelectorAll('.ghinho-hang').length, line().textContent.includes('NAOTA_NHO'), line().querySelectorAll('.ghinho-hoan').length];
+  assert.deepEqual(looks(), [1, 3, false, 1]);
+  assert.deepEqual(taken.pop(), ['Đã nhớ:', false]);
+  tab.server.add('a', 'assistant', pushed.content);
+  tab.server.seed('b', 2);
+  const again = await tab.reload();
+  await again.win.NaotaSessions.open('b');
+  taken.length = 0;
+  await again.win.NaotaSessions.open('a');
+  await again.tick(10);
+  const last = again.all('.tin-nho').pop();
+  assert.equal(last.querySelectorAll('.ghinho-hang').length, 3);
+  assert.deepEqual(taken.filter((x) => x[0] === 'Đã nhớ:').map((x) => x[1]).includes(true), false);
+});
+test('the memory line is never read aloud, an ordinary pushed message is', async () => {
+  const tab = await openVoiceTab({
+    beforeStart(win, hosts) {
+      runInPage(win, 'chat-nho.js');
+      const part = win.NaotaNho;
+      hosts.cards.kinds = [{ split: (text) => { const got = part.tach(text); return { text: got.clean, data: got.nho }; }, draw: (data, el) => part.ve(el, data) }];
+    },
+  });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  await tab.call();
+  tab.server.all(pushed);
+  await tab.tick(3000);
+  assert.deepEqual([tab.all('.tin-nho').length, tab.mouth.said], [1, []]);
+  tab.server.all({ ...pushed, content: 'Đã đăng bài', message_id: 51 });
+  await tab.tick(3000);
+  assert.deepEqual(tab.mouth.said, ['Đã đăng bài']);
+});
 const html = read('index.html');
 check(
   'loaded before app.js',
@@ -95,6 +129,5 @@ check('no em dash', !/[–—]/.test(src + keys.map((k) => vi[k] + en[k]).join('
 
 if (fails) {
   console.log('\nFAIL ' + fails);
-  process.exit(1);
-}
-console.log('\nOK test_chat_nho');
+  process.exitCode = 1;
+} else console.log('\nOK test_chat_nho');

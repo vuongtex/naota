@@ -1,4 +1,4 @@
-// How the two chats use long-paste.js: the main chat (app.js) and the Team chat (teams.js).
+// How the two chats use long-paste.js: the main chat (chat-wiring.js, attach-tray.js) and the Team chat (teams.js).
 //
 //     node tests/js/test_long_paste_wiring.js
 'use strict';
@@ -6,6 +6,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const { napTruoc } = require('./_thu_tu_nap');
+const { Event } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 
 const read = (name) => fs.readFileSync(path.join(__dirname, '../../dashboard', name), 'utf8');
 const app = read('app.js');
@@ -19,66 +21,54 @@ const between = (text, start, end) => {
 };
 const settle = () => new Promise((done) => setImmediate(done));
 
-// The paste listener of app.js with a stand-in page. `answer` is what long-paste.js replies.
-function mainChat(answer) {
-  const seen = { files: [], asked: null, prevented: 0 };
-  let listener;
-  const chatInput = { id: 'chatInput' };
-  const run = new Function(
-    'env',
-    `let { chatInput, document, window, chatIsVisible, snapshotFile, sendFile } = env;
-     let activeSid = 'a'; env.openChat = (id) => { activeSid = id; };
-     ${between(app, "document.addEventListener('paste', (ev) => {", '\n});\n')}`,
-  );
-  const env = {
-    chatInput,
-    document: { addEventListener: (type, fn) => (listener = fn) },
-    window: { t: (key) => key, askLongPaste: (request) => ((seen.asked = request), answer) },
-    chatIsVisible: () => true,
-    snapshotFile: async (file) => file,
-    sendFile: (file) => seen.files.push(file),
+// Pastes into a chat pane. `answer` is what long-paste.js replies.
+async function mainChat(answer) {
+  const seen = { files: [], asked: null };
+  const tab = await wiredTab({
+    use: ['paste'],
+    parts: { askLongPaste: (request) => ((seen.asked = request), answer) },
+    hosts: { upload: { send: async (job) => { seen.files.push(job.file); return { answered: false, failure: 'offline' }; } } },
+  });
+  tab.server.seed('a', 2);
+  await tab.win.NaotaSessions.open('a');
+  const chatInput = tab.$('chatInput');
+  const paste = async (target, text, files = []) => {
+    const ev = new Event('paste', { bubbles: true, clipboardData: { files, getData: () => text } });
+    target.dispatchEvent(ev);
+    await tab.tick(0);
+    return ev.defaultPrevented;
   };
-  run(env);
-  const paste = (target, text, items = []) => {
-    const ev = {
-      target,
-      defaultPrevented: false,
-      preventDefault: () => ((ev.defaultPrevented = true), (seen.prevented += 1)),
-      clipboardData: { items, getData: () => text },
-    };
-    listener(ev);
-  };
-  return { seen, env, chatInput, paste };
+  return { seen, tab, chatInput, paste };
 }
 
-check('main chat: a moderate paste is left to the browser, so Ctrl+Z works', () => {
-  const page = mainChat(null);
-  page.paste(page.chatInput, 'hello');
+check('main chat: a moderate paste is left to the browser, so Ctrl+Z works', async () => {
+  const page = await mainChat(null);
+  assert.equal(await page.paste(page.chatInput, 'hello'), false);
   assert.equal(page.seen.asked.text, 'hello');
   assert.equal(page.seen.asked.box, page.chatInput);
-  assert.equal(page.seen.prevented, 0);
 });
-check('main chat: a long paste is held back, and the .txt goes through the normal upload', () => {
-  const page = mainChat(Promise.resolve('file'));
-  page.paste(page.chatInput, 'long');
-  assert.equal(page.seen.prevented, 1);
-  page.seen.asked.attach('the file');
-  assert.deepEqual(page.seen.files, ['the file']);
+check('main chat: a long paste is held back, and the .txt goes through the normal upload', async () => {
+  const page = await mainChat(Promise.resolve('file'));
+  assert.equal(await page.paste(page.chatInput, 'long'), true);
+  const txt = { name: 'van-ban-dan.txt', type: 'text/plain', size: 4 };
+  page.seen.asked.attach(txt);
+  await page.tab.tick(0);
+  assert.deepEqual(page.seen.files, [txt]);
 });
-check('main chat: another conversation opened meanwhile gets nothing', () => {
-  const page = mainChat(Promise.resolve('cancel'));
-  page.paste(page.chatInput, 'long');
+check('main chat: another conversation opened meanwhile gets nothing', async () => {
+  const page = await mainChat(Promise.resolve('cancel'));
+  await page.paste(page.chatInput, 'long');
   assert.equal(page.seen.asked.isCurrent(), true);
-  page.env.openChat('b');
+  await page.tab.win.NaotaSessions.open('b', null, { empty: true });
   assert.equal(page.seen.asked.isCurrent(), false);
 });
 check('main chat: other boxes and pasted files never reach the question', async () => {
-  const page = mainChat(Promise.resolve('inline'));
-  page.paste({ id: 'other' }, 'long');
-  page.paste(page.chatInput, 'long', [{ kind: 'file', getAsFile: () => 'photo' }]);
-  await settle();
+  const page = await mainChat(Promise.resolve('inline'));
+  const photo = { name: 'photo.png', type: 'image/png', size: 5 };
+  await page.paste(page.tab.$('fileInput'), 'long');
+  await page.paste(page.chatInput, '', [photo]);
   assert.equal(page.seen.asked, null);
-  assert.deepEqual(page.seen.files, ['photo']);
+  assert.deepEqual(page.seen.files, [photo]);
 });
 
 check('Team chat: a composer redraw asked for while the question is open waits for the answer', async () => {
@@ -136,7 +126,7 @@ check('Team chat: a composer redraw asked for while the question is open waits f
 });
 
 check('the page loads it before both chats, and nothing is left of the former dialog', () => {
-  assert.ok(napTruoc('long-paste.js', ['app.js', 'teams.js']));
+  assert.ok(napTruoc('long-paste.js', ['chat-wiring.js', 'app.js', 'teams.js']));
   assert.match(read('index.html'), /<link rel="stylesheet" href="\/static\/long-paste\.css\?v=/);
   assert.ok(!/nt-paste-|NaotaPaste/.test(app + teams + read('style.css') + read('index.html')));
 });

@@ -1103,7 +1103,7 @@ async def _chat_socket(ws):
                 if action == "ping":
                     # The page asks "still there?" after a quiet spell. A socket that died
                     # without a close frame never answers, so the page drops it and dials again
-                    # (_checkSocket in app.js).
+                    # (chat-link.js).
                     await send_client({"type": "pong"})
                     continue
                 if action == 'reset':

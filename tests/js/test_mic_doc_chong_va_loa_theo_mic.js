@@ -126,20 +126,9 @@ check('Esc thoát rảnh tay thì tắt loa', /window\.NaotaTts\.set\(false\)/.t
 // Thả Space chỉ là hết một câu chứ không dừng nghe; tắt loa ở đây thì câu trả lời bị câm.
 const keyupHandler = firstMatch(appJs, /addEventListener\(['"]keyup['"][\s\S]*?\}\);/);
 check('CANARY: thả Space không đụng tới loa', !/NaotaTts/.test(keyupHandler));
-// Không thêm đường gửi tin mới (chốt của test_mic_khong_tu_gui). Mười hai chỗ gọi hiện có:
-// ngoài các đường gửi thường, chỗ thứ 5 là sendMessage tự gọi lại khi file đính kèm tải xong
-// (test_mic_khong_tu_gui giữ kỹ chỗ này); các chỗ còn lại đều là HOÃN rồi gửi: câu chen ngang
-// gửi khi lượt cũ dừng hẳn, câu nói lúc mất WebSocket gửi khi nối lại, câu nói lúc Naota đang
-// trả lời trong cuộc gọi gửi khi xong lượt, câu dở dang khi ChatGPT Live hết lượt đi qua đường
-// Cơ bản (chuyenSangCoBan), tin có "/ten" lạ thì nạp lại danh sách skill và cộng sự rồi gửi.
-// Nút Nghe trên thẻ cuộc gọi hẹn giờ là người bấm, không phải mic tự gửi. Nút "Gửi lại câu
-// này" nay là nút Tua lại, chỉ đưa câu hỏi về ô nhập.
-const sendCalls = (appJs.match(/(?<!function )\bsendMessage\(/g) || []).length;
-check(
-  'đúng 12 chỗ gọi sendMessage (thêm tin chờ nạp lại danh sách lệnh /)',
-  sendCalls === 12,
-  sendCalls,
-);
+// Không thêm đường gửi tin mới từ phần thoại (chốt của test_mic_khong_tu_gui, ở đó kể từng chỗ).
+const sendCalls = (appJs.match(/\bchat\(\)\.send\(/g) || []).length;
+check('phần thoại có đúng 4 chỗ gửi tin vào khung chat', sendCalls === 4, sendCalls);
 
 // ---- 5. Mic là công tắc DUY NHẤT (đã chốt: không cần nút bật tắt loa riêng) ----
 check('CANARY: HTML không còn #ttsToggleBar', indexHtml.indexOf('id="ttsToggleBar"') === -1);
@@ -213,12 +202,6 @@ for (const [label, fileName, minimum] of BUMPS) {
 }
 
 console.log();
-check(
-  'slash only sends after opening the selected session',
-  /if \(\!didOpen\) return;[\s\S]{0,150}if \(slashInfo.message\) sendMessage\(slashInfo.message\)/.test(
-    appJs,
-  ),
-);
 if (failed.length) {
   console.log('ĐỎ ' + failed.length + ' mục: ' + failed.join(', '));
   process.exit(1);

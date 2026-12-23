@@ -19,6 +19,8 @@
 const fs = require('fs');
 const { mainFamilySource } = require('./_main_source');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const vm = require('node:vm');
 
 const repoRoot = path.join(__dirname, '..', '..');
@@ -28,7 +30,6 @@ const indexHtml = source('dashboard/index.html');
 const notiJs = source('dashboard/notifications.js');
 const pushJs = source('dashboard/push.js');
 const swJs = source('dashboard/sw.js');
-const appJs = source('dashboard/app.js');
 const styleCss = source('dashboard/style.css');
 const workspaceJs = source('dashboard/workspace.js');
 const mainPy = mainFamilySource();
@@ -85,11 +86,7 @@ check(
   'CANARY: "read all" on the personal tab goes through the API, not just a repaint',
   matches(notiJs, /sendInboxRead\(\{ all: true \}\)/),
 );
-check(
-  'opening a conversation marks its items read (so nothing is counted twice)',
-  matches(notiJs, /sendInboxRead\(\{ session_id: sid \}\)/) &&
-    matches(appJs, /window\.NaotaInbox\.docPhien\(sessId\)/),
-);
+check('marking one conversation goes to the server', matches(notiJs, /sendInboxRead\(\{ session_id: sid \}\)/));
 check(
   'the server offers all three ways to mark (one item, one conversation, everything)',
   has(mainPy, 'inbox.doc_het()') &&
@@ -98,11 +95,29 @@ check(
 );
 
 // ---- 4. The red dot follows the WebSocket live ----
-check("app.js handles the 'inbox' WebSocket event", matches(appJs, /pkt\.type === 'inbox'/));
-check(
-  'an item for the conversation on screen is read at once, others only refresh the bell',
-  matches(appJs, /chatId === activeSid\) window\.NaotaInbox\.docPhien\(chatId\)/),
-);
+// The real chat-wiring.js on the chat pane, with an inbox that writes down what it is told.
+async function inboxTab() {
+  const calls = [];
+  const inbox = { docPhien: (sid) => calls.push(['read', sid]), refresh: () => calls.push(['bell']) };
+  const tab = await wiredTab({ use: ['misc'], parts: { NaotaInbox: inbox, NaotaFetchGop: { visit() {}, forget() {} } } });
+  ['a', 'b'].forEach((sid) => tab.server.seed(sid, 2));
+  return { tab, calls };
+}
+test('opening a conversation marks its items read (so nothing is counted twice)', async () => {
+  const { tab, calls } = await inboxTab();
+  await tab.win.NaotaSessions.open('a');
+  assert.deepEqual(calls, [['read', 'a']]);
+});
+test('an item for the conversation on screen is read at once, others only refresh the bell', async () => {
+  const { tab, calls } = await inboxTab();
+  await tab.win.NaotaSessions.open('a');
+  calls.length = 0;
+  tab.server.all({ type: 'inbox', session_id: 'a' });
+  assert.deepEqual(calls, [['read', 'a']]);
+  tab.server.all({ type: 'inbox', session_id: 'b' });
+  tab.server.all({ type: 'inbox' });
+  assert.deepEqual(calls.slice(1), [['bell'], ['bell']]);
+});
 
 // ---- 5. Push: permission is never requested unprompted ----
 check(
@@ -341,6 +356,5 @@ for (const [file, minimum] of minimumVersions) {
 console.log();
 if (failed.length) {
   console.log('THAT BAI ' + failed.length + ': ' + failed.join(', '));
-  process.exit(1);
-}
-console.log('OK - test_hom_thu_ui: tat ca pass');
+  process.exitCode = 1;
+} else console.log('OK - test_hom_thu_ui: tat ca pass');

@@ -1075,7 +1075,7 @@
 			}
 		});
 	}
-	// The tray rule shared with composer-folder.js: hidden while empty, .is-two with a folder AND
+	// The tray rule shared with pinned-folder.js: hidden while empty, .is-two with a folder AND
 	// repos. The tray has its own row, so a phone keeps both names (they shrink with "…").
 	function syncTray(tray) {
 		const count = tray.children.length;

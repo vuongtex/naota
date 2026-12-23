@@ -106,7 +106,7 @@
 	 *    running at a level they can neither see nor change.
 	 *  - Branch, worktree and checkpoint need real git, so they only show for a git folder; a
 	 *    branch chip on a plain folder is a button that can only answer with an error.
-	 *  - The folder itself belongs to the composer chip (composer-folder.js), not to this row. */
+	 *  - The folder itself belongs to the composer chip (pinned-folder.js), not to this row. */
 	const chipHtml = (binding, folder) => {
 		const settings = binding || {};
 		const level = settings.muc_quyen || 'auto';

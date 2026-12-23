@@ -4,12 +4,13 @@
 */
 const fs = require('fs');
 const path = require('path');
+const { napTruoc } = require('./_thu_tu_nap');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const ROOT = path.join(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const html = read('dashboard/index.html');
 const js = read('dashboard/github-connect.js');
 const consoleJs = read('dashboard/console.js');
-const app = read('dashboard/app.js');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
 const en = JSON.parse(read('dashboard/i18n/en.json'));
 const gh = require(path.join(ROOT, 'dashboard/github-connect.js'));
@@ -74,9 +75,8 @@ check(
     /const repos = window\.NaotaGithubRepos;\s*if \(repos && repos\.decorate\) attempt\(\(\) => repos\.decorate\(historyList\)\);/.test(sess),
 );
 check(
-  'the module loads after composer-folder.js',
-  html.indexOf('/static/composer-folder.js') !== -1 &&
-    html.indexOf('/static/composer-folder.js') < html.indexOf('/static/github-connect.js'),
+  'the + menu exists before the module registers its item',
+  napTruoc('composer-menu.js', ['github-connect.js']),
 );
 check(
   'the Connections page always mounts the GitHub card, first in the connected list',
@@ -88,12 +88,35 @@ check(
   'the + menu gets a GitHub repo item right after the pinned folder (order 25)',
   /register\(\{\s*id: 'github',\s*order: 25,/.test(js),
 );
-check(
-  'app.js attaches held repos after the pin, before the first turn',
-  /pinPending = \(pinPending \|\| Promise\.resolve\(\)\)\.then\(\s*\(\) => window\.NaotaGithubRepos\.claimPending/.test(
-    app,
-  ),
-);
+// The first message of a new chat waits for the folder, then for the repos (chat-wiring.js).
+async function checkFirstMessage() {
+  const order = [];
+  let reposDone;
+  const tab = await wiredTab({
+    use: ['bind'],
+    parts: {
+      NaotaModelBar: { claimPending: () => order.push('model'), noteStamped() {}, noteRoute() {} },
+      NaotaGithubRepos: {
+        claimPending: (sid) => {
+          order.push('repos ' + (sid === tab.sid()));
+          return new Promise((done) => { reposDone = done; });
+        },
+      },
+    },
+  });
+  tab.server.routes['/coding/session/'] = (f) => {
+    if (f.method === 'POST') order.push('folder');
+    return { body: { ok: true, folder: { name: 'shop', path: 'D:/shop', exists: true } } };
+  };
+  await tab.win.NaotaPinnedFolder.pin('shop');
+  await tab.send('sửa lỗi giỏ hàng');
+  check('held repos are attached after the folder', order.join() === 'model,folder,repos true');
+  check('... and before the first message leaves', tab.messages().length === 0);
+  reposDone();
+  await tab.tick(0);
+  check('... which then goes', tab.messages().length === 1);
+}
+
 check('the token field is cleared after a submit', /data-f="token"\]'\)\.value = ''/.test(js));
 check(
   'the card never asks the server for the token back',
@@ -574,8 +597,12 @@ check(
   keys.every((k) => !/[\u2013\u2014]/.test(vi[k] + en[k])),
 );
 
-if (fails.length) {
-  console.log('\nFAIL ' + fails.length + ': ' + fails.join(', '));
-  process.exit(1);
-}
-console.log('\nTẤT CẢ PASS');
+checkFirstMessage()
+  .catch((err) => check('the chat pane ran: ' + ((err && err.stack) || err), false))
+  .then(() => {
+    if (fails.length) {
+      console.log('\nFAIL ' + fails.length + ': ' + fails.join(', '));
+      process.exit(1);
+    }
+    console.log('\nTẤT CẢ PASS');
+  });

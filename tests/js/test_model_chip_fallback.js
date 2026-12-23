@@ -3,13 +3,14 @@
 //
 //     node tests/js/test_model_chip_fallback.js
 //
-// Checks the route helpers of model-picker.js by running them, and the wiring in app.js, style.css and the i18n files.
+// Checks the route helpers of model-picker.js by running them, and the wiring in chat-wiring.js, style.css and the i18n files.
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const { assert, test } = require('./chat_frame_kit.js');
+const { wiredTab } = require('./chat_wiring_kit.js');
 const D = path.join(__dirname, '..', '..', 'dashboard');
 const mp = fs.readFileSync(path.join(D, 'model-picker.js'), 'utf8');
-const app = fs.readFileSync(path.join(D, 'app.js'), 'utf8');
 const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'en.json'), 'utf8'));
@@ -218,14 +219,17 @@ check(
     !/postModelSettings\(\{ main: \{ provider: liveRoute/.test(mp),
 );
 check('picker rows carry the route tags', /\+ providerRouteTags\(p\.id\),/.test(mp));
-check(
-  'app.js hands each route frame to the chip and writes its line',
-  /pkt\.type === 'route'/.test(app) &&
-    /window\.NaotaModelBar\.noteRoute\(chatId, pkt\)/.test(app) &&
-    /if \(isViewed && pendingLine\) noteRouteSwitch\(pendingLine\);/.test(app),
-);
-const KL = /const TURN_FRAMES = \[([^\]]*)\]/.exec(app);
-check('a route frame never starts a turn by itself', !!KL && !/['"]route['"]/.test(KL[1]));
+test('each route frame reaches the chip and its line is written, only in its own chat; it never starts a turn', async () => {
+  const told = [];
+  const bar = { noteRoute: (sid, frame) => { told.push([sid, frame.model]); return `sang ${frame.model}`; }, claimPending() {}, noteStamped() {} };
+  const tab = await wiredTab({ use: ['bind'], parts: { NaotaModelBar: bar } });
+  ['a', 'b'].forEach((sid) => tab.server.seed(sid, 2));
+  await tab.win.NaotaSessions.open('a');
+  tab.server.all({ type: 'route', session_id: 'b', model: 'm1' });
+  assert.deepEqual([told, tab.notes()], [[['b', 'm1']], []]);
+  tab.server.all({ type: 'route', session_id: 'a', model: 'm2' });
+  assert.deepEqual([told[1], tab.notes(), tab.busy(), tab.app.voice.running()], [['a', 'm2'], ['sang m2'], false, false]);
+});
 check(
   'css: amber dot for a fallback, tags for out of quota and running',
   css.includes('.mauchon-the.is-fallback .mauchon-cham { background: var(--warn-ink); }') &&
@@ -256,4 +260,4 @@ check(
   !keys.some((k) => (vi[k] + en[k]).includes(dash) || (vi[k] + en[k]).includes(en2)) &&
     !(block && (block[1].includes(dash) || block[1].includes(en2))),
 );
-process.exit(fails ? 1 : 0);
+if (fails) process.exitCode = 1;

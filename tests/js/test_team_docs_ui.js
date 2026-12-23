@@ -1,5 +1,6 @@
-// files, working folder and the info panel of a team (dashboard/teams.js), and the ">" of the folder picker
-// (dashboard/composer-folder.js).
+// files, working folder and the info panel of a team (dashboard/teams.js); its words and
+// styles for the folder panel, whose behaviour is held by test_chat_composer.js ("5 the panel", "5 a late
+// answer ... a group uses the same panel").
 //
 //     node tests/js/test_team_docs_ui.js
 'use strict';
@@ -9,7 +10,6 @@ const root = path.join(__dirname, '..', '..');
 const read = (f) => fs.readFileSync(path.join(root, 'dashboard', f), 'utf8');
 const vi = JSON.parse(read('i18n/vi.json'));
 const en = JSON.parse(read('i18n/en.json'));
-const CF = require(path.join(root, 'dashboard', 'composer-folder.js'));
 
 let fails = 0;
 function check(name, cond, extra) {
@@ -18,48 +18,6 @@ function check(name, cond, extra) {
   );
   if (!cond) fails++;
 }
-
-// ---- folder picker: ">" goes inside, the name pins ----
-const rows = CF.folderRows(
-  [
-    { name: '05 - Projects', type: 'dir', dirs: true },
-    { name: 'Shop', type: 'dir' },
-    { name: '.git', type: 'dir', dirs: true },
-    { name: 'a.md', type: 'file' },
-  ],
-  'Brain',
-);
-check(
-  'rows carry whether a folder has folders inside; hidden ones and files left out',
-  JSON.stringify(rows) ===
-    JSON.stringify([
-      { name: '05 - Projects', path: 'Brain/05 - Projects', dirs: true },
-      { name: 'Shop', path: 'Brain/Shop', dirs: false },
-    ]),
-  JSON.stringify(rows),
-);
-const cf = read('composer-folder.js');
-check(
-  'the list asks the server which folders have subfolders, and lists inside the one gone into',
-  cf.includes("'/files/list?subdirs=1&brain='") &&
-    cf.includes("'&path=' + encodeURIComponent(current.path)"),
-);
-check(
-  "a folder with folders inside gets a separate '>' button; the name button pins",
-  /if \(row\.dirs\) \{[\s\S]{0,200}<button type="button" class="hopc-vao" data-in="\$\{idx\}"/.test(
-    cf,
-  ) && cf.includes('data-pin="${idx}"'),
-);
-check(
-  'inside a folder: a back row and a row to pin the folder you are in',
-  cf.includes('data-back="1"') &&
-    cf.includes('data-pin-here="1"') &&
-    /trail\.push\(\{ name: row\.name, path: row\.path \}\)/.test(cf),
-);
-check(
-  'the panel is reusable (team chat passes its own brain, folder and pin)',
-  /panelFor: makePanel/.test(cf) && /const panel = makePanel\(\);/.test(cf),
-);
 
 // ---- team chat ----
 const tm = read('teams.js');
@@ -133,7 +91,7 @@ check(
     css.includes('.doi-tin2-sec {') &&
     /\(pointer: coarse\) \{ \.hopc-vao \{ width: 44px; height: 44px; \}/.test(css),
 );
-check('no em dash', !/[–—]/.test(cf + keys.map((k) => vi[k] + en[k]).join('')));
+check('no em dash', !/[–—]/.test(keys.map((k) => vi[k] + en[k]).join('')));
 
 // ---- follow-ups: avatar strip of the partner list, Naota Core's Jobs tab, the tab pill ----
 const ws = read('workspace.js'),
