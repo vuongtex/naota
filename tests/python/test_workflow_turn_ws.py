@@ -100,7 +100,7 @@ def send_turn(message, resume=None):
 reply, frames = send_turn('viết về A')
 check(
     'the reply has a header line followed by the result',
-    reply.startswith('Xong lần chạy thứ 1: 1 bước, ') and reply.endswith('\n\nBÀI 1'),
+    reply.startswith('Lần chạy #1 · 1 bước · ') and reply.endswith('\n\nBÀI 1'),
 )
 check(
     'frames: one status, wf_event, then stream (turn_done is the closure job)',
@@ -127,7 +127,7 @@ check(
     executions[1]['input'].startswith('sửa ngắn lại\n\n')
     and 'KẾT QUẢ LẦN CHẠY TRƯỚC' in executions[1]['input']
     and executions[1]['input'].endswith('\nBÀI 1')
-    and second_reply.startswith('Xong lần chạy thứ 2'),
+    and second_reply.startswith('Lần chạy #2 ·'),
 )
 
 # Documents attached to the chat must REACH the engine but stay out of the text saved with the

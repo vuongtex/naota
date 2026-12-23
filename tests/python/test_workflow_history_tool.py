@@ -100,7 +100,7 @@ class Tests(unittest.TestCase):
 
     def test_h1_limit_default_and_ceiling(self):
         store = Store(*(run(f"r{n}", ago=n + 1) for n in range(50)))
-        for limit, count in ((None, 10), (3, 3), ("4", 4), (0, 10), (-2, 10), ("abc", 10), (float("inf"), 10), (999, 30)):
+        for limit, count in ((None, 10), (3, 3), ("4", 4), (0, 10), (-2, 10), ("abc", 10), (float("inf"), 10), (999, 20)):  # the ceiling of 1.177.0
             text = call(store, op="runs", limit=limit)
             self.assertEqual(len(ids(text)), count, limit)
             self.assertIn("Còn lần cũ hơn", text)
@@ -145,11 +145,11 @@ class Tests(unittest.TestCase):
         self.assertIn("Bắt đầu: 20/05/2026 00:30\nKết thúc: 20/05/2026 00:40", shown)
 
     def test_h5_long_list_keeps_every_row_and_marks_cuts(self):
-        store = Store(*(run(f"r{n}", ago=n + 1, name="Tên dài " * 30, output="câu dài " * 200) for n in range(30)))
-        text = call(store, op="runs", limit=30)
-        self.assertEqual(len(ids(text)), 30)
+        store = Store(*(run(f"r{n}", ago=n + 1, name="Tên dài " * 30, output="câu dài " * 200) for n in range(20)))
+        text = call(store, op="runs", limit=20)
+        self.assertEqual(len(ids(text)), 20)
         rows = re.findall(r"Kết quả: (.*) \[cắt \d+ ký tự\]", text)
-        self.assertEqual(len(rows), 30)
+        self.assertEqual(len(rows), 20)
         self.assertGreater(min(map(len, rows)), 60)
 
     def test_h5_many_steps_says_how_many_are_left_and_keeps_failures(self):

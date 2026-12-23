@@ -266,7 +266,7 @@ def test_B14_values_accepted_and_refused():
     for value in ("", "   ", "abc", "1.5", 1.5, True, [], {}, -1, 201, "-1", "201", "9" * 5000):
         assert refused(value)[0] == 400 and refused(value)[1], value
     assert refused("", pick=VI) == (400, "hạn mức đang để trống")
-    assert refused(201, pick=VI)[1] == "hạn mức phải từ 0 tới 200" and refused(-1)[1] == "the budget must be from 0 to 200"
+    assert refused(201, pick=VI)[1] == "hạn mức phải trong 0 tới 200" and refused(-1)[1] == "the budget must be from 0 to 200"
     store, conn = fresh(cap=4)
     assert [refused(10, by=by, store=store)[0] for by in ("lead", "self_learning", "")] == [403] * 3
     assert refused("junk", store=store)[0] == 400 and ab.read_cap("k", store) == 4  # nothing written

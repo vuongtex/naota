@@ -1,12 +1,12 @@
 slug: naota-notify
-name: Chỉnh thông báo
-name_en: Notification control
+name: Chỉ huy thông báo
+name_en: Notification commander
 version: 1.0.0
-author: NAOTA
+author: Naota (bundled)
 min_mode: safe
 enabled: true
 tools:
   - naota_notify
 hooks: []
-description: Nói một câu là tắt, mở hay xem lại loại tin nào được reo.
-description_en: Say which notices may ring, silence one kind, or undo a change.
+description: Xem và chỉnh loại thông báo nào được phép kêu. Mỗi nhóm thông báo chọn một chế độ (tất cả, từ mức đáng chú ý trở lên, chỉ khẩn, tắt); có thể chặn hoặc luôn cho kêu một loại tin; và hoàn tác điều Naota Core đã đổi.
+description_en: Shows and changes which notices are allowed to ring. Every notice group picks a mode (all, important and above, urgent only, off); one kind of notice can be muted or always let through; and changes Naota Core made can be undone.

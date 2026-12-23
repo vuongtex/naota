@@ -541,12 +541,10 @@ def final_text(out: Outcome, pick: Pick, *, run_no: int, seconds: float, approve
     who = f" ({out.agent})" if out.agent else ""
     if out.state == "done":
         spent = max(1, round(seconds))  # "0 seconds" reads as if nothing ran
-        head = pick(f"Xong lần chạy thứ {run_no}: {out.steps} bước, {spent} giây.",
-                    f"Run {run_no} finished: {out.steps} step{'s' * (out.steps != 1)}, "
-                    f"{spent} second{'s' * (spent != 1)}.")
+        head = pick(f"Lần chạy #{run_no} · {out.steps} bước · {spent} giây",
+                    f"Run #{run_no} · {out.steps} steps · {spent} seconds")
         return head + "\n\n" + (out.result or pick(
-            "Kết quả trống: quy trình chạy hết các bước nhưng không trả về chữ nào.",
-            "The result is empty: every step ran, but no text came back."))
+            "(quy trình xong nhưng không có nội dung)", "(the workflow finished but returned nothing)"))
     if out.state == "waiting":
         return _waiting_text(out, who, pick, run_no, approve_at)
     where = ""
@@ -561,9 +559,9 @@ def final_text(out: Outcome, pick: Pick, *, run_no: int, seconds: float, approve
         text = pick(f"Lần chạy thứ {run_no} bị đứt giữa chừng{where}, nên chưa có kết quả.",
                     f"Run {run_no} broke off{where}, so there is no result.")
         return text + (pick("\n\nLỗi ghi lại được: ", "\n\nLast error seen: ") + out.error if out.error else "")
-    reason = out.error or pick("không có lý do nào được ghi lại.", "no reason was recorded.")
-    return pick(f"Lần chạy thứ {run_no} bị lỗi và dừng{where}.\n\nLý do: {reason}",
-                f"Run {run_no} failed and stopped{where}.\n\nReason: {reason}")
+    reason = out.error or pick("không rõ lý do", "reason unknown")
+    where = where or pick(" vì lỗi", " on an error")
+    return pick(f"Quy trình dừng{where}: {reason}", f"The workflow stopped{where}: {reason}")
 
 
 def _waiting_text(out: Outcome, who: str, pick: Pick, run_no: int, approve_at: str) -> str:

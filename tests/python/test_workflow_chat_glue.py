@@ -217,9 +217,9 @@ class RunToReply(unittest.TestCase):
         self.assertNotIn('step_text', forwarded)
         text = in_language('vi', glue.reply, outcome, 2, 41.6)
         self.assertTrue(text.endswith('\n\nBÀI'))
-        for piece in ('thứ 2', '2 bước', '42 giây'):
+        for piece in ('#2', '2 bước', '42 giây'):
             self.assertIn(piece, text.split('\n')[0])
-        self.assertIn('Run 2 finished', in_language('en', glue.reply, outcome, 2, 41.6))
+        self.assertIn('Run #2 ·', in_language('en', glue.reply, outcome, 2, 41.6))
 
     def test_failed_step_is_named_from_one(self):
         outcome, _ = run_through([
@@ -256,7 +256,7 @@ class RunToReply(unittest.TestCase):
 
     def test_crash_in_the_app_still_gives_a_message(self):
         text = in_language('vi', glue.crash_reply, 'RuntimeError: hỏng', 0)
-        self.assertIn('thứ 1', text)
+        self.assertIn('Quy trình dừng vì lỗi', text)
         self.assertIn('RuntimeError: hỏng', text)
 
     def test_cancel_closes_the_run(self):

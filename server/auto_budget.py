@@ -286,7 +286,7 @@ def parse_cap(value: Any, pick: Callable[[str, str], str]) -> Optional[int]:
         raise BudgetError(400, pick("hạn mức phải là số nguyên hoặc unlimited",
                                     "the budget must be a whole number or unlimited"))
     if not MIN_CAP <= value <= MAX_CAP:
-        raise BudgetError(400, pick(f"hạn mức phải từ {MIN_CAP} tới {MAX_CAP}",
+        raise BudgetError(400, pick(f"hạn mức phải trong {MIN_CAP} tới {MAX_CAP}",
                                     f"the budget must be from {MIN_CAP} to {MAX_CAP}"))
     return int(value)
 

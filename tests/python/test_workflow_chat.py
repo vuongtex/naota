@@ -343,32 +343,30 @@ class Following(unittest.TestCase):
     def test_H11_done(self):
         out, _, log = run([START, LAN, DONE_1, {"type": "done", "result": "Bài xong"}])
         self.assertEqual((out.state, out.result, out.steps, out.run_id), ("done", "Bài xong", 3, "r7"))
-        self.assertEqual(final(out), "Xong lần chạy thứ 2: 3 bước, 42 giây.\n\nBài xong")
-        self.assertIn("Run 2 finished: 3 steps, 1 second.", final(out, EN, seconds=0.1))
+        self.assertEqual(final(out), "Lần chạy #2 · 3 bước · 42 giây\n\nBài xong")  # the receipt of 1.177.0
+        self.assertIn("Run #2 · 3 steps · 1 seconds", final(out, EN, seconds=0.1))
         self.assertEqual(log, ["closed"])
 
     def test_H11_empty_result_is_said(self):
         for result in (None, "", "  "):
             out, _, _ = run([START, {"type": "done", "result": result}])
-            self.assertIn("Kết quả trống", final(out))
-            self.assertIn("result is empty", final(out, EN))
+            self.assertIn("(quy trình xong nhưng không có nội dung)", final(out))
+            self.assertIn("(the workflow finished but returned nothing)", final(out, EN))
 
     def test_H12_error_names_step_agent_and_reason(self):
         fail = {"type": "error", "content": "hết lượt AI"}
         for extra in ({}, {"i": 1}, {"i": 1, "agent": "Mai"}):
             out, _, _ = run([START, LAN, DONE_1, MAI, fail | extra])
             self.assertEqual((out.state, out.step, out.agent, out.broken), ("error", 1, "Mai", False))
-            self.assertEqual(final(out), "Lần chạy thứ 2 bị lỗi và dừng ở bước 2/3 (Mai)."
-                                         "\n\nLý do: hết lượt AI")
-        self.assertIn("stopped at step 2/3 (Mai).", final(out, EN))
+            self.assertEqual(final(out), "Quy trình dừng ở bước 2/3 (Mai): hết lượt AI")
+        self.assertIn("stopped at step 2/3 (Mai): ", final(out, EN))
 
     def test_H12_error_with_little_detail(self):
         out, _, _ = run([START, LAN, {"type": "step_error", "i": 0, "content": "mất mạng"},
                          {"type": "error"}])
-        self.assertIn("bước 1/3 (Lan).\n\nLý do: mất mạng", final(out))
+        self.assertIn("bước 1/3 (Lan): mất mạng", final(out))
         out, _, _ = run([{"type": "error", "content": None}])
-        self.assertEqual(final(out), "Lần chạy thứ 2 bị lỗi và dừng.\n\n"
-                                     "Lý do: không có lý do nào được ghi lại.")
+        self.assertEqual(final(out), "Quy trình dừng vì lỗi: không rõ lý do")
 
     def test_H13_waiting_for_approval(self):
         wait = {"type": "wait_user", "node": "Duyệt bài", "prompt": "Đăng nhé?", "task_id": 12, "code": "K9"}
