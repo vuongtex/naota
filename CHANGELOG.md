@@ -8,7 +8,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.181.0] - 2026-12-24
 ### Thêm mới
-- **Bot không nói "còn hàng" khi POS báo hết.** Đang làm.
+- **Bot không nói "còn hàng" khi POS vừa báo hết.** Trang Chatbot có ô mới **Kiểm tồn kho trước khi gửi** trên từng bot. Bật lên thì khi bot tra POS thấy món còn 0 mà câu trả lời vẫn nói "còn hàng", "có sẵn" hay "còn size M", câu đó không tới khách: nó nằm thành bản nháp trong Hộp thư, chuông báo tên món.
+- Không tốn thêm lượt model, không tự gọi POS: Naota chỉ đọc số tồn mà bot vừa tra. Bot không tra POS thì trả lời như cũ. Mặc định tắt.
 
 ## [1.180.0] - 2026-12-24
 ### Bảo mật

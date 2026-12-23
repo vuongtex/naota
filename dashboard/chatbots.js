@@ -1475,6 +1475,8 @@
 			) +
 			// A reply quoting a price the bot never saw waits for the owner as a draft.
 			tickRow('cbPriceCheck', bot && bot.price_check, 'cb.price_check', 'cb.hint_price_check') +
+			// "In stock" for an item the POS showed sold out waits for the owner as a draft.
+			tickRow('cbStockCheck', bot && bot.stock_check, 'cb.stock_check', 'cb.hint_stock_check') +
 			// Minutes between two owner bells of one chat; shown only when the bot may escalate.
 			'<div class="bot-gio-truc" id="cbBellBox" style="display:none">' +
 			`<label for="cbBellGap">${escHtml(window.t('cb.bell_gap'))}${infoToggle()}` +
@@ -2827,6 +2829,7 @@
 			quota_fallback: flag(tickOf('#cbQuotaFallback')),
 			auto_order_draft: flag(tickOf('#cbAutoOrderDraft')),
 			price_check: flag(tickOf('#cbPriceCheck')),
+			stock_check: flag(tickOf('#cbStockCheck')),
 			quiet_wait_s: timing.quiet,
 			reply_delay_s: timing.delay,
 			skip_labels: personalZalo ? labels.serialize() : '[]',

@@ -36,7 +36,7 @@ import chatbot_reply_policy_store, chatbot_store, chatbot_tu_dong, conversations
 # Shared helpers.
 import customer_avatar
 import customer_profile as customer_profile_writer  # module; this file has its own `customer_profile()` reader
-import delivery_ledger, limit_learner, localefmt, order_receipt, price_check  # noqa: E401
+import delivery_ledger, limit_learner, localefmt, order_receipt, price_check, stock_check  # noqa: E401
 import send_receipt, signin_loss, staff_requests, vision_input  # noqa: E401
 
 # Shapes passed around this module (plain dicts, named for the reader).
@@ -2752,6 +2752,28 @@ def unseen_prices(
 PRICE_HISTORY = 30  # recent messages of the chat that count as already said
 
 
+def sold_out_held(cfg: BotRecord, reply: str, stock_rows: list) -> list:
+    """Items `reply` calls in stock while this turn's tools showed none left (stock_check.py); []
+    when the bot's `stock_check` is off, no stock figure was read, or the check itself fails."""
+    if not stock_check.on(cfg) or not stock_rows or not str(reply or '').strip():
+        return []
+    try:
+        return stock_check.sold_out_claims(reply, stock_rows)
+    except Exception as e:  # noqa: BLE001 - a broken check must not hold every answer
+        print(f'[stock_check] {type(e).__name__}: {e}', file=sys.stderr)
+        return []
+
+
+def held_note(price_held: list, stock_held: list, who: str) -> str:
+    """The owner's bell text for a reply kept as a draft by the price or the stock check."""
+    notes = []
+    if price_held:
+        notes.append(price_check.owner_note(price_held, who))
+    if stock_held:
+        notes.append(stock_check.owner_note(stock_held, who))
+    return '\n'.join(notes)
+
+
 # ---------------------------------------------------------------- one bot turn
 # Phrases that show the bot got stuck, read from its own answer: finding a document does not mean it answered
 # (the file covers item A, the customer asked about B). Old wordings stay because older Agent files still use
@@ -3740,6 +3762,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         turn_sends = send_receipt.take(bot_id, chat_id, turn_started)
         turn_orders = order_receipt.take(bot_id, chat_id, turn_started)
         turn_numbers = price_check.take(bot_id, chat_id, turn_started)
+        turn_stock = stock_check.take(bot_id, chat_id, turn_started)
         if turn_orders:
             await asyncio.to_thread(keep_turn_orders, cfg, meta, turn_orders)
         out, reply, need_human, reaction, private_text = _take_markers(
@@ -3879,10 +3902,18 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 turn_numbers,
                 conversations.conversation_id_of(channel, account, chat_id),
             )
+        # "In stock" for an item the POS showed sold out this turn waits for the owner the same way
+        # (stock_check.py, the bot's `stock_check` switch, off by default).
+        stock_held = []
+        if not failure and filed.strip():
+            stock_held = sold_out_held(cfg, filed, turn_stock)
         # "I am the shop's AI assistant" on the first reply of a chat and whenever the customer asks
         # (bot_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
         if not failure and reply.strip():
-            drafting = bool(price_held) or conversations.che_do(channel, account, chat_id) == 'draft'
+            drafting = (
+                bool(price_held or stock_held)
+                or conversations.che_do(channel, account, chat_id) == 'draft'
+            )
             shown = bot_disclosure.apply(
                 cfg,
                 reply,
@@ -3926,7 +3957,11 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         if (
             not failure
             and filed.strip()
-            and (price_held or conversations.che_do(channel, account, chat_id) == 'draft')
+            and (
+                price_held
+                or stock_held
+                or conversations.che_do(channel, account, chat_id) == 'draft'
+            )
         ):
             _rp_retract(decision, 'owner_review')
             conversation = conversations.conversation_id_of(channel, account, chat_id)
@@ -3934,11 +3969,13 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 conversations.save_draft(
                     conversation, filed, conversations.last_customer_message_id(conversation)
                 )
-            if price_held:
+            if price_held or stock_held:
                 who = str(meta.get('user_name') or chat_id)
-                _goi_chu(cfg, who, price_check.owner_note(price_held, who), meta)
+                _goi_chu(cfg, who, held_note(price_held, stock_held, who), meta)
             keep_turn_sends(cfg, meta, turn_sends)
-            return _quiet(draft=True, price_held=bool(price_held))
+            return _quiet(
+                draft=True, price_held=bool(price_held), stock_held=bool(stock_held)
+            )
         # File the reply next to the customer's message (a failed turn files nothing). With `_defer_delivery`
         # the channel files it itself once the provider accepted it.
         if meta.get('_defer_delivery'):
@@ -4601,7 +4638,7 @@ async def _relay_staff_answer(req: dict) -> dict:
 
     A bot turn runs in the customer's chat with the answer as context (`_staff_answer`); the reply goes out via
     the channel's transport and into the inbox. A chat taken over or set to drafts gets a draft instead, and so
-    does a reply quoting a price nobody gave (price_check.py). The AI disclosure applies as on a live reply. Any
+    does a reply quoting a price nobody gave (price_check.py) or calling a sold out item in stock (stock_check.py). The AI disclosure applies as on a live reply. Any
     failure rings the owner with the staff answer. Returns `{'ok', 'sent', 'draft', 'error'}`."""
     result = {'ok': False, 'sent': False, 'draft': False, 'error': ''}
     bot_id = str((req or {}).get('bot_id') or '')
@@ -4664,7 +4701,11 @@ async def _relay_staff_answer(req: dict) -> dict:
         price_check.take(bot_id, chat, started),
         conversation,
     )
-    drafting = bool(price_held) or conversations.che_do(channel, account, chat) in ('human', 'draft')
+    stock_held = sold_out_held(cfg, bot_split.joined(reply), stock_check.take(bot_id, chat, started))
+    drafting = bool(price_held or stock_held) or conversations.che_do(channel, account, chat) in (
+        'human',
+        'draft',
+    )
     split_here = bot_split.splits(channel, chat) and bot_rules.is_on(cfg, 'split_messages')
     reply = bot_disclosure.apply(
         cfg,
@@ -4697,9 +4738,9 @@ async def _relay_staff_answer(req: dict) -> dict:
             conversations.save_draft(
                 conversation, joined, conversations.last_customer_message_id(conversation)
             )
-        if price_held:
+        if price_held or stock_held:
             who = meta['user_name'] or chat
-            _goi_chu(cfg, who, price_check.owner_note(price_held, who), meta)
+            _goi_chu(cfg, who, held_note(price_held, stock_held, who), meta)
         return {**result, 'ok': True, 'draft': True}
     outgoing = reply if channel in bot_split.SPLIT_CHANNELS else joined
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
