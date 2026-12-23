@@ -662,6 +662,9 @@ async def save_agent(
                 taken = {'ok': False, 'code': 'slug_taken',
                          'suggest': _next_free_slug(folder, slug), 'error': message}
                 return JSONResponse(taken, status_code=409)
+            if exists and brain_paths.header_unreadable(md_path):
+                # Its fields read as none now; saving would drop every one the form does not show.
+                return brain_paths.header_refusal()
             previous = _read_md(md_path)[0] if exists else None
             try:
                 avatar = agent_avatar.for_save(previous, slug, *avatar_fields)
