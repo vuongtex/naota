@@ -206,6 +206,8 @@ Naota/learn-staging/
 Naota/learn-log/
 Naota/loop-log/
 Naota/skill-usage.json
+# Câu chủ gõ gần đây, để gợi ý kỹ năng: có thể nhắc tên khách nên chỉ ở máy này.
+Naota/skill-routing.json
 memory/conversations/
 Memory/conversations/
 # Nhật ký thô từng lượt chạy agent (memory/agents/<slug>/runs/) cùng loại với
@@ -438,9 +440,11 @@ def _porcelain_path(line: str) -> str:
 
 
 def changed_paths(root: str) -> list[str]:
-    """Paths with uncommitted changes, for the learning diff-scope guard."""
+    """Paths with uncommitted changes, for the learning diff-scope guard. Names come as written,
+    not as git's `\\303\\241`, so a Vietnamese file name matches the path the caller knows."""
     with contextlib.suppress(Exception):
-        listing = (_git(root, 'status', '--porcelain').stdout or '').splitlines()
+        shown = _git(root, '-c', 'core.quotepath=false', 'status', '--porcelain')
+        listing = (shown.stdout or '').splitlines()
         named = (_porcelain_path(line) for line in listing)
         return [path.strip('"') for path in named if path]
     return []
@@ -458,11 +462,12 @@ def paths_within(paths: list[str], allowed_prefixes: list[str]) -> list[str]:
 
 
 def commit_paths(root: str, paths: list[str], msg: str) -> str | None:
-    """Stage exactly <paths> (never `add -A`) and commit. Short hash on success, else None."""
+    """Commit exactly <paths> (never `add -A`), leaving whatever the owner had staged as it was.
+    Short hash on success, else None."""
     if paths:
         with contextlib.suppress(Exception):
             staged = _git(root, 'add', '--', *paths).returncode == 0
-            if staged and _git(root, 'commit', '-m', msg).returncode == 0:
+            if staged and _git(root, 'commit', '-m', msg, '--', *paths).returncode == 0:
                 return _out(_git(root, 'rev-parse', '--short', 'HEAD')) or 'committed'
     return None
 
@@ -504,16 +509,28 @@ def _learn_commit_from_block(block: str) -> dict | None:
 
 
 def list_learn_commits(root: str, n: int = 20) -> list[dict]:
-    """Latest learning commits with the files each touched, for the Review page."""
+    """Latest learning commits with the files each touched, for the Review page. git picks them out
+    itself, so a run of the owner's own commits in between hides none."""
     if is_git_checkout(root):
         with contextlib.suppress(Exception):
-            log = _git(
-                root, 'log', '-n', str(n * 3), '--pretty=format:%h\x1f%ct\x1f%s', '--name-only'
-            )
+            wanted = [f'--grep=^{prefix}' for prefix in LEARN_COMMIT_PREFIXES]
+            shape = ['--pretty=format:%h\x1f%ct\x1f%s', '--name-only']
+            quoting = ['-c', 'core.quotepath=false']
+            log = _git(root, *quoting, 'log', '-n', str(n * 3), *wanted, *shape)
             parsed = map(_learn_commit_from_block, (log.stdout or '').split('\n\n'))
             # At least one is taken: the walk used to stop only once it had one.
             return list(itertools.islice((entry for entry in parsed if entry), max(n, 1)))
     return []
+
+
+def _undone_hashes(root: str) -> set[str]:
+    """Full hashes of the commits taken back by `git revert`, as git notes them in its message."""
+    log = _git(root, 'log', '--grep=^This reverts commit', '--pretty=format:%b')
+    return set(re.findall(r'This reverts commit ([0-9a-f]{40})', log.stdout or ''))
+
+
+def _is_undone(short_hash: str, undone: set[str]) -> bool:
+    return any(full.startswith(short_hash) for full in undone)
 
 
 def revert_last_learn(root: str) -> dict:
@@ -526,7 +543,10 @@ def revert_last_learn(root: str) -> dict:
             ),
         }
     try:
-        latest = list_learn_commits(root, 1)
+        # A round undone before does not count: pressing Undo again takes back the one before it.
+        undone = _undone_hashes(root)
+        learned = list_learn_commits(root, max(20, len(undone) + 1))
+        latest = [entry for entry in learned if not _is_undone(entry['hash'], undone)]
         if not latest:
             return {
                 'ok': False,
@@ -621,6 +641,7 @@ _BACKUP_SKIP_SUBSTR = (
     '/Naota/learn-log/',
     '/Naota/learn-staging/',
     '/Naota/skill-usage.json/',
+    '/Naota/skill-routing.json/',  # sentences the owner typed, customer names included
     # Context file Naota writes for Antigravity CLI when a prompt is longer than a command line
     # allows: a .md copy of the system prompt, MEMORY.md and the whole chat. It is normally
     # deleted at the end of the turn, but a sync that lands while `agy` runs would push it,
