@@ -6176,10 +6176,16 @@ function drawConceptLabels(cats, totalCount) {
 let categoriesTimer = null;
 window.addEventListener('resize', () => {
 	if (categoriesTimer) clearTimeout(categoriesTimer);
-	categoriesTimer = setTimeout(() => {
-		if (categoriesCache) drawConceptLabels(categoriesCache.categories, categoriesCache.total);
-	}, 220);
+	categoriesTimer = setTimeout(redrawConceptLabels, 220);
 });
+
+// The graph data can land before the dictionary does, and then these labels show raw keys
+// ("app.cl_notes"). The leftover sweep in i18n/index.js skips keys that need values, so they are
+// drawn again here, on a language change too.
+function redrawConceptLabels() {
+	if (categoriesCache) drawConceptLabels(categoriesCache.categories, categoriesCache.total);
+}
+window.addEventListener('naota:i18n', redrawConceptLabels);
 
 // Custom brain folders, saved in localStorage and listed in the dropdown. An
 // <option> accepts TEXT only, not SVG, so this is the one place in the dashboard
