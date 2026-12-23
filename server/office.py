@@ -26,6 +26,8 @@ import re
 from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 
+import work_log
+
 try:
     import fastyaml  # the project's YAML reader (C loader when present); the line parser below covers a bare install
 except Exception:  # noqa: BLE001
@@ -226,16 +228,10 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
         reminders = reminders_raw.get('reminders') or []
     else:
         reminders = reminders_raw if isinstance(reminders_raw, list) else []
-    wl_text = _read(nd / 'work-log.jsonl')
-    files['work_log'] = wl_text is not None
-    work = []
-    for line in (wl_text or '').splitlines():
-        try:
-            x = json.loads(line)
-            if isinstance(x, dict) and x.get('ts'):
-                work.append(x)
-        except Exception:  # noqa: BLE001 - one broken line does not hide the rest
-            continue
+    # The ledger may hold years of runs and this page is opened often: work_log parses only the
+    # lines added since the last read, and a broken line costs only itself.
+    files['work_log'] = work_log.log_path(brain).is_file()
+    work = work_log.read(brain)
     loop_state = _json(nd / 'loop-state.json')
     files['loop_state'] = loop_state is not None
     loop_state = loop_state if isinstance(loop_state, dict) else {}
@@ -358,9 +354,9 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
             continue
         rid = str(r['id'])
         name = str(r.get('label') or (r.get('text') or '')[:60] or rid)
-        runs = [x for x in work if x.get('ref') == rid]
+        runs = [x for x in work if x.ref == rid]
         last_run = runs[-1] if runs else None
-        mine = [x for x in runs if _day_of(float(x['ts']), tz) == day]
+        mine = [x for x in runs if _day_of(x.ts, tz) == day]
         repeat = bool(r.get('cron') or float(r.get('repeat_min') or 0))
         status = str(r.get('status') or '')
         err = scrub(r.get('error') or '', 300)
@@ -370,7 +366,7 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
             state = 'off'
         elif status == 'done' and not repeat:
             state = 'done'
-        elif err or (last_run and last_run.get('status') == 'fail'):
+        elif err or (last_run and last_run.status == 'fail'):
             state = 'failed'
         elif not last_run and not r.get('fired_at'):
             state = 'never'
@@ -390,11 +386,11 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
                     if str(r.get('due_at') or '').replace('.', '', 1).isdigit()
                     else 0,
                 },
-                'last_run': float(last_run['ts']) if last_run else float(r.get('fired_at') or 0),
+                'last_run': last_run.ts if last_run else float(r.get('fired_at') or 0),
                 'result': err
                 or (
                     'ok'
-                    if last_run and last_run.get('status') == 'ok'
+                    if last_run and last_run.status == 'ok'
                     else ('fail' if last_run else '')
                 ),
                 'paused_reason': '',
@@ -402,8 +398,8 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
                 'state': state,
                 'day': {
                     'runs': len(mine),
-                    'ok': sum(1 for x in mine if x.get('status') == 'ok'),
-                    'fail': sum(1 for x in mine if x.get('status') == 'fail'),
+                    'ok': sum(1 for x in mine if x.status == 'ok'),
+                    'fail': sum(1 for x in mine if x.status == 'fail'),
                 },
             }
         )
@@ -483,10 +479,10 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
     names = {j['id']: j['name'] for j in jobs}
     feed = [
         {
-            'ts': float(x['ts']),
-            'job': str(x.get('ref') or ''),
-            'name': names.get(x.get('ref'), scrub(x.get('title') or '', 120)),
-            'result': {'ok': 'ok', 'fail': 'fail'}.get(x.get('status'), 'other'),
+            'ts': x.ts,
+            'job': x.ref,
+            'name': names.get(x.ref, scrub(x.title, 120)),
+            'result': {'ok': 'ok', 'fail': 'fail'}.get(x.status, 'other'),
             'note': '',
         }
         for x in work
@@ -516,7 +512,7 @@ def build(brain: Path, now: float, tz: tzinfo, day: str = '', gather=None) -> di
         f['at'] = _at(f['ts'], tz, today)
 
     days = sorted(
-        set([today] + log_days + [_day_of(float(x['ts']), tz) for x in work]), reverse=True
+        set([today] + log_days + [_day_of(x.ts, tz) for x in work]), reverse=True
     )[:30]
     order = (
         BASE_DEPTS

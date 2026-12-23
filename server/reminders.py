@@ -1292,14 +1292,17 @@ class RemindersFeature:
                 cleared('reminder', str(rem.get('id') or ''))
         title = rem.get('label') or rem.get('text', '')
         if not (outcome.put_off and rem.get('put_off')):  # one line for the wait, not one per try
-            work_log.append(
+            # Off the loop: the write touches the disk and, rarely, rewrites a long ledger. A
+            # stored mode the ledger does not name still ran, so its line is kept without one.
+            await asyncio.to_thread(
+                work_log.record,
                 str(self.deps.brain_root(brain)),
                 'reminder',
                 str(rem.get('id') or ''),
                 title,
                 state,
-                seconds=_now() - started,
-                mode=mode,
+                _now() - started,
+                mode if mode in work_log.MODES else None,
             )
         for wait in (*_RECORD_WAITS_S, None):
             try:

@@ -7,9 +7,6 @@ from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
 import ast
 import inspect
 import os
-import tempfile
-import time
-from datetime import datetime, timezone
 from pathlib import Path
 
 
@@ -30,7 +27,7 @@ def _handler(path: Path, name: str):
 def test_tasks_bots_and_tasks_stats_run_on_a_worker_thread():
     # Plain `def` = FastAPI runs it in its threadpool. `async def` would run job_map / compute on the loop.
     assert isinstance(_handler(SERVER / 'bot_jobs.py', 'tasks_bots'), ast.FunctionDef)
-    assert isinstance(_handler(SERVER / 'task_stats.py', 'tasks_stats'), ast.FunctionDef)
+    assert isinstance(_handler(SERVER / 'task_stats_wiring.py', 'tasks_stats'), ast.FunctionDef)
 
 
 def _src(path: Path, name: str) -> str:
@@ -81,29 +78,6 @@ def test_github_install_count_failure_is_remembered(monkeypatch):
         )
     finally:
         forget_cache()
-
-
-def test_loop_events_reads_only_existing_log_files():
-    import task_stats
-
-    with tempfile.TemporaryDirectory() as d:
-        folder = Path(d) / 'Naota' / 'loop-log'
-        folder.mkdir(parents=True)
-        (folder / '2026-11-01.md').write_text(
-            '## [2026-11-01 08:30] tong-hop · loop\nok\n', encoding='utf-8'
-        )
-        (folder / '2026-11-03.md').write_text(
-            '## [2026-11-03 09:15] tong-hop · loop\nLỗi: x\n', encoding='utf-8'
-        )
-        (folder / 'notes.md').write_text('ignored', encoding='utf-8')
-        t0 = time.perf_counter()
-        end = datetime(2027, 1, 1, tzinfo=timezone.utc).timestamp()
-        ev = task_stats.loop_events(d, 0, end, timezone.utc)
-        assert time.perf_counter() - t0 < 0.5
-        assert [e['status'] for e in sorted(ev, key=lambda e: e['ts'])] == ['ok', 'fail']
-        # a window still filters by day
-        lo = datetime(2026, 11, 2, tzinfo=timezone.utc).timestamp()
-        assert [e['status'] for e in task_stats.loop_events(d, lo, end, timezone.utc)] == ['fail']
 
 
 def test_offline_ear_leaves_a_core_and_runs_niced(monkeypatch):

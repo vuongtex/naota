@@ -2471,9 +2471,10 @@ watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
     state_dir=lambda: cfgmod.STATE_DIR, brain_root=lambda name: str(Path(_brain_root(name)).resolve()),
     summarize=scheduler_glue.watch_summarize, send=_watch_send, channels=_kenh_con_thieu))
 
-# Numbers for both tabs of the Tasks page (task_stats.py), and which chatbot placed a job
+# Numbers for both tabs of the Tasks page (task_stats.py, joined to the app by
+# task_stats_wiring.py), and which chatbot placed a job
 # (bot_jobs.py, fed by bot_job_sources.py) so the page and its numbers file that job under its bot.
-import task_stats  # noqa: E402
+import task_stats_wiring  # noqa: E402
 import bot_job_sources  # noqa: E402
 
 bot_jobs_feature = bot_job_sources.connect(
@@ -2481,11 +2482,11 @@ bot_jobs_feature = bot_job_sources.connect(
     log_file=chatbot_log._path, read_log=chatbot_log._nap, board=lambda: tasks_feature.store,
     loops=loop_feature.list_loops, owner_tz=reminders_mod.VN_TZ,
 )
-task_stats_feature = task_stats.register(app, task_stats.TaskStatsDeps(
-    brain_root=_brain_root, task_store=lambda: tasks_feature.store,
+task_stats_feature = task_stats_wiring.connect(
+    app, brain_folder=_brain_root, board=lambda: tasks_feature.store,
     my_tasks=lambda: my_tasks_feature, agent_names=scheduler_glue.stats_agent_names,
-    bot_jobs=bot_jobs_feature.report, tz=reminders_mod.VN_TZ,
-))
+    who_set=bot_jobs_feature.report, tz=reminders_mod.VN_TZ, pick=localefmt.chu,
+)
 
 # Login vault (login_vault.py): the owner's sign-in cookies, encrypted, reused by naota_login and
 # by page watches. Its routes demand a real dashboard session, so an API token can neither read nor

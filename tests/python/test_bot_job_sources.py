@@ -17,7 +17,7 @@ from fastapi.testclient import TestClient
 
 import bot_job_sources
 import my_tasks
-import task_stats
+import task_stats_wiring
 import work_log
 from task_store import TaskStore
 
@@ -203,7 +203,7 @@ class Joined(unittest.TestCase):
         )
         now = time.time()
         for ident, title, ago in (('r_vu', 'Bao cao', 60), ('r_shop', 'Cham khach', 50), ('r_dash', 'Nhac chu', 40)):
-            work_log.append(self.root, 'reminder', ident, title, 'ok', mode='task', ts=now - ago)
+            work_log.record(self.root, 'reminder', ident, title, 'ok', None, 'task', ts=now - ago)
         own = my_tasks.MyTasks(
             my_tasks.MyTasksDeps(
                 brain_root=lambda brain: self.root,
@@ -211,15 +211,13 @@ class Joined(unittest.TestCase):
                 atomic_write_text=lambda path, text: Path(path).write_text(text, encoding='utf-8'),
             )
         )
-        stats = task_stats.TaskStats(
-            task_stats.TaskStatsDeps(
-                brain_root=lambda brain: self.root,
-                my_tasks=lambda: own,
-                task_store=lambda: self.board,
-                tz=lambda: ZONE,
-                agent_names=lambda brain: {'vu': 'Tro ly Vu'},
-                bot_jobs=self.jobs.report,
-            )
+        stats = task_stats_wiring.TaskStatsWiring(
+            brain_folder=lambda brain: self.root,
+            my_tasks=lambda: own,
+            board=lambda: self.board,
+            tz=lambda: ZONE,
+            agent_names=lambda brain: {'vu': 'Tro ly Vu'},
+            who_set=self.jobs.report,
         )
         today = datetime.now(ZONE).date().isoformat()
         rows = {row['key']: row for row in stats.compute('shop', today, today)['ai']['agents']}

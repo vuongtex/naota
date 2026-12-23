@@ -1,750 +1,645 @@
-"""Numbers behind both tabs of the Tasks page (the owner signed off on the layout).
+"""Numbers behind the Tasks page: what the owner finished, what Naota finished, what to hand over.
 
-    GET  /tasks/stats?brain&from=YYYY-MM-DD&to=YYYY-MM-DD   both ends included, local time zone
-    POST /tasks/stats/minutes {brain, minutes: {kind: n}}    minutes the owner would need for each kind of job
-
-No single store remembers everything Naota did, so the work is gathered from three sources:
-  - Kanban jobs, from the Kanban store's `task_events` rows ("completed", "blocked",
-    "retry_scheduled"). Those rows outlive the auto-archive of finished jobs.
-  - Loops, from the markdown run log <brain>/Naota/loop-log/YYYY-MM-DD.md, whose headers hold the
-    local time.
-  - Reminders and page watches, from work_log.py (one line per finished run). Reminders that ran
-    before work_log existed only show their latest run (`fired_at`).
-The owner's own side comes from my_tasks: done_at, done_dates, and appointments already over.
-
-The time handed back is an estimate. Every finished job is worth the minutes the owner says that
-kind of job would cost them (MINUTES, editable on the page). Money is left out on purpose: the
-owner wanted time only.
+Nothing here imports the app. Everything from outside arrives through Ports, so loading the
+file has no side effects and it runs alone under test.
 """
-
-from __future__ import annotations
-
-import contextlib, json, re, time  # noqa: E401
-from collections.abc import Callable
+import logging
+import math
+import os
+import re
+import time
+from collections import namedtuple
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time as clock_time, timedelta, tzinfo
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any, Callable, Iterable
 
-from fastapi import APIRouter, Body, Query
+try:
+    from . import work_log
+except ImportError:  # loaded as a plain file next to work_log.py
+    import work_log
 
-import my_tasks as my_tasks_mod, work_log  # noqa: E401
+log = logging.getLogger("naota.task_stats")
 
-MINUTES = {'kanban': 20, 'reminder': 10, 'notify': 2, 'loop': 5, 'watch': 3}
-KINDS = tuple(MINUTES)
-OWNER_KINDS = ('needs_input', 'capability', 'acceptance_failed')
-MAX_DAYS = 400
-_DATE = re.compile(r'^\d{4}-\d{2}-\d{2}$')
-_LOOP_HEAD = re.compile(r'^## \[(\d{4}-\d{2}-\d{2}) (\d{2}):(\d{2})\] (.+?) · loop', re.M)
-_DAY_S = 86400
-_MINUTES_CAP = 600
-# The shared part of both Kanban queries: one brain's events in a time span, Team lane left out.
-_BRAIN_EVENTS_SQL = (
-    'FROM task_events e JOIN tasks t ON t.id = e.task_id '
-    "WHERE t.brain_root = ? AND COALESCE(t.lane, '') <> 'team' "
-    'AND e.created_at >= ? AND e.created_at < ? '
-)
-# Prefix a bot_jobs map key uses for each kind of event.
-_BOT_JOB_PREFIX = {'kanban': 'k:', 'reminder': 'r:', 'notify': 'r:', 'loop': 'l:'}
+KINDS = ("kanban", "reminder", "notify", "loop", "watch")
+STATUSES = ("ok", "retry", "ask", "fail")
+DEFAULT_MINUTES = {"kanban": 20, "reminder": 10, "notify": 2, "loop": 5, "watch": 3}
+MAX_MINUTES = 1440   # one run never saves more than a whole day
+DEFAULT_DAYS = 7     # contract: the page opens on one week
+MAX_DAYS = 401       # contract (T15): the date picker's long spans show every day today
+HEAT_DAYS = 84       # contract lengths printed on the page
+GOLD_DAYS = 28
+HABIT_DAYS = 30
+IDEA_DAYS = 30
+WEEKS = 8
+NIGHT_FROM, NIGHT_TO = 22, 7
+MOVED_MIN = 2        # from the second move on it is more often an avoided task than not
+DELAYED_TOP = 5      # contract (T16): the card prints five rows, five hand-over buttons
+REPEAT_MIN = 2       # the second tick by hand is "doing it again"
+IDEAS_MAX = 3        # contract (T17): three idea boxes on the card
+IDEAS_MOVED = 2      # contract (T17): often-moved tasks come first and take at most two
+UNKNOWN_HOUR = 14    # old ticks without a clock time: the slot nearest to when owners really tick
+ONE = timedelta(days=1)
+T_TASK, T_HABIT, T_APPT, T_NAOTA, T_ON_OK, T_ON_ALL = range(6)
+DONE_COLS = (T_TASK, T_HABIT, T_APPT)
+
+_DAY = re.compile(r"\d{4}-\d{2}-\d{2}")
+_HM = re.compile(r"(\d{1,2}):(\d{2})")
+_LOOP_FILE = re.compile(r"\d{4}-\d{2}-\d{2}\.md")
+_LOOP_HEAD = re.compile(r"## \[(\d{4}-\d{2}-\d{2} \d{2}:\d{2})\] (.+?) · loop\b")
+_loop_cache: dict[str, tuple] = {}  # day file -> ((mtime, size), runs, finished count)
+
+Pick = Callable[[str, str], str]  # (Vietnamese text, English text) -> the one for the current reader
+TEXT = {  # every sentence a reader can get, as (Vietnamese, English); the caller's picker chooses
+    "no_brain": ("Chưa biết xem số liệu của bộ não nào.", "Tell me which brain to show numbers for."),
+    "bad_brain": ("Không tìm thấy bộ não này.", "That brain could not be found."),
+    "bad_body": ("Chưa nhận được số phút nào để lưu.", "No minutes arrived to save."),
+    "save_failed": ("Chưa lưu được số phút, bạn thử lại sau nhé.",
+                    "The minutes could not be saved, please try again later."),
+    "failed": ("Chưa tính được số liệu, bạn thử lại sau nhé.",
+               "The numbers could not be worked out, please try again later."),
+}
 
 
 @dataclass
-class TaskStatsDeps:
-    brain_root: Callable[[str], str]
-    # The MyTasks feature, then the Kanban TaskStore.
-    my_tasks: Callable[[], Any]
-    task_store: Optional[Callable[[], Any]] = None
-    tz: Optional[Callable[[], Any]] = None
-    # Per brain: {agent slug: display name}, and the bot_jobs.py report of chatbot-made jobs.
-    agent_names: Optional[Callable[[str], dict]] = None
-    bot_jobs: Optional[Callable[[str], dict]] = None
+class Ports:
+    """Everything the connector hands in. `brain` is always the brain's name."""
+    brain_dir: Callable[[str], Any]              # -> the brain's folder; None or raises when unknown
+    read_store: Callable[[str], dict]            # -> My Tasks store {tasks, projects, prefs, log}
+    edit_store: Callable[[str, Callable[[dict], None]], Any]  # runs fn(store) under the store's own lock, then saves
+    repeat_days: Callable[[dict, date, date], Iterable[date]]  # days a repeating task/habit/appointment falls on, both ends included
+    streak: Callable[[dict, date], tuple]        # (task, day) -> (current streak, frozen)
+    task_tags: Callable[[dict], Iterable[str]]   # tag (project) ids of a task
+    board_events: Callable[[str, float, float], Iterable[dict]]  # {ts, status, id, title, seconds, agent, agent_name}, no Team jobs
+    board_done_total: Callable[[str], int]       # finished board jobs over the brain's whole life
+    reminders: Callable[[str], dict]             # reminders.json content
+    agent_names: Callable[[str], dict]           # agent id -> name, for this brain only
+    who_set: Callable[[str], dict]               # the chatbot unit's "who set it" answer (same as GET /tasks/bots)
+    tz: Callable[[], tzinfo]                     # the owner's time zone
+    now: Callable[[], float] = time.time
 
 
-# Small time and shape helpers ------------------------------------------------------------------
+Event = namedtuple("Event", "ts kind status seconds job agent agent_name")
 
 
-def _parse_day(iso: str) -> date:
-    return date.fromisoformat(iso)
+def _fail(key: str, pick: Pick | None) -> dict:
+    """Which text the reader gets is the caller's call; with no picker it is the first, Vietnamese."""
+    first, second = TEXT[key]
+    return {"ok": False, "error": pick(first, second) if pick else first}
 
 
-def _ts(day: date, tz) -> float:
-    # tzinfo=None makes a naive datetime, which timestamp() reads as the machine's local time.
-    return datetime(day.year, day.month, day.day, tzinfo=tz).timestamp()
+def _num(value) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and abs(value) < 1e15
 
 
-def _local_time(stamp: float, tz) -> datetime:
-    return datetime.fromtimestamp(stamp, tz)
+def _day(text) -> date | None:
+    if isinstance(text, str) and _DAY.fullmatch(text):
+        try:
+            return date.fromisoformat(text)
+        except ValueError:
+            pass
+    return None
 
 
-def _iso_of(ts: float, tz) -> str:
-    return _local_time(ts, tz).date().isoformat()
+def _hm(text) -> clock_time | None:
+    found = _HM.fullmatch(text.strip()) if isinstance(text, str) else None
+    if found and int(found[1]) < 24 and int(found[2]) < 60:
+        return clock_time(int(found[1]), int(found[2]))
+    return None
 
 
-def _agent_slug(key: str) -> str:
-    # Assignment keys look like "agent:<agent_key>:<slug>:<nonce>" (agent_jobs.assign_key).
-    pieces = str(key or '').split(':')
-    return pieces[2] if len(pieces) >= 3 and pieces[0] == 'agent' else ''
+def _span(first: date, last: date) -> Iterable[date]:
+    for i in range((last - first).days + 1):
+        yield first + timedelta(days=i)
 
 
-def _work_item(ts, kind, status, title, ref, seconds=0.0, agent='', agent_name='') -> dict:
-    """One thing Naota did, in the shape every source below returns."""
-    return dict(
-        ts=ts,
-        kind=kind,
-        status=status,
-        seconds=seconds,
-        agent=agent,
-        agent_name=agent_name,
-        title=title,
-        ref=ref,
-    )
+def _pct(part: int, whole: int) -> int | None:
+    return round(100 * part / whole) if whole else None
 
 
-def _json_or_empty(raw) -> dict:
-    # Damaged metadata reads as none.
-    with contextlib.suppress(Exception):
-        return json.loads(raw or '{}')
-    return {}
-
-
-def _report_unreadable(what: str, exc: Exception) -> None:
-    print(f'[task-stats] {what} unreadable: {type(exc).__name__}: {exc}')
-
-
-# What Naota did --------------------------------------------------------------------------------
-
-
-def _blocked_status(row, meta: dict, ts: float) -> str:
-    # A question for the owner adds a fresh entry to metadata.qa; a permission stop keeps its kind.
-    questions = [q for q in (meta.get('qa') or []) if isinstance(q, dict)]
-    just_asked = bool(questions) and abs(float(questions[-1].get('asked_at') or 0) - ts) < 5
-    waits_on_owner = row['status'] == 'blocked' and row['block_kind'] in OWNER_KINDS
-    return 'ask' if just_asked or waits_on_owner else 'fail'
-
-
-_PLAIN_STATUS = {'completed': 'ok', 'retry_scheduled': 'retry'}
-
-
-def _kanban_item(row) -> dict:
-    meta = _json_or_empty(row['metadata_json'])
-    ts = float(row['created_at'])
-    status = _PLAIN_STATUS.get(row['event_type']) or _blocked_status(row, meta, ts)
-    agent = meta.get('agent') if isinstance(meta.get('agent'), dict) else {}
-    return _work_item(
-        ts,
-        'kanban',
-        status,
-        row['title'] or '',
-        row['id'],
-        seconds=float(meta.get('run_seconds') or 0),
-        agent=agent.get('slug') or _agent_slug(row['idempotency_key']),
-        agent_name=agent.get('name') or '',
-    )
-
-
-def _read_events(store, query: str, params: tuple, many: bool):
-    """Rows of one Kanban query (all, or the first), or None when there is no readable store."""
-    if store is None:
-        return None
+def _safe(label: str, default, fn, *args):
+    """One broken source counts as empty; the rest of the page still gets its numbers."""
     try:
-        with store._lock:
-            cursor = store._db.execute(query, params)
-            return cursor.fetchall() if many else cursor.fetchone()
-    except Exception as exc:  # noqa: BLE001 - an unreadable store shows no jobs
-        _report_unreadable('kanban events', exc)
-        return None
+        return fn(*args)
+    except Exception:
+        log.warning("task stats: %s failed, counted as empty", label, exc_info=True)
+        return default
 
 
-def kanban_events(store, root: str, since: float, until: float) -> list:
-    """Kanban jobs of one brain that finished, stopped or queued their own retry between two times."""
-    query = (
-        'SELECT t.id, t.title, t.idempotency_key, t.status, t.block_kind, e.event_type, '
-        'e.metadata_json, e.created_at '
-        + _BRAIN_EVENTS_SQL
-        + "AND e.event_type IN ('completed', 'blocked', 'retry_scheduled')"
-    )
-    rows = _read_events(store, query, (root, since, until), many=True)
-    return [_kanban_item(row) for row in rows or ()]
+class _Clock:
+    """The owner's wall clock: every day and hour on the page is theirs, not the server's."""
+
+    def __init__(self, zone: tzinfo, now: float):
+        self.zone, self.now = zone, now
+        self.today = datetime.fromtimestamp(now, zone).date()
+
+    def local(self, ts: float) -> tuple[date, int]:
+        moment = datetime.fromtimestamp(ts, self.zone)
+        return moment.date(), moment.hour
+
+    def at(self, day: date, hm: clock_time = clock_time.min) -> float:
+        return datetime.combine(day, hm, self.zone).timestamp()
+
+    def hour(self, ts) -> int:
+        try:
+            return self.local(ts)[1] if _num(ts) else UNKNOWN_HOUR
+        except (OverflowError, OSError, ValueError):
+            return UNKNOWN_HOUR
 
 
-def kanban_done_count(store, root: str, since: float, until: float) -> int:
-    """Finished Kanban jobs of one brain between two times, counted by the store itself.
-
-    Equals the number of `ok` items `kanban_events` would return for the same span. The eight weekly
-    bars only need that count, and before this every event of the twelve weeks ahead of the chosen
-    range was fetched, titled and parsed just to be counted.
-    """
-    if store is None or until <= since:
-        return 0
-    query = 'SELECT COUNT(*) ' + _BRAIN_EVENTS_SQL + "AND e.event_type = 'completed'"
-    found = _read_events(store, query, (root, since, until), many=False)
-    return int(found[0] or 0) if found else 0
+def pick_range(frm, to, today: date) -> tuple[date, date]:
+    """Both ends included. Anything missing or wrong means the last seven days."""
+    first, last = _day(frm), _day(to)
+    if first is None or last is None or first > last:
+        first, last = today - timedelta(days=DEFAULT_DAYS - 1), today
+    if (last - first).days + 1 > MAX_DAYS:  # keep the end: every "latest" chart hangs on it
+        first = last - timedelta(days=MAX_DAYS - 1)
+    return first, last
 
 
-def _loop_items_in(text: str, since: float, until: float, tz):
-    headers = list(_LOOP_HEAD.finditer(text))
-    for index, header in enumerate(headers):
-        stop = headers[index + 1].start() if index + 1 < len(headers) else len(text)
-        # Drop what is left of the header line itself; the body starts on the next line.
-        _rest, newline, body = text[header.end() : stop].partition('\n')
-        if not newline:
-            body = ''
-        year, month, day = map(int, header.group(1).split('-'))
-        hour, minute = int(header.group(2)), int(header.group(3))
-        ran_at = datetime(year, month, day, hour, minute, tzinfo=tz).timestamp()
-        if since <= ran_at < until:
-            broke = body.strip().startswith('Lỗi:') or 'auto-pause' in body
-            name = header.group(4).strip()
-            yield _work_item(ran_at, 'loop', 'fail' if broke else 'ok', name, name)
+def clean_minutes(raw) -> dict:
+    """Keep only whole, non-negative, believable minutes for the five kinds; drop the rest one by one."""
+    out = {}
+    for kind in KINDS if isinstance(raw, dict) else ():
+        value = raw.get(kind)
+        if isinstance(value, str) and value.strip().isdecimal() and len(value.strip()) <= len(str(MAX_MINUTES)):
+            value = int(value)
+        if isinstance(value, float) and math.isfinite(value):
+            value = math.floor(value)  # T19: a typed fraction saves its whole part; floor keeps -0.5 negative
+        if isinstance(value, int) and not isinstance(value, bool) and 0 <= value <= MAX_MINUTES:
+            out[kind] = value
+    return out
 
 
-def loop_events(brain_root: str, since: float, until: float, tz) -> list:
-    first_iso, last_iso = _iso_of(since, tz), _iso_of(until, tz)
-    log_dir = Path(brain_root) / 'Naota' / 'loop-log'
-    if not log_dir.is_dir():
-        return []
-    # Only the log files that exist are opened. saved_total asks from 1970, and probing every
-    # calendar day meant about 20,700 exists() calls on each Tasks page refresh.
-    found = []
-    for log_file in sorted(log_dir.glob('????-??-??.md')):
-        if first_iso <= log_file.stem <= last_iso:
-            text = ''  # an unreadable day counts as empty
-            with contextlib.suppress(Exception):
-                text = log_file.read_text(encoding='utf-8')
-            found.extend(_loop_items_in(text, since, until, tz))
-    return found
+def minutes_of(store) -> dict:
+    prefs = store.get("prefs") if isinstance(store, dict) else None
+    return {**DEFAULT_MINUTES, **clean_minutes(prefs.get("minutes") if isinstance(prefs, dict) else None)}
 
 
-def logged_events(brain_root: str, since: float, until: float) -> list:
-    found = []
-    for line in work_log.read(brain_root, since, until):
-        silent = line.get('kind') == 'reminder' and line.get('mode') == 'notify'
-        kind = 'notify' if silent else line.get('kind')
-        if kind in KINDS and line.get('status') != 'stopped':
-            found.append(
-                _work_item(
-                    float(line['ts']),
-                    kind,
-                    line.get('status') or 'ok',
-                    line.get('title') or '',
-                    line.get('ref') or '',
-                    seconds=float(line.get('seconds') or 0),
-                )
-            )
-    return found
+# ---------------------------------------------------------------- owner side
 
 
-def reminder_last_runs(brain_root: str, since: float, until: float, logged: set) -> list:
-    """Latest run of reminders that fired before work_log existed, unless the log already holds it."""
-    reminders_file = Path(brain_root) / 'Naota' / 'reminders.json'
-    saved = {}  # no file, no old runs
-    with contextlib.suppress(Exception):
-        saved = json.loads(reminders_file.read_text(encoding='utf-8'))
-    found = []
-    for reminder in saved.get('reminders') or []:
-        fired = float(reminder.get('fired_at') or 0)
-        if since <= fired < until and (reminder.get('id'), int(fired)) not in logged:
-            found.append(
-                _work_item(
-                    fired,
-                    'notify' if reminder.get('mode') == 'notify' else 'reminder',
-                    'fail' if reminder.get('error') else 'ok',
-                    reminder.get('label') or reminder.get('text') or '',
-                    reminder.get('id') or '',
-                )
-            )
-    return found
+class _Owner:
+    """Per-day tallies of what the owner finished, plus the lists that describe today's state."""
+
+    def __init__(self):
+        self.days: dict[date, list] = {}    # day -> [task, habit, appt, naota ticks, on time, with a due day]
+        self.hours: dict[date, list] = {}   # day -> 24 counts, appointments left out
+        self.overdue = 0
+        self.tags: dict[str, list] = {}     # tag id -> [done, total]
+        self.moved: list[dict] = []
+        self.habits: list[dict] = []
+        self.repeats: list[tuple] = []      # (ticks by the owner's own hand, task)
+
+    def add(self, day: date, col: int, hour: int | None = None, by: str = "me") -> list:
+        row = self.days.setdefault(day, [0] * 6)
+        row[col] += 1
+        row[T_NAOTA] += by == "naota"
+        if hour is not None:
+            self.hours.setdefault(day, [0] * 24)[hour] += 1
+        return row
+
+    def total(self, first: date, last: date, cols=DONE_COLS) -> int:
+        return sum(self.days[d][c] for d in _span(first, last) if d in self.days for c in cols)
+
+    def by_hour(self, first: date, last: date) -> list:
+        out = [0] * 24
+        for d in _span(first, last):
+            for hour, n in enumerate(self.hours.get(d, ())):
+                out[hour] += n
+        return out
 
 
-# What the owner did ----------------------------------------------------------------------------
+def _appt_days(task: dict, ports: Ports, clock: _Clock, lo: date, hi: date) -> Iterable[date]:
+    """Days on which an appointment was over. With no clock time there is no end to pass, so none."""
+    start, end = _hm(task.get("time")), _hm(task.get("end"))
+    end = end or start  # a start alone is also the end
+    if end is None:
+        return
+    spill = ONE if start and end < start else timedelta(0)  # runs past midnight
+    if task.get("repeat"):
+        days = _safe("repeat days", [], lambda: list(ports.repeat_days(task, lo - ONE, hi)))
+    else:
+        days = [d for d in [_day(task.get("date"))] if d]
+    for day in days:
+        over = day + spill
+        if lo <= over <= hi and clock.at(over, end) <= clock.now:
+            yield over
 
 
-def _done_item(ts, kind, by, on_time, task_id) -> dict:
-    return {'ts': ts, 'kind': kind, 'by': by, 'on_time': on_time, 'id': task_id}
+def _scan_owner(store: dict, ports: Ports, clock: _Clock, lo: date, hi: date) -> _Owner:
+    """One pass over the store, however large: tallies for [lo, hi] and today's open lists."""
+    own = _Owner()
+    lo_ts, hi_ts = clock.at(lo), clock.at(hi + ONE)
+    idea_lo = clock.today - timedelta(days=IDEA_DAYS - 1)
+    tags_of = ports.task_tags
+    for task in store.get("tasks") or []:
+        if not isinstance(task, dict):
+            continue
+        status, habit = task.get("status"), task.get("habit")
+        if task.get("kind") == "appt":
+            if status != "cancelled":
+                for day in _appt_days(task, ports, clock, lo, hi):
+                    own.add(day, T_APPT)
+            continue
+        if task.get("repeat") or habit:
+            active = bool(habit) and not (isinstance(habit, dict) and habit.get("off"))
+            ticks = task.get("done_dates")
+            by_hand = 0
+            for key, tick in (ticks.items() if isinstance(ticks, dict) else ()):
+                day = _day(key)
+                if day is None:
+                    continue
+                tick = tick if isinstance(tick, dict) else {}
+                by = "naota" if tick.get("by") == "naota" else "me"  # old ticks name nobody: the owner made them
+                by_hand += by == "me" and idea_lo <= day <= clock.today
+                if lo <= day <= hi:
+                    own.add(day, T_HABIT if active else T_TASK, clock.hour(tick.get("at")), by)
+            if status == "cancelled":
+                continue
+            if active:
+                own.habits.append(task)
+            elif task.get("repeat") and by_hand >= REPEAT_MIN:
+                own.repeats.append((by_hand, task))
+            continue
+        if status == "cancelled":
+            continue
+        if tags_of:
+            try:
+                for tag in tags_of(task) or ():
+                    row = own.tags.setdefault(str(tag), [0, 0])
+                    row[0] += status == "done"
+                    row[1] += 1
+            except Exception:
+                log.warning("task stats: task tags failed, tags left out", exc_info=True)
+                tags_of, own.tags = None, {}
+        due = _day(task.get("date"))
+        if status == "done":
+            at = task.get("done_at")
+            if _num(at) and lo_ts <= at < hi_ts:
+                day, hour = clock.local(at)
+                row = own.add(day, T_TASK, hour, "naota" if task.get("done_by") == "naota" else "me")
+                if due:
+                    row[T_ON_ALL] += 1
+                    row[T_ON_OK] += day <= due
+            continue
+        own.overdue += bool(due and due < clock.today)
+        moves = task.get("moves")
+        if _num(moves) and moves >= MOVED_MIN:
+            own.moved.append(task)
+    return own
 
 
-def _appointment_days(task: dict, first: date, last: date) -> list:
-    if not task.get('repeat'):
-        return [task['date']] if task.get('date') else []
-    anchor = task.get('date') or first.isoformat()
-    days, current = [], first
-    while current <= last and len(days) < 400:
-        if my_tasks_mod.occurs_on(task['repeat'], anchor, current.isoformat()):
-            days.append(current.isoformat())
-        current += timedelta(days=1)
-    return days
-
-
-def _finished_appointments(task, since, until, tz, now, first, last):
-    # An appointment needs no tick: each occurrence in the window counts once it has ended.
-    for iso in _appointment_days(task, first, last):
-        hours, minutes = (task.get('end') or task['time']).split(':')[:2]
-        ended = _ts(_parse_day(iso), tz) + int(hours) * 3600 + int(minutes) * 60
-        if since <= ended < until and ended <= now:
-            yield _done_item(ended, 'appt', 'me', None, task.get('id'))
-
-
-def _repeat_ticks(task, since, until, tz):
-    habit = task.get('habit')
-    kind = 'habit' if habit and not habit.get('off') else 'task'
-    for iso, tick in (task.get('done_dates') or {}).items():
-        detail = tick if isinstance(tick, dict) else {}
-        ticked_at = float(detail.get('at') or 0) or _ts(_parse_day(iso), tz) + 12 * 3600
-        if since <= ticked_at < until:
-            # "On time" only means something for one-off tasks with a day; a repeat tick is on its day.
-            yield _done_item(ticked_at, kind, detail.get('by', 'me'), None, task.get('id'))
-
-
-def mine_events(store: dict, since: float, until: float, tz, now: float) -> list:
-    """{ts, kind: task|habit|appt, by, on_time} for everything the owner finished between two times."""
-    first, last = _local_time(since, tz).date(), _local_time(max(since, until - 1), tz).date()
-    found = []
-    for task in store.get('tasks', []):
-        if task.get('kind') == 'appt':
-            if task.get('time'):
-                found.extend(_finished_appointments(task, since, until, tz, now, first, last))
-        elif task.get('repeat'):
-            found.extend(_repeat_ticks(task, since, until, tz))
-        elif task.get('status') == 'done' and since <= float(task.get('done_at') or 0) < until:
-            finished = float(task['done_at'])
-            due = task.get('date')
-            on_time = finished < _ts(_parse_day(due) + timedelta(days=1), tz) if due else None
-            found.append(
-                _done_item(finished, 'task', task.get('done_by') or 'me', on_time, task.get('id'))
-            )
-    return found
-
-
-# Pieces of the answer --------------------------------------------------------------------------
-
-
-def _between(events: list, low: float, high: float) -> list:
-    return [e for e in events if low <= e['ts'] < high]
-
-
-def _between_times(stamps: list, low: float, high: float) -> list:
-    return [x for x in stamps if low <= x < high]
-
-
-def _succeeded(events: list) -> list:
-    return [e for e in events if e['status'] == 'ok']
-
-
-def _minutes_won(events: list, minutes: dict) -> int:
-    return sum(minutes.get(e['kind'], 0) for e in _succeeded(events))
-
-
-def _on_time_rate(events: list):
-    judged = [item['on_time'] for item in events if item.get('on_time') is not None]
-    return round(100 * sum(1 for kept in judged if kept) / len(judged)) if judged else None
-
-
-def _share(mine: int, naota: int) -> int:
-    return round(100 * naota / (mine + naota)) if mine + naota else 0
-
-
-def _owner_charts(mine: list, mine_all: list, heat_from: float, end: float, tz) -> dict:
-    by_day, heat = {}, {}
-    gold, hours = [0] * 24, [0] * 24
-    for item in mine:
-        counts = by_day.setdefault(_iso_of(item['ts'], tz), {'task': 0, 'habit': 0, 'appt': 0})
-        counts[item['kind']] += 1
-        hours[_local_time(item['ts'], tz).hour] += item['kind'] != 'appt'
-    golden_from = end - 28 * _DAY_S
-    for item in mine_all:
-        if item['ts'] >= heat_from:
-            heat_key = _iso_of(item['ts'], tz)
-            heat[heat_key] = heat.get(heat_key, 0) + 1
-        if item['ts'] >= golden_from:
-            gold[_local_time(item['ts'], tz).hour] += item['kind'] != 'appt'
-    return {'by_day': by_day, 'heat': heat, 'gold': gold, 'hours': hours}
-
-
-def _agent_rows(events: list, names: dict, minutes: dict) -> list:
-    rows = {}
-    for item in (x for x in events if x['status'] in ('ok', 'fail', 'ask')):
-        owner = item.get('agent') or 'core'
-        if owner not in rows:
-            label = (item.get('agent_name') or names.get(owner, '')) if owner != 'core' else ''
-            rows[owner] = dict(key=owner, name=label, n=0, ok=0, fail=0, minutes=0)
-        row = rows[owner]
-        succeeded = item['status'] == 'ok'
-        row['n'] += succeeded
-        row['ok'] += succeeded
-        row['minutes'] += minutes.get(item['kind'], 0) if succeeded else 0
-        row['fail'] += item['status'] == 'fail'
-    return sorted(rows.values(), key=lambda row: -row['n'])
-
-
-def _habit_row(task: dict, last: date, today: str) -> dict:
-    habit = task.get('habit') or {}
-    anchor = task.get('date') or habit.get('start') or today
-    counted_from = habit.get('start') or anchor
-    ticked = task.get('done_dates') or {}
-    scheduled = done = 0
-    for back in range(29, -1, -1):
-        iso = (last - timedelta(days=back)).isoformat()
-        due = counted_from <= iso <= today and my_tasks_mod.occurs_on(task['repeat'], anchor, iso)
-        # A day that is ticked always counts; an unticked day only once it is over.
-        if due and (iso in ticked or iso < today):
-            scheduled += 1
-            done += iso in ticked
-    state = my_tasks_mod.habit_state(task, today)
-    return {
-        'id': task['id'],
-        'title': task.get('title') or '',
-        'rate': round(100 * done / scheduled) if scheduled else None,
-        'done': done,
-        'sched': scheduled,
-        'cur': state['cur'],
-        'frozen': state['frozen'],
-    }
-
-
-def _project_rows(store: dict) -> list:
-    tasks = store.get('tasks', [])
+def _habit_rows(own: _Owner, ports: Ports, clock: _Clock, to: date) -> list:
+    last = min(to, clock.today)  # days still ahead are not misses
     rows = []
-    for project in store.get('projects', []):
-        members = [
-            x
-            for x in tasks
-            if project.get('id') in my_tasks_mod.task_tags(x)
-            and not x.get('repeat')
-            and x.get('kind') != 'appt'
-            and x.get('status') != 'cancelled'
-        ]
-        if members:
-            rows.append(
-                dict(
-                    id=project['id'],
-                    name=project.get('name') or '',
-                    color=project.get('color') or '',
-                    done=sum(1 for x in members if x.get('status') == 'done'),
-                    total=len(members),
-                )
-            )
+    for task in own.habits:
+        habit = task["habit"] if isinstance(task.get("habit"), dict) else {}
+        ticks = task.get("done_dates") if isinstance(task.get("done_dates"), dict) else {}
+        first = max(to - timedelta(days=HABIT_DAYS - 1), _day(habit.get("start")) or date.min)
+        due = set()
+        if first <= last:
+            due = set(_safe("repeat days", [], lambda: list(ports.repeat_days(task, first, last))))
+        if clock.today.isoformat() not in ticks:
+            due.discard(clock.today)  # today is not over yet
+        done = sum(1 for d in due if d.isoformat() in ticks)
+        cur, frozen = _safe("streak", (0, False), lambda: tuple(ports.streak(task, last))[:2])
+        rows.append({"id": task.get("id"), "title": task.get("title") or "", "rate": _pct(done, len(due)),
+                     "done": done, "sched": len(due), "cur": cur, "frozen": frozen})
     return rows
 
 
-def _handover_ideas(tasks: list, delayed: list, minutes: dict, now: float) -> list:
-    """Jobs Naota could take over: ones the owner keeps moving, and repeat chores done by hand."""
-    ideas = [
-        dict(kind='moved', id=x['id'], title=x['title'], n=x['moves'], minutes=minutes['kanban'])
-        for x in delayed[:2]
-    ]
-    month_ago = now - 30 * _DAY_S
-    chores = [
-        task
-        for task in tasks
-        if task.get('repeat') and not task.get('habit') and task.get('kind') != 'appt'
-    ]
-    for task in chores:
-        by_hand = sum(
-            1
-            for tick in (task.get('done_dates') or {}).values()
-            if isinstance(tick, dict)
-            and tick.get('by', 'me') == 'me'
-            and float(tick.get('at') or 0) >= month_ago
-        )
-        if by_hand >= 3:
-            weekly = round(by_hand / 30 * 7 * minutes['reminder'])
-            ideas.append(
-                dict(
-                    kind='repeat',
-                    id=task['id'],
-                    title=task.get('title') or '',
-                    n=by_hand,
-                    minutes=weekly,
-                )
-            )
-    return ideas[:3]
+def _delayed(own: _Owner) -> list:
+    """Open one-off tasks moved again and again, the most moved first: the page prints this order."""
+    ranked = sorted(own.moved, key=lambda t: (-t["moves"], str(t.get("title") or ""), str(t.get("id"))))
+    return [{"id": t.get("id"), "title": t.get("title") or "", "moves": int(t["moves"])} for t in ranked[:DELAYED_TOP]]
 
 
-# The feature -----------------------------------------------------------------------------------
+def _ideas(own: _Owner, delayed: list, minutes: dict) -> list:
+    out = [{"kind": "moved", "id": d["id"], "title": d["title"], "n": d["moves"], "minutes": minutes["kanban"]}
+           for d in delayed[:IDEAS_MOVED]]
+    ranked = sorted(own.repeats, key=lambda pair: (-pair[0], str(pair[1].get("title") or "")))
+    for n, task in ranked[:IDEAS_MAX - len(out)]:  # every box left belongs to repeats
+        weekly = round(n * 7 / IDEA_DAYS * minutes["reminder"])  # the card says "per week"
+        out.append({"kind": "repeat", "id": task.get("id"), "title": task.get("title") or "", "n": n, "minutes": weekly})
+    return out
 
 
-class TaskStats:
-    def __init__(self, deps: TaskStatsDeps):
-        self.deps = deps
-        self.router = APIRouter()
-        self._add_routes(self.router)
+def _me(own: _Owner, store: dict, ports: Ports, clock: _Clock, frm, to, prev_from, prev_to) -> dict:
+    by_day = {}
+    for d in _span(frm, to):  # every day is present so the page need not fill gaps
+        row = own.days.get(d, (0, 0, 0))
+        by_day[d.isoformat()] = {"task": row[T_TASK], "habit": row[T_HABIT], "appt": row[T_APPT]}
+    projects = []
+    for p in store.get("projects") or []:
+        row = own.tags.get(str(p.get("id"))) if isinstance(p, dict) else None
+        if row and row[1]:
+            projects.append({"id": p.get("id"), "name": p.get("name") or "", "color": p.get("color") or "",
+                             "done": row[0], "total": row[1]})
+    return {
+        "done": own.total(frm, to), "prev_done": own.total(prev_from, prev_to), "by_day": by_day,
+        "on_time": _pct(own.total(frm, to, (T_ON_OK,)), own.total(frm, to, (T_ON_ALL,))),
+        "prev_on_time": _pct(own.total(prev_from, prev_to, (T_ON_OK,)), own.total(prev_from, prev_to, (T_ON_ALL,))),
+        "overdue": own.overdue, "habit_done": own.total(frm, to, (T_HABIT,)),
+        "appts": own.total(frm, to, (T_APPT,)), "naota_ticks": own.total(frm, to, (T_NAOTA,)),
+        "heat": [{"d": d.isoformat(), "n": own.total(d, d)} for d in _span(to - timedelta(days=HEAT_DAYS - 1), to)],
+        "gold": own.by_hour(to - timedelta(days=GOLD_DAYS - 1), to), "hours": own.by_hour(frm, to),
+        "habits": _habit_rows(own, ports, clock, to), "projects": projects, "delayed": _delayed(own),
+    }
 
-    def _zone(self):
-        zone_source = self.deps.tz
-        return zone_source() if zone_source else None
 
-    def _store(self):
-        return self.deps.task_store() if self.deps.task_store else None
+# ---------------------------------------------------------------- Naota side
 
-    def _root(self, brain: str) -> str:
-        return str(Path(self.deps.brain_root(brain)).resolve())
 
-    def ai_events(
-        self,
-        brain: str,
-        since: float,
-        until: float,
-        kanban: bool = True,
-        kanban_from: Optional[float] = None,
-    ) -> list:
-        """Everything Naota did between two times.
+def _board(ports: Ports, brain: str, a: float, b: float) -> list:
+    out = []
+    for e in ports.board_events(brain, a, b) or ():
+        if isinstance(e, dict) and not e.get("team") and e.get("status") in STATUSES and _num(e.get("ts")):
+            out.append(Event(e["ts"], "kanban", e["status"], e.get("seconds"), f"k:{e.get('id')}",
+                             str(e.get("agent") or ""), str(e.get("agent_name") or "")))
+    return out
 
-        `kanban=False` skips the Kanban jobs, for a caller that counts them another way
-        (saved_total). `kanban_from` reads Kanban jobs only from that time on, for a caller that
-        counts the earlier ones itself (the weekly bars of `compute`, via kanban_done_count).
-        """
-        root = self._root(brain)
-        kanban_since = since if kanban_from is None else max(since, kanban_from)
-        jobs = kanban_events(self._store(), root, kanban_since, until) if kanban else []
-        loops = loop_events(root, since, until, self._zone())
-        from_log = logged_events(root, since, until)
-        known = {(x['ref'], int(x['ts'])) for x in from_log if x['kind'] in ('reminder', 'notify')}
-        # A run can be logged a second or two after fired_at was saved: accept the same reminder
-        # id within that slack.
-        known |= {(ref, at + shift) for ref, at in list(known) for shift in (-2, -1, 1, 2)}
-        return jobs + loops + from_log + reminder_last_runs(root, since, until, known)
 
-    def _bot_owners(self, brain: str, events: list, names: dict) -> None:
-        """Credit a job a chatbot made to that bot's assistant, or to the bot itself when the assistant
-        is not in this brain, instead of Naota Core. Events that already have an assistant stay."""
-        lookup, job_map = self.deps.bot_jobs, {}
-        if lookup:
-            with contextlib.suppress(Exception):  # no map, nothing moves
-                job_map = lookup(brain) or {}
-        bots = {bot['id']: bot for bot in job_map.get('bots') or []}
-        made_by = job_map.get('jobs') or {}
-        unowned = [x for x in events if not x.get('agent') and x['kind'] in _BOT_JOB_PREFIX]
-        for item in unowned:
-            bot = bots.get(made_by.get(_BOT_JOB_PREFIX[item['kind']] + str(item.get('ref') or '')))
-            if bot:
-                assistant = bot.get('agent')
-                known_here = bool(assistant) and assistant in names
-                item['agent'] = assistant if known_here else 'bot:' + bot['id']
-                item['agent_name'] = names[assistant] if known_here else bot.get('name') or ''
+def _parse_loop(text: str) -> list:
+    """Runs of one day file: (owner's wall time, loop id, failed)."""
+    runs, open_run = [], None
+    for line in text.splitlines():
+        head = _LOOP_HEAD.match(line)
+        if head:
+            open_run = [datetime.strptime(head[1], "%Y-%m-%d %H:%M"), head[2].strip(), False]
+            runs.append(open_run)
+        elif line.startswith("## "):
+            open_run = None  # some other section, not a loop run
+        elif open_run is not None and line.strip():
+            open_run[2] = line.lstrip().startswith("Lỗi:")  # only the first body line decides
+            open_run = None
+    return [tuple(r) for r in runs]
 
-    def minutes(self, brain: str) -> dict:
-        chosen = dict(MINUTES)
-        # Unreadable or partly invalid choices leave every default in place.
-        with contextlib.suppress(Exception):
-            prefs = self.deps.my_tasks().load(brain).get('prefs') or {}
-            wanted = prefs.get('minutes') or {}
-            chosen.update(
-                {
-                    k: int(v)
-                    for k, v in wanted.items()
-                    if k in MINUTES and 0 <= int(v) <= _MINUTES_CAP
-                }
-            )
-        return chosen
 
-    def _agent_names(self, brain: str) -> dict:
-        lookup = self.deps.agent_names
-        # Names are only labels: a failing lookup leaves them empty.
-        with contextlib.suppress(Exception):
-            return (lookup(brain) or {}) if lookup else {}
+def _loops(root, clock: _Clock, a: float, b: float, life: dict) -> list:
+    out = []
+    folder = Path(root) / "Naota" / "loop-log"
+    if not folder.is_dir():
+        return out
+    first = (clock.local(a)[0] - ONE).isoformat()
+    last = (clock.local(b)[0] + ONE).isoformat()
+    with os.scandir(folder) as entries:
+        for entry in entries:
+            if not _LOOP_FILE.fullmatch(entry.name):
+                continue
+            stat = entry.stat()
+            mark = (stat.st_mtime_ns, stat.st_size)
+            hit = _loop_cache.get(entry.path)
+            if not hit or hit[0] != mark:  # past days never change, so they are read once
+                runs = _parse_loop(Path(entry.path).read_text("utf-8", errors="replace"))
+                hit = _loop_cache[entry.path] = (mark, runs, sum(1 for r in runs if not r[2]))
+            life["loop"] += hit[2]
+            if first <= entry.name[:10] <= last:
+                for moment, name, failed in hit[1]:
+                    out.append(Event(moment.replace(tzinfo=clock.zone).timestamp(), "loop",
+                                     "fail" if failed else "ok", None, f"l:{name}", "", ""))
+    return out
+
+
+def _ledger(root, a: float, b: float, life: dict, seen: dict) -> list:
+    out = []
+    totals = seen["totals"] = work_log.read_totals(root)
+    for kind, n in totals["ok"].items():
+        life[kind] += n
+    for run in work_log.read(root):
+        if run.kind == "reminder":
+            seen["refs"].add(run.ref)
+        if run.status == "stopped":
+            continue  # the owner stopped it: not a result of Naota's
+        if run.status == "ok" and run.ts > totals["upto"]:
+            life[run.stat_kind] += 1
+        if a <= run.ts < b:
+            out.append(Event(run.ts, run.stat_kind, run.status, run.seconds,
+                             f"r:{run.ref}" if run.kind == "reminder" else "", "", ""))
+    return out
+
+
+def _old_reminders(ports: Ports, brain: str, a: float, b: float, life: dict, seen: dict) -> list:
+    """Last run of reminders the ledger never saw. Matched by id: the two clocks may differ."""
+    out = []
+    totals = seen["totals"]
+    for r in (ports.reminders(brain) or {}).get("reminders") or []:
+        if not isinstance(r, dict):
+            continue
+        ref, at = str(r.get("id") or ""), r.get("fired_at")
+        if not _num(at) or at <= 0 or ref in seen["refs"]:
+            continue
+        if totals and totals["since"] and totals["since"] <= at <= totals["upto"]:
+            continue  # it ran inside the trimmed stretch, already in the totals
+        kind = "notify" if r.get("mode") == "notify" else "reminder"
+        status = "fail" if r.get("error") else "ok"
+        life[kind] += status == "ok"
+        if a <= at < b:
+            out.append(Event(at, kind, status, None, f"r:{ref}", "", ""))
+    return out
+
+
+def _who(ports: Ports, brain: str) -> dict:
+    """Job key -> chatbot, from the single "who set it" answer. Any trouble means nobody set anything."""
+    try:
+        answer = ports.who_set(brain)
+        if not isinstance(answer, dict) or not answer.get("ok"):
+            raise ValueError("the answer is not ok")
+        bots = {str(bot["id"]): bot for bot in answer["bots"] if isinstance(bot, dict) and bot.get("id")}
+        return {str(key): bots[str(bot_id)] for key, bot_id in answer["jobs"].items() if str(bot_id) in bots}
+    except Exception:
+        log.warning("task stats: asking who set the jobs failed, all unclaimed work goes to core", exc_info=True)
         return {}
 
-    def _week_bars(self, brain, last, tz, ai_all, mine_all, prev_start, minutes) -> list:
-        store, root = self._store(), self._root(brain)
-        bars = []
-        for week in range(8):
-            low = _ts(last - timedelta(days=55 - 7 * week), tz)
-            high = low + 7 * _DAY_S
-            naota_week = _between(ai_all, low, high)
-            # Kanban jobs of the part of this week before `prev_start` were not read one by one.
-            counted_early = kanban_done_count(store, root, low, min(high, prev_start))
-            bars.append(
-                {
-                    'from': _iso_of(low, tz),
-                    'to': _iso_of(high - 1, tz),
-                    'me': len(_between(mine_all, low, high)),
-                    'ai': len(_succeeded(naota_week)) + counted_early,
-                    'saved': _minutes_won(naota_week, minutes)
-                    + minutes.get('kanban', 0) * counted_early,
-                }
-            )
-        return bars
 
-    def compute(self, brain: str, d_from: str, d_to: str, now: Optional[float] = None) -> dict:
-        zone = self._zone()
-        moment = float(now or time.time())
-        first, last = sorted((_parse_day(d_from), _parse_day(d_to)))
-        if (last - first).days > MAX_DAYS:
-            first = last - timedelta(days=MAX_DAYS)
-        start, end = _ts(first, zone), _ts(last + timedelta(days=1), zone)
-        prev_start = start - (end - start)
-        weeks_from = _ts(last - timedelta(days=55), zone)  # eight 7-day weeks ending on `to`
-        heat_from = _ts(last - timedelta(days=83), zone)  # twelve weeks for the map
-        earliest = min(prev_start, weeks_from, heat_from)
-        minutes = self.minutes(brain)
-        # Before `prev_start` only the weekly bars look at Naota's work, and they only count
-        # finished jobs, so the Kanban part of those weeks is counted by the store instead.
-        ai_all = self.ai_events(brain, earliest, end, kanban_from=prev_start)
-        owner_store = self.deps.my_tasks().load(brain)
-        mine_all = mine_events(owner_store, earliest, end, zone, moment)
-
-        naota, naota_prev = _between(ai_all, start, end), _between(ai_all, prev_start, start)
-        mine, mine_prev = _between(mine_all, start, end), _between(mine_all, prev_start, start)
-        naota_ok = _succeeded(naota)
-        charts = _owner_charts(mine, mine_all, heat_from, end, zone)
-        naota_hours = [0] * 24
-        for item in naota_ok:
-            naota_hours[_local_time(item['ts'], zone).hour] += 1
-        night = sum(naota_hours[:7]) + sum(naota_hours[22:])  # 22:00 to 07:00
-
-        by_kind = {kind: {'n': 0, 'minutes': 0} for kind in KINDS}
-        for item in naota_ok:
-            tally = by_kind[item['kind']]
-            tally['n'] += 1
-            tally['minutes'] += minutes.get(item['kind'], 0)
-        names = self._agent_names(brain)
-        self._bot_owners(brain, naota, names)
-        reliability = {
-            s: sum(1 for e in naota if e['status'] == s) for s in ('ok', 'retry', 'ask', 'fail')
-        }
-        durations = [e['seconds'] for e in naota_ok if e['seconds'] > 0]
-
-        mine_n, naota_n = len(mine), len(naota_ok)
-        mine_prev_n, naota_prev_n = len(mine_prev), len(_succeeded(naota_prev))
-        handoffs = [float(x) for x in ((owner_store.get('log') or {}).get('handoffs') or [])]
-
-        today = _iso_of(moment, zone)
-        tasks = owner_store.get('tasks', [])
-        habit_rows = [
-            _habit_row(task, last, today)
-            for task in tasks
-            if task.get('repeat') and task.get('habit') and not task['habit'].get('off')
-        ]
-        open_tasks = [
-            task
-            for task in tasks
-            if not task.get('repeat')
-            and task.get('kind') != 'appt'
-            and task.get('status') not in ('done', 'cancelled')
-        ]
-        moved_often = [
-            {'id': x['id'], 'title': x.get('title') or '', 'moves': int(x.get('moves') or 0)}
-            for x in open_tasks
-            if int(x.get('moves') or 0) >= 2
-        ]
-        delayed = sorted(moved_often, key=lambda x: -x['moves'])[:5]
-        past_due = sum(1 for task in open_tasks if task.get('date') and task['date'] < today)
-        heat_days = [(last - timedelta(days=83 - i)).isoformat() for i in range(84)]
-
-        return dict(
-            ok=True,
-            range={
-                'from': first.isoformat(),
-                'to': last.isoformat(),
-                'days': (last - first).days + 1,
-            },
-            prev={
-                'from': _iso_of(prev_start, zone),
-                'to': (first - timedelta(days=1)).isoformat(),
-            },
-            minutes=minutes,
-            me={
-                'done': mine_n,
-                'prev_done': mine_prev_n,
-                'by_day': charts['by_day'],
-                'on_time': _on_time_rate(mine),
-                'prev_on_time': _on_time_rate(mine_prev),
-                'overdue': past_due,
-                'habit_done': sum(1 for e in mine if e['kind'] == 'habit'),
-                'appts': sum(1 for e in mine if e['kind'] == 'appt'),
-                'naota_ticks': sum(1 for e in mine if e.get('by') == 'naota'),
-                'heat': [{'d': iso, 'n': charts['heat'].get(iso, 0)} for iso in heat_days],
-                'gold': charts['gold'],
-                'hours': charts['hours'],
-                'habits': habit_rows,
-                'projects': _project_rows(owner_store),
-                'delayed': delayed,
-            },
-            ai={
-                'done': naota_n,
-                'prev_done': naota_prev_n,
-                'share': _share(mine_n, naota_n),
-                'prev_share': _share(mine_prev_n, naota_prev_n),
-                'saved': _minutes_won(naota, minutes),
-                'prev_saved': _minutes_won(naota_prev, minutes),
-                'by_kind': by_kind,
-                'agents': _agent_rows(naota, names, minutes),
-                'hours': naota_hours,
-                'night': night,
-                'rel': reliability,
-                'avg_seconds': round(sum(durations) / len(durations)) if durations else 0,
-                'handoffs': len(_between_times(handoffs, start, end)),
-                'prev_handoffs': len(_between_times(handoffs, prev_start, start)),
-            },
-            weeks=self._week_bars(brain, last, zone, ai_all, mine_all, prev_start, minutes),
-            ideas=_handover_ideas(tasks, delayed, minutes, moment),
-        )
-
-    def _finished_job_count(self, brain: str) -> int:
-        store = self._store()
-        if store is None:
-            return 0
-        try:
-            return store.done_event_count(self._root(brain))
-        except Exception as exc:  # noqa: BLE001 - like kanban_events: unreadable means no jobs
-            _report_unreadable('kanban count', exc)
-            return 0
-
-    def saved_total(self, brain: str) -> int:
-        """Every minute handed back since the first record."""
-        minutes = self.minutes(brain)
-        # Each finished Kanban job is exactly one "ok" event, so the store's running count replaces
-        # reading, joining and parsing every event the brain ever logged (2.6 s for a brain with
-        # 200,000 jobs, on each open of the stats). Every other source is read as usual.
-        finished_jobs = self._finished_job_count(brain)
-        others = self.ai_events(brain, 0, time.time() + 60, kanban=False)
-        return minutes.get('kanban', 0) * finished_jobs + _minutes_won(others, minutes)
-
-    def _add_routes(self, router: APIRouter) -> None:
-        # A plain `def` runs on a worker thread: compute() and saved_total() read logs and SQLite
-        # synchronously.
-        @router.get('/tasks/stats')
-        def tasks_stats(
-            brain: str = Query('brain'), from_: str = Query('', alias='from'), to: str = Query('')
-        ):
-            last = to if _DATE.match(to or '') else datetime.now(self._zone()).date().isoformat()
-            first = (
-                from_
-                if _DATE.match(from_ or '')
-                else (_parse_day(last) - timedelta(days=6)).isoformat()
-            )
-            try:
-                answer = self.compute(brain, first, last)
-                answer['ai']['saved_total'] = self.saved_total(brain)
-            except Exception as exc:  # noqa: BLE001 - the page shows the error instead of breaking
-                print(f'[task-stats] failed: {type(exc).__name__}: {exc}')
-                return {'ok': False, 'error': f'{type(exc).__name__}: {str(exc)[:200]}'}
-            return answer
-
-        @router.post('/tasks/stats/minutes')
-        async def tasks_stats_minutes(payload: dict = Body(None)):
-            body = payload or {}
-            brain = str(body.get('brain') or 'brain')
-            given = (body.get('minutes') or {}).items()
-            accepted = {kind: int(amount) for kind, amount in given if _valid_minutes(kind, amount)}
-            feature = self.deps.my_tasks()
-            async with feature._io:
-                saved = feature.load(brain)
-                owner_prefs = saved.setdefault('prefs', {})
-                owner_prefs['minutes'] = {**(owner_prefs.get('minutes') or {}), **accepted}
-                feature.save(brain, saved)
-            return dict(ok=True, minutes=self.minutes(brain))
+def _doer(ev: Event, jobs: dict, names: dict | None) -> tuple[str, str]:
+    """Row a run belongs to. `names` is None when the agent list could not be read."""
+    if ev.agent:
+        return ev.agent, ev.agent_name or str((names or {}).get(ev.agent) or "")
+    bot = jobs.get(ev.job) if ev.job else None
+    if bot:
+        agent = str(bot.get("agent") or "")
+        if agent and names and agent in names:
+            return agent, str(names.get(agent) or "")
+        return f"bot:{bot['id']}", str(bot.get("name") or "")  # never a row for an agent the brain is not known to have
+    return "core", ""
 
 
-def _valid_minutes(kind, amount) -> bool:
-    if kind not in MINUTES:
-        return False
-    with contextlib.suppress(TypeError, ValueError):
-        return 0 <= int(amount) <= _MINUTES_CAP
-    return False
+class _Ai:
+    def __init__(self):
+        self.ok_days: dict[date, dict] = {}   # day -> {kind: finished runs}
+        self.rel = dict.fromkeys(STATUSES, 0)
+        self.hours = [0] * 24
+        self.rows: dict[str, dict] = {}
+        self.timed: list[float] = []
+
+    def count(self, first: date, last: date) -> dict:
+        out = dict.fromkeys(KINDS, 0)
+        for d in _span(first, last):
+            for kind, n in self.ok_days.get(d, {}).items():
+                out[kind] += n
+        return out
 
 
-def register(app, deps: TaskStatsDeps) -> TaskStats:
-    feature = TaskStats(deps)
-    app.include_router(feature.router)
-    return feature
+def _scan_ai(events: list, clock: _Clock, frm: date, to: date, minutes: dict, jobs: dict, names) -> _Ai:
+    ai = _Ai()
+    for ev in events:
+        day, hour = clock.local(ev.ts)
+        if ev.status == "ok":
+            per = ai.ok_days.setdefault(day, {})
+            per[ev.kind] = per.get(ev.kind, 0) + 1
+        if not frm <= day <= to:
+            continue
+        ai.rel[ev.status] += 1
+        if ev.status == "retry":
+            continue  # a retry is neither finished nor broken, and earns no row
+        key, name = _doer(ev, jobs, names)
+        row = ai.rows.setdefault(key, {"key": key, "name": "", "n": 0, "ok": 0, "fail": 0, "minutes": 0})
+        row["name"] = row["name"] or name
+        if ev.status == "ask":
+            continue  # T18: waiting for the owner shows the row and adds to no column
+        if ev.status == "fail":
+            row["fail"] += 1
+            continue
+        row["n"] += 1
+        row["ok"] += 1
+        row["minutes"] += minutes[ev.kind]
+        ai.hours[hour] += 1
+        if _num(ev.seconds) and ev.seconds > 0:  # only finished runs that recorded a run time
+            ai.timed.append(ev.seconds)
+    return ai
+
+
+def _saved(counts: dict, minutes: dict) -> int:
+    return sum(counts[kind] * minutes[kind] for kind in KINDS)
+
+
+def _share(ai_done: int, me_done: int) -> int:
+    return round(100 * ai_done / (ai_done + me_done)) if ai_done + me_done else 0
+
+
+def _handoffs(store: dict, a: float, b: float) -> int:
+    book = store.get("log")
+    marks = book.get("handoffs") if isinstance(book, dict) else None
+    return sum(1 for ts in (marks if isinstance(marks, list) else ()) if _num(ts) and a <= ts < b)
+
+
+# ---------------------------------------------------------------- answers
+
+
+def _root(ports: Ports, brain, pick: Pick | None):
+    """(folder, None) for a known brain, else (None, error answer)."""
+    if not isinstance(brain, str) or not brain.strip():
+        return None, _fail("no_brain", pick)
+    root = _safe("brain folder", None, ports.brain_dir, brain)
+    return (root, None) if root else (None, _fail("bad_brain", pick))
+
+
+def compute_stats(ports: Ports, brain, frm=None, to=None, pick: Pick | None = None) -> dict:
+    """The whole GET /tasks/stats answer for one brain. Blocking: call it off the event loop."""
+    try:
+        root, error = _root(ports, brain, pick)
+        return error or _stats(ports, brain, root, frm, to)
+    except Exception:
+        log.exception("task stats: could not build the numbers for %s", brain)
+        return _fail("failed", pick)
+
+
+def _stats(ports: Ports, brain: str, root, frm, to) -> dict:
+    clock = _Clock(ports.tz(), ports.now())
+    frm, to = pick_range(frm, to, clock.today)
+    days = (to - frm).days + 1
+    prev_from, prev_to = frm - timedelta(days=days), frm - ONE
+    store = _safe("my tasks store", {}, ports.read_store, brain)
+    store = store if isinstance(store, dict) else {}
+    minutes = minutes_of(store)
+
+    own_lo = min(prev_from, to - timedelta(days=HEAT_DAYS - 1))
+    own = _safe("owner tasks", None, _scan_owner, store, ports, clock, own_lo, to) or _Owner()
+    me = _me(own, store, ports, clock, frm, to, prev_from, prev_to)
+
+    a = clock.at(min(prev_from, to - timedelta(days=WEEKS * 7 - 1)))
+    b = min(clock.now + 1, clock.at(to + ONE))
+    life = dict.fromkeys(KINDS, 0)
+    seen = {"refs": set(), "totals": None}
+    events = _safe("board events", [], _board, ports, brain, a, b)
+    life["kanban"] = _safe("board total", 0, lambda: int(ports.board_done_total(brain) or 0))
+    events += _safe("loop log", [], _loops, root, clock, a, b, life)
+    events += _safe("work log", [], _ledger, root, a, b, life, seen)
+    events += _safe("reminder store", [], _old_reminders, ports, brain, a, b, life, seen)
+    events = [ev for ev in events if a <= ev.ts < b]
+    # One question per answer, and only when some run could belong to a chatbot.
+    jobs = _who(ports, brain) if any(ev.job and not ev.agent for ev in events) else {}
+    names = _safe("agent names", None, ports.agent_names, brain)
+    scan = _scan_ai(events, clock, frm, to, minutes, jobs, names if isinstance(names, dict) else None)
+
+    now_n, prev_n = scan.count(frm, to), scan.count(prev_from, prev_to)
+    ai_done, ai_prev = sum(now_n.values()), sum(prev_n.values())
+    ai = {
+        "done": ai_done, "prev_done": ai_prev,
+        "share": _share(ai_done, me["done"]), "prev_share": _share(ai_prev, me["prev_done"]),
+        "saved": _saved(now_n, minutes), "prev_saved": _saved(prev_n, minutes), "saved_total": _saved(life, minutes),
+        "by_kind": {kind: {"n": now_n[kind], "minutes": now_n[kind] * minutes[kind]} for kind in KINDS},
+        "agents": sorted(scan.rows.values(), key=lambda r: (-r["n"], -r["minutes"], r["key"])),
+        "hours": scan.hours, "night": sum(scan.hours[NIGHT_FROM:]) + sum(scan.hours[:NIGHT_TO]),
+        "rel": scan.rel, "avg_seconds": int(round(sum(scan.timed) / len(scan.timed))) if scan.timed else 0,
+        "handoffs": _handoffs(store, clock.at(frm), clock.at(to + ONE)),
+        "prev_handoffs": _handoffs(store, clock.at(prev_from), clock.at(frm)),
+    }
+    weeks = []
+    for back in range(WEEKS - 1, -1, -1):  # the last week ends on the last day of the period
+        w_to = to - timedelta(days=7 * back)
+        w_from = w_to - timedelta(days=6)
+        counts = scan.count(w_from, w_to)
+        weeks.append({"from": w_from.isoformat(), "to": w_to.isoformat(), "me": own.total(w_from, w_to),
+                      "ai": sum(counts.values()), "saved": _saved(counts, minutes)})
+    return {"ok": True, "range": {"from": frm.isoformat(), "to": to.isoformat(), "days": days},
+            "prev": {"from": prev_from.isoformat(), "to": prev_to.isoformat()}, "minutes": minutes,
+            "me": me, "ai": ai, "weeks": weeks, "ideas": _ideas(own, me["delayed"], minutes)}
+
+
+def save_minutes(ports: Ports, body, pick: Pick | None = None) -> dict:
+    """POST /tasks/stats/minutes: store the valid values, keep everything else in the store as it is."""
+    if not isinstance(body, dict) or not isinstance(body.get("minutes"), dict):
+        return _fail("bad_body", pick)
+    brain = body.get("brain")
+    root, error = _root(ports, brain, pick)
+    if error:
+        return error
+    fresh = clean_minutes(body["minutes"])
+
+    def apply(store: dict) -> None:
+        prefs = store.get("prefs")
+        if not isinstance(prefs, dict):
+            prefs = store["prefs"] = {}
+        kept = prefs.get("minutes")
+        prefs["minutes"] = {**(kept if isinstance(kept, dict) else {}), **fresh}  # kinds not sent keep their value
+
+    try:
+        if fresh:
+            ports.edit_store(brain, apply)
+        return {"ok": True, "minutes": minutes_of(ports.read_store(brain))}
+    except Exception:
+        log.exception("task stats: could not save minutes for %s", brain)
+        return _fail("save_failed", pick)
+
+
+def make_router(ports: Ports, picker: Callable[[Any], Pick | None] | None = None):
+    """The two addresses. Plain `def` handlers: FastAPI runs them in its thread pool, off the event loop.
+
+    `picker(request)` is the connector's: it returns the pick(vi, en) for that request's reader.
+    """
+    from fastapi import APIRouter, Body, Request  # imported here so loading this file needs nothing installed
+
+    router = APIRouter()
+
+    @router.get("/tasks/stats")
+    def stats(request: Request):
+        q = request.query_params
+        return compute_stats(ports, q.get("brain", ""), q.get("from"), q.get("to"), picker and picker(request))
+
+    @router.post("/tasks/stats/minutes")
+    def minutes(request: Request, body: Any = Body(None)):
+        return save_minutes(ports, body, picker and picker(request))
+
+    return router

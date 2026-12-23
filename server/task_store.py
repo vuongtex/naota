@@ -136,7 +136,7 @@ _BASE_SCHEMA = [
     "message TEXT NOT NULL DEFAULT '', metadata_json TEXT NOT NULL DEFAULT '{}', "
     'created_at REAL NOT NULL)',
     'CREATE INDEX IF NOT EXISTS idx_events_task ON task_events(task_id, created_at DESC)',
-    # The stats of the Tasks page read finished events by type and time (task_stats.kanban_events); without
+    # The stats of the Tasks page read finished events by type and time (task_stats_wiring.py); without
     # this index that was a scan of every event ever stored, under the store lock.
     'CREATE INDEX IF NOT EXISTS idx_events_type_time ON task_events(event_type, created_at)',
     'CREATE TABLE IF NOT EXISTS task_migrations (migration_key TEXT PRIMARY KEY, migrated_at REAL NOT NULL)',

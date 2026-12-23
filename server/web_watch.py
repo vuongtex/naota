@@ -1412,7 +1412,8 @@ class WebWatchFeature:
         failed = bool(alert.get('failed'))
         message = '\n'.join(part for part in (alert['title'], body, link) if part)
         if w.get('brain'):
-            work_log.append(
+            await asyncio.to_thread(
+                work_log.record,
                 w['brain'],
                 'watch',
                 w.get('id') or '',

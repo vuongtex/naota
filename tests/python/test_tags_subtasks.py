@@ -244,14 +244,5 @@ check(
     all(isinstance(x.get('tags'), list) for x in cl.get('/my-tasks?brain=brain').json()['tasks']),
 )
 
-# ---- stats: a task counts under each of its tags ----
-try:
-    import task_stats
-
-    src = Path(task_stats.__file__).read_text(encoding='utf-8')
-    check('the stats read tags through my_tasks.task_tags', 'my_tasks_mod.task_tags(x)' in src)
-except Exception as ex:  # noqa: BLE001
-    check('task_stats imports: %s' % ex, False)
-
 print('\n%d failed' % len(fails) if fails else '\nall ok')
 raise SystemExit(1 if fails else 0)

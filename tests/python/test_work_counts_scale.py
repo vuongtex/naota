@@ -3,8 +3,8 @@
 This is round two of the load test behind test_board_scale.py (200,000 jobs, 300 teams, 1.5
 million team messages). Each faster read below is held to the answer of the slow one it replaced:
 
-1. Stats used to read every event (with metadata) of twelve weeks of finished Kanban jobs. The
-   weeks before the compared range are now counted inside the store; `compute` must not change.
+1. (The statistics of the Tasks page are checked in test_task_stats.py and
+   test_task_stats_wiring.py since they were rewritten.)
 2. The badge on each assistant card built the full board to keep the handful of open jobs.
    `live_tasks` must return that list, filtered the same way and in the same order.
 3. A team's newest finished jobs came from reading and sorting every job it ever finished.
@@ -20,7 +20,6 @@ million team messages). Each faster read below is held to the answer of the slow
 
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json, contextlib, os, random, re, sqlite3, sys, tempfile, time
-from datetime import date, timedelta, timezone
 from pathlib import Path
 
 STATE = tempfile.mkdtemp(prefix='naota-work-counts-')
@@ -30,7 +29,7 @@ os.environ['BRAINS_DIR'] = str(Path(STATE) / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs, sessions as sessions_mod, task_stats, task_store as TS, team_store  # noqa: E402
+import agent_jobs, sessions as sessions_mod, task_store as TS, team_store  # noqa: E402
 
 failures = []
 
@@ -145,135 +144,6 @@ for brain_dir in (BRAIN_A, BRAIN_B):
     store.ensure_board(brain_dir)
 seed_board(BRAIN_A, 2400, 0)
 seed_board(BRAIN_B, 300, 50_000)
-
-# ---- 1. Stats ----
-section('1. the stats are the ones built from every event')
-
-
-class NoPersonalTasks:
-    @staticmethod
-    def load(brain):
-        return {'tasks': [], 'projects': [], 'prefs': {'minutes': {'kanban': 17}}, 'log': {}}
-
-
-# Other things Naota did, old weeks included; these still arrive through the event list.
-reminders = [
-    {'id': f'r{number}', 'title': 'A reminder', 'fired_at': NOW - number * 5 * DAY - 3600}
-    for number in range(18)
-]
-(Path(BRAIN_A) / 'Naota' / 'reminders.json').write_text(
-    json.dumps({'reminders': reminders}), encoding='utf-8'
-)
-
-
-def stats_in(zone):
-    brains = {'a': BRAIN_A, 'b': BRAIN_B}
-    return task_stats.TaskStats(
-        task_stats.TaskStatsDeps(
-            brain_root=lambda key: brains[key],
-            my_tasks=lambda: NoPersonalTasks,
-            task_store=lambda: store,
-            tz=lambda: zone,
-        )
-    )
-
-
-def compute_like_before(stats, brain, first_day, last_day, now):
-    """`compute` the old way: every Kanban event of the span read through `kanban_events`,
-    nothing counted on the side."""
-    real_events = stats.ai_events
-    real_count = task_stats.kanban_done_count
-
-    def every_event(brain, since, until, kanban=True, kanban_from=None):
-        return real_events(brain, since, until, kanban)
-
-    stats.ai_events = every_event
-    task_stats.kanban_done_count = lambda *args, **kwargs: 0
-    try:
-        return stats.compute(brain, first_day, last_day, now)
-    finally:
-        del stats.ai_events
-        task_stats.kanban_done_count = real_count
-
-
-def iso_days_ago(days):
-    return (today - timedelta(days=days)).isoformat()
-
-
-today = date.fromtimestamp(NOW)
-RANGES = ((0, 7), (0, 1), (0, 30), (0, 90), (20, 7), (45, 14), (3, 60), (0, 365))
-for zone in (
-    timezone(timedelta(hours=7)),
-    timezone(timedelta(hours=5, minutes=30)),
-    timezone(timedelta(hours=-8)),
-):
-    stats = stats_in(zone)
-    for ago, length in RANGES:
-        last_day = iso_days_ago(ago)
-        first_day = iso_days_ago(ago + length - 1)
-        fast = stats.compute('a', first_day, last_day, NOW)
-        slow = compute_like_before(stats, 'a', first_day, last_day, NOW)
-        if fast != slow:
-            check(
-                f'stats of {length} days ending {ago} days ago ({zone}) are the old stats',
-                False,
-                [key for key in slow if fast.get(key) != slow[key]],
-            )
-            break
-    else:
-        check(f'the stats of eight ranges equal the stats built from every event ({zone})', True)
-
-stats = stats_in(timezone(timedelta(hours=7)))
-week = stats.compute('a', iso_days_ago(6), today.isoformat(), NOW)
-check(
-    'the weekly bars count jobs in the weeks before the compared range',
-    sum(bar['ai'] for bar in week['weeks'][:5]) > 50 and week['ai']['done'] > 5,
-    week['weeks'],
-)
-early_week = week['weeks'][2]
-week_bounds = [
-    time.mktime(date.fromisoformat(early_week[key]).timetuple()) for key in ('from', 'to')
-]
-early_jobs = task_stats.kanban_done_count(store, BRAIN_A, *week_bounds)
-check(
-    "each job the store counts is worth the brain's own minutes per job (17 here)",
-    early_jobs > 3 and early_week['saved'] >= 17 * early_jobs and early_week['ai'] >= early_jobs,
-    (early_week, early_jobs),
-)
-event_queries = []
-
-
-def remember_event_query(sql):
-    if 'task_events' in sql:
-        event_queries.append(sql)
-
-
-db.set_trace_callback(remember_event_query)
-try:
-    stats.compute('a', iso_days_ago(6), today.isoformat(), NOW)
-finally:
-    db.set_trace_callback(None)
-with_metadata = [sql for sql in event_queries if 'metadata_json' in sql]
-check(
-    'only one query fetches events with metadata, the rest count',
-    len(with_metadata) == 1
-    and len(event_queries) > 1
-    and all('COUNT(*)' in sql for sql in event_queries if sql not in with_metadata),
-    event_queries[:3],
-)
-check(
-    'an unreadable store counts as no jobs, as before',
-    task_stats.kanban_done_count(None, BRAIN_A, 0, NOW) == 0
-    and task_stats.kanban_done_count(store, BRAIN_A, NOW, NOW - 5) == 0,
-)
-span = (NOW - 40 * DAY, NOW - 9 * DAY)
-ok_events = sum(
-    1 for event in task_stats.kanban_events(store, BRAIN_A, *span) if event['status'] == 'ok'
-)
-check(
-    'the count equals the `ok` events of the same span',
-    task_stats.kanban_done_count(store, BRAIN_A, *span) == ok_events > 20,
-)
 
 # ---- 2. A board's open jobs ----
 section("2. the jobs in hand are the board's list, filtered the same way")

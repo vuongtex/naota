@@ -39,7 +39,7 @@ os.environ['BRAINS_DIR'] = str(state_dir / 'brains')
 with contextlib.suppress(Exception):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import agent_jobs, sessions, task_stats, task_store, tasks, team_store  # noqa: E402
+import agent_jobs, sessions, task_store, tasks, team_store  # noqa: E402
 
 failed = []
 
@@ -316,15 +316,6 @@ for root in (BRAIN_A, BRAIN_B):
         'the count of completed events equals the join it stands in for',
         store.done_event_count(root) == reference_completed_events(root) > 0,
         (store.done_event_count(root), reference_completed_events(root)),
-    )
-    ok_events = [
-        event
-        for event in task_stats.kanban_events(store, root, 0, time.time() + 60)
-        if event['status'] == 'ok'
-    ]
-    check(
-        "and equals the number of 'ok' events the stats read builds",
-        store.done_event_count(root) == len(ok_events),
     )
 check('a brain with no job has no completed event', store.done_event_count('nowhere') == 0)
 
