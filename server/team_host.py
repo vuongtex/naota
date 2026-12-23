@@ -35,7 +35,7 @@ import config as cfgmod
 import connect_health
 import inbox
 import learned_mirror
-import limit_learner
+import limit_glue
 import localefmt
 import mcp_hub
 import mcp_store
@@ -257,7 +257,7 @@ def plan_limit_hit(provider, text):
     hint = host._NHA_SANG_ENGINE.get(str(provider or ''), '')
     if hint and str(text or '').strip():
         try:
-            found = limit_learner.parse_subscription_limit(text, engine_hint=hint)
+            found = limit_glue.plan_limit(text, engine_hint=hint)
             if found is not None:
                 return True, float(getattr(found, 'reset_epoch', 0) or 0)
             if hint == 'grok-cli':

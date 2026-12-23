@@ -313,7 +313,7 @@ def run_job_ending_in_error(tmp_path, monkeypatch, final_text):
 def test_error_final_with_unknown_wording_is_never_done(tmp_path, monkeypatch):
     """Regression: a job that ran out of usage ended up in Done with the provider's
     error as its "result". tasks._query ignored the final's is_error flag, and
-    limit_learner did not recognise the wording. The flag by itself must now be
+    the limit reader did not recognise the wording. The flag by itself must now be
     enough to keep the job out of Done."""
     overloaded = 'API Error: 529 {"type":"error","error":{"type":"overloaded_error"}}'
     task = run_job_ending_in_error(tmp_path, monkeypatch, overloaded)

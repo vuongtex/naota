@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-import context_compiler, context_runtime, limit_learner, localefmt, model_limits
+import context_compiler, context_runtime, limit_glue, localefmt, model_limits
 from conversation_state import ConversationStateStore
 from lazy_skill_runtime import LazySkillSource
 from memory_index import MemoryIndex
@@ -320,13 +320,11 @@ class AdaptiveContextCanary:
         that beats any table. It exists because the earlier order was the wrong way round:
         asking for a declared quota first turned the savings off exactly when the account was
         being throttled. Only limits that work as a per-request budget arrive here (tokens per
-        minute, context window); `learned_token_limit` already leaves out request and daily caps."""
+        minute, context window); `remembered_ceiling` already leaves out request and daily caps."""
         cfg = _runtime_section(settings).get('learned_quota')
         if not isinstance(cfg, dict):
             cfg = {}
-        learned = (
-            limit_learner.learned_token_limit(provider, model) if cfg.get('enabled', True) else None
-        )
+        learned = limit_glue.remembered_ceiling(provider, model) if cfg.get('enabled', True) else 0
         numbers = learned and _typed_numbers(
             lambda: (
                 max(int(cfg.get('reserved_output_tokens') or 1200), 1),
@@ -336,12 +334,10 @@ class AdaptiveContextCanary:
         if not numbers:
             return None
         reserve, margin = numbers
-        input_cap = int(learned.limit * _bounded(margin, 0.1, 0.99)) - reserve
+        input_cap = int(learned * _bounded(margin, 0.1, 0.99)) - reserve
         if input_cap > 0:
-            source = 'learned:' + str(learned.source)
-            return dict(
-                hard_input=input_cap, rolling_tpm=learned.limit, reserved=reserve, id=source
-            )
+            source = 'learned:' + limit_glue.remembered_kind(provider, model)
+            return dict(hard_input=input_cap, rolling_tpm=learned, reserved=reserve, id=source)
         return None
 
     @staticmethod

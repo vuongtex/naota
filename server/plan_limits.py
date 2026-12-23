@@ -55,7 +55,7 @@ RED_WITHOUT_RESET_S = 3600
 _MODEL_ONLY_WINDOWS = frozenset(
     {'seven_day_opus', 'seven_day_sonnet', 'seven_day_overage_included', 'overage'}
 )
-# Engine names used by the chat turn's limit detector (limit_learner) -> brain keys of this file.
+# Engine names used by the chat turn's limit detector (limit_reader) -> brain keys of this file.
 ENGINE_BRAINS = {
     'claude-code': 'claude',
     'codex': 'codex',

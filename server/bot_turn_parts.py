@@ -33,6 +33,7 @@ import customer_avatar
 import engine
 import glitch_tokens
 import image_vision
+import limit_glue
 import openai_oauth
 import signin_loss
 import turn_lead_in
@@ -188,6 +189,7 @@ async def read_bot_stream(stream, *, progress, runtime_trace, prov, api_model):
     model = api_model or '?'
     text = turn_lead_in.TurnText()   # what is written before a tool call never reaches a customer
     writing = False
+    refused = ''   # the text of an ending the engine itself flagged as a failure
     try:
         async for event in stream:
             kind = event.get('type')
@@ -200,6 +202,8 @@ async def read_bot_stream(stream, *, progress, runtime_trace, prov, api_model):
                     writing = True
                     await progress('✍ Đang soạn câu trả lời…')
                 text.add(event.get('content') or '')
+            elif kind == 'refused':
+                refused = event.get('content') or ''
             elif kind == 'tool_call':
                 text.step()
                 await progress(f"⚙ Đang dùng công cụ: {event.get('name', '')}")
@@ -210,7 +214,13 @@ async def read_bot_stream(stream, *, progress, runtime_trace, prov, api_model):
     except Exception as exc:
         print(f'[bot {prov}] {type(exc).__name__}: {exc}', file=sys.stderr)
         errors.append(str(exc))
-    return _deps.clean_answer(text.answer(), errors, prov, model), errors
+    answer = text.answer()
+    if refused and limit_glue.plan_limit(refused, 'claude-code'):
+        # A flagged ending that names a spent plan is this turn's error, not something a customer
+        # reads. Words written before it stay the answer.
+        answer = limit_glue.said_before(answer, refused)
+        errors.insert(0, limit_glue.PlanRefusal(refused))
+    return _deps.clean_answer(answer, errors, prov, model), errors
 
 
 def finish_bot_reply(answer, history):

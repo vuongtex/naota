@@ -23,7 +23,7 @@ from typing import Any, Callable
 from fastapi import APIRouter, Form, Query
 
 import aux_engine, channel_context, claude_install_wait, cli_autoinstall, job_scorecard  # noqa: E401
-import limit_learner  # same "plan quota is used up" patterns the chat uses
+import limit_glue  # the same reader of "plan quota is used up" notices the chat uses
 import resume_book  # borrow the chat's margin and horizon instead of a second set of numbers
 import localefmt  # times shown in the owner's time zone, not the server's
 import memory_control, once_ledger, plugins_host, task_store, turn_context  # noqa: E401
@@ -893,25 +893,25 @@ def _effective_level(tran, xin) -> str:
     return 'full'
 
 
-def _spent_plan(error: str, result: str) -> limit_learner.SubscriptionLimit | None:
-    """The `SubscriptionLimit` the last run hit, or None. Reuses the chat's recogniser. An error is
+def _spent_plan(error: str, result: str) -> limit_glue.PlanHit | None:
+    """The plan limit the last run hit, or None. Reuses the chat's recogniser. An error is
     trusted as is; a result only counts when the quota notice is all it says, since a real report
     may quote such a sentence."""
     provider = str(aux_engine.read_spec().get('provider') or '')
-    hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(provider, '')
+    hint = limit_glue.ENGINE_OF_PROVIDER.get(provider, '')
     candidates = [str(error or '')]
     report = str(result or '')
-    if report.strip() and limit_learner.subscription_dominates(report):
+    if report.strip() and limit_glue.is_only_notice(report):
         candidates.append(report)
     for text in filter(str.strip, candidates):
         # The recogniser must never sink the job, so its errors count as "no match".
-        found = _quietly(limit_learner.parse_subscription_limit, text, engine_hint=hint)
+        found = _quietly(limit_glue.plan_limit, text, engine_hint=hint)
         if found:
             return found
     return None
 
 
-def _plan_from_meta(metadata) -> limit_learner.SubscriptionLimit | None:
+def _plan_from_meta(metadata) -> limit_glue.PlanHit | None:
     """The used-up plan a `wf:` step passed along, or None. The step translates the provider's
     notice into a sentence `_het_luot` cannot parse, so it hands over the parsed reset instead."""
     info = metadata.get('limit') if isinstance(metadata, dict) else None
@@ -919,7 +919,7 @@ def _plan_from_meta(metadata) -> limit_learner.SubscriptionLimit | None:
         return None
     reset_at = _quietly(float, info.get('reset_epoch') or 0, default=0.0)
     fields = {name: str(info.get(name) or '') for name in ('engine', 'reset_text', 'scope')}
-    return limit_learner.SubscriptionLimit(source='workflow_step', reset_epoch=reset_at, **fields)
+    return limit_glue.known_plan(reset_epoch=reset_at, **fields)
 
 
 def _looks_transient(error: str) -> bool:

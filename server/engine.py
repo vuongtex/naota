@@ -18,7 +18,7 @@ from typing import AsyncIterator
 
 import httpx
 
-import fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
+import fast_mode, limit_glue, localefmt, section_select, steer_inbox  # noqa: E401
 import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
 
 # Hook for team runs: when set, it receives one record per real HTTP attempt (usage when known).
@@ -249,8 +249,10 @@ def ev_loi_http(nhan, status, body_text, headers=None, fact=None, cat=300) -> di
     """Error event for a failed HTTP call, tagged when running the turn again could help.
 
     The tag is set here because only here are the real status, body and Retry-After at hand.
-    `fact` is a limit that limit_learner just recognised (oversized request, quota): such a call
-    fails the same way on a plain retry, so it is never tagged."""
+    `fact` is a limit the reader just recognised in the body (oversized request, a full counter,
+    a stated throttle): such a call fails the same way on a plain retry, so it is never tagged.
+    The reader answers None for anything it is not sure of, a bare 429 included, and that None
+    is what keeps a passing error retried."""
     event = {'type': 'error', 'content': f'{nhan} {status}: ' + provider_message(body_text)[:cat]}
     retryable = status in _RETRY_STATUS or _is_transient_body(str(body_text or ''))
     if fact is not None or not retryable:
@@ -1365,28 +1367,18 @@ def _thought_without_answer(label):
 
 
 def _limit_event(provider, model, fact) -> dict:
-    """The `limit_exceeded` event for a limit limit_learner recognised. It carries what to do
-    next (`remedy`) and the provider's own words (`raw`) so main.py can explain it honestly."""
-    return {
-        'type': 'limit_exceeded',
-        'provider': provider,
-        'model': model,
-        'kind': fact.kind,
-        'limit': fact.limit,
-        'requested': fact.requested,
-        'shrink_to': limit_learner.shrink_target(fact),
-        'remedy': fact.remedy,
-        'raw': fact.raw,
-    }
+    """The `limit_exceeded` event for a limit the reader recognised. It carries what to do next
+    (`remedy`) and the provider's own words (`raw`) so main.py can explain it honestly."""
+    return limit_glue.limit_event(provider, model, fact)
 
 
 def _learn_limit(provider, model, status, body_text):
     """Read an account limit out of an error reply and remember it. The provider's own numbers
-    beat anything from documentation. Returns (fact or None, limit event or None)."""
-    fact = limit_learner.parse_limit_error(status, body_text)
-    if not fact:
-        return fact, None
-    limit_learner.remember(provider, model, fact)
+    beat anything from documentation. Returns (fact or None, limit event or None). `status` is
+    not shown to the reader: the body alone decides, so a passing 429 stays a passing error."""
+    fact = limit_glue.read_and_learn(provider, model, body_text)
+    if fact is None:
+        return None, None
     return fact, _limit_event(provider, model, fact)
 
 
@@ -2111,7 +2103,7 @@ async def _openrouter_stream_once(
                         ):
                             yield {'type': '_fast_refused', 'detail': body_text[:160]}
                             return
-                        fact = limit_learner.parse_limit_error(reply.status_code, body_text)
+                        fact = limit_glue.read_and_learn('openrouter', model, body_text)
                         # An oversized request fails the same way when resent: it must shrink first.
                         passing = reply.status_code in _RETRY_STATUS or _is_transient_body(
                             body_text
@@ -2120,7 +2112,6 @@ async def _openrouter_stream_once(
                             again, provider_wait = True, _parse_retry_after(reply.headers)
                         else:
                             if fact:
-                                limit_learner.remember('openrouter', model, fact)
                                 yield _limit_event('openrouter', model, fact)
                             summary = provider_message(body_text)[:300]
                             yield {
@@ -2303,9 +2294,8 @@ async def _openai_responses_stream_once(
                     ):
                         yield {'type': '_fast_refused', 'detail': body_text[:160]}
                         return
-                    fact = limit_learner.parse_limit_error(reply.status_code, body_text)
+                    fact = limit_glue.read_and_learn('openai-oauth', model, body_text)
                     if fact:
-                        limit_learner.remember('openai-oauth', model, fact)
                         yield _limit_event('ChatGPT', model, fact)
                     yield ev_loi_http(
                         'ChatGPT', reply.status_code, body_text, reply.headers, fact, cat=400
@@ -3012,11 +3002,7 @@ def _quota_wait_note(seconds) -> dict:
 
 def _detailed_limit_event(provider, model, fact) -> dict:
     """`_limit_event` plus how much was used, whether the window is full and the wait asked for."""
-    event = _limit_event(provider, model, fact)
-    tail = {k: event.pop(k) for k in ('shrink_to', 'remedy', 'raw')}
-    event.update(used=fact.used, window_full=fact.window_full, retry_after=fact.retry_after)
-    event.update(tail)
-    return event
+    return limit_glue.limit_event(provider, model, fact, detailed=True)
 
 
 async def _cc_tool_loop(
@@ -3151,17 +3137,16 @@ async def _cc_tool_loop(
                             ),
                         }
                     continue
-                fact = limit_learner.parse_limit_error(reply.status_code, body_text)
+                fact = limit_glue.read_and_learn(label, model, body_text)
                 if fact:
-                    limit_learner.remember(label, model, fact)
                     # A full window is not fixed by shrinking: this request already fits, the
                     # earlier ones just have not expired. Waiting the few seconds the provider
                     # named and answering beats an error.
-                    if not waited_for_window and fact.remedy == 'wait' and fact.retry_after:
-                        if fact.retry_after <= _WINDOW_WAIT_MAX:
+                    if not waited_for_window and fact.action == 'wait' and fact.wait_seconds:
+                        if fact.wait_seconds <= _WINDOW_WAIT_MAX:
                             waited_for_window = True
-                            yield _quota_wait_note(fact.retry_after)
-                            await asyncio.sleep(fact.retry_after + 0.5)
+                            yield _quota_wait_note(fact.wait_seconds)
+                            await asyncio.sleep(fact.wait_seconds + 0.5)
                             continue
                     yield _detailed_limit_event(label, model, fact)
                 yield ev_loi_http(label, reply.status_code, body_text, reply.headers, fact)
@@ -3709,9 +3694,8 @@ async def _responses_with_mcp_account(
                             fast_extra = {}  # Fast mode refused: send the round again without it
                             fast_mode.remember('openai-oauth', 'fallback', body_text[:160])
                             continue
-                        fact = limit_learner.parse_limit_error(reply.status_code, body_text)
+                        fact = limit_glue.read_and_learn('openai-oauth', model, body_text)
                         if fact:
-                            limit_learner.remember('openai-oauth', model, fact)
                             yield _limit_event('ChatGPT', model, fact)
                         yield ev_loi_http(
                             'ChatGPT', reply.status_code, body_text, reply.headers, fact

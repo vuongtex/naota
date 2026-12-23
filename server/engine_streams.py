@@ -115,7 +115,9 @@ async def _claude_turn_events(cli, prompt, model):
     """One Claude Code engine turn as `_api_stream` events.
 
     `text` events are pieces of the answer and `final` carries all of it, so the final's text goes
-    out only when no piece did (a turn that was not streamed). Usage always comes with the final."""
+    out only when no piece did (a turn that was not streamed). Usage always comes with the final.
+    A final the engine flagged as an error is followed by `refused` with its text, so a reader that
+    cares can tell a failed ending from an answer; every other reader skips the event."""
     yield {'type': 'meta', 'model': model}
     pieces = False
     async for event in cli.query(prompt):
@@ -132,6 +134,8 @@ async def _claude_turn_events(cli, prompt, model):
             answer = event.get('content') or ''
             if answer and not pieces:
                 yield {'type': 'text', 'content': answer}
+            if answer and event.get('is_error'):
+                yield {'type': 'refused', 'content': answer}
             tokens_in = int(event.get('tokens_in') or 0)
             tokens_out = int(event.get('tokens_out') or 0)
             if tokens_in or tokens_out:

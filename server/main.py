@@ -124,7 +124,7 @@ import readonly_orchestrator, adaptive_context_runtime   # noqa: E401,E402
 # step with the assistant files (2026-11-11), quota limits learnt from provider errors, a turn re-run when quota
 # opens again, turns in flight on disk (a restart cuts them, the next process runs them again), suggested limits (the canary's quota profile).
 import resonance, resonance_store, resonance_api   # noqa: E401,E402
-import limit_learner, resume_glue, turn_ledger, model_limits   # noqa: F401,E401,E402  (read as main.<name>)
+import limit_glue, resume_glue, turn_ledger, model_limits   # noqa: F401,E401,E402  (read as main.<name>)
 resume_glue.wire(lambda: _CHAT_RUNTIME)   # read at each use, so a swapped runtime is followed
 import model_router  # noqa: F401,E402  Phase 12: model per step (workflow_runner.py; tests read main.model_router)
 import workflow_graph, write_path_runtime   # noqa: E401,E402  (Phases 9 and 10)
@@ -3991,10 +3991,10 @@ _GIA_INPUT_1M = {
 }
 
 
-# Agent provider (AGENT_PROVIDERS) to the engine name limit_learner understands. The table lives in limit_learner so
+# Agent provider (AGENT_PROVIDERS) to the engine name the limit reader understands. The table lives beside it so
 # the Kanban queue (tasks.py) shares it; plain API key providers have no entry, since plan quotas concern only the
 # subscription engines and a guessed name would send the owner to renew the wrong plan.
-from limit_learner import ENGINE_HINT_BY_PROVIDER as _NHA_SANG_ENGINE  # noqa: E402,F401
+from limit_glue import ENGINE_OF_PROVIDER as _NHA_SANG_ENGINE  # noqa: E402,F401
 
 
 # ---- Telegram bot: talk to Naota from Telegram (engine from Settings; the CLI engines bring their MCP) ----
@@ -4584,8 +4584,9 @@ async def _bot_tra_loi(text, *, sess, sysprompt, prov, api_key, api_model, reaso
         return _bot_turn_failure(sess, history, prov, errors)
     # No files go along: this level cannot create any, and scanning the brain for "new" files would leak documents.
     reply = _bot_ket(answer, history)
-    if photo_warning:
-        reply["canh_bao"] = photo_warning
+    notes = [part for part in (photo_warning, bot_tool_turns.plan_cut_note(errors)) if part]
+    if notes:
+        reply["canh_bao"] = " · ".join(notes)
     return reply
 
 

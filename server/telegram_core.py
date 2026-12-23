@@ -36,7 +36,7 @@ import customer_traces
 import delivery_ledger
 import engine
 import fast_mode
-import limit_learner
+import limit_glue
 import signin_loss
 
 
@@ -341,7 +341,7 @@ def stored_history(store, conv_sid, text):
 def quota_failure(out: str, prov: str, kind: str, api_key: str, mcfg, account: str = None) -> bool:
     """True when the route of a channel turn ran out of quota. The spent account is rested just
     as the web chat rests it, so the next hop and later turns avoid it."""
-    hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(prov, '')
+    hint = limit_glue.ENGINE_OF_PROVIDER.get(prov, '')
     text = out or ''
     sentence, limit = _deps.subscription_limit_event(text, hint) if hint else ('', None)
     if not sentence and aux_engine.cooldown_for(text) != aux_engine.COOLDOWN_QUOTA_S:

@@ -133,7 +133,6 @@
 "server/lenh_he_thong.py": ["<file>", "NHA_API_NEN_DUOC", "_NHAN_COT", "_NHAN_COT_EN", "_don_dieu_kien", "_dong_bo_sung", "_dong_muc_dung", "dieu_kien", "dinh_dang_bo_nho", "dinh_dang_muc_dung", "dinh_dang_viec", "doc_muc_tieu", "dong", "khoa", "khoi_ke_hoach", "khoi_muc_tieu", "la_luot_ke_hoach", "luot", "moi_cot", "nen_phien", "nhan", "noi_dung", "them", "toi_da", "xong"],
 "server/lexicon/__init__.py": ["BAT_BUOC", "_kiem_parity", "thu_muc"],
 "server/lexicon/en.py": ["_TRO_DONG_TU"],
-"server/limit_learner.py": ["chu_ky", "dau_dong", "dong", "het_dong"],
 "server/localefmt.py": ["TEN_TZ_MAC_DINH", "TZ_MAC_DINH", "_TIEN", "_UI_YEU_CAU", "_cau_hinh", "_tu_ten", "bien", "bo_ngon_ngu_yeu_cau", "cho_giao_dien", "chu", "dat_ngon_ngu_yeu_cau", "fmt_tien", "ma_tien", "ngon_ngu_giao_dien", "ngon_ngu_tra_loi"],
 "server/loi_may_khach.py": ["<file>", "TOI_DA_MOI_LUOT", "TOI_DA_NHOM", "_KHOA", "_ghi", "danh_sach", "dong", "ghi", "khoa", "loi", "phien_ban", "theo_khoa", "xoa_het"],
 "server/luot_dang_chay.py": ["<file>", "TUOI_TOI_DA", "_DANG", "_chuan", "bat_dau", "dang_chay", "doan_chat_id", "doan_luot", "ket_thuc", "khoa", "loi_cua_luot"],

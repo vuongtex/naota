@@ -34,6 +34,7 @@ import engine
 import fast_mode
 import grok_cli
 import lang as lang_mod
+import limit_glue
 import localefmt
 import mcp_hub
 import openai_oauth
@@ -277,7 +278,8 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
         plain, plain_errors = await read(host._api_stream(prov, api_key, api_model, batch,
                                                           reasoning))
         if plain:
-            return plain, [], True
+            cut = [err for err in plain_errors if isinstance(err, limit_glue.PlanRefusal)]
+            return plain, cut, True
         # Both failed. The plain call is the simplest one left, so its error (quota, token,
         # network) says more than the tool loop's and goes first.
         return '', plain_errors + errors, False
@@ -310,10 +312,24 @@ async def answer_with_tools(text, *, sess, sysprompt, prov, api_key, api_model, 
         print(f"[bot {prov} chat {chat_id}] level '{level}' but the hub returned no tools, "
               'chat only this turn', file=sys.stderr)
     reply = host._bot_ket(answer, history)
-    notes = [part for part in (warning, photo_warning) if part]
+    notes = [part for part in (warning, photo_warning, plan_cut_note(errors)) if part]
     if notes:
         reply['canh_bao'] = ' · '.join(notes)
     return reply
+
+
+def plan_cut_note(errors, account=None) -> str:
+    """For a turn whose kept answer was cut short by a spent plan: rest that plan until it reopens,
+    so the next turn goes elsewhere, and return the line the owner reads. "" for any other turn."""
+    refused = next((err for err in errors if isinstance(err, limit_glue.PlanRefusal)), None)
+    if refused is None:
+        return ''
+    try:
+        hit = limit_glue.plan_limit(refused, 'claude-code')
+        host._note_pin_limit(hit.engine or 'claude-code', hit.reset_epoch, account=account)
+    except Exception as error:   # the answer still goes out
+        _warn('[spent plan]', error)
+    return f'Có lỗi giữa lượt: {refused}'
 
 
 def agent_turn_pick(agent) -> dict:
@@ -1007,7 +1023,8 @@ async def claude_turn(turn):
     billed = cli.model or turn.mcfg.get('claude_model') or 'mặc định'
     started = time.time()
     written = []   # files written by Write-like tools, candidates to send
-    found = {'final': '', 'streamed': '', 'announced': False}   # streamed: if 'final' never comes
+    # streamed: if 'final' never comes; refused: a final the engine flagged as a failed ending
+    found = {'final': '', 'streamed': '', 'refused': '', 'announced': False}
     pieces = turn_lead_in.TurnText()   # the same text cut at tool calls, for a customer bot
     errors = []
     deep = host._cli_do_sau(cli, turn.reasoning, turn.prompt)
@@ -1053,6 +1070,7 @@ async def claude_turn(turn):
                 await turn.report(event.get('content') or '')
             elif kind == 'final':
                 found['final'] = event.get('content') or found['final']
+                found['refused'] = (event.get('content') or '') if event.get('is_error') else ''
                 # Without this, Claude Code channel turns never reached the Usage table.
                 used_in, used_out = event.get('tokens_in', 0), event.get('tokens_out', 0)
                 usage_store.record('cli', billed, used_in, used_out, event.get('cost_usd') or 0)
@@ -1084,6 +1102,19 @@ async def claude_turn(turn):
         answer = pieces.answer(found['final'] or None)
     else:
         answer = found['final'] or found['streamed']
+    refused = found['refused'].strip()
+    if refused and host._subscription_limit_event(refused, 'claude-code')[0]:
+        # The engine itself says this ending is a failure and it names a spent plan: that text is
+        # an error, not an answer. Words written before it stay the answer, the error goes last.
+        said = pieces.answer() if turn.bot_full else found['streamed']
+        kept = limit_glue.said_before(said, refused)
+        if kept:
+            answer = kept
+            errors.insert(0, limit_glue.PlanRefusal(refused))
+            # _engine_reply tells the owner, so only the rest is wanted here
+            plan_cut_note(errors, account=getattr(cli, 'account_id', None))
+        elif turn.bot or not written:   # an owner's turn that made files still delivers them
+            return '⚠ ' + refused
     if not answer:
         return '⚠ ' + (errors[0] if errors else 'Engine không trả về nội dung nào.')
     # File links the chat and Telegram can open, preferring files written this turn.

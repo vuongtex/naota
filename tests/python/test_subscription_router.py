@@ -20,7 +20,7 @@ import asyncio, json, os, sys, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-sub-')
 
-import adaptive_context_runtime as acr, config as cfg, limit_learner, main, model_limits  # noqa: E402
+import adaptive_context_runtime as acr, config as cfg, limit_glue, limit_reader, main, model_limits  # noqa: E402
 
 failed = []
 
@@ -45,7 +45,7 @@ MAIN_SOURCE = main_family_source()
 RUNTIME_SOURCE = read_server_file('adaptive_context_runtime.py')
 DEFAULT_RUNTIME = cfg._DEFAULT['context_runtime']
 subscription_quota = acr.AdaptiveContextCanary._subscription_quota
-parse_sub = limit_learner.parse_subscription_limit
+parse_sub = limit_glue.plan_limit
 NOW = 1_700_000_000.0
 
 
@@ -252,7 +252,7 @@ def check_limit_detection():
     hit = parse_sub(
         "You've hit your session limit · resets 12pm (UTC)", engine_hint='claude-code', now=NOW
     )
-    check("đọc được 'hit your session limit'", hit is not None and hit.source == 'sub_session')
+    check("đọc được 'hit your session limit'", hit is not None and hit.engine == 'claude-code')
     check(
         "đọc được mốc 'resets 12pm' không giới từ",
         hit is not None and hit.reset_text == 'resets 12pm (UTC)',
@@ -267,18 +267,16 @@ def check_limit_detection():
         hit is not None and hit.reset_text == '',
     )
 
-    # subscription_span cho biết câu báo nằm ở đâu, để tách "cả output là câu báo" khỏi "bài
-    # viết có trích câu đó". Dùng cùng bộ mẫu với parse_subscription_limit.
-    span = limit_learner.subscription_span("You've hit your session limit · resets 12pm (UTC)")
-    check('câu báo đứng đầu chuỗi thì span bắt đầu ở 0', span is not None and span[0] == 0)
-    span = limit_learner.subscription_span(
-        'Bài viết: khi gặp thông báo "You have reached your session limit" thì bạn nên chờ.'
-    )
-    check('câu được trích giữa bài thì span nằm sâu bên trong', span is not None and span[0] > 20)
+    # span cho biết câu báo nằm ở đâu trong đoạn chữ gốc.
+    hit = parse_sub("You've hit your session limit · resets 12pm (UTC)")
+    check('câu báo đứng đầu chuỗi thì span bắt đầu ở 0', hit is not None and hit.span[0] == 0)
+    article = 'Bài viết: khi gặp thông báo "You have reached your session limit" thì bạn nên chờ.'
+    hit = parse_sub(article)
     check(
-        'không có câu báo thì span là None',
-        limit_learner.subscription_span('bài viết thường') is None,
+        'câu được trích giữa bài thì span nằm sâu bên trong', hit is not None and hit.span[0] > 20
     )
+    check('và cả bài không bị coi là câu báo', not limit_glue.is_only_notice(article))
+    check('không có câu báo thì không có kết quả', parse_sub('bài viết thường') is None)
 
     hit = parse_sub('5-hour limit reached', now=NOW)
     check('nhận ra cửa sổ 5 giờ', hit is not None and hit.scope == '5 giờ')
@@ -309,8 +307,7 @@ def check_limit_detection():
     # Chiều ngược lại: hết lượt thuê bao không được đi vào đường thu nhỏ prompt.
     check(
         'CANARY: hết lượt thuê bao không bị hiểu là hạn mức token',
-        limit_learner.parse_limit_error(429, f'Claude AI usage limit reached|{int(NOW) + 60}')
-        is None,
+        limit_reader.read_api_limit(f'Claude AI usage limit reached|{int(NOW) + 60}', 429) is None,
     )
 
 

@@ -35,7 +35,7 @@ import engine
 import fast_mode
 import grok_cli
 import lang as lang_mod
-import limit_learner
+import limit_glue
 import resume_glue
 import localefmt
 import mcp_hub
@@ -1218,8 +1218,7 @@ async def _api_attempts(t, messages, plan, model, with_images):
         # only the history and leave the system prompt, where the bulk is.
         target = int(hit.get("shrink_to") or 0)
         if target <= 0:
-            learnt = limit_learner.learned_token_limit(t.prov, model)
-            target = limit_learner.shrink_target(learnt) if learnt else 0
+            target = limit_glue.remembered_target(t.prov, model)
         if target <= 0:
             break
         host._CONTEXT_RUNTIME.record_runtime_event(t.trace, "limit.autoshrink", {
@@ -1258,6 +1257,7 @@ class _ClaudeRun:
         self.thread_id = None
         self.cost = None
         self.failed = False      # the engine reported an error (already shown)
+        self.refused = ""        # text of a `final` the engine itself flagged as a failed ending
         self.touched = []        # paths picked out of tool arguments (Write/Edit/Bash...)
         self.started = time.time()
 
@@ -1319,6 +1319,7 @@ async def _consume_claude(t, run, prompt, quiet_resume=False):
 async def _claude_final(t, run, event, request_input):
     cli = t.cli
     t.answer = event.get("content") or t.answer
+    run.refused = (event.get("content") or "") if event.get("is_error") else ""
     run.thread_id = event.get("session_id")
     run.cost = event.get("cost_usd")
     if run.thread_id:
@@ -1429,7 +1430,14 @@ async def _turn_lane_claude(t):
     # The response frame goes out AFTER the stream: a stream that broke before `final` still answers with what came.
     t.answer = t.answer or run.streamed
     plain_model = cli.model or t.mcfg.get("claude_model") or ""
-    if t.answer and host._het_luot_ap_dao(t.answer) and _subscription_limit_event(t.answer, "claude-code")[0]:
+    if run.refused and _subscription_limit_event(run.refused, "claude-code")[0]:
+        # The engine says this ending is a failure, so its text is not weighed as an answer: naming a spent plan is
+        # enough, whatever stands around it. Words streamed before it are the assistant's own and stay the answer.
+        t.answer = limit_glue.said_before(run.streamed, run.refused)
+        if not t.answer:
+            t.ws.said = ""      # only the refusal went out, so the next route may still take the turn
+        await t.ws.send_text(t.limit_frame(run.refused, "claude-code", plain_model))
+    elif t.answer and host._het_luot_ap_dao(t.answer) and _subscription_limit_event(t.answer, "claude-code")[0]:
         # The out-of-plan sentence often comes as the ANSWER ("Claude AI usage limit reached|<epoch>", "You've hit
         # your session limit · resets 12pm"). It is turned into the limit card, the end of the turn saves the notice
         # and the rerun, and it is never stored as an answer. The detector wants it to fill the whole output, so an

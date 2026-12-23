@@ -824,10 +824,10 @@ def _rest_chatgpt_main(ev: dict) -> None:
     reset time the provider gave) in the store chat and ChatGPT Live share, so the next call moves
     on instead of trying again."""
     try:
-        import limit_learner, routing_book  # noqa: E401
+        import limit_glue, routing_book  # noqa: E401
 
         message = ' '.join(str(ev.get(field) or '') for field in ('raw', 'content', 'message'))
-        limit = limit_learner.parse_subscription_limit(message, 'codex')
+        limit = limit_glue.plan_limit(message, 'codex')
         if limit is None:
             return  # a context or rate limit, not the plan running out: nothing rests
         reset_at = float(getattr(limit, 'reset_epoch', 0) or 0)

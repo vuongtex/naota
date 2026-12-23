@@ -1481,9 +1481,9 @@ def quota_error(text: str):
     """The out-of-quota fact behind a ChatGPT Live error ("You've hit your usage limit ... try
     again at 8:42 AM"), else None. Uses the chat path's recogniser so both agree."""
     try:
-        import limit_learner
+        import limit_glue
 
-        return limit_learner.parse_subscription_limit(str(text or ''), 'codex')
+        return limit_glue.plan_limit(str(text or ''), 'codex')
     except Exception:  # noqa: BLE001
         return None
 

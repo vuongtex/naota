@@ -41,7 +41,7 @@ from fastapi.responses import JSONResponse, StreamingResponse
 import adv_keys
 import config as cfgmod
 import engine
-import limit_learner
+import limit_glue
 import localefmt
 import model_limits
 import routing_book
@@ -903,7 +903,7 @@ def _subscription_limit_event(raw: str, engine_hint: str):
 
     Wording an error must never raise one, so any failure inside counts as "not a quota error"."""
     with contextlib.suppress(Exception):
-        hit = limit_learner.parse_subscription_limit(raw, engine_hint=engine_hint)
+        hit = limit_glue.plan_limit(raw, engine_hint=engine_hint)
         if hit:
             spare = _fallback_brain_labels(getattr(hit, 'engine', '') or engine_hint)
             return model_limits.subscription_blocked_hint(hit, spare), hit
@@ -978,11 +978,10 @@ def quota_dominates(raw: str) -> bool:
 
     An agent may well write 'when you see "You have reached your session limit", wait'. Reading
     that as a real notice would discard a finished article (no step_done, so nothing reaches
-    {{prev}}) and tell the owner the plan ran out when it did not. The test itself (short output,
-    the notice opening its line or filling most of it) sits in
-    `limit_learner.subscription_dominates`, which the Kanban code shares since it cannot import
-    main."""
-    return limit_learner.subscription_dominates(raw or '')
+    {{prev}}) and tell the owner the plan ran out when it did not. The test itself (nothing worth
+    keeping is left once the notice is taken out) sits in `limit_glue.is_only_notice`, which the
+    Kanban code shares since it cannot import main."""
+    return limit_glue.is_only_notice(raw or '')
 
 
 def shortcut_misses(tasks: list) -> dict:
@@ -1288,7 +1287,7 @@ async def runtime_diagnostics(hours: float = Query(24.0), limit: int = Query(200
         # chatted (a background loop ate the quota).
         "tpm_window": quota_scheduler.snapshot(60),
         # Limits learnt from provider errors: this account's real numbers, unlike the presets.
-        "learned_limits": limit_learner.snapshot(),
+        "learned_limits": limit_glue.diagnostics_rows(),
         # The level in use and the list of levels: three buttons rather than ten paths in basis
         # points.
         "preset": current_preset(runtime_cfg),

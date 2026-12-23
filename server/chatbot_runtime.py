@@ -36,7 +36,7 @@ import chatbot_reply_policy_store, chatbot_store, chatbot_tu_dong, conversations
 # Shared helpers.
 import customer_avatar
 import customer_profile as customer_profile_writer  # module; this file has its own `customer_profile()` reader
-import delivery_ledger, lang_registry, limit_learner, localefmt, order_receipt, price_check  # noqa: E401
+import delivery_ledger, lang_registry, limit_glue, localefmt, order_receipt, price_check  # noqa: E401
 import send_receipt, signin_loss, staff_requests, vision_input  # noqa: E401
 
 # Shapes passed around this module (plain dicts, named for the reader).
@@ -314,15 +314,25 @@ def leak_notice(text: str, cfg: Optional[BotRecord] = None) -> str:
     return ''
 
 
+# An API error line or a lost-sign-in line is short. Past this length the reply is a real answer
+# that may merely mention such words, and it goes to the customer.
+_ENGINE_LINE_MAX_CHARS = 400
+
+
 def engine_notice(text: Optional[str]) -> str:
     """The reply itself when it is an engine or plan notice no customer may see, else "".
 
     Covers quota notices, API errors and any CLI's lost-sign-in wording (`signin_loss`). This is the last check
     before every channel, so a detector crash must never cost the customer a reply."""
     reply = str(text or '').strip()
-    if not reply or len(reply) > limit_learner.DOMINATES_MAX_CHARS:
+    if not reply:
         return ''
-    if _attempt(False, limit_learner.subscription_dominates, reply) or _CAU_ENGINE_RE.search(reply):
+    # A plan notice is held back at any length (the monthly-spend one carries a long address).
+    if _attempt(False, limit_glue.is_only_notice, reply):
+        return reply
+    if len(reply) > _ENGINE_LINE_MAX_CHARS:
+        return ''
+    if _CAU_ENGINE_RE.search(reply):
         return reply
     return reply if _attempt(False, signin_loss.is_signin_answer, reply) else ''
 

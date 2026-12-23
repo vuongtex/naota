@@ -31,7 +31,7 @@ os.environ.pop('CODEX_HOME', None)
 if hasattr(sys.stdout, 'reconfigure'):
     sys.stdout.reconfigure(encoding='utf-8')
 
-import codex_realtime, limit_learner, routing_book, plan_accounts, voice_call, voice_live  # noqa: E402
+import codex_realtime, limit_glue, routing_book, plan_accounts, voice_call, voice_live  # noqa: E402
 
 failed = []
 
@@ -62,7 +62,7 @@ def rest_for_an_hour(account):
 # ---- reading the limit text ----
 def check_limit_parsing():
     now = time.time()
-    parsed = limit_learner.parse_subscription_limit(LIMIT_TEXT, 'codex', now=now)
+    parsed = limit_glue.plan_limit(LIMIT_TEXT, 'codex', now=now)
     check(
         'the ChatGPT usage-limit message counts as out of quota',
         parsed is not None and parsed.engine == 'codex',
@@ -76,12 +76,12 @@ def check_limit_parsing():
         'the reset note keeps the 8:42 from the message',
         bool(parsed) and '8:42' in (parsed.reset_text or ''),
     )
-    in_minutes = limit_learner.parse_subscription_limit(
+    in_minutes = limit_glue.plan_limit(
         'usage limit reached, try again in 45 minutes', 'codex', now=now
     )
     check(
         "'try again in 45 minutes' is still read as a delay",
-        abs(in_minutes.reset_epoch - (now + 2700)) < 1,
+        abs(in_minutes.reset_epoch - (now + 2700)) <= 1,
     )
     check(
         'an unrelated realtime error is not taken for a quota',

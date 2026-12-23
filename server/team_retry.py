@@ -4,7 +4,7 @@ Earlier, any engine error inside a step (provider overloaded, rate limit, a drop
 the plan out of quota) failed the step and held the whole job until the owner pressed Retry, so a
 job started in the evening could wait all night over a single 529. The retry chain with a circuit
 breaker follows stablyai/orca's orchestration (`--retry-of`, the Dispatch stops after three failed
-starts), and the plan-limit wait uses the same detector as chat and Kanban (`limit_learner`)
+starts), and the plan-limit wait uses the same detector as chat and Kanban (`limit_glue`)
 rather than a second list of patterns.
 
 Each rule keeps cost and side effects within bounds:
@@ -26,7 +26,7 @@ from datetime import datetime as _datetime
 from time import localtime, strftime
 from time import time as _now
 
-import limit_learner
+import limit_glue
 import localefmt
 from resume_book import HORIZON_SECONDS, MARGIN_SECONDS
 
@@ -125,10 +125,10 @@ def _eligible(out: dict, role: str, tool_roles: tuple, failures: int, limit: int
 
 def _plan_limit(text: str, provider: str, moment: float):
     """The subscription limit found in `text`, or None (the detector must never add a failure)."""
-    hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(str(provider or ''), '')
+    hint = limit_glue.ENGINE_OF_PROVIDER.get(str(provider or ''), '')
     found = None
     with contextlib.suppress(Exception):
-        found = limit_learner.parse_subscription_limit(text, engine_hint=hint, now=moment)
+        found = limit_glue.plan_limit(text, engine_hint=hint, now=moment)
     return found
 
 

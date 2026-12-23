@@ -4259,9 +4259,9 @@ def _work_post(
 
 def _subscription_reset(detail: str, now: float) -> float:
     try:
-        import limit_learner
+        import limit_glue
 
-        limit = limit_learner.parse_subscription_limit(detail, now=now)
+        limit = limit_glue.plan_limit(detail, now=now)
         return float(getattr(limit, 'reset_epoch', 0) or 0) if limit else 0.0
     except Exception:  # noqa: BLE001 - no learned limit
         return 0.0

@@ -993,14 +993,14 @@ def _note_plan_limit(link, error) -> None:
     Never raises."""
     try:
         provider = _plan_provider_of(link)
-        import limit_learner
+        import limit_glue
 
-        engine_hint = limit_learner.ENGINE_HINT_BY_PROVIDER.get(provider, '')
+        engine_hint = limit_glue.ENGINE_OF_PROVIDER.get(provider, '')
         if not engine_hint:
             return  # API keys are billed, they never hit a plan ceiling
         import plan_limits
 
-        found = limit_learner.parse_subscription_limit(str(error or ''), engine_hint=engine_hint)
+        found = limit_glue.plan_limit(str(error or ''), engine_hint=engine_hint)
         model_name = getattr(link, 'model', '')
         model_name = model_name if isinstance(model_name, str) else ''
         if found is not None:
@@ -1018,14 +1018,13 @@ def _stated_reset(error: object) -> float:
     """Epoch when the provider says the quota comes back ("Resets in 111h48m", "resets 1am");
     0 when it does not say."""
     try:
-        import limit_learner
+        import limit_glue
 
         message = str(error or '')
-        found = limit_learner.parse_subscription_limit(message)
+        found = limit_glue.plan_limit(message)
         if found is not None and found.reset_epoch:
             return float(found.reset_epoch)
-        wait = limit_learner._reset_seconds(message)
-        return time.time() + wait if wait > 0 else 0.0
+        return limit_glue.stated_reset(message)
     except Exception:  # noqa: BLE001 - not knowing the reset just means a shorter rest
         return 0.0
 

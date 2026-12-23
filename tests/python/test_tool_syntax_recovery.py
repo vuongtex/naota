@@ -20,7 +20,7 @@ import tempfile
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-toolsyn-'))
 
 import engine  # noqa: E402
-import limit_learner  # noqa: E402
+import limit_reader  # noqa: E402
 
 failed_labels = []
 
@@ -73,7 +73,7 @@ GROQ_RATE_LIMIT = (
 expect('lỗi hạn mức KHÔNG bị nhận nhầm thành lỗi cú pháp tool', is_slip(GROQ_RATE_LIMIT) is False)
 expect(
     'lỗi cú pháp tool KHÔNG bị nhận nhầm thành lỗi hạn mức',
-    limit_learner.parse_limit_error(400, GROQ_SLIP) is None,
+    limit_reader.read_api_limit(GROQ_SLIP, 400) is None,
 )
 
 # Part 3: the recovery path really exists inside the tool loop of engine.py.

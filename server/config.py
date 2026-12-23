@@ -398,13 +398,13 @@ _DEFAULT = {
         # Groq had limits (model_limits.KNOWN_LIMITS), and a saving level turned on for
         # OpenRouter, OpenAI, Gemini or Anthropic quietly kept sending everything. It is a
         # compile budget, not a claim about anyone's TPM: going over falls back softly, and a
-        # real limit reported by the provider (limit_learner) takes priority next turn. 32k fits
+        # real limit reported by the provider (limit_reader) takes priority next turn. 32k fits
         # nearly every API model and still dwarfs a typical capsule of about 1,000 tokens.
         'api_context': {
             'context_window': 32000,
             'reserved_output_tokens': 4000,
         },
-        # Budget from limits Naota learned out of provider refusals (limit_learner), so savings
+        # Budget from limits Naota learned out of provider refusals (limit_reader), so savings
         # keep working right when quotas bite instead of waiting for someone to type them in.
         # safety_factor leaves room because per-minute windows slide and token counts are rough.
         'learned_quota': {

@@ -130,7 +130,7 @@ expect('chat reader: a missing time stays empty', chat_bridge._gio(None) == '')
 
 # ---- 4. Guard: no zone-less fromtimestamp anywhere in server code ----
 
-# When the machine clock really is the right one (limit_learner parses a reset time that a
+# When the machine clock really is the right one (limit_reader parses a reset time that a
 # CLI printed in machine-local time), the line can carry this comment to be skipped.
 # Anything a person reads never qualifies.
 SERVER_CLOCK_TAG = '# server clock on purpose'

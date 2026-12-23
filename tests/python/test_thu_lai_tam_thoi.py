@@ -50,7 +50,7 @@ except Exception:
 
 import httpx  # noqa: E402
 import engine  # noqa: E402
-import limit_learner  # noqa: E402
+import limit_glue  # noqa: E402
 
 EM_DASH = chr(0x2014)
 
@@ -82,7 +82,7 @@ def drain(make_stream):
     return asyncio.run(collect())
 
 
-# The exact body Anthropic returned in the real incident, kept verbatim: `limit_learner` reads
+# The exact body Anthropic returned in the real incident, kept verbatim: `limit_glue` reads
 # the body to extract limits, and this one has NO number in it, so it must return None. If it
 # extracted a "fact", the turn would count as a real quota exhaustion and never be retried.
 BODY_429 = (
@@ -95,7 +95,7 @@ BODY_429 = (
 # ------------------------------------------------------------------
 check(
     'an Anthropic-style 429 yields no limit -> must be treated as temporary',
-    limit_learner.parse_limit_error(429, BODY_429) is None,
+    limit_glue.read_and_learn('anthropic-api', 'm', BODY_429) is None,
 )
 
 event = engine.ev_loi_http('Anthropic', 429, BODY_429)

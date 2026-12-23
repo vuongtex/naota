@@ -27,7 +27,7 @@ import os, sys, tempfile
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-groq4-')
 
-import adaptive_context_runtime as acr, config as cfg, limit_learner as ll, main  # noqa: E402
+import adaptive_context_runtime as acr, config as cfg, engine, limit_glue, limit_reader, main  # noqa: E402
 
 MODEL = 'llama-3.3-70b-versatile'
 TPM = 'tokens per minute (TPM)'
@@ -65,8 +65,16 @@ def learned_budget(settings, model):
     return acr.AdaptiveContextCanary._learned_quota(settings, 'groq', model)
 
 
-def learn(model, status, body):
-    ll.remember('groq', model, ll.parse_limit_error(status, body))
+def read(body):
+    return limit_reader.read_api_limit(body)
+
+
+def learn(model, body):
+    limit_glue.read_and_learn('groq', model, body)
+
+
+def forget_everything():
+    limit_glue.MEMORY = limit_reader.CeilingMemory()
 
 
 # 1. Each of the four limits leads to its own conclusion
@@ -94,46 +102,48 @@ SAMPLES = [
     ),
 ]
 for label, body, kind, remedy in SAMPLES:
-    fact = ll.parse_limit_error(429, body)
+    fact = read(body)
     check(f'[{label}] is recognised', fact is not None)
     check(f"[{label}] is classified as '{kind}'", fact is not None and fact.kind == kind)
-    check(f"[{label}] remedy is '{remedy}'", fact is not None and fact.remedy == remedy)
+    check(f"[{label}] remedy is '{remedy}'", fact is not None and fact.action == remedy)
 
 # The heart of the fix: limits other than tokens per minute are NOT a size error.
 for label, body, _kind, _remedy in SAMPLES[2:]:
-    fact = ll.parse_limit_error(429, body)
+    fact = read(body)
     check(
         f'CANARY: [{label}] is NOT labelled a size error',
-        fact is not None and fact.kind != 'context' and fact.source != 'unparsed_size_error',
+        fact is not None and fact.kind != 'context' and fact.action != 'shrink',
     )
 
 # 2. A limit that counts REQUESTS must never turn into a token budget
 # Taking 0.75 of the requests per minute "Limit 30" would mean "shrink the context to 22 tokens".
-per_minute_requests = ll.parse_limit_error(429, rate_limited(RPM, 30, 30, 1))
+per_minute_requests = read(rate_limited(RPM, 30, 30, 1))
 check(
     'CANARY: 30 REQUESTS per minute does not yield a 22 token shrink target',
-    ll.shrink_target(per_minute_requests) == 0,
+    limit_glue.resend_target(per_minute_requests) == 0,
 )
-check('and cannot serve as a budget', not per_minute_requests.usable_as_budget)
+learn('per-minute', rate_limited(RPM, 30, 30, 1))
+check('and cannot serve as a budget', limit_glue.remembered_ceiling('groq', 'per-minute') == 0)
 
 # A DAILY limit does count tokens, yet it is no ceiling for ONE request either.
-per_day_tokens = ll.parse_limit_error(429, rate_limited(TPD, 100000, 100000, 3200))
+per_day_tokens = read(rate_limited(TPD, 100000, 100000, 3200))
+learn('per-day', rate_limited(TPD, 100000, 100000, 3200))
 check(
-    'a 100k tokens per DAY limit is still recorded as counting tokens', per_day_tokens.counts_tokens
+    'a 100k tokens per DAY limit is still recorded as counting tokens',
+    per_day_tokens.unit == 'tokens'
+    and limit_glue.diagnostics_rows()['groq|per-day']['dem_token'] is True,
 )
 check(
     'CANARY: but it is NOT used as the ceiling for one request',
-    not per_day_tokens.usable_as_budget and ll.shrink_target(per_day_tokens) == 0,
+    limit_glue.remembered_ceiling('groq', 'per-day') == 0
+    and limit_glue.resend_target(per_day_tokens) == 0,
 )
 
 
 # 3. What the user is told has to match the remedy
 def user_message(body):
-    fact = ll.parse_limit_error(429, body)
-    hit = {}
-    if fact:
-        fields = ('limit', 'requested', 'used', 'kind', 'remedy', 'retry_after', 'raw')
-        hit = {name: getattr(fact, name) for name in fields}
+    fact = read(body)
+    hit = limit_glue.limit_event('groq', MODEL, fact, detailed=True) if fact else {}
     return main._limit_autoshrink_message('groq', MODEL, hit)
 
 
@@ -194,7 +204,7 @@ check(
 # target 0 made _shrink_messages drop history only and leave the system prompt alone.
 check(
     'CANARY: with no number read, the learned limit is used',
-    'limit_learner.learned_token_limit(t.prov, model)' in retry_loop,
+    'limit_glue.remembered_target(t.prov, model)' in retry_loop,
 )
 check(
     'and with no number at all it STOPS instead of resending the same thing',
@@ -209,13 +219,13 @@ check(
 # The old order was backwards: fail closed demanded a declared quota first, so the context
 # savings were off exactly when the limit bit. ONE refusal is enough to know.
 shipped = {'context_runtime': cfg._DEFAULT['context_runtime']}
-ll.reset()
+forget_everything()
 check(
     'no error seen yet means no budget (no guessing)',
     learned_budget(shipped, MODEL) is None,
 )
 
-learn(MODEL, 413, TOO_LARGE_SHORT)
+learn(MODEL, TOO_LARGE_SHORT)
 budget = learned_budget(shipped, MODEL)
 check('CANARY: ONE refusal is enough to have a budget', isinstance(budget, dict))
 check(
@@ -229,22 +239,22 @@ check(
 )
 
 # Limits that count REQUESTS must not get in here.
-ll.reset()
-learn('m2', 429, rate_limited(RPM, 30, 30, 1))
+forget_everything()
+learn('m2', rate_limited(RPM, 30, 30, 1))
 check(
     'CANARY: a REQUEST counting limit does not become a token budget',
     learned_budget(shipped, 'm2') is None,
 )
-ll.reset()
-learn('m3', 429, rate_limited(TPD, 100000, 100000, 3200))
+forget_everything()
+learn('m3', rate_limited(TPD, 100000, 100000, 3200))
 check(
     'CANARY: a DAILY limit does not become a per request ceiling',
     learned_budget(shipped, 'm3') is None,
 )
 
 # It can be switched off in config, and a broken setting returns None instead of failing mid chat.
-ll.reset()
-learn('m4', 413, 'Request too large on tokens per minute (TPM): Limit 12000, Requested 21446')
+forget_everything()
+learn('m4', 'Request too large on tokens per minute (TPM): Limit 12000, Requested 21446')
 switched_off = {'context_runtime': {'learned_quota': {'enabled': False}}}
 check('an operator can switch it off', learned_budget(switched_off, 'm4') is None)
 broken_settings = (
@@ -270,20 +280,18 @@ check(
 
 # The error event must CARRY the remedy and the original text up to the next layer. Without those
 # two fields main.py cannot tell the truth when it does not understand an error, even though
-# limit_learner did.
+# the reader did.
 engine_source = (ROOT / 'server' / 'engine.py').read_text(encoding='utf-8')
-event_builder = engine_source[engine_source.find('def _limit_event(') :][:900]
-needed_fields = (
-    "'shrink_to': limit_learner.shrink_target(fact)",
-    "'remedy': fact.remedy",
-    "'raw': fact.raw",
-)
+sample_event = engine._limit_event('groq', MODEL, read(TOO_LARGE_FULL))
 reports = engine_source.count('_limit_event(') + engine_source.count('_learn_limit(')
 check(
     'CANARY: every over limit report carries the remedy and the original text',
     # A single builder makes every limit_exceeded event and all reports go through it.
-    engine_source.count("'type': 'limit_exceeded'") == 1
-    and all(field in event_builder for field in needed_fields)
+    'limit_exceeded\'' not in engine_source.replace("== 'limit_exceeded'", '')
+    and sample_event['type'] == 'limit_exceeded'
+    and 0 < sample_event['shrink_to'] < 12000
+    and sample_event['remedy'] == 'shrink'
+    and 'Limit 12000, Requested 21446' in sample_event['raw']
     and reports >= 7,
 )
 
