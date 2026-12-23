@@ -46,6 +46,7 @@ class Tag {
   set textContent(text) { this.children = [String(text)]; }
   get value() {
     if (this.typed !== null) return this.typed;
+    if (this.name === 'input') return this.attrs.value || '';
     const options = this.within().filter((el) => el.name === 'option');
     const chosen = options.find((el) => 'selected' in el.attrs) || options[0];
     return chosen ? chosen.attrs.value : '';
@@ -145,7 +146,7 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
     },
   };
   for (const file of ['period-picker.js', 'shop-stats.js', 'shop-stats-tab.js']) new Function('window', 'module', read(file))(win, undefined);
-  const out = { win, store, pane, body, asked: [], toasts: [], went: [], logos: [], opened: null };
+  const out = { win, store, pane, body, asked: [], toasts: [], went: [], logos: [], pictures: [], opened: null };
   // The picker's own panel needs a real page, so opening it is recorded and the choice is handed back by the test.
   win.NaotaPeriod = Object.assign({}, win.NaotaPeriod, { open: (options) => { out.opened = options; }, isOpen: () => false, close() {} });
   if (info) win.NaotaInfo = { btn: (name) => `<button type="button" class="info-i" aria-label="${name}"></button>`, body: (html) => `<div class="info-body" hidden>${html}</div>` };
@@ -158,7 +159,7 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
     api: async (where, init) => { out.asked.push({ where, init }); return server(where, init); },
     fd: (fields) => ({ form: fields }),
     toast: (...said) => out.toasts.push(said),
-    ic: (name) => `<svg data-ic="${name}"></svg>`,
+    ic: (name) => { out.pictures.push(name); return `<svg data-ic="${name}"></svg>`; },
     logo: (channel, size) => { out.logos.push([channel, size]); return `<i class="logo" data-size="${size}"></i>`; },
     goWho: (code) => out.went.push(code),
   };
@@ -473,14 +474,11 @@ async function test(name, run) {
     for (const part of ['Kho hàng', 'A.I. lo 15%', 'Bạn 2.000']) has(rows[1], part);
     for (const part of ['Bot bán hàng', '12.345 tin', 'Kỳ trước: 10.000 tin']) has(rows[2], part);
     has(page.text('.sst-foot'), 'ước lượng');
-    // Morning report: switch, time (a time the server holds off the half-hour grid is kept), sales, Zalo with its reason, test send.
+    // Morning report: switch, time to the minute inside the window the server sends in, sales, Zalo with its reason, test send.
     const morning = page.$('.sst-morning');
     assert.ok(morning.querySelector('#sst-on').checked && morning.querySelector('#sst-pos').checked);
     assert.strictEqual(page.$('#sst-at').value, '06:45');
-    const times = page.$('#sst-at').querySelectorAll('option').map((o) => o.attrs.value);
-    assert.strictEqual(times[0], '04:00');
-    assert.strictEqual(times[times.length - 1], '11:30');
-    assert.ok(times.includes('06:45') && times.includes('07:00'));
+    assert.deepStrictEqual([page.$('#sst-at').name, page.$('#sst-at').type, page.$('#sst-at').attrs.min, page.$('#sst-at').attrs.max], ['input', 'time', '04:00', '11:59']);
     assert.ok(page.$('#sst-zalo').disabled);
     has(page.text('.sst-morning'), zaloWhy);
     has(page.text('#sst-send'), words['sst.mr.send']);
@@ -505,6 +503,94 @@ async function test(name, run) {
     for (const lang of ['vi', 'en']) for (const key of ['sst.mr.help1', 'sst.sent.app', 'sst.sent.both']) has(WORDS[lang][key], 'Telegram');
     has(WORDS.vi['sst.keep.help2'], 'ghim');
     has(WORDS.en['sst.keep.help2'], 'Pinned');
+  });
+
+  /* ---------- given back to the customer after the review of batch 1 ---------- */
+
+  await test('[given back] the report time is any minute from 04:00 to 11:59, saved once as the form the server reads; outside it nothing is sent', async () => {
+    const held = Object.assign({}, MORNING, { on: true, at: '06:45' });
+    const page = await chatbotPage({ answer: (where, init) => {
+      if (where.startsWith('/conversations/insights')) return BUSY;
+      if (where.startsWith('/privacy')) return PRIVACY;
+      if (init && init.body.form.at) held.at = init.body.form.at;
+      return Object.assign({}, held);
+    } });
+    const saves = () => page.asked.filter((call) => call.init && call.where === '/conversations/morning-report').map((call) => call.init.body.form);
+    for (const at of ['11:50', '04:00', '11:59']) {
+      await page.choose('#sst-at', at); // picked on a wheel or a clock: no key pressed
+      assert.deepStrictEqual(saves().pop(), { action: 'save', at });
+      assert.strictEqual(page.$('#sst-at').value, at);
+    }
+    assert.strictEqual(saves().length, 3);
+    for (const at of ['03:59', '12:00', '']) {
+      await page.choose('#sst-at', at);
+      assert.strictEqual(page.$('#sst-at').value, '11:59', at + ' shows the time the server holds');
+    }
+    assert.strictEqual(saves().length, 3, 'a time outside the window is never sent');
+    // Typed on a keyboard: each key changes the box, the save waits for Enter or for leaving the box.
+    const box = page.$('#sst-at');
+    box.send('keydown', { key: '0' });
+    box.value = '07:15';
+    box.send('change');
+    await settle();
+    assert.strictEqual(saves().length, 3);
+    box.send('focusout');
+    await settle();
+    assert.deepStrictEqual(saves().pop(), { action: 'save', at: '07:15' });
+    assert.strictEqual(page.$('#sst-at').value, '07:15');
+    page.$('#sst-at').send('focusout'); // leaving again saves nothing
+    await settle();
+    assert.strictEqual(saves().length, 4);
+  });
+
+  await test('[given back] the six pictures sit where they sat: arrow on the period button, sparkles by the headline, one before each tile name', async () => {
+    const page = await chatbotPage();
+    const silent = (el) => el.name === 'i' && el.classList.contains('sst-ico') && el.attrs['aria-hidden'] === 'true';
+    const drawn = (el) => el.within().filter((kid) => kid.name === 'svg').map((kid) => kid.attrs['data-ic']);
+    const button = page.$('#sst-period').children;
+    assert.ok(silent(button[button.length - 1]));
+    assert.deepStrictEqual(drawn(button[button.length - 1]), ['chevron-down']);
+    assert.deepStrictEqual(drawn(page.$('#sst-period')), ['calendar', 'chevron-down']);
+    const spark = page.$('.sst-headline').children[0];
+    assert.ok(silent(spark) && spark.classList.contains('sst-spark'));
+    assert.deepStrictEqual(drawn(spark), ['sparkles']);
+    assert.strictEqual(page.$('.sst-headline').children[1].name, 'h3');
+    const titles = [...page.pane.querySelectorAll('h4'), page.$('.sst-h4')];
+    assert.deepStrictEqual(titles.map((title) => (silent(title.children[0]) ? drawn(title.children[0])[0] : 'none')), ['users', 'zap', 'hand', 'inbox']);
+    const words = WORDS.vi;
+    assert.deepStrictEqual(titles.map((title) => title.textContent.trim()), [words['sst.tile.chats'], words['sst.tile.wait'], words['sst.tile.human'], words['sst.tile.waiting']]);
+    // Every name the tab asks the page for is a real drawing of the page's icon set, in the colour of the words around it.
+    const set = { console: { warn() {}, error() {}, log() {} } };
+    set.window = set;
+    set.document = { readyState: 'complete', addEventListener() {}, querySelectorAll: () => [] };
+    for (const file of ['vendor/lucide-icons.js', 'icons.js']) require('vm').runInNewContext(read(file), set);
+    const names = [...new Set(page.pictures)].sort();
+    assert.deepStrictEqual(names, ['calendar', 'chevron-down', 'chevron-right', 'hand', 'inbox', 'sparkles', 'users', 'zap']);
+    const blank = set.ic('no-such-picture-at-all').replace(/^<svg[^>]*>/, '');
+    const seen = new Set();
+    for (const name of names) {
+      const markup = set.ic(name);
+      const drawing = markup.replace(/^<svg[^>]*>/, '');
+      assert.ok(/<(path|circle|line|rect|polyline|polygon|ellipse)\b/.test(drawing) && drawing !== blank, name + ' draws nothing');
+      assert.ok(/currentColor/.test(markup) && !/(stroke|fill)="(?!none|currentColor)/.test(markup), name + ' has a fixed colour');
+      seen.add(drawing);
+    }
+    assert.strictEqual(seen.size, names.length);
+  });
+
+  await test('[given back] only the busiest hour carries the ring, and the hour labels end with 23h at the right edge', async () => {
+    const page = await chatbotPage();
+    assert.deepStrictEqual(page.pane.querySelectorAll('.sst-peak').map((col) => col.id), ['sst-hour-20']);
+    has(page.text(), 'Đông nhất từ 20h tới 21h');
+    assert.deepStrictEqual(page.$('.sst-axis').children.filter((kid) => typeof kid !== 'string').map((kid) => kid.textContent), ['0h', '6h', '12h', '18h', '23h']);
+    page.speak('en');
+    const english = page.$('.sst-axis').children.filter((kid) => typeof kid !== 'string').map((kid) => kid.textContent);
+    assert.strictEqual(english.length, 5);
+    const css = read('shop-stats.css');
+    assert.ok(/\.sst-peak i \{ box-shadow:/.test(css) && !/\.sst-peak[^{]*\{[^}]*(animation|transition)/.test(css), 'a still ring');
+    const quiet = await chatbotPage({ answer: (where) => (where.startsWith('/conversations/insights') ? insights({}, {}) : where.startsWith('/privacy') ? PRIVACY : MORNING) });
+    assert.strictEqual(quiet.pane.querySelectorAll('.sst-peak').length, 0, 'no message, no ring');
+    assert.ok(quiet.$('.sst-spark'), 'the A.I. square is there on an empty period too');
   });
 
   console.log(count - red + '/' + count + ' passed');

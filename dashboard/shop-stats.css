@@ -44,7 +44,7 @@
 }
 .sst-ask p { flex: 1 1 260px; }
 
-.sst-btn, .sst select {
+.sst-btn, .sst select, .sst-at {
   min-height: 34px;
   padding: 6px 12px;
   border: 1px solid var(--border);
@@ -54,13 +54,22 @@
   font: inherit;
   cursor: pointer;
 }
-.sst select { max-width: 100%; background: var(--panel-solid); }
+.sst select, .sst-at { max-width: 100%; background: var(--panel-solid); }
 .sst-btn:hover { background: var(--surface-3); }
 .sst-danger { border-color: var(--sst-bad); color: var(--sst-bad); }
 .sst-period { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; text-align: left; }
 .sst-period span { color: var(--text2); font-size: var(--fs-sm); }
 .sst-field, .sst-tick { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
 .sst-tick { cursor: pointer; }
+/* Pictures take the colour and the height of the words next to them. */
+.sst-ico { display: inline-flex; flex: none; align-items: center; justify-content: center; font-style: normal; }
+.sst-tiles .sst-ico > * { width: 1em; height: 1em; }
+.sst-tiles h4, .sst-tiles .sst-h4, .sst-headline { display: flex; align-items: center; gap: 6px; }
+.sst-headline { gap: 8px; }
+.sst-headline h3 { min-width: 0; }
+/* 2em: the 1em picture with half an em of A.I. colour on every side. */
+.sst-spark { width: 2em; height: 2em; border-radius: var(--radius-sm); background: var(--sst-ai); color: var(--on-accent2); font-size: var(--fs-lg); }
+.sst-spark > * { width: 1em; height: 1em; }
 .sst-tick input { flex: none; width: 18px; height: 18px; margin: 0; accent-color: var(--accent2-solid); }
 .sst-tick:has(input:disabled) { opacity: .6; cursor: not-allowed; }
 
@@ -107,10 +116,16 @@
   background: none;
   cursor: pointer;
 }
-.sst-col i { flex: 1; border-radius: 3px 3px 0 0; background: var(--sst-ai); }
-.sst-col.sst-rest i { background: var(--sst-you); }
+.sst-col i { flex: 1; border-radius: 3px 3px 0 0; background: var(--sst-fill, var(--sst-ai)); }
+.sst-col.sst-rest { --sst-fill: var(--sst-you); }
+/* Busiest hour: a still ring, half the bar's colour, 1px so it stays inside the column's own side padding. */
+.sst-peak i { box-shadow: 0 0 0 1px color-mix(in srgb, var(--sst-fill, var(--sst-ai)) 50%, transparent); }
 .sst-col:hover, .sst-col:focus { background: var(--surface-3); }
-.sst-axis { display: grid; grid-template-columns: repeat(4, 1fr); color: var(--text2); font-size: var(--fs-xs); }
+/* One track per hour: 0h, 6h, 12h start under their column, 18h gives its last track to 23h at the right edge. */
+.sst-axis { display: grid; grid-template-columns: repeat(24, minmax(0, 1fr)); color: var(--text2); font-size: var(--fs-xs); white-space: nowrap; }
+.sst-axis span { grid-column: span 6; }
+.sst-axis span:nth-child(4) { grid-column: span 5; }
+.sst-axis span:last-child { grid-column: span 1; justify-self: end; }
 /* Two lines kept free, so a longer hint never moves the page. */
 .sst-readout { min-height: 2.8em; line-height: 1.4; }
 .sst-legend { color: var(--text2); font-size: var(--fs-sm); }
@@ -150,11 +165,11 @@
 
 @media (max-width: 640px) {
   .sst-lists { grid-template-columns: minmax(0, 1fr); }
-  .sst select { font-size: 16px; }
+  .sst select, .sst-at { font-size: 16px; }
 }
 @media (pointer: coarse) {
-  .sst-btn, .sst select, .sst-tick { min-height: 44px; }
-  .sst select { font-size: 16px; }
+  .sst-btn, .sst select, .sst-at, .sst-tick { min-height: 44px; }
+  .sst select, .sst-at { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .sst-body, .sst-morning, .sst-privacy { transition: none; }

@@ -38,7 +38,7 @@ class Element {
   set textContent(s) { this.kids = [String(s)]; }
   get value() {
     const options = this.all((e) => e.tag === 'option');
-    return this.picked ?? (options.find((o) => 'selected' in o.attrs) || options[0]).attrs.value;
+    return this.picked ?? (options.find((o) => 'selected' in o.attrs) || options[0] || this).attrs.value;
   }
   set value(v) { this.picked = v; }
   set innerHTML(html) {
@@ -110,7 +110,7 @@ const insights = (now, before, extra) => ({
 const MORNING = { on: false, at: '07:00', pos: false, zalo: false, zalo_ready: true, zalo_why: '', allowed: true };
 
 /** One page with its own window. routes: 'GET /path' or 'POST /path' to data, an Error, or a function of (query or form). */
-async function page({ routes = {}, stored = {}, picker = fakePicker(), info = null, lang = 'vi' } = {}) {
+async function page({ routes = {}, stored = {}, picker = fakePicker(), info = null, lang = 'vi', icons = true } = {}) {
   const doc = { activeElement: null };
   const body = new Element(doc, 'body');
   const box = new Element(doc, 'div');
@@ -150,7 +150,7 @@ async function page({ routes = {}, stored = {}, picker = fakePicker(), info = nu
       return answer;
     },
     toast: (text, kind) => toasts.push([text, kind]), openWaiting: () => { p.waitingOpened += 1; },
-    icon: (name) => `<i class="icon-${name}"></i>`, logo: (channel) => `<i class="logo-${channel}"></i>`,
+    icon: (name) => (icons ? `<i class="icon-${name}"></i>` : ''), logo: (channel) => `<i class="logo-${channel}"></i>`,
   };
   p.asked = (name) => calls.filter((c) => c.name.endsWith(name)).map((c) => c.input);
   Object.assign(p, { $: (sel) => box.querySelector(sel), $$: (sel) => box.querySelectorAll(sel) });
@@ -252,14 +252,12 @@ test('3, 7.1: share, freed time with its rule, replies at rest', async () => {
   for (const part of ['hộp thư khách', 'ước lượng']) has(p.text('.sst-foot'), part);
 });
 
-test('3, 4, 7.2, N2: durations, honest percent, offered report times', async () => {
+test('3, 7.2, N2: durations, honest percent', async () => {
   const p = await page();
-  const { duration, freed, percent, compare, reportTimes } = p.win.NaotaShopStats.calc;
+  const { duration, freed, percent, compare } = p.win.NaotaShopStats.calc;
   // 199 of 200 is not all of them
   assert.deepStrictEqual([percent(199, 200), percent(1, 999), percent(0, 5), percent(5, 5), percent(0, 0)], [99, 1, 0, 100, null]);
   assert.strictEqual(compare(1, 1000).pct, 99);
-  const times = reportTimes('07:10'); // off the grid but already saved
-  assert.deepStrictEqual([times[0], times.at(-1), times.length, times.includes('07:10')], ['04:00', '11:30', 17, true]);
   assert.strictEqual(duration(freed(150)), '2,5 tiếng');
   const table = [[null, '-'], [undefined, '-'], [NaN, '-'], [0, 'dưới 1 giây'], [12.4, '12 giây'], [59.7, '1 phút'],
     [90, '1,5 phút'], [597, '10 phút'], [3590, '1 tiếng'], [36000, '10 tiếng'], [4e6, '1.111 tiếng']];
@@ -519,6 +517,75 @@ test('N2, N3: late dictionary and language switch repaint words and numbers', as
   has(p.text('.sst-hero'), 'A.I. đã trả lời 1.500 tin');
   assert.ok(!p.text().includes('sst.'));
   assert.strictEqual(p.asked(INSIGHTS).length, 1);
+});
+
+test('K1: report time to the minute; 04:00 and 11:59 are saved, 03:59 and 12:00 show the server value again', async () => {
+  const p = await page({ routes: morningServer({ on: true, at: '06:45' }) });
+  const at = () => p.$('#sst-at');
+  const sent = () => p.asked(`POST ${REPORT}`).map((form) => form.at);
+  assert.deepStrictEqual([at().value, at().type, at().attrs.min, at().attrs.max], ['06:45', 'time', '04:00', '11:59']);
+  assert.deepStrictEqual(['04:00', '11:50', '11:59', '03:59', '12:00', '', '07:60'].map(p.win.NaotaShopStats.calc.validAt), [true, true, true, false, false, false, false]);
+  for (const good of ['04:00', '11:59']) assert.strictEqual((await p.pick('#sst-at', good), at().value), good);
+  for (const bad of ['03:59', '12:00', '']) assert.strictEqual((await p.pick('#sst-at', bad), at().value), '11:59');
+  at().fire('keydown', { key: '7' });
+  await p.pick('#sst-at', '10:07');
+  assert.deepStrictEqual(sent(), ['04:00', '11:59'], 'typed digits wait for leaving the box or Enter');
+  at().fire('focusout');
+  await settle();
+  at().fire('keydown', { key: '5' });
+  p.pick('#sst-at', '08:15');
+  at().fire('keydown', { key: 'Enter' });
+  at().fire('focusout');
+  await settle();
+  assert.deepStrictEqual([sent().slice(2), at().value, p.toasts.at(-1)[0]], [['10:07', '08:15'], '08:15', 'Đã đổi giờ gửi báo cáo thành 08:15']);
+});
+
+const shown = (el, icon) => assert.ok(el.classList.contains('sst-ico') && el.attrs['aria-hidden'] === 'true' && el.querySelector(`.icon-${icon}`), icon);
+
+test('K2: the period button ends with a down arrow in every state', async () => {
+  const p = await page();
+  shown(p.$('#sst-period').kids.at(-1), 'chevron-down');
+  p.click('#sst-period');
+  p.picker.choose({ from: '2026-11-01', to: '2026-11-05' });
+  await settle();
+  shown(p.$('#sst-period').kids.at(-1), 'chevron-down');
+  shown((await page({ picker: null })).$('#sst-period').kids.at(-1), 'chevron-down');
+});
+
+test('K3, K4: A.I. square left of the headline, a named picture before each tile name, nothing spoken', async () => {
+  for (const p of [await showing({ ai: 48 }, {}), await page()]) {
+    const [square, headline] = p.$('.sst-headline').kids;
+    shown(square, 'sparkles');
+    assert.ok(square.classList.contains('sst-spark') && headline.tag === 'h3');
+    const names = p.$('.sst-tiles').kids.filter((kid) => kid.tag).map((tile) => tile.querySelector('h4') || tile.querySelector('.sst-h4'));
+    ['users', 'zap', 'hand', 'inbox'].forEach((icon, i) => shown(names[i].kids[0], icon));
+  }
+  const bare = await page({ icons: false, routes: { [INSIGHTS]: insights({ ai: 5, hours: Array(24).fill(1) }) } });
+  assert.deepStrictEqual([bare.$('.sst-ico'), bare.$('.sst-headline').kids[0].tag, bare.$('#sst-period').kids.at(-1).tag], [null, 'h3', 'span'], 'no picture leaves no empty box');
+});
+
+test('K5, K6: only the hour the sentence names has the ring; five axis labels ending at 23h', async () => {
+  const hours = Array.from({ length: 24 }, (_, h) => ([9, 20].includes(h) ? 40 : 1)); // a tie: one ring all the same
+  const p = await showing({ hours }, {});
+  has(p.text('.sst-lead'), 'Đông nhất từ 9h tới 10h');
+  assert.deepStrictEqual(p.$$('.sst-peak').map((column) => column.id), ['sst-hour-9']);
+  assert.deepStrictEqual(p.$('.sst-axis').kids.map((label) => label.textContent), ['0h', '6h', '12h', '18h', '23h']);
+  assert.strictEqual((await page()).$('.sst-peak'), null);
+  const css = read('shop-stats.css');
+  has(css, '.sst-peak i { box-shadow: 0 0 0 1px'); // no wider than the 1px side padding of a column
+  assert.ok(css.includes('padding: 0 1px;') && !/animation|@keyframes/.test(css));
+});
+
+test('N4: a settings block that could not be read is read again on Retry and on refresh, a shown one is not', async () => {
+  let down = true;
+  const flaky = (data) => () => (down ? new Error('x') : data);
+  const p = await page({ routes: { [INSIGHTS]: flaky(insights({ ai: 5 })), [`GET ${REPORT}`]: flaky({ ...MORNING }), [`GET ${PRIVACY}`]: new Error('x') } });
+  down = false;
+  await p.click('#sst-retry');
+  assert.ok(!p.$('.sst-morning').hidden && p.$('.sst-privacy').hidden);
+  has(p.text('.sst-hero'), '5 tin');
+  await p.tab.refresh();
+  assert.deepStrictEqual([p.asked(`GET ${REPORT}`).length, p.asked(`GET ${PRIVACY}`).length], [2, 3]);
 });
 
 test('6.4: destroy empties the box, stops listening, ignores late answers', async () => {

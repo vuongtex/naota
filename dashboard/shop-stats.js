@@ -3,7 +3,7 @@
  * port = {
  *   api(path, form?)   GET without form, form POST with it; resolves to data, rejects with a readable message
  *   toast(text, kind)  kind is 'ok' or 'error'
- *   icon(name)         trusted HTML
+ *   icon(name)         trusted HTML, or '' when the set has no such picture
  *   logo(channel)      trusted HTML
  *   openWaiting()      shows the inbox filtered to chats waiting for the owner
  * } */
@@ -16,11 +16,14 @@
   const REPORT_URL = '/conversations/morning-report';
   const PRIVACY_URL = '/privacy/settings';
   const SECONDS_SAVED = 60; // per A.I. reply; the screen tells the owner this rule
-  const AT_STEP = 30; // minutes between offered report times
+  const AT_FIRST = '04:00'; // the server only sends inside this window
+  const AT_LAST = '11:59';
 
   const t = (key, vars) => (typeof root.t === 'function' ? root.t(key, vars) : key);
   const esc = (text) => String(text ?? '').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const say = (key, vars) => esc(t(key, vars));
+  /** A picture for the eye only: unspoken, and no empty box when the icon set has none. */
+  const pic = (html, kind = '') => (html ? `<i class="sst-ico${kind}" aria-hidden="true">${html}</i>` : '');
 
   /* ---------- arithmetic ---------- */
 
@@ -28,6 +31,8 @@
   const seconds = (n) => (typeof n === 'number' && n >= 0 && Number.isFinite(n) ? n : null);
   const isRest = (hour) => hour >= 21 || hour < 7;
   const freed = (ai) => ai * SECONDS_SAVED;
+  /** HH:MM inside the sending window; zero padded, so plain text order is clock order. */
+  const validAt = (at) => /^\d\d:[0-5]\d$/.test(at) && at >= AT_FIRST && at <= AT_LAST;
 
   /** Whole percent, but never 0 or 100 while the other side still has something. */
   function percent(part, whole) {
@@ -137,14 +142,14 @@
     return `<span class="sst-delta${tone ? ` sst-${tone}` : ''}">${esc(text)}</span>`;
   };
 
-  function heroHtml(now, before) {
+  function heroHtml(now, before, icon) {
     const lead = now.ai
       ? say('sst.hero.lead', { count: now.ai, n: num(now.ai) })
       : say('sst.hero.nothing');
     const fact = (value, label, note) =>
       `<div class="sst-fact"><b>${esc(value)}</b><span>${label}</span><small>${note}</small></div>`;
     return `<section class="sst-card sst-hero">
-      <h3>${lead}</h3>
+      <div class="sst-headline">${pic(icon('sparkles'), ' sst-spark')}<h3>${lead}</h3></div>
       ${now.ai || before.ai ? deltaHtml(now.ai, before.ai, 'more') : ''}
       <div class="sst-facts">
         ${fact(pctText(percent(now.ai, now.ai + now.human)), say('sst.hero.share'), say('sst.hero.share_note'))}
@@ -164,14 +169,14 @@
   function tilesHtml(now, before, waiting, icon) {
     const fresh = now.fresh ? say('sst.tile.fresh', { count: now.fresh, n: num(now.fresh) }) : say('sst.tile.no_fresh');
     return `<div class="sst-tiles">
-      <section class="sst-card"><h4>${say('sst.tile.chats')}</h4>
+      <section class="sst-card"><h4>${pic(icon('users'))}${say('sst.tile.chats')}</h4>
         <b class="sst-big">${esc(num(now.chats))}</b><span>${fresh}</span></section>
-      <section class="sst-card"><h4>${say('sst.tile.wait')}</h4>
+      <section class="sst-card"><h4>${pic(icon('zap'))}${say('sst.tile.wait')}</h4>
         <div class="sst-pair">${waitHtml(say('sst.ai'), now.waitAi, before.waitAi)}${waitHtml(say('sst.you'), now.waitHuman, before.waitHuman)}</div></section>
-      <section class="sst-card"><h4>${say('sst.tile.human')}</h4>
+      <section class="sst-card"><h4>${pic(icon('hand'))}${say('sst.tile.human')}</h4>
         <b class="sst-big">${esc(num(now.human))}</b>${deltaHtml(now.human, before.human, 'plain')}</section>
       <button type="button" class="sst-card sst-waiting" id="sst-waiting" data-do="waiting">
-        <span class="sst-h4">${say('sst.tile.waiting')}</span>
+        <span class="sst-h4">${pic(icon('inbox'))}${say('sst.tile.waiting')}</span>
         <b class="sst-big">${esc(num(waiting))}</b>
         <span class="sst-go">${waiting ? say('sst.tile.waiting_open') : say('sst.tile.waiting_none')}${icon('chevron-right')}</span>
       </button>
@@ -186,10 +191,10 @@
       const label = say('sst.hours.at', { ...hourVars(h), messages: messages(n) });
       const height = n ? `max(3px,${((n / hours[peak]) * 100).toFixed(1)}%)` : '0';
       // One Tab stop for the whole chart, arrows move inside it.
-      return `<button type="button" class="sst-col${isRest(h) ? ' sst-rest' : ''}" id="sst-hour-${h}" data-hour="${h}"
+      return `<button type="button" class="sst-col${isRest(h) ? ' sst-rest' : ''}${h === peak ? ' sst-peak' : ''}" id="sst-hour-${h}" data-hour="${h}"
         tabindex="${h === peak ? 0 : -1}" aria-label="${label}"><i style="height:${height}"></i></button>`;
     }).join('');
-    const axis = [0, 6, 12, 18].map((h) => `<span>${say('sst.hours.tick', { hour: h })}</span>`).join('');
+    const axis = [0, 6, 12, 18, 23].map((h) => `<span>${say('sst.hours.tick', { hour: h })}</span>`).join('');
     return `<section class="sst-card">${title}
       <p class="sst-lead">${say('sst.hours.peak', hourVars(peak))}</p>
       <div class="sst-chart" role="group" aria-label="${say('sst.hours.title')}">${columns}</div>
@@ -248,15 +253,6 @@
     return info ? info.btn(name) + info.body(text) : `<div class="sst-note">${text}</div>`;
   }
 
-  const clock = (minutes) => `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`;
-
-  /** Times the server accepts, plus the one it already holds even if it is off the grid. */
-  function reportTimes(current) {
-    const times = new Set(current ? [current] : []);
-    for (let m = 4 * 60; m < 12 * 60; m += AT_STEP) times.add(clock(m));
-    return [...times].sort();
-  }
-
   const optionHtml = (value, label, chosen) =>
     `<option value="${esc(value)}"${chosen ? ' selected' : ''}>${esc(label)}</option>`;
 
@@ -266,10 +262,10 @@
 
   function morningHtml(m) {
     const help = helpHtml(t('sst.mr.help'), [t('sst.mr.help1'), t('sst.mr.help2'), t('sst.mr.help3')]);
-    const times = reportTimes(m.at).map((at) => optionHtml(at, at, at === m.at)).join('');
     // Zalo that stopped being ready can still be unticked, only not ticked again.
     const more = !m.on ? '' : `<div class="sst-more">
-      <label class="sst-field"><span>${say('sst.mr.at')}</span><select id="sst-at" data-save="at">${times}</select></label>
+      <label class="sst-field"><span>${say('sst.mr.at')}</span><input type="time" class="sst-at" id="sst-at" data-at="1" required
+        min="${AT_FIRST}" max="${AT_LAST}" value="${esc(m.at)}"></label>
       ${tickHtml('pos', say('sst.mr.pos'), m.pos)}
       <div>${tickHtml('zalo', say('sst.mr.zalo'), m.zalo, !m.zalo_ready && !m.zalo)}
         ${m.zalo_ready ? '' : `<p class="sst-why">${m.zalo_why ? esc(m.zalo_why) : say('sst.mr.zalo_off')}</p>`}</div>
@@ -336,6 +332,7 @@
     let privacy = null;
     let asking = null; // days waiting for the owner's yes
     let sending = false;
+    let typing = false; // keys were pressed in the time box since its last commit
     let saves = 0;
     let queue = Promise.resolve();
 
@@ -352,7 +349,7 @@
       const value = currentRange();
       const label = picker ? picker.label(value) : t('sst.range.week');
       const dates = picker && value.preset ? picker.datesLabel(value) : '';
-      periodBtn.innerHTML = `${icon('calendar')}<b>${esc(label)}</b>${dates ? `<span>${esc(dates)}</span>` : ''}`;
+      periodBtn.innerHTML = `${icon('calendar')}<b>${esc(label)}</b>${dates ? `<span>${esc(dates)}</span>` : ''}${pic(icon('chevron-down'))}`;
       accountBox.hidden = accounts.length < 2;
       const options = accounts.map((a) => optionHtml(a.id, `${a.name || a.id} (${a.channel})`, a.id === account));
       fill(accountBox, accountBox.hidden ? '' : `<label class="sst-field"><span>${say('sst.account.pick')}</span>
@@ -371,7 +368,7 @@
       }
       const { now, before, waiting, bots } = stats;
       const names = new Map(accounts.map((a) => [a.id, a.name]));
-      fill(body, `${heroHtml(now, before)}${tilesHtml(now, before, waiting, icon)}${hoursHtml(now.hours)}
+      fill(body, `${heroHtml(now, before, icon)}${tilesHtml(now, before, waiting, icon)}${hoursHtml(now.hours)}
         <div class="sst-lists">${accountsHtml(now, names, logo)}${botsHtml(now, before, bots)}</div>
         <p class="sst-foot">${say('sst.foot')}</p>`);
     }
@@ -478,6 +475,14 @@
       queue = queue.then(run);
     }
 
+    /** The time is saved when the owner is done: picked without keys, left the box, or pressed Enter. */
+    function commitAt(el) {
+      const at = el.value;
+      typing = false;
+      el.value = morning.at; // what the server holds; also makes a second leave event harmless
+      if (at !== morning.at && validAt(at)) saveMorning('at', at);
+    }
+
     function morningBusy() {
       morningBox.setAttribute('aria-busy', String(sending || saves > 0));
     }
@@ -548,7 +553,7 @@
 
     const actions = {
       period: pickPeriod,
-      retry: load,
+      retry: () => refresh(), // also reads again a settings block that failed
       waiting: () => port.openWaiting(),
       row: (el) => el.classList.toggle('sst-open'),
       send: sendReport,
@@ -564,7 +569,9 @@
 
     function onChange(event) {
       const el = event.target;
-      if (el.dataset.save) {
+      if (el.dataset.at) {
+        if (!typing) commitAt(el);
+      } else if (el.dataset.save) {
         saveMorning(el.dataset.save, el.type === 'checkbox' ? (el.checked ? '1' : '0') : el.value);
       } else if (el.dataset.pick) {
         setAccount(el.value);
@@ -582,10 +589,19 @@
       if (column) box.querySelector('.sst-readout').textContent = column.getAttribute('aria-label');
     }
 
+    function onLeave(event) {
+      if (event.target.dataset.at) commitAt(event.target);
+    }
+
     function onKey(event) {
       if (event.key === 'Escape' && asking !== null) {
         event.stopPropagation(); // Escape answers the question, not the whole inbox
         askKeep(null);
+        return;
+      }
+      if (event.target.dataset.at) {
+        if (event.key === 'Enter') commitAt(event.target);
+        else typing = true;
         return;
       }
       const column = event.target.closest('[data-hour]');
@@ -602,7 +618,7 @@
       target.focus();
     }
 
-    const listeners = { click: onClick, change: onChange, mouseover: onHour, focusin: onHour, keydown: onKey };
+    const listeners = { click: onClick, change: onChange, mouseover: onHour, focusin: onHour, focusout: onLeave, keydown: onKey };
     for (const [name, handler] of Object.entries(listeners)) box.addEventListener(name, handler);
     root.addEventListener('naota:i18n', paintAll);
 
@@ -626,6 +642,6 @@
 
   root.NaotaShopStats = {
     mount,
-    calc: { percent, compare, busiest, freed, isRest, tidy, duration, change, reportTimes },
+    calc: { percent, compare, busiest, freed, isRest, tidy, duration, change, validAt },
   };
 })(typeof window === 'undefined' ? globalThis : window);
