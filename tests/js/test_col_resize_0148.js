@@ -11,7 +11,6 @@ const CR = require(path.join(ROOT, 'dashboard', 'col-resize.js'));
 const css = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.css'), 'utf8');
 const style = fs.readFileSync(path.join(ROOT, 'dashboard', 'style.css'), 'utf8');
 const consoleJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'console.js'), 'utf8');
-const conv = fs.readFileSync(path.join(ROOT, 'dashboard', 'conversations.js'), 'utf8');
 const html = fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
@@ -157,19 +156,7 @@ check(
 
 // ───────────── số tin ở trang Chatbot ─────────────
 // V5 had moved the total into the hover text and he lost it; the grey "N tin" is back on the row,
-// before the red unread count (two different numbers), at 16px like the rest of the v5 list.
-check(
-  'dòng hội thoại: tổng số tin (xám) và số chưa đọc (đỏ) cùng nằm trên dòng',
-  /\(conv\.message_count\s*\? '<span class="hthoai-dem" title="' \+\s*esc\(window\.t\('ht\.so_tin_title', \{ count: conv\.message_count \}\)\)/.test(
-    conv,
-  ) &&
-    /window\.t\('sess\.msgs', \{ count: conv\.message_count \}\)/.test(conv) &&
-    conv.indexOf('class="hthoai-dem"') <
-      conv.search(/class="hthoai-huy" title="' \+\s*esc\(window\.t\('ht\.chua_doc_title'/) &&
-    /\.hthu-v5 \.hthoai-dem \{ font-size: 16px;/.test(
-      fs.readFileSync(path.join(ROOT, 'dashboard/inbox-v5.css'), 'utf8'),
-    ),
-);
+// before the red unread count: test_inbox_list.js.
 check(
   'i18n đủ vi/en',
   [

@@ -263,7 +263,7 @@ const noop = () => {};
     const note = JSON.parse(readDashboard('i18n/' + lang + '.json'))['dict.nothing_phone'];
     check(lang + '.json has dict.nothing_phone', typeof note === 'string' && note.length > 10);
   }
-  const callers = ['composer-dictate.js', 'teams.js', 'conversations.js', 'editor-dictate.js'];
+  const callers = ['composer-dictate.js', 'teams.js', 'inbox-wiring.js', 'editor-dictate.js'];
   for (const caller of callers) {
     check(
       caller + ': the nothing note goes through nothingKey',

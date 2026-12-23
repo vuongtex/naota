@@ -3586,7 +3586,7 @@
 		return DONE;
 	}
 
-	// Row "..." menu, styled like the inbox row menu (conversations.js). Views: main, proj (move), del (confirm
+	// Row "..." menu, styled like the inbox row menu (inbox-row-menu.js). Views: main, proj (move), del (confirm
 	// delete).
 	let rowMenu = null;
 	const PHONE_QUERY = '(max-width: 640px)';

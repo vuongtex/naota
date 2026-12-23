@@ -7,7 +7,7 @@ const path = require('path');
 const D = path.join(__dirname, '../../dashboard');
 const lb = require(path.join(D, 'chat-render.js'));
 const src = fs.readFileSync(path.join(D, 'chat-render.js'), 'utf8');
-const htSrc = fs.readFileSync(path.join(D, 'ht-media.js'), 'utf8');
+const htSrc = fs.readFileSync(path.join(D, 'inbox-wiring.js'), 'utf8');
 const css = fs.readFileSync(path.join(D, 'style.css'), 'utf8');
 const vi = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(D, 'i18n', 'en.json'), 'utf8'));
@@ -57,7 +57,7 @@ check(
 );
 check(
   'ảnh khách hàng ở trang Hội thoại cũng mở theo thư viện',
-  /window\.NaotaLightbox\.openFrom\(a\)/.test(htSrc) && /openFrom: openFromLink/.test(src),
+  /NaotaLightbox\.openFrom\(link\)/.test(htSrc) && /openFrom: openFromLink/.test(src),
 );
 check(
   'phím mũi tên trái, phải đổi ảnh',

@@ -4,7 +4,7 @@
 
    Why: a report that lists customers still waiting for a reply needs a button per customer that
    lands on their conversation. The pieces exercised here are deepLinkConv in console.js, the link
-   rule in chat-render.js and openFrom in conversations.js. */
+   rule in chat-render.js. Opening the chat on the page itself: test_inbox_list.js. */
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');
@@ -13,7 +13,6 @@ const repoRoot = path.join(__dirname, '..', '..');
 const dashboardFile = (name) => fs.readFileSync(path.join(repoRoot, 'dashboard', name), 'utf8');
 const consoleJs = dashboardFile('console.js');
 const chatRenderJs = dashboardFile('chat-render.js');
-const conversationsJs = dashboardFile('conversations.js');
 
 const failed = [];
 function check(label, passed, detail) {
@@ -102,50 +101,11 @@ function chatRenderWiring() {
   );
 }
 
-// openFrom({conv}) should select that chat and drop every leftover filter.
-function inboxSelectsConversation() {
-  const openFromSource = sliceFunction(conversationsJs, '\tfunction openFrom(options) {');
-  const sandbox = {
-    TABS: ['inbox', 'bot'],
-    normalizeTab: (tab) => tab,
-    document: { body: { contains: () => false } },
-    went: '',
-  };
-  const alpine = { store: () => ({ go: (page) => (sandbox.went = page) }) };
-  sandbox.Alpine = alpine;
-  sandbox.window = { Alpine: alpine };
-  const moduleState = [
-    'var _pendingOpen = null;',
-    'var _chon = 0;',
-    'var _msgs = [1];',
-    'var _conv = {};',
-    "var _threadSig = 'x';",
-    "var _headSig = 'x';",
-    "var _tab = '';",
-    'var _host = null;',
-  ].join('\n');
-  const probe =
-    "\nopenFrom({tab:'inbox', conv: 42});" +
-    ' this.r = {chon:_chon, cho:_pendingOpen, msgs:_msgs.length, conv:_conv, tab:_tab};';
-  const state = runIn(sandbox, moduleState + '\n' + openFromSource + probe).r;
-  check(
-    'CANARY: openFrom lands on that conversation with filters cleared',
-    state.chon === 42 &&
-      JSON.stringify(state.cho) === '{}' &&
-      state.msgs === 0 &&
-      state.conv === null &&
-      state.tab === 'inbox' &&
-      sandbox.went === 'conversations',
-    state,
-  );
-}
-
 async function main() {
   const parse = loadDeepLinkConv();
   parserCases(parse);
   routerOpensConversation(parse);
   chatRenderWiring();
-  inboxSelectsConversation();
 
   if (failed.length) {
     console.log('\n' + failed.length + ' failed');

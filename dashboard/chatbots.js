@@ -1,5 +1,5 @@
 // Chatbot page: the owner's dedicated bots. Every bot answers with one agent of the open brain,
-// on one or more channel accounts (Telegram, Zalo, Messenger...). console.js and conversations.js
+// on one or more channel accounts (Telegram, Zalo, Messenger...). console.js and inbox-page.js
 // draw it through window.NaotaChatbots.render(host).
 //
 // Built for many bots from day one: a searchable card grid, create/edit/delete, and an on/off
@@ -1225,7 +1225,7 @@
 	}
 
 	// Opens the "add account" dialog of the Bot accounts tab (the token form lives only in
-	// conversations.js), then reloads the free accounts and hands back the new account id so the
+	// channel_account_add.js), then reloads the free accounts and hands back the new account id so the
 	// form can tick it straight away.
 	function connectNewChannel(done) {
 		const addAccount = window.NaotaConversations && window.NaotaConversations.themTaiKhoan;

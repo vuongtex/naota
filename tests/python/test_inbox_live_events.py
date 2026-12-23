@@ -419,7 +419,6 @@ check(
 # ---- 9. dashboard wiring ----
 
 app_js = (DASHBOARD / 'app.js').read_text(encoding='utf-8')
-inbox_js = (DASHBOARD / 'conversations.js').read_text(encoding='utf-8')
 check(
     '9. app.js routes the server event to the page',
     "pkt.type === 'conversations_changed'" in app_js
@@ -430,28 +429,7 @@ check(
     "'naota:conversations-changed', { detail: { ids: [], all: true } }" in app_js,
 )
 check('9. app.js tells pages whether the socket is up', 'window.NaotaWsOpen = function' in app_js)
-check(
-    '9. the inbox listens for the event',
-    "addEventListener('naota:conversations-changed', onConversationsChanged)" in inbox_js,
-)
-check(
-    '9. the inbox catches up when the tab comes back',
-    "addEventListener('visibilitychange'" in inbox_js,
-)
-check(
-    '9. with the socket up the beat only runs the 60s safety refresh',
-    'SAFETY_MS = 60000' in inbox_js and '(socketUp() ? SAFETY_MS : TICK_MS)' in inbox_js,
-)
-heartbeat_body = inbox_js[
-    inbox_js.index('function heartbeat()') : inbox_js.index(
-        '// ---- live updates pushed by the server'
-    )
-]
-check(
-    '9. the beat no longer reloads the list and the chat on every tick',
-    'load(true);' not in heartbeat_body and 'loadThread(true);' not in heartbeat_body,
-    heartbeat_body[:400],
-)
+# The page listening, waiting and catching up: tests/js/test_inbox_list.js.
 
 print()
 print('FAILED: ' + ', '.join(failed) if failed else 'all ok')

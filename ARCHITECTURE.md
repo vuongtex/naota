@@ -431,7 +431,8 @@ There is no build step and no bundler. FastAPI `StaticFiles` serves plain script
 - Alpine plays a small role: a single global store, `Alpine.store("nav")`, made on
   `alpine:init` in `console.js`, tracks the current page (`go()`, `active`, `settingsTab`). The
   pages themselves render with ordinary DOM code.
-- Page modules include `studio.js`, `workspace.js`, `chatbots.js`, `conversations.js`,
+- Page modules include `studio.js`, `workspace.js`, `chatbots.js`, `inbox-*.js` and `channel_*.js`
+  (the customer inbox; `inbox-wiring.js` and `inbox-side-wiring.js` hand it the rest of the app),
   `settings-page.js`, `security-tab.js`, `api-keys.js`, `update-page.js` (these four share
   `page-kit.js`), `packs.js`, `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js` and
   `graph.js`. Chat helpers are named `chat-*.js`; voice lives in `voice*.js` and `call-bar.js`.

@@ -13,7 +13,7 @@ const EN = JSON.parse(dash('i18n/en.json'));
 const HTML = dash('index.html');
 const PICKER = dash('model-picker.js');
 const CONSOLE = dash('console.js');
-const AGENT_CHAT = dash('inbox-agent-chat.js');
+const AGENT_CHAT = dash('inbox_agent_modes.js') + dash('inbox-side-wiring.js');
 const STUDIO = dash('studio.js');
 
 // What customers' machines hold today, written out by the bar this one replaces (release 1.175.0):
@@ -47,7 +47,7 @@ const scriptAt = (name) => HTML.indexOf(`<script src="/static/${name}?v=`);
 test('the page loads the bar and its styles, ahead of every page that shows it', () => {
   assert(scriptAt('think-bar.js') > 0);
   assert(/<link rel="stylesheet" href="\/static\/think-bar\.css\?v=\d+">/.test(HTML));
-  for (const user of ['model-picker.js', 'console.js', 'inbox-agent-chat.js', 'studio.js']) {
+  for (const user of ['model-picker.js', 'console.js', 'inbox_agent_modes.js', 'studio.js']) {
     const at = scriptAt(user);
     if (at > 0) assert(scriptAt('think-bar.js') < at, user);
   }
@@ -198,18 +198,16 @@ test('pull-up sheets: the bar keeps the text sizes those sheets showed in releas
 });
 
 test('Inbox agent chat: the bar opens on the discussion level, without a Fast mode switch', () => {
-  const at = AGENT_CHAT.indexOf('\tfunction openEffort(c) {');
-  const open = AGENT_CHAT.slice(at, AGENT_CHAT.indexOf('\n\t}\n', at));
-  assert(/slider\.mount\(holder, \{/.test(open));
-  assert(/level: mode\.reasoning \|\| 'high',/.test(open));
-  assert(/provider: mode\.provider,\s*model: mode\.model,/.test(open));
+  const open = AGENT_CHAT.slice(AGENT_CHAT.indexOf('function mounted('), AGENT_CHAT.indexOf('function show('));
+  assert(/effort\.mount\(box, \{ level: levelOf\(m\), provider: m\.provider, model: m\.model/.test(open));
+  assert(/builtin: \(model, provider\) => bar\.builtInLevel\(provider, model\)/.test(AGENT_CHAT));
   assert(!/fast:/.test(open));
 });
 
 test('closing a panel takes the bar down, so nothing keeps listening', () => {
   assert(/function unmountSlider\(\) \{\s*if \(effortSlider\) \{\s*effortSlider\.destroy\(\);/.test(PICKER));
   assert(/if \(pop\.slider\) pop\.slider\.destroy\(\);/.test(CONSOLE));
-  assert(/current\.slider\.destroy\(\);/.test(AGENT_CHAT));
+  assert(/slider\.made\.destroy\(\);/.test(AGENT_CHAT));
 });
 
 test('the styles of the replaced bar are gone, the panel shell stays', () => {

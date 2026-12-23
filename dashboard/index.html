@@ -1059,10 +1059,18 @@
   "hoithoai": ["/static/inbox-v5.css?v=28", "/static/inbox-compact.css?v=19", "/static/channel-desk.css?v=4",
     "/static/channel-desk-host.css?v=4", "/static/period-picker.css?v=3",
     "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=34",
-    "/static/conversations-filters.js?v=11", "/static/period-picker.js?v=3", "/static/inbox-v5.js?v=9",
+    "/static/period-picker.js?v=3",
     "/static/channel-desk.js?v=5", "/static/channel-desk-host.js?v=1",
-    "/static/shop-stats.css?v=5", "/static/shop-stats.js?v=5", "/static/shop-stats-tab.js?v=1", "/static/inbox-agent-chat.js?v=7",
-    "/static/conversations.js?v=60"],
+    "/static/shop-stats.css?v=5", "/static/shop-stats.js?v=5", "/static/shop-stats-tab.js?v=1",
+    "/static/inbox-core.js?v=1", "/static/inbox-filters.js?v=1", "/static/inbox-list.js?v=1", "/static/inbox-popovers.js?v=1",
+    "/static/inbox-actions.js?v=1", "/static/inbox-row-menu.js?v=1", "/static/inbox-messages.js?v=1", "/static/inbox-thread.js?v=1",
+    "/static/inbox-pins.js?v=1", "/static/inbox-side.js?v=1", "/static/inbox-mode.js?v=1", "/static/inbox-ai.js?v=1",
+    "/static/inbox-mic.js?v=1", "/static/inbox-reply.js?v=1", "/static/inbox-page.js?v=1", "/static/inbox_kit.js?v=1",
+    "/static/inbox_tags.js?v=1", "/static/inbox_order.js?v=1", "/static/inbox_info.js?v=1", "/static/inbox_agent_talk.js?v=1",
+    "/static/inbox_agent_view.js?v=1", "/static/inbox_agent_modes.js?v=1", "/static/inbox_agent_voice.js?v=1", "/static/inbox_agent_chat.js?v=1",
+    "/static/channel_dialog.js?v=1", "/static/channel_token_form.js?v=1", "/static/channel_zalo.js?v=1", "/static/channel_account_parts.js?v=1",
+    "/static/channel_account_add.js?v=1", "/static/channel_account_edit.js?v=1", "/static/channel_accounts.js?v=1", "/static/inbox-wiring.js?v=1",
+    "/static/inbox-side-wiring.js?v=1"],
   "usage": ["/static/usage.js?v=5"],
   "textsize": ["/static/text-size-box.js?v=1"],
   "webhooks": ["/static/webhooks.css?v=2", "/static/webhooks.js?v=11"],
@@ -1140,7 +1148,7 @@
   <script src="/static/chat-follow.js?v=1"></script>
   <script src="/static/long-paste.js?v=2"></script>
   <!-- Đồ nghề của một tin nhắn, dùng chung chat chính, trang Nhóm và hộp thư khách, theo đúng thứ tự này và trước
-       app.js, teams.js, conversations.js. chat-kit.js là phần chung (app.js đưa đồ của trang vào qua connect);
+       app.js, teams.js, inbox-wiring.js. chat-kit.js là phần chung (app.js đưa đồ của trang vào qua connect);
        message-text.js (chữ, trích dẫn), enter-key.js (phím Enter), message-actions.js (hàng nút, chép, gập tin),
        quote-jump.js (bấm trích dẫn thì về câu gốc), reaction-*.js và chat-reactions.js (cảm xúc),
        message-gestures.js và hold-sheet.js (vuốt, giữ tin trên điện thoại), pin-bar.js và chat-pins.js (thanh tin
@@ -1217,13 +1225,13 @@
   <script src="/static/team-picker.js?v=3"></script>
   <script src="/static/dictate.js?v=11"></script>
   <script src="/static/composer-dictate.js?v=11"></script>
-  <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: ht-media.js (trang Hội thoại),
+  <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: inbox-media.js (trang Hội thoại),
        code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
        folder-picker.js (window.NaotaFolderPicker), coding.js (trang Coding, mượn khung chat của app),
        mcp-form-parse.js (đọc cấu hình form "Tự thêm MCP"), health-panel.js (mục Sức khoẻ của trang Công việc),
        web-watch.js (biểu mẫu Theo dõi trang web, mở từ mục Lặp lại của trang Việc cần làm; server/watch_desk.py).
        messenger-connect.js thuộc nhóm lười "packs". -->
-  <script src="/static/ht-media.js?v=4"></script>
+  <script src="/static/inbox-media.js?v=1"></script>
   <script src="/static/code-term.js?v=3"></script>
   <script src="/static/folder-picker.js?v=2"></script>
   <script src="/static/coding.js?v=15"></script>
@@ -1243,7 +1251,7 @@
   <script src="/static/settings-page.js?v=1"></script>
   <script src="/static/release-list.js?v=1"></script>
   <script src="/static/update-page.js?v=1"></script>
-  <script src="/static/console.js?v=275"></script>
+  <script src="/static/console.js?v=276"></script>
   <script src="/static/mobile-chat.js?v=25"></script>
   <script src="/static/brain-view.js?v=1"></script>
   <script src="/static/push.js?v=5"></script>

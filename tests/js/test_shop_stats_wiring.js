@@ -184,7 +184,7 @@ async function chatbotPage({ saved = {}, answer, lang = 'vi', info = false, draw
     if (where.startsWith('/conversations/insights')) return BUSY;
     return where.startsWith('/privacy') ? PRIVACY : MORNING;
   });
-  // What conversations.js hands to its sub tabs.
+  // What inbox-page.js hands to its sub tabs.
   out.host = {
     api: async (where, init) => { out.asked.push({ where, init }); return server(where, init); },
     fd: (fields) => ({ form: fields }),
@@ -238,22 +238,22 @@ async function test(name, run) {
 }
 
 (async () => {
-  await test('[contract] the page loads the tab, its CSS and its host file after the picker and before conversations.js', () => {
+  await test('[contract] the page loads the tab, its CSS and its host file after the picker and before the page itself', () => {
     const lazy = JSON.parse(/id="naota-lazy"[^>]*>([\s\S]*?)<\/script>/.exec(read('index.html'))[1]);
     const names = lazy.hoithoai.map((url) => url.replace('/static/', '').split('?')[0]);
     const at = (name) => names.indexOf(name);
     assert.ok(at('shop-stats.css') >= 0);
     assert.ok(at('period-picker.js') >= 0 && at('period-picker.js') < at('shop-stats.js'));
-    assert.ok(at('shop-stats.js') < at('shop-stats-tab.js') && at('shop-stats-tab.js') < at('conversations.js'));
+    assert.ok(at('shop-stats.js') < at('shop-stats-tab.js') && at('shop-stats-tab.js') < at('inbox-page.js'));
     assert.ok(viTri('info-tip.js') < viTri('shop-stats.js'));
     assert.ok(!names.includes('inbox-stats.js') && !fs.existsSync(path.join(DASHBOARD, 'inbox-stats.js')));
   });
 
   await test('[contract] the Stats tab of the page is this tab, and it is told to leave before the pane is emptied', () => {
-    const pageCode = read('conversations.js');
-    assert.ok(/if \(_tab === 'thongke'\) return renderSub\(pane, window\.NaotaShopStatsTab,/.test(pageCode));
-    assert.ok(/window\.NaotaShopStatsTab\.leave\(\);\s*pane\.innerHTML = '';/.test(pageCode));
-    for (const handed of ['api: api', 'fd: fd', 'toast: toast', 'ic: ic', 'logo: channelLogo', 'goWho: function (whoKey)']) {
+    const pageCode = read('inbox-page.js');
+    assert.ok(/thongke: \(\) => root\.NaotaShopStatsTab/.test(pageCode));
+    assert.ok(/part\.close \|\| part\.leave/.test(pageCode));
+    for (const handed of ['api: I.api', 'fd: I.fd', 'toast: (words, undo)', 'ic: (name, opts)', 'logo: (channel, size)', 'goWho(who)']) {
       assert.ok(pageCode.includes(handed), handed);
     }
   });

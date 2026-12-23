@@ -273,13 +273,7 @@ expect(
     'Zalo personal reads the mode group by group',
     'self._che_do_nhom()' not in zalo_src and 'chatbot_runtime.apply_chat_reply_when(' in zalo_src,
 )
-panel_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-expect(
-    'panel: the selector saves onto this group',
-    "'/conversations/' + targetId + '/reply-when'" in panel_js
-    and "conv.reply_when_own || ''" in panel_js,
-)
-expect("panel: it no longer rewrites the bot's reply_when", 'patch.reply_when' not in panel_js)
+# The panel itself: tests/js/test_inbox_info.js.
 for lang in ('vi', 'en'):
     words = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     keys = ('ib.i_when', 'ib.i_when_bot', 'ib.t_when_group', 'ib.t_when_follow')

@@ -214,37 +214,14 @@ check(
 )
 check('id không tồn tại thì endpoint trả 404', pin_via_api(99999, '1').status_code == 404)
 
-inbox_js = dashboard('conversations.js')
-check(
-    'hàng hòm thư có nút ghim là span (không lồng button trong button)',
-    '<span class="hthoai-ghim' in inbox_js and 'role="button"' in inbox_js,
-)
-check(
-    'bấm ghim gọi đúng endpoint rồi nạp lại danh sách',
-    "'/conversations/' + convId + '/pin'" in inbox_js
-    and 'load(true);' in inbox_js[inbox_js.index('async function togglePin') :],
-)
-check(
-    'bấm ghim thì cuộc chat không bị mở ra',
-    re.search(
-        r"closest\('\.hthoai-ghim'\)\) \{\s*evt\.stopPropagation\(\);\s*togglePin\(row\);\s*return;\s*\}",
-        inbox_js,
-    )
-    is not None,
-)
+# Dấu ghim, menu và lời gọi ghim trên trang: tests/js/test_inbox_list.js, test_inbox_menu.js.
 console_css = dashboard('console.css')
 # Ghim giờ nằm trong menu "..." của hàng. Chỉ hàng ĐÃ ghim mới vẽ dấu ghim (bấm để bỏ ghim), nên
 # hàng chưa ghim gọn như Zalo, và dấu ghim không còn ẩn đi chờ rê chuột.
 check(
     'only pinned rows draw the pin, and it stays visible',
-    re.search(r"\(conv\.pinned\s*\? '<span class=\"hthoai-ghim on\"", inbox_js) is not None
-    and '.hthoai-ghim { flex: none;' in console_css
+    '.hthoai-ghim { flex: none;' in console_css
     and '.hthoai-muc:hover .hthoai-ghim' not in console_css,
-)
-check(
-    'pin and unpin are both in the row menu',
-    "'/conversations/' + convId + '/pin'"
-    in inbox_js[inbox_js.index('async function runRowAction') :],
 )
 
 if failures:

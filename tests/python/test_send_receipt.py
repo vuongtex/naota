@@ -317,12 +317,7 @@ for chat, reply in (
     )
 bot_says['text'] = 'Dạ em đã chuyển thông tin cho bộ phận chăm sóc ạ.'
 
-inbox_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-check('the inbox draws the outcomes', 'metadata.sends' in inbox_js and 'SEND_OUTCOME' in inbox_js)
-check(
-    "...on any message that carries them, not only the bot's",
-    'sender_type === "ai" && t.metadata && t.metadata.sends' not in inbox_js,
-)
+# How the inbox draws them: tests/js/test_inbox_thread.js.
 for lang in ('vi', 'en'):
     strings = json.loads((ROOT / 'dashboard' / 'i18n' / f'{lang}.json').read_text(encoding='utf-8'))
     check(

@@ -3,7 +3,7 @@
 Everything about a channel (its name, logo, where its token comes from, whether it has groups or
 can send files, its transport, how it stores messages) used to be spread over eight places
 (`chatbot_store`, `chatbot_runtime`, `conversations`, `GET /chatbots` and
-`/conversations/channels` in main.py, `icons.js`, `chatbots.js`, `conversations.js`), and
+`/conversations/channels` in main.py, `icons.js`, `chatbots.js` and the inbox page), and
 personal Zalo was a special case in each of them. Now every channel is treated ALIKE and a new
 channel never touches the core.
 
@@ -591,7 +591,7 @@ def _network_logo(raw_network, entry) -> dict | None:
 
 
 # `TOKEN_FORM` (optional): the account form as DATA, so a channel with a structured credential
-# (several ids, a connection to pick, accounts to list) needs no code in conversations.js and a
+# (several ids, a connection to pick, accounts to list) needs no code in the dashboard and a
 # pack ships no dashboard JS. The dashboard joins the fields into one JSON object and posts it as
 # the token, which `prepare_token` / `verify_token` read as usual. Anything outside this shape is
 # dropped, field by field:

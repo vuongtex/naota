@@ -165,11 +165,7 @@ expect(
     body['ok'] and body['bot_silence'] is None and len(body['messages']) == 1,
 )
 
-page_script = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-expect(
-    'giao diện đọc bot_silence từ server và vẽ dưới tin cuối',
-    'data.bot_silence' in page_script and 'renderSilenceLine(conv)' in page_script,
-)
+# Dòng "Bot im" trên trang: tests/js/test_inbox_thread.js.
 
 print()
 if failed:

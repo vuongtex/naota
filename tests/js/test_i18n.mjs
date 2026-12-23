@@ -288,6 +288,12 @@ const NGOAI_LE_DU_LIEU = {
     tran: 3,
     vi_sao: 'đơn vị thời gian người dùng gõ, tên danh mục làm khoá lọc, gập dấu',
   },
+  'inbox-media.js': {
+    tran: 2,
+    vi_sao: 'dòng máy tự ghi trong tin đã lưu ("đã tải về:", nhãn [Ảnh]), chỉ để nhận ra và bỏ đi',
+  },
+  'inbox-messages.js': { tran: 1, vi_sao: 'tên người gửi chung chung mà bản cũ đã lưu ("bạn"), để thay bằng tên thật' },
+  'inbox_agent_view.js': { tran: 1, vi_sao: 'chữ đ gập về d, để gõ không dấu vẫn tìm ra trợ lý' },
   'packs.js': {
     tran: 4,
     vi_sao: 'tên nhóm của kho gói là khoá lọc data-kho-nhom, nhãn hiện ra đã dịch qua tw()',

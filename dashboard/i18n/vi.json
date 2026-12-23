@@ -5828,6 +5828,8 @@
   "ib.i_yield": "Bạn tự nhắn thì A.I. lùi lại",
   "ib.i_yield_def": "Theo mặc định của kênh",
   "ib.i_yield_0": "Không lùi",
+  "ib.kind_audio": "audio",
+  "ib.kind_file": "file",
   "ib.i_yield_n": "Lùi {n} phút",
   "ib.i_botwide": "Cài đặt này dùng cho cả bot {bot}.",
   "ib.i_open_bot": "Vào cài đặt của bot {bot}",

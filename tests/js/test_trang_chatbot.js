@@ -123,7 +123,7 @@ check('Agent biến mất thì thẻ báo động', /agent_missing/.test(CB));
 // The bot form used to carry its own token paste box, a copy of the "Thêm tài khoản" modal on
 // the Channels tab. Two parallel forms meant every channel's token instructions existed twice,
 // and a new channel had to be added in both places. Now ONE place handles pasting a token
-// (conversations.js) and the bot form reuses it; the token checks live in test_hoi_thoai_khach.js.
+// (channel_account_add.js) and the bot form reuses it; the token checks live in test_channel_accounts.js.
 check('CANARY: form bot KHÔNG còn ô token', CB.indexOf('id="cbToken"') === -1);
 check(
   'CANARY: form bot KHÔNG còn tự gọi verify-token',

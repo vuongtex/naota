@@ -1,5 +1,5 @@
 // Meta (Facebook Messenger, Instagram, Threads) connection card: the HTML-building helpers in
-// dashboard/messenger-connect.js, plus the few lines of console.js and conversations.js that
+// dashboard/messenger-connect.js, plus the few lines of console.js that
 // hook the card into the Connections page.
 //   node tests/js/test_messenger_connect.js
 const fs = require('fs');
@@ -10,7 +10,6 @@ const ROOT = path.join(__dirname, '..', '..');
 const M = require(path.join(ROOT, 'dashboard', 'messenger-connect.js'));
 const dashboardText = (name) => fs.readFileSync(path.join(ROOT, 'dashboard', name), 'utf8');
 const CONSOLE_JS = dashboardText('console.js');
-const CONVERSATIONS_JS = dashboardText('conversations.js');
 const MESSENGER_JS = dashboardText('messenger-connect.js');
 
 let failCount = 0;
@@ -248,14 +247,6 @@ check('form links the full guide and, in the paste section, the step-by-step gui
     assert.ok(fs.existsSync(path.join(ROOT, guide)), guide);
   }
 });
-check('the add-channel form shows the Zalo group note only for Zalo Bot', () => {
-  assert.ok(CONVERSATIONS_JS.includes("resp.vao_duoc_nhom === false && picked === 'zalo'"));
-  assert.ok(
-    CONVERSATIONS_JS.includes('guideLink(channel)') &&
-      CONVERSATIONS_JS.includes("window.t('ht.huong_dan')"),
-  );
-});
-
 // A single place to connect: the card carries the webhook and verify token, and the Chatbot
 // form sends people to that card.
 check('card shows the webhook address and verify token to copy', () => {
@@ -263,32 +254,7 @@ check('card shows the webhook address and verify token to copy', () => {
   const html = M.formHtml({ https: true, webhook_url: webhook, verify_token: 'vt-123' });
   assert.ok(html.includes('data-copy="' + webhook + '"') && html.includes('data-copy="vt-123"'));
 });
-check('the add-channel form points a channel with a Connections card to it', () => {
-  assert.ok(
-    CONVERSATIONS_JS.includes('hintEl.hidden = !channel.the_ket_noi') &&
-      CONVERSATIONS_JS.includes("window.t('ht.the_ket_noi'"),
-  );
-  assert.ok(
-    /channel\.id === 'threads'\) window\.NaotaMessenger\.openThreadsForm\(\);\s*else window\.NaotaMessenger\.openForm\(null\)/.test(
-      CONVERSATIONS_JS,
-    ),
-  );
-});
-
-// For such a channel the form keeps only the pointer to its card: no token, webhook or Save.
-check('a channel with a Connections card hides the token part and Save', () => {
-  const formHas = (snippet) => CONVERSATIONS_JS.includes(snippet);
-  assert.ok(formHas('\'<div id="hthoaiTokenPart">\' +'));
-  assert.ok(formHas("dialog.querySelector('#hthoaiTokenPart').hidden = !!channel.the_ket_noi;"));
-  assert.ok(formHas("dialog.querySelector('.hthoai-luu').hidden = !!channel.the_ket_noi;"));
-  assert.ok(formHas("window.t('ht.mo_the', { kenh: channel.nhan })"));
-  assert.ok(
-    dashboardText('console.css').includes(
-      '#hthoaiTokenPart[hidden], .hthoai-phieu-lam .hthoai-luu[hidden] { display: none; }',
-    ),
-  );
-});
-
+// What the add-account box of the Chatbot page shows for such a channel: test_channel_accounts.js.
 // The card is titled "Meta", lists the apps it covers, and lets each Page be disconnected.
 // WhatsApp stays a separate channel because it has its own number, token and webhook.
 check('each Page has Disconnect, in the danger style', () => {

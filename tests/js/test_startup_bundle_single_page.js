@@ -168,7 +168,7 @@ check(
 );
 check(
   'the Messenger hint on the Conversations page loads the card first',
-  waits(read('dashboard/conversations.js'), 'packs', 'NaotaMessenger\\.openForm\\(null\\)'),
+  waits(read('dashboard/inbox-side-wiring.js'), 'packs', 'forms\\.openForm\\(null\\)'),
 );
 
 // 5. The loader calls at once when the group is already there, so a click keeps its gesture.

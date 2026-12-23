@@ -245,13 +245,11 @@ for (const [device, ua] of Object.entries(phones)) {
 }
 check('no faded bubble on any device', fadedBubbles.length === 0);
 
-/* ---- The team chat and Chatbot mics follow the same rule (source checks) ---- */
+/* ---- The team chat mic follows (the Chatbot page: test_inbox_reply.js)  the same rule (source checks) ---- */
 const teamsSource = fs.readFileSync(dashboardFile('teams.js'), 'utf8');
-const chatbotSource = fs.readFileSync(dashboardFile('conversations.js'), 'utf8');
 const composerSource = fs.readFileSync(dashboardFile('composer-dictate.js'), 'utf8');
 const micSources = {
   'team chat': teamsSource,
-  Chatbot: chatbotSource,
   'main chat': composerSource,
 };
 for (const [where, source] of Object.entries(micSources)) {
@@ -282,15 +280,6 @@ check(
   teamsFinalAt !== -1 &&
     teamsFinalAt < teamsSource.search(/if \(sendImmediately\) \{\s*sendFn\(\);\s*return;\s*\}/),
 );
-const chatbotFinalAt = chatbotSource.indexOf('if (area && heardText) {');
-const chatbotSendAt = chatbotSource.search(
-  /if \(sendAfter\) \{\s*sendReply\(_conv\);\s*return;\s*\}/,
-);
-check(
-  'Chatbot mic: final words land at idle, ahead of the Send-while-recording send',
-  chatbotFinalAt !== -1 && chatbotSendAt !== -1 && chatbotFinalAt < chatbotSendAt,
-);
-
 if (failed.length) {
   console.log('\nFAIL - test_composer_dictate_in_box: ' + failed.length);
   process.exit(1);

@@ -158,22 +158,13 @@ check(
 check('helper: empty brain means no filter', channel_accounts.keys_of_other_brains('') == [])
 
 # 5. dashboard wiring
-dashboard_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-check(
-    '5. the list URL carries the open brain',
-    'brainParam()' in dashboard_js
-    and "function brainParam() {\n\t\treturn _allBrains ? '' : '&brain='" in dashboard_js,
-)
-check(
-    "5. the 'needs you' refresh carries it too",
-    "api('/conversations?limit=1' + brainParam())" in dashboard_js,
-)
+# 5. The page sends the open brain: tests/js/test_inbox_list.js.
 
 TOUCHED_FILES = (
     'server/conversations.py',
     'server/channel_accounts.py',
     'server/routes/conversations.py',
-    'dashboard/conversations.js',
+    'dashboard/inbox-list.js',
     'tests/python/test_conversations_brain_filter.py',
 )
 for relative_path in TOUCHED_FILES:

@@ -196,7 +196,7 @@ check(
 
 // Section 5: the page must load the new voice.js, not a cached one.
 function cacheVersion(fileName) {
-  const pattern = new RegExp(fileName.replace(/\./g, '\\.') + '\\?v=(\\d+)');
+  const pattern = new RegExp('/' + fileName.replace(/\./g, '\\.') + '\\?v=(\\d+)');
   return Number((indexHtml.match(pattern) || [])[1] || 0);
 }
 check('voice.js đã bump ?v= (>= 16)', cacheVersion('voice.js') >= 16, cacheVersion('voice.js'));

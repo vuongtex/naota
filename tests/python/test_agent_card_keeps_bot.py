@@ -128,7 +128,7 @@ check(
     res.text,
 )
 
-js = (ROOT / 'dashboard' / 'inbox-agent-chat.js').read_text(encoding='utf-8')
+js = (ROOT / 'dashboard' / 'inbox_agent_chat.js').read_text(encoding='utf-8')
 check(
     'the panel shows the on-duty toast with its action',
     'ib.ag_sent_on_duty' in js and 'ib.ag_pause_bot' in js and 'bot_on_duty' in js,

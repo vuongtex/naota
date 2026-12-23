@@ -55,6 +55,9 @@ INFO_OPENERS = (
     'info.body(',
     'info.pair(',
     'infoTip.body(',
+    # The inbox hands its text to the wiring, which builds the (i) button and its block.
+    'I.ports.info(',
+    'k.info(',
 ) + MARKUP_OPENERS
 LOOKBACK = 400
 

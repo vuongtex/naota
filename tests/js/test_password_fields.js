@@ -158,7 +158,7 @@ check(
 
 // A masked box stays masked whatever its type, so revealing means data-secret="shown". Setting
 // `.type = "text"` has no visible effect and leaves the owner copying dots (this happened with the
-// generated webhook secret in conversations.js).
+// generated webhook secret of the channel form).
 const revealsByType = dashboardFiles.filter((name) =>
   /\b(n|v|inp|box|val|value|field|pane|count)\.type = ['"]text['"]/.test(readDashboard(name)),
 );

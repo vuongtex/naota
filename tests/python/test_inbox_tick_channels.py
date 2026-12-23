@@ -9,10 +9,10 @@ a pack is installed, yet each tick of the inbox downloaded it again. What is che
    are unaffected);
 2. `channels=0` removes only that key and leaves the rest of the first page intact;
 3. pages after the first never carried it;
-4. conversations.js adds `channels=0` only on a tick (`quiet`) and only after it holds a list.
+4. (page) it asks for the list without channels once it has them: tests/js/test_inbox_list.js.
 """
 
-from _paths import DASHBOARD
+import _paths  # noqa: F401
 
 import os
 import tempfile
@@ -24,7 +24,6 @@ import conversations  # noqa: E402
 from fastapi.testclient import TestClient  # noqa: E402
 
 FIRST_PAGE_KEYS = ('items', 'stats', 'facets', 'tags', 'who_counts')
-TICK_QUERY = "listUrl(rowCount, 0) + (quiet && _channels.length ? '&channels=0' : '')"
 failures = []
 
 
@@ -86,10 +85,6 @@ check(
 code, next_page = get_page(api, offset=2)
 check('3. pages after the first have no channel list', code == 200 and 'channels' not in next_page)
 
-check(
-    '4. once it has a list, the inbox tick requests the page without it',
-    TICK_QUERY in (DASHBOARD / 'conversations.js').read_text(encoding='utf-8'),
-)
 
 print()
 print('FAILED: ' + ', '.join(failures) if failures else 'all ok')

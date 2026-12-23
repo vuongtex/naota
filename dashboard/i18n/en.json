@@ -5828,6 +5828,8 @@
   "ib.i_yield": "You type, the AI steps back",
   "ib.i_yield_def": "As the channel is set",
   "ib.i_yield_0": "Doesn't step back",
+  "ib.kind_audio": "audio",
+  "ib.kind_file": "file",
   "ib.i_yield_n": "Step back {n} minutes",
   "ib.i_botwide": "These settings cover the whole bot {bot}.",
   "ib.i_open_bot": "Open the settings of the bot {bot}",

@@ -408,15 +408,7 @@ check(
     'profile link for Threads', profile.get('url') == 'https://www.threads.net/@lan.nguyen', profile
 )
 
-conversations_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-check(
-    'the add-channel form opens the Threads form from the Threads card, not the Messenger one',
-    "channel.id === 'threads') window.NaotaMessenger.openThreadsForm()" in conversations_js,
-)
-check(
-    'the add-channel form wants no webhook for a channel that has its own card',
-    'if (!channel.webhook || channel.the_ket_noi) return;' in conversations_js,
-)
+# The add-account box and the Threads form: tests/js/test_channel_accounts.js, test_inbox_wiring.js.
 
 print()
 if failed:

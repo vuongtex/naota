@@ -1,5 +1,5 @@
 // The message tools (chat-kit.js and the files after it) as the app uses them: load order, words, the
-// calls from app.js, teams.js and conversations.js, and records saved by earlier versions.
+// calls from app.js and teams.js (the Chatbot page: test_inbox_wiring.js), and records saved by earlier versions.
 //
 //     node tests/js/test_message_tools_wiring.js
 'use strict';
@@ -11,7 +11,6 @@ const D = path.join(__dirname, '../../dashboard');
 const read = (name) => fs.readFileSync(path.join(D, name), 'utf8');
 const app = read('app.js');
 const teams = read('teams.js');
-const inbox = read('conversations.js');
 const index = read('index.html');
 const VI = JSON.parse(read('i18n/vi.json'));
 const EN = JSON.parse(read('i18n/en.json'));
@@ -138,44 +137,6 @@ check('Team: gestures, hover and Enter are taken away on leaving', () => {
   const leave = between(teams, '\tfunction leave() {', '\n\t}\n');
   for (const part of ['state.ungesture();', 'state.unreact();', 'state.enterWatch.dispose();']) assert.ok(leave.includes(part), part);
   assert.match(teams, /msgEl\.classList\.contains\('is-sheet'\) \|\|\s*msgEl\.classList\.contains\('tm-msg-pending'\)/);
-});
-
-check('Chatbot page: what a pin says, by the kind of message', () => {
-  const media = {
-    phanTich: (pin) => ({ anh: pin.photo || '', file: pin.file ? { ten: pin.file } : null, chu: pin.text || '' }),
-    tomTat: (text) => text,
-  };
-  const words = new Function('window', `${between(inbox, 'function pinWords(pin) {', '\n\t}\n')} return pinWords;`)({ NaotaHtMedia: media, t: (k) => k });
-  assert.deepEqual(words({ photo: 'x.jpg', text: 'mẫu này' }), { kind: 'image', text: 'mẫu này' });
-  assert.deepEqual(words({ file: 'gia.pdf' }), { kind: 'file', text: 'gia.pdf' });
-  assert.deepEqual(words({ text: '', message_type: 'audio' }), { kind: 'voice', text: '' });
-  assert.deepEqual(words({ text: '', message_type: 'sticker' }), { kind: 'file', text: '' });
-  assert.deepEqual(words({ text: 'còn hàng', message_type: 'text' }), { kind: 'text', text: 'còn hàng' });
-});
-
-check('Chatbot page: the bar comes with the thread, the poll redraws it only on a change', () => {
-  assert.match(between(inbox, 'function pinBarSlot() {', '\n\t}\n'), /pinBar\.html\(pinState\(\)\)/);
-  const draw = between(inbox, 'function drawPins() {', '\n\t}\n');
-  assert.match(draw, /if \(!window\.NaotaPinBar\.update\(barEl, pinState\(\)\) \|\| !msgsEl\) return;/);
-  const wire = between(inbox, 'function wirePins(threadEl) {', '\n\t}\n');
-  assert.ok(wire.indexOf('drawPins();') < wire.indexOf('_pinsBound'));
-  for (const hook of ['data-pin-go', 'ghim-them', 'ghim-less', 'data-pin-menu', 'data-pin-act']) {
-    assert.ok(wire.includes(hook), hook);
-    assert.ok(read('pin-bar.js').includes(hook), hook);
-  }
-  assert.match(read('inbox-v5.css'), /animation: pb-flash 2s ease-out/);
-  assert.match(read('chat-nav.css'), /@keyframes pb-flash \{/);
-});
-
-check('Chatbot page: reactions and system lines cannot be held', () => {
-  const held = new Function(`${between(inbox, 'function heldMessage(node) {', '\n\t}\n')} return heldMessage;`)();
-  const line = (...names) => ({ classList: { contains: (name) => names.includes(name) } });
-  const on = (message) => held({ closest: () => message });
-  const plain = line('hthoai-tin');
-  assert.equal(on(plain), plain);
-  assert.equal(on(line('hthoai-tin', 'hthoai-camxuc')), null);
-  assert.equal(on(line('hthoai-tin', 'hethong')), null);
-  assert.equal(on(null), null);
 });
 
 check('touch screens: held messages are not selected by the phone, fields still are', () => {

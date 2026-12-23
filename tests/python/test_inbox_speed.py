@@ -173,17 +173,7 @@ check(
 )
 
 # 4. The inbox makes its requests in parallel.
-dashboard_js = (Path(ROOT) / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-render_inbox = dashboard_js[
-    dashboard_js.index('function renderInbox(') : dashboard_js.index('function filterState(')
-]
-waits_for_accounts = re.search(
-    r'\.then\(function \(\) \{\s*paintHead\(\);\s*load\(\);', render_inbox
-)
-check(
-    'the inbox asks for the list without waiting on the accounts first',
-    'load(false, accountsReady)' in render_inbox and waits_for_accounts is None,
-)
+# The page asks for the list without waiting on the accounts: tests/js/test_inbox_list.js.
 
 # The routes keep answering.
 from fastapi.testclient import TestClient  # noqa: E402

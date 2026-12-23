@@ -406,14 +406,7 @@ check(
     callers == ['server/conversation_actions.py', 'server/routes/conversations.py'],
     callers,
 )
-inbox_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-menu_delete = inbox_js.split('async function menuDelete(')[1].split('async function ')[0]
-check(
-    'the inbox asks before it deletes, and names Zalo in the question',
-    inbox_js.count("convId + '/delete'") == 1
-    and 0 < menu_delete.find('if (!confirm(') < menu_delete.find("'/delete'")
-    and "'ht.del_q_zalo'" in menu_delete,
-)
+# The page asks before it deletes: tests/js/test_inbox_menu.js.
 platform_answers['cli'] = 'ok'
 reply = act(telegram_dm, 'delete').json()
 check(

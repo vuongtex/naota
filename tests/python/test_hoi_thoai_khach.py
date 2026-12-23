@@ -416,9 +416,9 @@ expect(
     and "conversations: 'messages-square'" in console_js
     and 'renderConversations' in console_js,
 )
-page_script_at = index_html.find('/static/conversations.js')
+page_script_at = index_html.find('/static/inbox-page.js')
 expect(
-    'index.html nạp conversations.js TRƯỚC console.js',
+    'index.html nạp trang hộp thư TRƯỚC console.js',
     page_script_at > 0 and page_script_at < index_html.find('/static/console.js?v='),
 )
 import routes.conversations as rc  # noqa: E402

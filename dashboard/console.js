@@ -1054,7 +1054,7 @@
 		} else
 			node.innerHTML = placeholder(
 				'conversations',
-				window.t('cs.mod_not_ready', { ten: 'conversations.js' }),
+				window.t('cs.mod_not_ready', { ten: 'inbox-page.js' }),
 			);
 	}
 

@@ -197,7 +197,7 @@ check(
 // ---- 6. Số phiên bản trên đường dẫn (chống trình duyệt giữ bản cũ) ----
 function assetVersion(fileName) {
   const escaped = fileName.replace(/\./g, '\\.').replace('-', '\\-');
-  const found = indexHtml.match(new RegExp(escaped + '\\?v=(\\d+)')) || [];
+  const found = indexHtml.match(new RegExp('/' + escaped + '\\?v=(\\d+)')) || [];
   return Number(found[1] || 0);
 }
 const BUMPS = [

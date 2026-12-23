@@ -217,27 +217,6 @@ check(
     turn['meta'],
 )
 
-# 5. The dashboard side.
-dashboard_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-drop_start = dashboard_js.find('async function dropDraft(conv)')
-drop_body = (
-    dashboard_js[drop_start : dashboard_js.find('\n\t}\n', drop_start)] if drop_start >= 0 else ''
-)
-check(
-    'dropDraft reads the order off the draft before throwing it away',
-    'conv.draft' in drop_body
-    and 'instruction' in drop_body
-    and drop_body.find('instruction') < drop_body.find("action: 'discard'"),
-    drop_body,
-)
-check(
-    'dropDraft refills the composer with the order only when it is empty',
-    'replyBox()' in drop_body
-    and '!input.value.trim()' in drop_body
-    and 'input.value = instruction' in drop_body,
-    drop_body,
-)
-
 check('this file has no em dash', chr(0x2014) not in open(__file__, encoding='utf-8').read())
 
 if failures:

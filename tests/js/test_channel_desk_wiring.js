@@ -12,7 +12,7 @@ const dash = (name) => fs.readFileSync(path.join(ROOT, 'dashboard', name), 'utf8
 const VI = JSON.parse(dash('i18n/vi.json'));
 const EN = JSON.parse(dash('i18n/en.json'));
 const HTML = dash('index.html');
-const PAGE = dash('conversations.js');
+const PAGE = dash('inbox-page.js');
 const DESK = dash('channel-desk.js');
 const HOST = dash('channel-desk-host.js');
 
@@ -136,7 +136,7 @@ function world(over = {}) {
     const hit = w.chats.filter((c) => c.channel_account_id === u.searchParams.get('account_ids') && c.title.includes(u.searchParams.get('q') || ''));
     return { ok: true, items: structuredClone(hit), total: hit.length, who_counts: {}, facets: {} };
   }
-  // The helper set of the Chatbot page, as conversations.js hands it to its tabs.
+  // The helper set of the Chatbot page, as inbox-page.js hands it to its tabs.
   w.page = {
     api: async (url, init) => {
       w.calls.push({ url, init });
@@ -199,24 +199,17 @@ it('the Chatbot page loads the desk, its host and both stylesheets before itself
   const group = /"hoithoai": \[([^\]]*)\]/.exec(HTML)[1];
   const at = (name) => group.indexOf('/static/' + name + '?v=');
   for (const name of ['channel-desk.css', 'channel-desk-host.css', 'channel-desk.js', 'channel-desk-host.js']) assert(at(name) >= 0, name);
-  assert(at('channel-desk.js') < at('channel-desk-host.js') && at('channel-desk-host.js') < at('conversations.js'));
+  assert(at('channel-desk.js') < at('channel-desk-host.js') && at('channel-desk-host.js') < at('inbox-page.js'));
   assert(at('inbox-v5.css') < at('channel-desk.css') && at('channel-desk.css') < at('channel-desk-host.css'));
   assert(!HTML.includes('inbox-channels') && !PAGE.includes('NaotaInboxChannels'));
   assert(!fs.existsSync(path.join(ROOT, 'dashboard', 'inbox-channels.js')));
 });
 it('the page opens the desk on the Channels tab, tells it about each account load, closes it on leaving, and asks it for the tab number', () => {
-  assert.match(PAGE, /if \(_tab === 'kenh'\) return openChannelDesk\(pane\);/);
-  assert.match(PAGE, /window\.NaotaChannelDeskHost\.open\(pane, subPageContext\(\)\)/);
-  assert.match(PAGE, /if \(_tab === 'kenh' && window\.NaotaChannelDeskHost\) window\.NaotaChannelDeskHost\.sync\(\);/);
-  assert.match(PAGE, /window\.NaotaChannelDeskHost\.count\(_accounts\)/);
-  // Leaving the tab and leaving the whole page both let go of the desk.
-  assert.equal(PAGE.split('window.NaotaChannelDeskHost.close()').length - 1, 2);
-  const tabDrawn = PAGE.slice(PAGE.indexOf('function drawTab()'), PAGE.indexOf('function heartbeat()'));
-  assert(tabDrawn.indexOf('NaotaChannelDeskHost.close()') < tabDrawn.indexOf("pane.innerHTML = ''"));
+  // Opening, syncing and closing are run for real in test_inbox_list.js; here: what the desk asks for is given.
+  const given = PAGE.slice(PAGE.indexOf('G.tools = {'), PAGE.indexOf('G.brainName ='));
   for (const helper of ['api', 'fd', 'ic', 'brain', 'toast', 'brainName', 'logo', 'channel', 'channelName', 'avatar', 'accounts',
     'youByAcc', 'allBrains', 'setAllBrains', 'reloadAccounts', 'accountCard', 'addAccount', 'openBot', 'openChat']) {
-    const given = PAGE.slice(PAGE.indexOf('function subPageContext()'), PAGE.indexOf('async function loadWhoCounts()'));
-    assert(new RegExp('\\b' + helper + ':').test(given), 'the page no longer gives ' + helper);
+    assert(new RegExp('\\b' + helper + '(:|\\()').test(given), 'the page no longer gives ' + helper);
     assert(HOST.includes('page.' + helper + '('), 'the host no longer uses ' + helper);
   }
 });
@@ -225,7 +218,7 @@ it('every word the desk and its host show is in both dictionaries; neither file 
   assert(used.size > 60);
   for (const key of used) for (const words of [VI, EN]) assert(key in words || key + '.other' in words, key);
   assert.deepEqual(Object.keys(VI).filter((k) => k.startsWith('chd.')), Object.keys(EN).filter((k) => k.startsWith('chd.')));
-  assert(VI['ib.kn_jobs'] && EN['ib.kn_jobs'] && PAGE.includes("'ib.kn_jobs'"));
+  assert(VI['ib.kn_jobs'] && EN['ib.kn_jobs'] && PAGE.includes('"ib.kn_jobs"'));
   // The file this replaces kept nothing in the browser either: there is no stored data to carry over.
   assert(!/localStorage|sessionStorage|indexedDB|document\.cookie/.test(DESK + HOST));
   assert(!/[\u2013\u2014]/.test(HOST + dash('channel-desk-host.css')));
@@ -569,7 +562,7 @@ it('account card in the details box: names and sentences wrap, and the shared lo
   assert.match(part, /\.hthoai-tk-phu span \{ display: inline;/);
   assert.match(part, /pointer: coarse[\s\S]*min-height: 44px/);
   // The classes named above are the ones the page really draws.
-  const card = PAGE.slice(PAGE.indexOf('function accountCard(account)'));
+  const card = dash('channel_accounts.js');
   for (const cls of new Set([...part.matchAll(/\.(hthoai-[a-z0-9-]+|bot-trthai|s-btn-ghost)/g)].map((m) => m[1]))) assert(card.includes(cls), cls);
 });
 

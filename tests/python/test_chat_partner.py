@@ -349,18 +349,7 @@ check(
     'the route exists',
     "@app.post('/conversations/{conv_id}/partner')" in source('server', 'inbox_agent_chat.py'),
 )
-panel_js = source('dashboard', 'inbox-agent-chat.js')
-check(
-    'panel: a Change button and a search list outside the redrawn head',
-    'trolyc-swap' in panel_js
-    and '<div class="trolyc-chon" hidden></div>' in panel_js
-    and "'/partner'" in panel_js
-    and 'picker.filterItems(others, query)' in panel_js,
-)
-check(
-    'panel: the no-match line names what was typed',
-    "tr('cb2.ag_none_q', { q: trimmed })" in panel_js,
-)
+# The panel itself: tests/js/test_inbox_agent.js.
 PANEL_KEYS = (
     'ib.ag_sub_picked',
     'ib.ag_swap',

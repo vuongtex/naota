@@ -301,13 +301,7 @@ body = search(q='nước mắm')
 expect('tìm chữ không đụng tới Zalo', body['phone_lookup'] is None and cli_calls == [])
 
 # 6. The page.
-page_js = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
-expect(
-    'ô tìm có dòng báo kết quả hỏi Zalo',
-    'class="hthoai-sdt"' in page_js and 'function drawPhoneHint(' in page_js,
-)
-expect('kết quả cũ không đè kết quả mới khi gõ tiếp', 'if (outdated()) return;' in page_js)
-expect('luật nhận số của giao diện khớp server', '84[35789]\\d{8}|0[35789]\\d{8}' in page_js)
+# Dòng báo dưới ô tìm và luật nhận số của trang: tests/js/test_inbox_list.js.
 import json  # noqa: E402
 
 HINT_KEYS = ('sdt_dang_tim', 'sdt_chua_chat', 'sdt_bi_loc', 'sdt_khong_co', 'sdt_loi', 'sdt_nguoi')

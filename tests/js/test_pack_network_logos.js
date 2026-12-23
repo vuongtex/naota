@@ -3,7 +3,7 @@
 
        node tests/js/test_pack_network_logos.js
 
-   icons.js and inbox-v5.js run whole inside a small VM sandbox, the same approach as
+   icons.js runs whole inside a small VM sandbox, the same approach as
    test_chat_network.js. The fake pack channel "market" declares Shopee with a logo,
    TikTok Shop with only a name, and also tries to overwrite a network that icons.js
    already draws on its own.
@@ -34,13 +34,10 @@ for (const builtin of [String, Object, Array, Number, JSON, RegExp, Math]) {
 }
 vm.createContext(sandbox);
 vm.runInContext(readRepoFile('dashboard/icons.js'), sandbox);
-// inbox-v5.js adds TikTok, LinkedIn, X and YouTube to the registry.
-vm.runInContext(readRepoFile('dashboard/inbox-v5.js'), sandbox);
 const icons = fakeWindow.Icons;
 sandbox.Icons = icons;
 
-// In Naota, inbox-v5.js does not draw TikTok (that arrived with the per-chat network
-// field), so the "no repaint" guard is exercised on Zalo, which icons.js draws itself.
+// TikTok is not drawn by default (that arrived with the per-chat network field), so the "no repaint" guard is exercised on Zalo, which icons.js draws itself.
 const zaloLogoBefore = icons.kenh('zalo');
 const zaloNameBefore = icons.kenhNhan('zalo');
 

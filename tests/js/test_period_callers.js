@@ -47,7 +47,6 @@ function browser(modules, saved = {}) {
   modules.forEach((name) => new Function('window', 'module', read(name))(win, undefined));
   return { win, store };
 }
-const FILTERS = ['conversations-filters.js', 'period-picker.js', 'inbox-v5.js'];
 const BROKEN = [
   { preset: 'd999' },
   { from: '2026-10-01' },
@@ -60,7 +59,7 @@ const BROKEN = [
   await test('[contract] both pages load the picker, its CSS, before the files that use it', () => {
     const groups = JSON.parse(/id="naota-lazy"[^>]*>([\s\S]*?)<\/script>/.exec(read('index.html'))[1]);
     for (const [group, users] of [
-      ['hoithoai', ['inbox-v5.js', 'shop-stats.js', 'conversations.js']],
+      ['hoithoai', ['inbox-filters.js', 'shop-stats.js', 'inbox-wiring.js']],
       ['nhiemvu', ['tasks-stats.js', 'tasks.js']],
     ]) {
       const names = groups[group].map((url) => url.replace('/static/', '').split('?')[0]);
@@ -71,59 +70,7 @@ const BROKEN = [
     // One address in both groups, so the browser fetches and runs the file once.
     const urls = Object.values(groups).flat().filter((url) => url.includes('period-picker.js'));
     assert.strictEqual(new Set(urls).size, 1);
-    assert.ok(coNap('period-picker.js') && viTri('period-picker.js') < viTri('conversations.js'));
-  });
-
-  await test('[contract] a saved inbox filter keeps every quick period the picker offers', () => {
-    const { win } = browser(FILTERS);
-    for (const { code, value } of win.NaotaPeriod.presets()) {
-      const kept = browser(['conversations-filters.js'], { 'naota.inbox.filters': { when: value } });
-      assert.deepStrictEqual(kept.win.NaotaConvFilters.load().when, value, code);
-    }
-  });
-
-  await test('inbox filter: the days asked for match the period, none for "any time"', () => {
-    const { win } = browser(FILTERS);
-    const { from, to } = win.NaotaPeriod.dates({ preset: 'd30' });
-    const query = win.NaotaConvFilters.query;
-    assert.ok(query({ when: { preset: 'd30' } }).includes(`&from=${from}&to=${to}`));
-    assert.ok(!query({ when: null }).includes('from='));
-    assert.ok(
-      query({ when: { from: '2026-10-09', to: '2026-10-01' } }).includes(
-        '&from=2026-10-01&to=2026-10-09',
-      ),
-    );
-  });
-
-  await test('inbox filter: an unreadable saved period means any time, with no chip', () => {
-    for (const when of BROKEN) {
-      const { win } = browser(FILTERS);
-      win.localStorage.setItem('naota.inbox.filters', JSON.stringify({ when }));
-      const state = win.NaotaConvFilters.load();
-      assert.strictEqual(state.when, null, JSON.stringify(when));
-      assert.deepStrictEqual(win.NaotaInboxV5.activeChips(state), []);
-    }
-  });
-
-  await test('Filter menu: any time first, then the eight periods, the one in use ticked', () => {
-    const { win } = browser(FILTERS);
-    const html = win.NaotaInboxV5.filterMenuHtml({ when: { preset: 'week' } }, 'time', [], {}, []);
-    const rows = html.match(/<input[^>]*name="ib-time"[^>]*>/g);
-    const codes = rows.map((row) => /data-v="([^"]*)"/.exec(row)[1]);
-    assert.deepStrictEqual(codes, [''].concat(win.NaotaPeriod.presets().map((entry) => entry.code)));
-    assert.deepStrictEqual(
-      rows.filter((row) => / checked/.test(row)).map((row) => /data-v="([^"]*)"/.exec(row)[1]),
-      ['week'],
-    );
-    assert.ok(html.includes(VI['nperiod.all']) && html.includes(VI['nperiod.preset.last_month']));
-  });
-
-  await test('Filter menu: days picked by hand are written on the calendar button and the chip', () => {
-    const { win } = browser(FILTERS);
-    const state = { when: { from: '2026-10-01', to: '2026-10-09' } };
-    const html = win.NaotaInboxV5.filterMenuHtml(state, 'time', [], {}, []);
-    assert.ok(html.includes('01/10/2026 - 09/10/2026'));
-    assert.ok(win.NaotaInboxV5.activeChips(state)[0].text.includes('01/10/2026 - 09/10/2026'));
+    assert.ok(coNap('period-picker.js') && viTri('period-picker.js') < viTri('inbox-wiring.js'));
   });
 
   await test('Tasks stats: an unreadable saved period is the last 7 days, and still loads', () => {

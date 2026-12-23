@@ -14,9 +14,9 @@ const listed = /const BOXES = "([^"]+)"/.exec(unit)[1].split(',').map((one) => o
 const BOXES = [
   ['main chat', '#chatInput', 'index.html', /<textarea id="chatInput"/],
   ['Team chat', '.doi-o', 'teams.js', /<textarea class="doi-o"/],
-  ['customer reply', '.hthu-cin textarea', 'conversations.js', /<div class="hthu-cin">' \+\s*'<textarea /],
-  ['draft written by the AI', '.hthu-nhap-chu', 'inbox-v5.js', /<textarea class="hthu-nhap-chu"/],
-  ['asking the assistant in the inbox', '.hthu-cin textarea', 'inbox-agent-chat.js', /<div class="hthu-cin">[\s\S]{0,400}<textarea/],
+  ['customer reply', '.hthu-cin textarea', 'inbox-reply.js', /<div class="hthu-cin"><textarea /],
+  ['draft written by the AI', '.hthu-nhap-chu', 'inbox-ai.js', /<textarea class="hthu-nhap-chu"/],
+  ['asking the assistant in the inbox', '.hthu-cin textarea', 'inbox_agent_view.js', /<div class="hthu-cin">[\s\S]{0,400}<textarea/],
   ['answer to a background job', '.cviec-tua-o5', 'chat-viec.js', /<textarea class="cviec-tua-o5"/],
   ['chatbot trial', '#cbTryText', 'chatbots-try.js', /<textarea id="cbTryText"/],
 ];
@@ -42,6 +42,6 @@ check('loaded once, before app.js, and the former module is gone', () => {
   const page = read('index.html');
   assert.ok(napTruoc('numbered_lines.js', ['app.js']));
   assert.equal(page.split('/static/numbered_lines.js').length, 2);
-  assert.ok(!/chat-list\.js/.test(page + read('inbox-agent-chat.js')));
+  assert.ok(!/chat-list\.js/.test(page + read('inbox_agent_chat.js')));
 });
 process.exit(failed ? 1 : 0);

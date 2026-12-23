@@ -159,14 +159,9 @@ check(
 
 # ---- room for the draft while the phone keyboard is up.
 css = (ROOT / 'dashboard/inbox-v5.css').read_text(encoding='utf-8')
-js_chat = (ROOT / 'dashboard/inbox-agent-chat.js').read_text(encoding='utf-8')
 check(
     'chips, composer and footer step aside while a draft is edited with the keyboard up',
     'body.kb-open .hthoai-tin2.ag-on:has(.trolyc-sua:focus) .trolyc-compose' in css,
-)
-check(
-    "the draft's buttons are scrolled into view",
-    "addEventListener('focusin'" in js_chat and '.trolyc-sendc, .ag-copy' in js_chat,
 )
 
 # ---- the memory receipt lists this turn's memories only.

@@ -63,24 +63,6 @@ check(
   /var rule = window\.NaotaEnterKey;/.test(cdSrc) && /rule\.isSend\(event\)/.test(cdSrc),
 );
 
-// ───────────── customer inbox ─────────────
-const conv = read('dashboard/conversations.js');
-check(
-  'inbox: a document Enter listener is set up when the mic starts',
-  /function watchDictEnter\(\)/.test(conv) &&
-    /watchDictEnter\(\);\n\s*paintMic\(\);\n\s*session\.start\(\);/.test(conv),
-);
-check(
-  'inbox: it accepts the page, the reply box and the mic, then calls sendReply',
-  /tagName === 'BODY' \|\|\s*tagName === 'HTML' \|\|\s*target === replyBox\(\)/.test(conv) &&
-    /contains\('hthu-mic'\)/.test(conv) &&
-    /evt\.preventDefault\(\);\s*evt\.stopPropagation\(\);\n\s*sendReply\(_conv\);/.test(conv),
-);
-check(
-  'inbox: sendReply while recording still waits for the last words',
-  /if \(dictOn\(conv\)\) \{\s*_dictSend = true;/.test(conv),
-);
-
 // ───────────── Team chat ─────────────
 const teams = read('dashboard/teams.js');
 check(

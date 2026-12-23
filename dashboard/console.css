@@ -3010,7 +3010,7 @@ body.aa-crop-open { overflow: hidden; }
 @media (max-width:1060px) { .kgian-khung-dong { display: flex; flex: none; align-self: flex-end; } }
 .agent-avatar[data-state="listening"] .anhdd-eyes { transform: scaleY(1.2); }
 
-/* ===== Conversations: Conversations page (customer inbox of Chatbot V2), conversations.js =====
+/* ===== Conversations: Conversations page (customer inbox of Chatbot V2), inbox-*.js =====
 
    Two columns on wide screens (list | message history), one column on phones (tapping a
    conversation opens its history, with a back button). Main text is 16px on small screens, per the
@@ -5100,7 +5100,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
   .kgian-phai select, .doi-ben select { font-size: 16px; }
 }
 
-/* Pictures and files that customers send in the bot inbox (ht-media.js). Pictures show directly and
+/* Pictures and files that customers send in the bot inbox (inbox-media.js). Pictures show directly and
    open full size in a new tab on click. When a Zalo picture link expires it is replaced by a line
    that says so, and the original link can still be opened. */
 .hthoai-anh { display: block; max-width: min(320px, 100%); text-decoration: none; }

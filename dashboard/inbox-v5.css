@@ -314,7 +314,7 @@
   .hthoai-nho.hthu-v5 .hthoai-muc { display: flex; border-left-width: 3px; }
   .hthoai-nho.hthu-v5 .ht-item-ava-dot { display: block; }
 }
-/* ================= Tab "Bàn với Agent" (inbox-agent-chat.js) =================
+/* ================= Tab "Bàn với Agent" (inbox_agent_chat.js) =================
    Theo bản mẫu đã duyệt: tab nằm chỗ tiêu đề bảng cũ, nút gọi nhanh ở đầu khung chat, bảng rộng hơn một chút ở tab này,
    câu trả lời của agent kèm thẻ trả lời và thẻ luật, câu hỏi nhanh nằm trên ô soạn giống ô trả lời khách. */
 .hthu-troly-nut { flex: none; display: inline-flex; align-items: center; justify-content: center; }
@@ -455,7 +455,7 @@
 .ag-qc:disabled { opacity: 0.5; cursor: default; }
 .trolyc-compose { flex: none; padding: 8px 14px 6px; }
 .trolyc-compose .hthu-cbox { box-shadow: none; }
-/* Ô gõ tự cao theo chữ bằng CSS nếu trình duyệt hỗ trợ; trình duyệt khác thì growTyping trong inbox-agent-chat.js đo. */
+/* Ô gõ tự cao theo chữ bằng CSS nếu trình duyệt hỗ trợ; trình duyệt khác thì growTyping trong inbox_agent_chat.js đo. */
 @supports (field-sizing: content) { .trolyc-compose .hthu-cin textarea { field-sizing: content; } }
 /* Bản thân ô gõ là ô trả lời khách (.hthu-v5 .hthu-cin): cùng micro, cùng nút Gửi, cùng hai hàng trên điện thoại. */
 /* Lúc agent đang trả lời, nút Gửi biến thành nút dừng màu đỏ phập phồng như khung chat chính. */
@@ -539,7 +539,7 @@
     padding-top: 6px; padding-bottom: 6px; }
   /* Gõ vào ô của agent khi bàn phím đang bật: trước đây bảng giữ mọi hàng nên ô gõ bị đẩy xuống dưới bàn phím,
      con trỏ nằm ở phần bị cắt, iOS trượt cả trang đi tìm nó (bấm nút xong lại trúng chỗ bên cạnh).
-     Khi ô gõ đang được chọn (.is-typing, inbox-agent-chat.js) chỉ giữ tên agent, các tin và ô gõ;
+     Khi ô gõ đang được chọn (.is-typing, inbox_agent_chat.js) chỉ giữ tên agent, các tin và ô gõ;
      phần còn lại trở lại khi bàn phím hạ. */
   body.kb-open .trolyc-o2.is-typing .trolyc-compose { padding-bottom: 8px; }
   /* Mọi ô trả lời của trang (của agent và của khách) chỉ cao vài dòng trên bàn phím và tự cuộn bên trong,

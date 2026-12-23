@@ -38,7 +38,8 @@ GROUP_TURN = {
     'user_id': 'alice',
     'user_name': 'Alice',
 }
-INBOX_SCRIPT = (ROOT / 'dashboard' / 'conversations.js').read_text(encoding='utf-8')
+# Drawing them and asking again while one is on its way: tests/js/test_inbox_thread.js.
+INBOX_SCRIPT = (ROOT / 'dashboard' / 'inbox-messages.js').read_text(encoding='utf-8')
 
 
 def stored_message(message_id):
@@ -167,7 +168,7 @@ def reason_codes_are_translated():
             key = 'ht.zalo_why.' + code
             check(
                 f"{lang}: reason '{code}' is worded and wired into the inbox",
-                bool(catalog.get(key)) and key in INBOX_SCRIPT,
+                bool(catalog.get(key)) and f'"{code}"' in INBOX_SCRIPT,
             )
         check(f'{lang}: no wording for a reply that went out', 'ht.zalo_accepted' not in catalog)
     check('an accepted reply gets no mark in the inbox', 'ht.zalo_accepted' not in INBOX_SCRIPT)
@@ -254,17 +255,6 @@ check(
     not conversations.set_zalo_delivery(telegram_event['message_id'], 'accepted'),
 )
 
-check(
-    'the inbox draws receipts',
-    'zalo_delivery' in INBOX_SCRIPT and 'RECEIPT_KEYS[zaloDelivery.state]' in INBOX_SCRIPT,
-)
-check(
-    'polling refreshes metadata for messages already on screen', 'messages?limit=30' in INBOX_SCRIPT
-)
-check(
-    'the extra request continues only while a reply in the refreshed window is pending',
-    '_msgs.slice(-30).some(' in INBOX_SCRIPT,
-)
 
 if failed_labels:
     sys.exit(1)

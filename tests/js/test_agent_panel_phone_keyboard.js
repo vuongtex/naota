@@ -12,7 +12,6 @@ const path = require('path');
 
 const dashboardDir = path.join(__dirname, '..', '..', 'dashboard');
 const readDashboard = (fileName) => fs.readFileSync(path.join(dashboardDir, fileName), 'utf8');
-const agentChatJs = readDashboard('inbox-agent-chat.js');
 const inboxCss = readDashboard('inbox-v5.css');
 
 let failureCount = 0;
@@ -69,42 +68,6 @@ check(
 check(
   'that limit outranks the 200px rule of the compact sheet',
   /\.hthu-v5 \.hthu-cin textarea \{[^}]*max-height: 200px/.test(readDashboard('inbox-compact.css')),
-);
-
-// The is-typing flag and the scroll-follow logic both live inside wireComposer(), the composer
-// and message-list wiring that runs up to the call section after it.
-const wireSource = agentChatJs.slice(
-  agentChatJs.indexOf('\tfunction wireComposer(box, c, area) {'),
-  agentChatJs.indexOf(
-    '// ---------------------------------------------------------------- calling the agent',
-  ),
-);
-check(
-  'focusing the box puts .is-typing on the pane',
-  /area\.addEventListener\('focus', function \(\) \{\s*clearTimeout\(box\._typingOff\);\s*box\.classList\.add\('is-typing'\);\s*\}\);/.test(
-    wireSource,
-  ),
-);
-check(
-  'flag is dropped a little after blur, so Send does not jump under the finger',
-  /area\.addEventListener\('blur'[\s\S]{0,160}setTimeout\(function \(\) \{\s*box\.classList\.remove\('is-typing'\);\s*\}, 300\)/.test(
-    wireSource,
-  ),
-);
-
-// The message list keeps following the newest message.
-check(
-  'list records whether it was scrolled to the bottom',
-  /list\._atEnd = list\.scrollHeight - list\.scrollTop - list\.clientHeight < 80;/.test(wireSource),
-);
-check(
-  'a shrinking list stays at the bottom unless a reply card is open for editing',
-  /new ResizeObserver\(function \(\) \{[\s\S]{0,200}if \(!list\._atEnd \|\| \(isCardEditor\(active\) && list\.contains\(active\)\)\) return;\s*list\.scrollTop = list\.scrollHeight;/.test(
-    wireSource,
-  ) &&
-    /return !!\(node && node\.classList && node\.classList\.contains\('trolyc-sua'\)\);/.test(
-      agentChatJs,
-    ),
 );
 
 if (failureCount) {
