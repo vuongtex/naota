@@ -168,7 +168,7 @@ from chat_runtime import ChatRuntime  # noqa: E402
 # or OpenAI Realtime, the second ear, private partner chats' unread state, messages sent mid-turn (Codex takes them
 # mid-way), engines kept warm between turns (agy, Claude Code), ChatGPT Live and the mic button's call picker.
 import ui_bridge   # noqa: E402
-import agent_notify, steer_inbox, warm_pool, agy_warm   # noqa: F401,E401,E402  (read as main.<name>)
+import steer_inbox, warm_pool, agy_warm   # noqa: F401,E401,E402  (read as main.<name>)
 import claude_warm  # noqa: F401,E402  (read as main.<name>)
 
 app = FastAPI(title="NAOTA")
@@ -5021,9 +5021,6 @@ _TEAM_API = team_api.register(app, team_host.team_api_deps(team_api.TeamApiDeps)
 # ---- A team in one file, reactions in private chats, an assistant's Jobs tab (routes/team_share.py) ----
 import routes.team_share as team_share_routes  # noqa: E402
 
-# Unread counts and mute for private partner chats (server/agent_notify.py).
-_AGENT_NOTIFY = team_share_routes.partner_notices()
-
 team_share_routes.register(app, team_share_routes.TeamShareDeps(
     get_store=lambda: get_store(),
     team_api=lambda: _TEAM_API,
@@ -5054,7 +5051,6 @@ team_share_routes.register(app, team_share_routes.TeamShareDeps(
     core_say=lambda *a, **k: _core_say(*a, **k),
     dm_reaction_author=lambda *a, **k: _dm_reaction_author(*a, **k),
     agent_persona=lambda *a, **k: _agent_persona(*a, **k),
-    agent_notify=lambda: _AGENT_NOTIFY,
     share_bundle=lambda: share_bundle,
     team_bundle=lambda: team_bundle,
     reaction_values=lambda: reaction_values,

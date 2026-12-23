@@ -4,7 +4,7 @@
 - `/sessions/{session_id}/messages/{message_id}/reaction`: the owner's emoji on a private-chat
   reply, handed to the feedback projector, plus the startup tick that finishes reactions left
   pending.
-- `/jobs/marks` and the `/agents/...` routes: unread counts and mute of partner chats, and the
+- `/jobs/marks` and the `/agents/...` routes: unread counts and mute (agent_mute.py), and the
   Jobs tab of an assistant (work gathered by durable key from teams, private chats and Auto),
   with the Assign button.
 - The persona and model a Kanban job takes when it is given to an assistant (main.py plugs these
@@ -26,7 +26,7 @@ from fastapi import APIRouter, File, Form, Query, Request, UploadFile
 from fastapi.responses import JSONResponse, Response
 
 import agent_jobs
-import agent_notify
+import agent_mute
 import aux_engine
 import config as cfgmod
 import inbox
@@ -42,12 +42,6 @@ import workflow_chat_glue
 from team_host import failure_logged, report_failure, resonance_db_present
 
 router = APIRouter()
-
-
-def partner_notices():
-    """The unread counts and mute of private partner chats (agent_notify.py), kept in the state
-    folder as it is when they are read; main.py keeps the one it makes as `_AGENT_NOTIFY`."""
-    return agent_notify.AgentNotify(lambda: cfgmod.STATE_DIR)
 
 
 def open_job_marks():
@@ -89,7 +83,6 @@ class TeamShareDeps(NamedTuple):
     core_say: Callable[..., Any]
     dm_reaction_author: Callable[..., tuple]
     agent_persona: Callable[..., str]
-    agent_notify: Callable[[], Any]
     share_bundle: Callable[[], Any]
     team_bundle: Callable[[], Any]
     reaction_values: Callable[[], Any]
@@ -601,75 +594,41 @@ def _schedules(root: str) -> dict:
     return {'reminders': _deps().reminders_feature().live_views(root), 'loops': views}
 
 
-@router.get('/agents/unread')
-async def agents_unread(brain: str = 'brain', skip: str = ''):
+def _unread_by_assistant(brain, skip):
+    """What the chat store knows, for the list agent_mute.py answers: every assistant that has
+    talked in this brain, and the unread chats of each workflow."""
     deps = _deps()
-    root = deps.brain_key(brain)
-
-    def count():
-        chats = deps.get_store()
-        keys = deps.brain_keys(brain)
-        partners = [channel.split(':', 1)[1] for channel in chats.moc_cap_nhat_theo_kenh(keys, 'agent:')]
-        mutes = deps.agent_notify().records(root, partners)
-        latest = chats.agent_activity(keys, dict.fromkeys(partners, 0), count=False)
-        dots = deps.partner_unread(brain, deps.unread_skip(skip))
-        rows = {}
-        for slug in partners:
-            mine = dots['agents'].get(slug) or {}
-            rows[slug] = {'n': int(mine.get('n') or 0), 'chats': int(mine.get('chats') or 0),
-                          'last_at': latest.get(slug, {}).get('last_at', 0),
-                          'muted_until': mutes[slug]['muted_until']}
-        return {'ok': True, 'agents': rows, 'workflows': dots['workflows']}
-
-    return await asyncio.to_thread(count)
+    chats, spellings = deps.get_store(), deps.brain_keys(brain)
+    unread = deps.partner_unread(brain, deps.unread_skip(skip))
+    talked = [name.partition(':')[2] for name in chats.moc_cap_nhat_theo_kenh(spellings, 'agent:')]
+    newest = chats.agent_activity(spellings, {slug: 0 for slug in talked}, count=False)
+    agents = {
+        slug: {'n': 0, 'chats': 0, **unread['agents'].get(slug, {}), 'last_at': newest[slug]['last_at']}
+        for slug in talked
+    }
+    return {'agents': agents, 'workflows': unread['workflows']}
 
 
-def _usable_slug(slug) -> bool:
-    return bool(slug) and '|' not in slug
+async def _tell_tabs(packet):
+    await _deps().chat_runtime().publish(packet)
 
 
-async def _tell_tabs_read(slug, brain):
-    try:
-        await _deps().chat_runtime().publish({'type': 'agent_read', 'slug': slug,
-                                              'brain': _deps().brain_key(brain)})
-    except Exception as exc:
-        print(f'[agents] agent_read WebSocket: {type(exc).__name__}: {exc}', file=sys.stderr)
-
-
-@router.post('/agents/opened')
-async def agents_opened(brain: str = Form('brain'), slug: str = Form(...)):
-    partner = str(slug or '').strip()
-    if not _usable_slug(partner):
-        return {'ok': False, 'error': 'slug'}
-    read_at = await asyncio.to_thread(_deps().agent_notify().mark_read, _deps().brain_key(brain), partner)
-    await _tell_tabs_read(partner, brain)
-    return {'ok': True, 'read_at': read_at}
-
-
-@router.post('/agents/mute')
-async def agents_mute(brain: str = Form('brain'), slug: str = Form(...), choice: str = Form(...)):
-    partner = str(slug or '').strip()
-    if not _usable_slug(partner):
-        return {'ok': False, 'error': 'slug'}
-    try:
-        until = agent_notify.mute_until(choice, localefmt.now())
-    except ValueError as bad:
-        return {'ok': False, 'error': str(bad)}
-    await asyncio.to_thread(_deps().agent_notify().set_mute, _deps().brain_key(brain), partner, until)
-    await _tell_tabs_read(partner, brain)
-    return {'ok': True, 'muted_until': until}
+# The one writer of agent_notify.json. The addresses join this router one by one, so they stay
+# ahead of `/agents/{slug}` and the route table keeps one entry for each.
+assistant_mutes = agent_mute.AgentMutes(
+    Path(cfgmod.STATE_DIR) / 'agent_notify.json',
+    brain_key=lambda brain: _deps().brain_key(brain),
+    zone=localefmt.tz,
+)
+router.routes.extend(
+    agent_mute.make_router(assistant_mutes, _unread_by_assistant, _tell_tabs, localefmt.chu).routes
+)
 
 
 def partner_muted(session_row) -> bool:
-    """A report bound for a muted partner's chat is filed as read and not pushed."""
-    try:
-        row = session_row or {}
-        channel = str(row.get('channel') or '')
-        if channel.startswith('agent:'):
-            return _deps().agent_notify().muted(_deps().brain_key(row.get('brain') or 'brain'), channel.split(':', 1)[1])
-    except Exception:
-        pass
-    return False
+    """Whether a report for this chat goes in quietly: its assistant is muted. Any thread may ask."""
+    chat = session_row or {}
+    return assistant_mutes.is_muted(chat.get('channel'), chat.get('brain'))
 
 
 def _no_assistant():
@@ -898,7 +857,7 @@ _ABOUT = {
         'assistant\'s and a team\'s). Body: {brain, ids, state: "archived" | "deleted" | '
         '""}.'
     ),
-    'agents_unread': (
+    'unread': (
         'For each partner of this brain that has a chat: {n, chats, last_at, '
         'muted_until}, i.e. the unread replies on\n'
         'its row, how many of its chats show a red dot, its newest message time (the '
@@ -908,16 +867,16 @@ _ABOUT = {
         '\n'
         "Counts come from each chat's own read mark, the one behind the history "
         "column's dots (_partner_unread); the\n"
-        'older per-partner mark (agent_notify.py) cleared everything as soon as any one '
+        'older per-partner mark (`read_at`) cleared everything as soon as any one '
         'chat was opened. `skip`: chats\n'
         'running or open on screen.'
     ),
-    'agents_opened': (
+    'opened': (
         "Still called by dashboards when a partner's chat opens. It no longer drives "
         "the unread count (each chat's own\n"
-        'read mark does, see agents_unread); other open tabs just read again.'
+        'read mark does, see `/agents/unread`); other open tabs just read again.'
     ),
-    'agents_mute': (
+    'mute': (
         "Mute one partner's notifications for 1h, 4h, until 8am (the next 08:00 in the "
         "owner's time zone), forever,\n"
         'or turn the mute off.'
