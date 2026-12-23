@@ -70,7 +70,7 @@ def _ledger_claims(registry: Path, root: Path, kind: str, slug: str, path: Path)
         item = None if entry is None else entry.get('items', {}).get(f'{kind}s/{slug}')
         claimed = item is not None
         expected = path.parent if kind == 'skill' else path
-        # `duong` is absolute in ledgers of 1.175 and before, relative to the brain root after.
+        # `duong` is a full path; a record written between two releases may hold one relative to the brain.
         placed = root / str(item.get('duong') or '') if isinstance(item, dict) else None
         if claimed and (placed is None or placed.resolve() != expected):
             raise SourceError('ownership_unavailable')

@@ -43,7 +43,13 @@ def _plain(name: Any) -> bool:
 
 
 def _is_link(path: Path) -> bool:
-    return os.path.islink(path) or getattr(os.path, "isjunction", lambda _p: False)(path)
+    if os.path.islink(path):
+        return True
+    try:  # a Windows junction; os.path.isjunction only exists from Python 3.12
+        tag = getattr(os.lstat(path), "st_reparse_tag", 0)
+    except OSError:
+        return False
+    return bool(tag) and tag == getattr(stat, "IO_REPARSE_TAG_MOUNT_POINT", None)
 
 
 def _inside(path: Path, root: Path) -> bool:
@@ -71,7 +77,8 @@ def _raise(error: OSError) -> None:
 def _files(folder: Path) -> list[Path]:
     """Every file below folder, in the order the stored hashes were built with."""
     found = []
-    for here, _dirs, names in os.walk(folder, onerror=_raise):
+    for here, dirs, names in os.walk(folder, onerror=_raise):
+        dirs[:] = [d for d in dirs if not _is_link(Path(here, d))]  # os.walk follows junctions before 3.12
         found += [p for p in (Path(here, n) for n in names) if p.is_file()]
 
     def order(path: Path) -> tuple[str, ...]:
@@ -158,13 +165,38 @@ def _present(path: Path) -> bool:
     return os.path.lexists(path)
 
 
-def _relative(path: Path, brain: Path) -> str:
-    return path.relative_to(brain).as_posix()
+def _full(path: str | Path) -> str:
+    """The full path in this system's spelling: what the ledger and the screens get."""
+    return os.path.abspath(path)
+
+
+def _linked_homes(brain: Path) -> list[Path]:
+    """Kind folders the owner replaced by a link to another place: part of the brain too."""
+    homes = [brain / k for k in KINDS] + [brain / "Naota" / k for k in KINDS[:2]]
+    return [h for h in homes if _is_link(h) and (h.parent == brain or _inside(h.parent, brain))]
+
+
+def _within(path: Path, brain: Path) -> bool:
+    """Really inside the brain, or inside a linked kind folder with no further link on the way."""
+    return _inside(path, brain) or any(
+        h in path.parents and _inside(path, h) for h in _linked_homes(brain))
+
+
+def _staging(brain: Path, path: Path) -> Path:
+    """Scratch folder on the same volume as path, so the final rename stays one step."""
+    return next((h for h in _linked_homes(brain) if h in path.parents), brain) / STAGING
+
+
+def _tidy(brain: Path) -> None:
+    for folder in (brain, *_linked_homes(brain)):
+        _discard(folder / STAGING)
 
 
 # ---------- the ledger ----------
 
-def _clean_items(raw: Any) -> dict[str, dict]:
+def _clean_items(raw: Any, root: str) -> dict[str, dict]:
+    """Valid records only, each with the full path of its item (older ledgers
+    stored it relative to the brain root, or not at all)."""
     items = {}
     for key, rec in raw.items() if isinstance(raw, dict) else ():
         kind, _, name = str(key).partition("/")
@@ -173,7 +205,8 @@ def _clean_items(raw: Any) -> dict[str, dict]:
         where = rec["duong"].replace("\\", "/") if isinstance(rec.get("duong"), str) else ""
         slug = rec.get("slug") or re.sub(r"\.md$", "", where.rsplit("/", 1)[-1]) or name
         if _plain(slug):
-            items[key] = {**rec, "duong": where, "loai": kind, "slug": slug}
+            full = os.path.join(root, where) if where else _places(Path(root), kind, slug)[0]
+            items[key] = {**rec, "duong": _full(full), "loai": kind, "slug": slug}
     return items
 
 
@@ -198,8 +231,8 @@ class _Ledger:
             self._merge(flat, raw.get("items"))
 
     def _merge(self, root: str, raw_items: Any) -> None:
-        items = _clean_items(raw_items)
-        if root and items:
+        items = _clean_items(raw_items, root) if root else {}
+        if items:
             known = self.brains.setdefault(self.root_of(root) or root, {})
             for key, rec in items.items():
                 known.setdefault(key, rec)
@@ -267,10 +300,12 @@ class PackContent:
                 continue
             for entry in sorted((pack / kind).iterdir(), key=lambda p: p.name):
                 if kind == "skills":
-                    name = entry.name if (entry / "SKILL.md").is_file() else ""
+                    # Exact spelling, also on file systems that ignore case.
+                    exact = (entry / "SKILL.md").is_file() and "SKILL.md" in os.listdir(entry)
+                    name = entry.name if exact else ""
                 else:
-                    name = entry.stem if entry.suffix == ".md" and entry.is_file() else ""
-                if _plain(name):
+                    name = entry.stem if entry.suffix.lower() == ".md" and entry.is_file() else ""
+                if _plain(name) and name not in out[kind]:
                     out[kind].append(name)
         return out
 
@@ -319,7 +354,7 @@ class PackContent:
                     if path is not None:
                         out["xoa" if state == CLEAN else "giu"].append({
                             "khoa": key, "slug": rec["slug"], "loai": rec["loai"],
-                            "duong": _relative(path, brain), "brain": root})
+                            "duong": _full(path), "brain": root})
             out["brain"] = next(iter(out["brains"]), "")
         except Exception:
             pass
@@ -388,7 +423,7 @@ class PackContent:
                                                 f"Could not install {job.key}: {err}"))
         for key in [k for k in items if k.partition("/")[2] not in carried[k.partition("/")[0]]]:
             del items[key]  # the pack stopped shipping it: the file is the owner's now
-        _discard(brain / STAGING)
+        _tidy(brain)
         if not items:
             del ledger.brains[root]
         return out
@@ -398,6 +433,7 @@ class PackContent:
         if rec:
             path, state = self._locate(job.brain, rec, job.others)
             if state == EDITED:
+                rec["duong"] = _full(path)  # the owner may have switched the skill on or off
                 job.out["bo_qua"].append({"khoa": job.key, "vi_sao": self._say(
                     "Bạn đã sửa mục này nên bản của bạn được giữ nguyên.",
                     "You edited this item, so your version was left as it is.")})
@@ -407,7 +443,7 @@ class PackContent:
                 return
             if state == MISSING:
                 folder = _home(job.brain, job.kind)
-                if job.kind == "skills" and f"/{OFF}/" in f"/{rec['duong']}":
+                if job.kind == "skills" and Path(rec["duong"]).parent.name == OFF:
                     folder /= OFF
                 self._place(job, rec["slug"], folder / job.file_name(rec["slug"]), "them")
                 return
@@ -432,15 +468,15 @@ class PackContent:
                               for r in job.others)
                   and self._print(job.kind, taken) == self._source_print(job, slug)):
                 self._record(job, slug, taken)
-                job.out["cap_nhat"].append({"khoa": job.key, "duong": _relative(taken, job.brain)})
+                job.out["cap_nhat"].append({"khoa": job.key, "duong": _full(taken)})
                 return
 
     def _place(self, job: "_Job", slug: str, target: Path, outcome: str,
                replacing: dict | None = None) -> None:
-        if not _inside(target, job.brain):
+        if not _within(target, job.brain):
             raise OSError(self._say("thư mục này nằm ngoài bộ não", "this folder is outside the brain"))
         keep = self._model_of(target) if replacing and job.kind == "agents" else {}
-        staged = job.brain / STAGING / uuid.uuid4().hex
+        staged = _staging(job.brain, target) / uuid.uuid4().hex
         self._stage(job, slug, staged, keep)
         if replacing:
             # If power fails after the swap, this mark proves the new content is still ours.
@@ -461,7 +497,7 @@ class PackContent:
                     f"Đã cài {job.key} nhưng chưa gán được mô hình: {err}",
                     f"Installed {job.key}, but no model could be assigned: {err}"))
         self._record(job, slug, target)
-        entry = {"khoa": job.key, "duong": _relative(target, job.brain)}
+        entry = {"khoa": job.key, "duong": _full(target)}
         if outcome == "doi_ten":
             entry |= {"slug": slug, "goc": job.name, "loai": job.kind}
         job.out[outcome].append(entry)
@@ -470,7 +506,7 @@ class PackContent:
         digest = self._hash(job.kind, path)
         if digest is None:
             raise OSError(self._say("không đọc lại được bản vừa chép", "the new copy cannot be read back"))
-        job.items[job.key] = {"duong": _relative(path, job.brain), "hash": digest,
+        job.items[job.key] = {"duong": _full(path), "hash": digest,
                               "loai": job.kind, "slug": slug}
         job.ledger.save()
 
@@ -553,12 +589,12 @@ class PackContent:
                 del items[key]
             except Exception as err:
                 errors.append(self._say(f"Không xoá được {key}: {err}", f"Could not delete {key}: {err}"))
-        _discard(brain / STAGING)
+        _tidy(brain)
 
     @staticmethod
     def _delete(brain: Path, path: Path) -> None:
         """Move out in one step, then delete, so a locked file cannot leave half an item."""
-        bin_dir = brain / STAGING
+        bin_dir = _staging(brain, path)
         bin_dir.mkdir(exist_ok=True)
         os.rename(path, bin_dir / uuid.uuid4().hex)
 
@@ -630,7 +666,7 @@ class PackContent:
 
     @staticmethod
     def _touchable(path: Path, brain: Path) -> bool:
-        return not _is_link(path) and _inside(path, brain)
+        return not _is_link(path) and _within(path, brain)
 
     def _matches(self, brain: Path, rec: dict, path: Path) -> bool:
         if not self._touchable(path, brain):
@@ -686,6 +722,11 @@ class _Job:
         self.siblings, self.others, self.out = siblings, others, out
         self.key = f"{kind}/{name}"
         self.source = pack / kind / self.file_name(name)
+        if kind != "skills" and not self.source.is_file():
+            # The pack may spell the extension .MD or .Md; the brain copy is always .md.
+            twins = sorted(p for p in (pack / kind).iterdir()
+                           if p.stem == name and p.suffix.lower() == ".md" and p.is_file())
+            self.source = twins[0] if twins else self.source
 
     def file_name(self, slug: str) -> str:
         return slug if self.kind == "skills" else f"{slug}.md"

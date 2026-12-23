@@ -5,8 +5,8 @@
 Those releases look an item up by the full path kept in `duong`, in the per-brain part of the
 record and in the flat `brain` / `items` pair alike. A record holding paths relative to the brain
 made them report the pack as gone: the Store offered Install again, a second install left `-2`
-copies behind and an uninstall left the files. The wiring (server/pack_content_glue.py) therefore
-keeps full paths in the file.
+copies behind and an uninstall left the files. The unit (server/pack_content.py) therefore writes
+full paths itself, in both places; nothing rewrites the record afterwards.
 
 Two parts:
 

@@ -169,7 +169,7 @@ class Installing(Base):
     def test_5_1a_new(self):
         out = self.install()
         self.assertEqual(self.keys(out["them"]), self.ALL)
-        self.assertEqual(out["them"][2], {"khoa": "skills/tinh-gia", "duong": "skills/tinh-gia"})
+        self.assertEqual(out["them"][2], {"khoa": "skills/tinh-gia", "duong": str(self.skill)})
         self.assertEqual(out["loi"], [])
         self.assertEqual(self.get(self.skill / "phu/gia.txt"), "v1")
 
@@ -253,7 +253,7 @@ class Installing(Base):
         self.put(self.brain / "agents/ban-hang-2.md", "cũng của chủ")
         self.put(self.brain / "skills/.disabled/tinh-gia/SKILL.md", "của chủ, đang tắt")
         out = self.install()
-        self.assertEqual(out["doi_ten"][0], {"khoa": "agents/ban-hang", "duong": "agents/ban-hang-3.md",
+        self.assertEqual(out["doi_ten"][0], {"khoa": "agents/ban-hang", "duong": str(self.brain / "agents" / "ban-hang-3.md"),
                                              "slug": "ban-hang-3", "goc": "ban-hang", "loai": "agents"})
         self.assertEqual(self.get(self.agent_file), mine)
         self.assertEqual(self.get(self.brain / "agents/ban-hang-3.md"), agent("ban-hang-3", "v1").replace(
@@ -337,12 +337,132 @@ class Installing(Base):
         self.assertEqual(len(out["loi"]), 1)
         self.assertEqual(self.keys(out["them"]), self.ALL[1:])
 
-    def test_5_1j_folder_linked_outside_is_not_written(self):
+    def test_5_1j_link_below_a_kind_folder_is_not_written(self):
         outside = self.tmp / "ngoai"
         outside.mkdir()
+        (self.brain / "skills").mkdir()
+        link_dir(self.brain / "skills/.disabled", outside)
+        self.install()
+        (self.brain / "skills/tinh-gia").rename(outside / "tinh-gia")  # switched off, through a link
+        self.ship("v2")
+        self.assertEqual(self.keys(self.install()["bo_qua"]), ["skills/tinh-gia"])
+        self.assertEqual(self.get(outside / "tinh-gia/phu/gia.txt"), "v1")
+
+
+class GivenBack(Base):
+    """Section 5.5: what customers already had."""
+
+    def assert_full(self, where, expected):
+        self.assertTrue(os.path.isabs(where), where)
+        self.assertEqual(where, os.path.normpath(where))  # this system's own spelling
+        self.assertEqual(where, str(expected))
+        self.assertTrue(os.path.exists(where), where)
+
+    def test_5_5_K1_full_paths_in_both_ledger_places(self):
+        self.install()
+        self.install(self.other)
+        book = self.ledger()
+        places = [(self.brain, book["items"])] + [
+            (root, book["brains"][str(root)]["items"]) for root in (self.brain, self.other)]
+        for root, items in places:
+            self.assertEqual(list(items), self.ALL)
+            self.assert_full(items["agents/ban-hang"]["duong"], root / "agents" / "ban-hang.md")
+            self.assert_full(items["workflows/chot-don"]["duong"], root / "workflows" / "chot-don.md")
+            self.assert_full(items["skills/tinh-gia"]["duong"], root / "skills" / "tinh-gia")
+
+    def test_5_5_K1_every_save_rewrites_short_paths(self):
+        # Left by the first delivery: relative paths. The edited agent is never placed
+        # again, so only the save itself can give it a full path.
+        self.install()
+        self.put(self.agent_file, "chủ sửa")
+        book = self.ledger()
+        for part in (book, book["brains"][str(self.brain)]):
+            for key, rec in part["items"].items():
+                rec["duong"] = Path(rec["duong"]).relative_to(self.brain).as_posix()
+        self.put(self.ledger_file(), json.dumps(book))
+        self.assertEqual(self.api.status(PACK, self.brain)["con"], 3)  # short paths still read
+        self.assertEqual(self.keys(self.install()["bo_qua"]), ["agents/ban-hang"])
+        book = self.ledger()
+        for items in (book["items"], book["brains"][str(self.brain)]["items"]):
+            self.assert_full(items["agents/ban-hang"]["duong"], self.agent_file)
+            self.assert_full(items["skills/tinh-gia"]["duong"], self.skill)
+
+    def test_5_5_K1_disabled_skill_path_follows_the_folder(self):
+        self.install()
+        off = self.brain / "skills" / ".disabled" / "tinh-gia"
+        off.parent.mkdir()
+        self.skill.rename(off)
+        self.ship("v2")
+        self.assertEqual(self.install()["cap_nhat"][2]["duong"], str(off))
+        self.assert_full(self.ledger()["items"]["skills/tinh-gia"]["duong"], off)
+
+    def test_5_5_K2_linked_skills_folder(self):
+        outside, far = self.tmp / "o-khac" / "skills", self.tmp / "rieng"
+        outside.mkdir(parents=True)
+        self.put(far / "giu.txt", "của chủ")
         link_dir(self.brain / "skills", outside)
-        self.assertEqual(len(self.install()["loi"]), 1)
+        out = self.install()
+        self.assertEqual((out["loi"], self.keys(out["them"])), ([], self.ALL))
+        self.assertEqual(self.get(outside / "tinh-gia/phu/gia.txt"), "v1")  # at the link's target
+        self.assertEqual(self.ledger()["items"]["skills/tinh-gia"]["duong"], str(self.skill))
+        self.ship("v2")
+        self.assertIn("skills/tinh-gia", self.keys(self.install()["cap_nhat"]))
+        self.assertEqual(self.get(outside / "tinh-gia/phu/gia.txt"), "v2")
+        self.assertEqual([p.name for p in outside.iterdir()], ["tinh-gia"])  # no scratch folder left
+        link_dir(outside / "tinh-gia" / "tro-ra", far)  # a link INSIDE the item
+        self.assertEqual(self.api.status(PACK, self.brain)["con"], 3)
+        out = self.api.remove(PACK)
+        self.assertEqual((set(out["da_xoa"]), out["giu_lai"], out["loi"]), (set(self.ALL), [], []))
         self.assertEqual(list(outside.iterdir()), [])
+        self.assertTrue(pack_content._is_link(self.brain / "skills"))  # the owner's link stays
+        self.assertEqual(self.get(far / "giu.txt"), "của chủ")  # not followed while deleting
+
+    def test_5_5_K2_linked_agents_new_and_old_place(self):
+        for old in (False, True):
+            with self.subTest(old=old):
+                brain, outside = self.tmp / f"nao-{old}", self.tmp / f"chung-{old}"
+                (brain / "Naota").mkdir(parents=True)
+                self.put(outside / "cu.md", agent("cu"))
+                home = brain / "Naota" / "agents" if old else brain / "agents"
+                link_dir(home, outside)
+                self.assertEqual(self.install(brain)["loi"], [])
+                self.assertEqual(self.ledger()["brains"][str(brain)]["items"]["agents/ban-hang"]["duong"],
+                                 str(home / "ban-hang.md"))
+                self.ship("v2" if old else "v1b")
+                self.assertIn("agents/ban-hang", self.keys(self.install(brain)["cap_nhat"]))
+                self.put(outside / "ban-hang.md", "chủ sửa")  # edited: kept through the link too
+                self.assertEqual(self.api.remove(PACK)["giu_lai"], ["agents/ban-hang"])
+                self.assertEqual(sorted(p.name for p in outside.iterdir()), ["ban-hang.md", "cu.md"])
+
+    def test_5_5_K2_item_that_is_a_link_is_left_alone(self):
+        outside, far = self.tmp / "o-khac", self.tmp / "rieng"
+        outside.mkdir()
+        link_dir(self.brain / "skills", outside)
+        self.install()
+        shutil.copytree(outside / "tinh-gia", far)
+        shutil.rmtree(outside / "tinh-gia")
+        link_dir(outside / "tinh-gia", far)  # same text, but the item itself now points away
+        self.ship("v2")
+        self.assertEqual(self.keys(self.install()["bo_qua"]), ["skills/tinh-gia"])
+        self.assertEqual(self.api.remove(PACK)["giu_lai"], ["skills/tinh-gia"])
+        self.assertEqual(self.get(far / "phu/gia.txt"), "v1")
+
+    def test_5_5_K3_extension_in_any_case(self):
+        self.put(self.pack / "agents/tu-van.MD", agent("tu-van"))
+        self.put(self.pack / "workflows/giao-hang.Md", agent("giao-hang"))
+        self.put(self.pack / "skills/sai-ten/skill.MD", agent("sai-ten"))
+        self.put(self.pack / "skills/sai-ten/Skill.md", agent("sai-ten"))
+        carried = self.api.carried(self.pack)
+        self.assertEqual(carried, {"agents": ["ban-hang", "tu-van"], "workflows": ["chot-don", "giao-hang"],
+                                   "skills": ["tinh-gia"]})  # SKILL.md must be spelt exactly
+        out = self.install()
+        self.assertEqual((out["loi"], len(out["them"])), ([], 5))
+        self.assertIn("tu-van.md", os.listdir(self.brain / "agents"))  # the name is the part before it
+        self.assertIn("giao-hang.md", os.listdir(self.brain / "workflows"))
+        self.assertFalse((self.brain / "skills/sai-ten").exists())
+        self.put(self.pack / "agents/tu-van.MD", agent("tu-van", "v2"))
+        self.assertIn("agents/tu-van", self.keys(self.install()["cap_nhat"]))
+        self.assertIn("v2", self.get(self.brain / "agents/tu-van.md"))
 
 
 class ManyBrains(Base):
@@ -482,7 +602,7 @@ class Removing(Base):
         plan = self.api.preview_removal(PACK)
         self.assertEqual((plan["brain"], plan["brains"]), (str(self.brain), [str(self.brain), str(self.other)]))
         self.assertEqual(plan["giu"], [{"khoa": "agents/ban-hang", "slug": "ban-hang", "loai": "agents",
-                                        "duong": "agents/ban-hang.md", "brain": str(self.brain)}])
+                                        "duong": str(self.agent_file), "brain": str(self.brain)}])
         self.assertEqual(len(plan["xoa"]), 4)
         self.assertTrue(self.skill.exists())
         out = self.api.remove(PACK)

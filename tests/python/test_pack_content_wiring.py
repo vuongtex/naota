@@ -714,6 +714,83 @@ use_state('callers-state')
 model_picker_is_wired(behaviour, sample)
 installer_and_routes(behaviour, sample)
 
+
+# ---------------------------------------------------------------- 4. given back after the review
+
+
+def link_folder(link: Path, target: Path) -> bool:
+    """A folder shortcut the way an owner makes one: junction on Windows, symlink elsewhere."""
+    try:
+        if os.name == 'nt':
+            import subprocess
+
+            made = subprocess.run(['cmd', '/c', 'mklink', '/J', str(link), str(target)], capture_output=True)
+            return made.returncode == 0
+        os.symlink(target, link, target_is_directory=True)
+        return True
+    except OSError:
+        return False
+
+
+def what_customers_already_had(base: Path):
+    """Full paths on screen and in the record, a kind folder kept elsewhere, an upper-case .MD."""
+    pack = base / 'pack-back'
+    files = {
+        pack / 'agents' / 'thu-ky.MD': '---\ntype: agent\nname: Thư ký\n---\nGhi chép.\n',
+        pack / 'workflows' / 'bao-cao.Md': '---\nname: Báo cáo\nstatus: active\n---\nBước 1.\n',
+        pack / 'skills' / 'chot-don' / 'SKILL.md': '---\nname: chot-don\ndescription: Chốt đơn\n---\nHỏi rồi chốt.\n',
+    }
+    for path, content in files.items():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding='utf-8')
+    carried = glue.carried(pack)
+    check(
+        'an assistant and a workflow spelled .MD / .Md are carried',
+        carried == {'agents': ['thu-ky'], 'workflows': ['bao-cao'], 'skills': ['chot-don']},
+        carried,
+    )
+    brain = base / 'brain-back'
+    (brain / 'agents').mkdir(parents=True)
+    far = base / 'other-drive' / 'skills'
+    far.mkdir(parents=True)
+    linked = link_folder(brain / 'skills', far)
+    if not linked:
+        print('skip the linked skills folder: this machine cannot make a folder link')
+        (brain / 'skills').mkdir()
+    report = glue.content().install('acme.back', pack, str(brain))
+    check('installing reports no problem', not report['loi'] and not report['bo_qua'], report)
+    placed = {row['khoa']: row['duong'] for row in report['them']}
+    check(
+        'the install report names each item by its full path inside the brain',
+        placed
+        == {
+            'agents/thu-ky': str(brain / 'agents' / 'thu-ky.md'),
+            'workflows/bao-cao': str(brain / 'workflows' / 'bao-cao.md'),
+            'skills/chot-don': str(brain / 'skills' / 'chot-don'),
+        },
+        placed,
+    )
+    check('the brain copies end in .md', (brain / 'agents' / 'thu-ky.md').is_file() and (brain / 'workflows' / 'bao-cao.md').is_file())
+    if linked:
+        check('the skill went through the link to the other place', (far / 'chot-don' / 'SKILL.md').is_file())
+    body = json.loads(glue.ledger_file('acme.back').read_text(encoding='utf-8'))
+    per_brain = body['brains'][body['brain']]['items']
+    check(
+        'the record keeps the same full paths in the per-brain part and in the flat pair',
+        {key: row['duong'] for key, row in per_brain.items()} == placed and body['items'] == per_brain,
+        body,
+    )
+    check('all three items count as present', glue.seen_from('acme.back', str(brain))['present'] == 3)
+    gone = glue.content().remove('acme.back')
+    left = [p for p in (brain / 'agents' / 'thu-ky.md', brain / 'workflows' / 'bao-cao.md', far / 'chot-don') if p.exists()]
+    check('uninstalling removes all three, also behind the link', len(gone['da_xoa']) == 3 and not gone['loi'] and not left, (gone, left))
+    if linked:
+        check('the owner\'s link and its folder are still there', (brain / 'skills').exists() and far.is_dir())
+
+
+use_state('given-back-state')
+what_customers_already_had(behaviour)
+
 print()
 if failures:
     print(f'FAIL - test_pack_content_wiring: {len(failures)}: ' + '; '.join(failures))
