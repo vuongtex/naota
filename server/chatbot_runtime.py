@@ -3560,7 +3560,7 @@ def _take_markers(
 
 
 async def _pick_images(
-    bot_id: str, cfg: BotRecord, reply: str, chat_id: str, found: dict, asked: str
+    bot_id: str, cfg: BotRecord, reply: str, chat_id: str, found: dict, asked: str, scope=None
 ) -> tuple:
     """(reply, images) where images are the `![...](path)` files the Agent embedded that this chat may get."""
     try:
@@ -3570,6 +3570,7 @@ async def _pick_images(
             chat_id,
             bot_images.links_in((found or {}).get('khoi') or ''),
             asked,
+            scope,
         )
         if bot_images.has_web_image(reply):
             return await asyncio.to_thread(
@@ -3823,7 +3824,9 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             keep_turn_sends(cfg, meta, turn_sends)
             return _quiet(khach_nhan_them=True)
         if not failure and reply and bot_images.channel_sends_files(channel):
-            reply, images = await _pick_images(bot_id, cfg, reply, chat_id, found, text)
+            reply, images = await _pick_images(
+                bot_id, cfg, reply, chat_id, found, text, scope
+            )
             if images:
                 out = _set_text(out, reply)
                 out['files'] = images  # the only files a bot chat ever receives
