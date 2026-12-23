@@ -419,6 +419,28 @@ async function test(name, run) {
     assert.strictEqual(gone.toasts.length, 0);
   });
 
+  await test('[must] a slow answer for the earlier choice leaves the newer numbers and the picked account alone', async () => {
+    const slow = held();
+    let calls = 0;
+    const page = await chatbotPage({ answer: (where) => {
+      if (!where.startsWith('/conversations/insights')) return where.startsWith('/privacy') ? PRIVACY : MORNING;
+      calls += 1;
+      if (calls === 1) return BUSY;
+      return calls === 2 ? slow.promise : insights({ ai: 222 }, {}, { account: 'telegram:77' });
+    } });
+    await page.press('#sst-period');
+    page.opened.onApply({ preset: 'd30' }); // every account, asked second, answered last
+    await settle();
+    await page.choose('#sst-pick', 'telegram:77');
+    has(page.text('.sst-hero'), '222');
+    slow.open(insights({ ai: 111 }, {}, { account: '' }));
+    await settle();
+    has(page.text('.sst-hero'), '222');
+    lacks(page.text('.sst-hero'), '111');
+    assert.strictEqual(page.store['naota.stats.account'], 'telegram:77');
+    assert.strictEqual(page.$('#sst-pick').value, 'telegram:77');
+  });
+
   await test('everything the owner had on this tab is drawn from a real-shaped answer', async () => {
     const zaloWhy = 'Bot Zalo của bạn chưa bật (trang Kênh)';
     const page = await chatbotPage({ answer: (where) => {

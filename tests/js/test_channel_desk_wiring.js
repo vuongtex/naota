@@ -372,6 +372,24 @@ it('an answer that arrives after a newer request is dropped', async () => {
   assert.deepEqual(s.rows().map((r) => /Nhóm sỉ/.test(r)), [true]);
 });
 
+it('a page of chats that fails after a newer list has arrived neither wipes that list nor reports an error', async () => {
+  const many = Array.from({ length: 45 }, (x, i) => chatRow(100 + i, 'zalo_personal:a81f', i === 44 ? 'Nhóm sỉ' : 'Khách ' + i));
+  const w = world({ chats: many });
+  await w.open();
+  await w.press('account:a81f');
+  w.slow = 'offset=20'; // the second page is on its way
+  await w.press('next');
+  assert.equal(w.hold.length, 1, 'the second page is still waiting');
+  await w.set('chat-search', 'sỉ'); // the owner searches instead: asked later, answered first
+  await w.timers();
+  assert.deepEqual(w.rows().map((r) => /Nhóm sỉ/.test(r)), [true]);
+  w.fail = { 'offset=20': 'rớt mạng' };
+  await w.release(); // the older request now fails
+  assert.deepEqual(w.rows().map((r) => /Nhóm sỉ/.test(r)), [true]);
+  assert(!w.screen().includes('rớt mạng') && !w.screen().includes(VI['chd.noChats']));
+  assert.equal(w.toasts.filter((x) => /rớt mạng/.test(x.text)).length, 0);
+});
+
 /* ---------- The account card and the other tabs ---------- */
 it('a button on the account card does its job once and then the popup goes; the record tick leaves it open', async () => {
   const done = [];
