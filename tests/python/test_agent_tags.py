@@ -492,7 +492,7 @@ def export_and_import_bundles():
         '10 gói cũ chuyển đúng một lần (lưu hai lần không nhân đôi)',
         read_agent(target, 'goi-cu')[0]['tags'] == ['Bán hàng'],
     )
-    index_text = main._render_naota_index(main._gather_capabilities(str(BRAIN_A)))
+    index_text = main.naota_index_feature.render(main._gather_capabilities(str(BRAIN_A)))
     check('chỉ mục ghi tag trên dòng agent', 'tags: Marketing, Viết nội dung' in index_text)
 
 

@@ -14,7 +14,7 @@ What is pinned here:
 - the three registry helpers and the two projection layers are deleted (the only caller of all
   five was GET /automations);
 - the capability map no longer has an 'automations' key, and both _gather_capabilities and
-  _render_naota_index still run (a helper deleted while a call to it survives would raise
+  naota_index_feature.render still run (a helper deleted while a call to it survives would raise
   NameError inside rebuild_naota_index on every scheduler tick);
 - the real endpoints the Tasks page depends on are still alive;
 - /automations/sync is deleted: it wrote into the very registry that was removed, and it was
@@ -81,12 +81,12 @@ capabilities = main._gather_capabilities('brain')
 check("caps: no 'automations' key", 'automations' not in capabilities)
 check('caps: _gather_capabilities still runs (no NameError)', isinstance(capabilities, dict))
 check(
-    'caps: _render_naota_index still runs',
-    isinstance(main._render_naota_index(capabilities), str),
+    'caps: naota_index_feature.render still runs',
+    isinstance(main.naota_index_feature.render(capabilities), str),
 )
 check(
     "caps: the index has no 'Lịch (automations)' section",
-    'Lịch (automations)' not in main._render_naota_index(capabilities),
+    'Lịch (automations)' not in main.naota_index_feature.render(capabilities),
 )
 
 # 4. The real sources must survive. If the removal took one of these with it the Tasks page

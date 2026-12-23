@@ -116,7 +116,7 @@ check(
     'cat_theo_ngan_sach' not in hub_router and 'xep_theo_uu_tien' not in hub_router,
 )
 
-prompt_router = between('main.py', 'def _skill_router_block', '@app.get("/naota/index")')
+prompt_router = between('main.py', 'def _skill_router_block', '\ndef ')
 check('main: router drawn by main_prompt_rendering', 'render_skill_router' in prompt_router)
 check('main: router budget comes from skill_router', 'SKILL_LIST_CHAR_BUDGET' in prompt_router)
 check(

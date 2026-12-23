@@ -155,7 +155,7 @@ expect(
     all('group' in flow for flow in capabilities['workflows']),
 )
 
-index_md = main._render_naota_index(capabilities)
+index_md = main.naota_index_feature.render(capabilities)
 # Agents with several tags are not split under headings (an agent with two tags would show
 # twice); the tags go on the agent's own line instead.
 agents_section = index_md.split('## Agents', 1)[1].split('\n## Skills', 1)[0]
@@ -186,7 +186,7 @@ single_group = {
 }
 expect(
     'index: chỉ một nhóm thì không chèn tiêu đề nhóm thừa',
-    '### Chung' not in main._render_naota_index(single_group),
+    '### Chung' not in main.naota_index_feature.render(single_group),
 )
 
 # ---- 3b. Saving WITHOUT `group` keeps the group already there ----

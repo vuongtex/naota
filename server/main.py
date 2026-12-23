@@ -2634,7 +2634,7 @@ def _bao_luot_xong_ngan(conv_sid: str, final_text: str) -> bool:
 # reminders (one-off work, GET /reminders). No hand-kept registry, no merged endpoint. The old
 # Schedule tab went with its five /automations* routes, which nothing ever ran. And
 # Naota/index.md (the operations index), GET /lint and GET /naota/index live in
-# server/capabilities_index.py. Gathering a brain's capabilities and the system prompt lines
+# server/brain_index_wiring.py. Gathering a brain's capabilities and the system prompt lines
 # built from it stay here, because improvement_trial_dashboard proves these functions are the
 # code on disk of main.py.
 def _gather_capabilities(brain: str, skills=None) -> dict:
@@ -2710,29 +2710,26 @@ def _gather_capabilities(brain: str, skills=None) -> dict:
     return caps
 
 
-import capabilities_index  # noqa: E402
+import brain_index_wiring  # noqa: E402
 
-capabilities_index.register(app, capabilities_index.CapabilityDeps(
+naota_index_feature = brain_index_wiring.connect(
+    app,
+    gather=lambda brain: _gather_capabilities(brain),
     brain_root=lambda brain: _brain_root(brain),
+    brains_dir=lambda: BRAINS_DIR,
     agents_dir=lambda brain: _agents_dir(brain),
     workflows_dir=lambda brain: _workflows_dir(brain),
-    default_group=NHOM_MAC_DINH,
     loop_feature=lambda: loop_feature,
-    brains_dir=lambda: BRAINS_DIR,
-    atomic_write_text=lambda path, text: _atomic_write_text(path, text),
+    write_text=lambda path, text: _atomic_write_text(path, text),
     claude_engine=lambda *a, **k: claude_engine(*a, **k),
     empty_mcp_file=lambda: _empty_mcp_file(),
     system_prompt=lambda: SYSTEM_PROMPT,
-    readonly_tools=READONLY_TOOLS,
-    gather_capabilities=lambda *a, **k: _gather_capabilities(*a, **k),
-))
-from capabilities_index import OPS_INDEX_WATCH as _OPS_INDEX_WATCH  # noqa: E402,F401
-from capabilities_index import _naota_index_path  # noqa: E402,F401
-from capabilities_index import _ops_index_brains  # noqa: E402,F401
-from capabilities_index import _ops_index_signature  # noqa: E402,F401
-from capabilities_index import _render_naota_index  # noqa: E402,F401
-from capabilities_index import lint, naota_index, rebuild_naota_index  # noqa: E402,F401
-from capabilities_index import ops_index_sweep as _ops_index_sweep  # noqa: E402,F401
+    read_tools=READONLY_TOOLS,
+    default_group=NHOM_MAC_DINH,
+)
+# plugin_authoring and the Office page look the first name up here; the scheduler round runs the second.
+rebuild_naota_index = naota_index_feature.rebuild
+_ops_index_sweep = naota_index_feature.sweep
 
 
 def _dong_lan_chay_gan_nhat(brain) -> str:
@@ -3020,7 +3017,7 @@ async def _scheduler_round() -> None:
         await _scheduler_step(label, step)
     _spawn_background_ticks()
     # The operations index is redone in a worker thread, only for brains whose agents, skills,
-    # workflows, loops or plugins changed on disk (a stat-only signature, see ops_index_watch), a
+    # workflows, loops or plugins changed on disk (file names, times and sizes only, see brain_index), a
     # few per tick.
     for label, step in (("ngan sach tick", scheduler_glue.budget_tick), ("backup tick", _tick_backup),
                         ("naota index tick", lambda: asyncio.to_thread(_ops_index_sweep)),

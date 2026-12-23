@@ -51,7 +51,7 @@ const MAIN_PARTS = [
   'improvement_loops.py',
   'scheduler_glue.py',
   'chat_background.py',
-  'capabilities_index.py',
+  'brain_index_wiring.py',
   'routes/media_plugins.py',
   'routes/app_update.py',
   'routes/voice.py',

@@ -724,7 +724,7 @@ _SIGS = kept.Keyed(lambda key: _signature_now(key[0], key[1]), name='plugins sig
 
 def shared_signature() -> tuple:
     """Fingerprint of the sources every brain shares (bundled, packs, global plugins, plugins.json).
-    Only stat calls; ops_index_watch takes it once per sweep instead of once per brain."""
+    Only stat calls; brain_index takes it once per sweep instead of once per brain."""
     return _signature(None, scope_vault=False)
 
 
