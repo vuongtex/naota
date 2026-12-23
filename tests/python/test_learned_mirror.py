@@ -188,6 +188,7 @@ teach_agent(
     kind='collab',
     at=T0 + 3,
 )
+teach_agent(goals, first_key, 'customers', 'Always quote the delivery day', at=T0 + 4)
 with goals._Tx(goals) as tx:
     goals._insert_lesson(
         tx, SHOP_ROOT, first_key, 'presentation', 'length', 'full', 'short', 'active', T0
@@ -211,8 +212,9 @@ check('the agent file is written', AGENT_JSON.is_file())
 agent_shared = json_of(AGENT_JSON)
 scope_status = sorted((lesson['scope'], lesson['status']) for lesson in agent_shared['lessons'])
 check(
-    'agent file: dm and team scopes made portable, the revoked lesson kept',
-    scope_status == [('dm', 'active'), ('dm', 'revoked'), ('team-name:Launch', 'active')],
+    'agent file: customer rules kept, dm and team scopes made portable, the revoked lesson kept',
+    scope_status
+    == [('customers', 'active'), ('dm', 'active'), ('dm', 'revoked'), ('team-name:Launch', 'active')],
     scope_status,
 )
 agent_text = text_of(AGENT_JSON)
@@ -294,6 +296,7 @@ check(
     'restored: agent lessons point at the new key and the new team',
     restored_lessons
     == [
+        ('customers', 'active', 'Always quote the delivery day'),
         (f'dm:{second_key}', 'active', 'Answer in short bullets'),
         (f'dm:{second_key}', 'revoked', 'Use a formal tone'),
         (f'team:{second_team}', 'active', 'Wait for the leader in Launch'),
