@@ -2153,7 +2153,6 @@
   "app.att_processing": "working on it...",
   "app.att_uploading": "uploading now...",
   "app.att_server_err": "server returned an error ({code})",
-  "app.att_too_big": "the file is too big for the server",
   "app.att_upload_err": "file did not upload",
   "app.att_timeout": "took too long",
   "app.att_progress": "sent {pct}%",

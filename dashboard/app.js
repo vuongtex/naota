@@ -7109,7 +7109,6 @@ async function sendUploadRequest(upFile, attEntry) {
 		console.error('[upload] browser-side error:', outcome.reason);
 		return fail(window.t('app.att_client_err', { msg: outcome.reason.slice(0, 80) }));
 	}
-	if (outcome.status === 413) return fail(window.t('app.att_too_big'));
 	if (outcome.status < 200 || outcome.status >= 300)
 		return fail(window.t('app.att_server_err', { code: outcome.status }));
 	let saved = null;

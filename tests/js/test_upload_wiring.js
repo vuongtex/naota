@@ -78,7 +78,7 @@ function teamChat(outcome, updates = []) {
   };
   const fn = (name) => between(teams, `\tfunction ${name}(`, '\n\t}\n');
   const page = new Function('env', `const { window, tr, currentBrain, renderAttachStatus, renderComposer } = env;
-    ${['uploadFn', 'uploadProgress', 'uploadError', 'uploadRefusal', 'beginUpload'].map(fn).join('')}
+    ${['uploadFn', 'uploadProgress', 'uploadError', 'beginUpload'].map(fn).join('')}
     return { uploadFn, beginUpload };`)(env);
   return { page, seen, item };
 }
@@ -121,14 +121,17 @@ check('main chat: dense progress repaints at most four times a second, other new
   assert.equal(seen.texts[0], say('app.att_progress', { pct: 0 }));
 });
 
-const TOO_BIG = say('app.att_too_big');
 const ENDINGS = [
   ['stalled', failure('stalled'), say('app.att_stalled'), say('app.att_stalled')],
   ['connection lost', failure('offline'), say('app.err_net_low'), say('teams.err_network')],
   ['server silent', failure('silent'), say('app.att_server_slow'), say('app.att_server_slow')],
   ['browser refuses', failure('browser', 'x'.repeat(200)), say('app.att_client_err', { msg: 'x'.repeat(80) }), say('app.att_client_err', { msg: 'x'.repeat(80) })],
-  ['413 from a proxy, not JSON', answered(413, '<h1>413</h1>'), TOO_BIG, TOO_BIG],
-  ['500', answered(500, 'oops'), say('app.att_server_err', { code: 500 }), say('app.att_server_err', { code: 500 })],
+  ['413 from a proxy, not JSON', answered(413, '<h1>413</h1>'), say('app.att_server_err', { code: 413 }), say('teams.attach_err')],
+  ['413 with a reason', answered(413, '{"error":"too much"}'), say('app.att_server_err', { code: 413 }), 'too much'],
+  ['413 with a detail', answered(413, '{"detail":"limit 5 MB"}'), say('app.att_server_err', { code: 413 }), 'limit 5 MB'],
+  ['500, not JSON', answered(500, 'oops'), say('app.att_server_err', { code: 500 }), say('teams.attach_err')],
+  ['500 with a reason', answered(500, '{"error":"broken"}'), say('app.att_server_err', { code: 500 }), 'broken'],
+  ['200 without a staged file', answered(200, '{"ok":false}'), say('app.att_upload_err'), say('teams.attach_err')],
   ['disk full', answered(200, '{"ok":false,"error":"full"}'), say('app.err_low') + ': full', 'full'],
   ['not JSON', answered(200, 'hm'), say('app.att_upload_err'), say('teams.attach_err')],
 ];

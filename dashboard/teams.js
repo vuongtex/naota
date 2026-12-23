@@ -7720,12 +7720,6 @@
 			return tr('app.att_client_err', { msg: String(ev.reason).slice(0, 80) });
 		return tr('teams.err_network');
 	}
-	function uploadRefusal(resp) {
-		if (resp.code === 413) return tr('app.att_too_big');
-		if (resp.j && (resp.j.error || resp.j.detail)) return resp.j.error || resp.j.detail;
-		if (resp.code < 200 || resp.code >= 300) return tr('app.att_server_err', { code: resp.code });
-		return tr('teams.attach_err');
-	}
 
 	// Progress fires often: update only that chip's status text, since redrawing the composer would steal
 	// focus.
@@ -7744,7 +7738,7 @@
 			.then(function (resp) {
 				item.busy = false;
 				if (resp.code !== 200 || !resp.j.staged)
-					item.err = uploadRefusal(resp);
+					item.err = (resp.j && (resp.j.error || resp.j.detail)) || tr('teams.attach_err');
 				else {
 					item.path = resp.j.staged;
 					item.file = null;

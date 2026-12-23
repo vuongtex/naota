@@ -2153,7 +2153,6 @@
   "app.att_processing": "đang làm...",
   "app.att_uploading": "đang gửi lên...",
   "app.att_server_err": "máy chủ báo lỗi ({code})",
-  "app.att_too_big": "file quá lớn, máy chủ không nhận",
   "app.att_upload_err": "gửi file lỗi",
   "app.att_timeout": "tải lâu quá",
   "app.att_progress": "đã gửi {pct}%",
