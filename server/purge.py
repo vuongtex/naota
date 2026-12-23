@@ -92,10 +92,10 @@ def _pool():
     return pool
 
 
-def _api_map():
-    import api_map
+def _api_maps():
+    import custom_api_wiring
 
-    return api_map
+    return custom_api_wiring.maps
 
 
 def _load_connection(cid: str) -> dict | None:
@@ -225,7 +225,7 @@ def _plan_items(cid: str, connection: dict) -> list[dict]:
                 ),
             )
         )
-    operations = _attempt(lambda: _api_map().operation_count(cid), None)
+    operations = _attempt(lambda: _api_maps().count(cid), None)
     if operations is not None:
         items.append(_item('api_map', 'Bản đồ API đã lưu', 'Saved API map', operations))
     secrets = connection.get('secrets')
@@ -352,8 +352,8 @@ def _remove_now(targets: list[Path], report: dict) -> None:
 
 
 def _delete_api_map(cid: str) -> bool:
-    """Delete the connection's saved API map (api_map.py): no secret, but the connection's data."""
-    return _api_map().delete(cid)
+    """Delete the connection's saved API map (api_map/): no secret, but the connection's data."""
+    return _api_maps().delete(cid)
 
 
 def _drop_rest(cid: str, purge_audit: bool, report: dict) -> None:
@@ -374,9 +374,8 @@ def _drop_rest(cid: str, purge_audit: bool, report: dict) -> None:
         # delete_connection handles connector-files/<cid>-* and the cred folder itself; it runs
         # only AFTER the stash in step 2.
         ('store', lambda: _store().delete_connection(cid)),
-        # Once the connection is gone, an import still reading the API description checks the
-        # connection exists before writing (api_map.import_for_connection), so no map can come
-        # back after this step.
+        # Always after the row itself: a map still being read is only written while the row
+        # exists, under the lock this delete takes, so none can come back.
         ('api_map', lambda: _delete_api_map(cid)),
     ]
     for name, step in steps:

@@ -1,0 +1,30 @@
+{
+ "vi": {
+  "cs.api_map_none": "Chưa có sơ đồ API. Bấm Làm mới sơ đồ API để tìm.",
+  "cs.api_map_count": "Sơ đồ API: {n} lệnh từ {kind}, {v} đã chạy thật",
+  "cs.api_map_key_to": "Key gửi tới {host}",
+  "cs.api_map_auth": "kiểu {style}",
+  "cs.api_map_auth_hint": "gợi ý {style}, chưa dùng",
+  "cs.api_map_auth_owner": "bạn tự chọn cách gửi",
+  "cs.api_map_auth_several": "nhiều kiểu: vào Đăng nhập lại hoặc đổi key, điền Cách gửi key",
+  "cs.api_map_auth_pack": "cần gói kết nối làm sẵn vì phải đổi key lấy token",
+  "cs.api_map_auth_unsupported": "kiểu lạ: vào Đăng nhập lại hoặc đổi key, điền Cách gửi key",
+  "cs.api_map_refresh": "Làm mới sơ đồ API",
+  "cs.api_map_refreshing": "Đang tìm và đọc file mô tả API...",
+  "cs.api_map_info": "Sơ đồ API là danh sách các lệnh mà dịch vụ này có và mỗi lệnh cần gì. Naota lấy nó từ file mô tả của chính dịch vụ (OpenAPI, Swagger hoặc Postman), tự tìm ở máy chủ hoặc đọc từ ô Link tài liệu hoặc file OpenAPI/Postman. Nhờ đó AI không phải đoán đường dẫn. Lệnh nào AI đã gọi thành công thì được đánh dấu đã chạy thật. Làm mới sơ đồ API chỉ đọc lại danh sách lệnh, không đổi cách gửi key đang chạy tốt: cách gửi key mới nếu có chỉ hiện ra như một gợi ý. API kiểu GraphQL chưa có sơ đồ nhưng AI vẫn gọi được. Mọi lệnh GraphQL đều là POST, nên dù chỉ đọc dữ liệu cũng cần cho kết nối mức Được làm hết."
+ },
+ "en": {
+  "cs.api_map_none": "No API map yet. Press Refresh API map to look for one.",
+  "cs.api_map_count": "API map: {n} operations from {kind}, {v} ran for real",
+  "cs.api_map_key_to": "Key goes to {host}",
+  "cs.api_map_auth": "sent as {style}",
+  "cs.api_map_auth_hint": "suggested {style}, not in use",
+  "cs.api_map_auth_owner": "you chose how it is sent",
+  "cs.api_map_auth_several": "several ways: set Key format in Sign in again or change key",
+  "cs.api_map_auth_pack": "needs a ready-made pack to trade the key for a token",
+  "cs.api_map_auth_unsupported": "unknown way: set Key format in Sign in again or change key",
+  "cs.api_map_refresh": "Refresh API map",
+  "cs.api_map_refreshing": "Finding and reading the API description file...",
+  "cs.api_map_info": "The API map is the list of operations this service offers and what each one needs. Naota takes it from the service's own description file (OpenAPI, Swagger or Postman), found on the server or read from Link to the docs or an OpenAPI/Postman file. That way the AI does not guess paths. An operation the AI has called successfully is marked as ran for real. Refresh API map only rereads the list of operations and does not change a key format that is working: a new key format, if any, shows up only as a suggestion. GraphQL APIs have no map yet, but the AI can still call them. Every GraphQL call is a POST, so even just reading data needs the Can do everything level on the connection."
+ }
+}

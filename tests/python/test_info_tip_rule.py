@@ -66,6 +66,7 @@ SHOP_STATS_HELP = ('shop-stats.js', 'info.body(text)')
 CHATBOT_DETAILS = ('chatbots.js', 'infoPanel(details)')
 USAGE_EXPLAIN = ('usage.js', 'infoBody(explain)')
 INDIRECT = {
+    'cs.api_map_info': ('api-map-menu.js', 'info.body(text)'),
     'cb.intro_3': CHATBOT_DETAILS,
     'cb.intro_6': CHATBOT_DETAILS,
     'cb.intro_7': CHATBOT_DETAILS,

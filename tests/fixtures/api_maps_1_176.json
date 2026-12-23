@@ -1,0 +1,275 @@
+{
+ "openapi": {
+  "version": 1,
+  "title": "Kho Lạnh",
+  "kind": "openapi3",
+  "sources": [
+   {
+    "kind": "openapi3",
+    "source": "openapi",
+    "url": "https://x/spec",
+    "fetched_at": 1766450000.5
+   }
+  ],
+  "truncated": false,
+  "auth": {
+   "style": "X-Kho-Key: {key}",
+   "note": "",
+   "apply": true
+  },
+  "operations": [
+   {
+    "method": "GET",
+    "path": "/phieu",
+    "operation_id": "listPhieu",
+    "summary": "Danh sách phiếu nhập",
+    "tags": [
+     "Kho"
+    ],
+    "params": [
+     {
+      "name": "ngay",
+      "in": "query",
+      "required": false,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "source": "openapi",
+    "verified": false
+   },
+   {
+    "method": "POST",
+    "path": "/phieu",
+    "operation_id": "",
+    "summary": "Tạo phiếu nhập",
+    "tags": [],
+    "params": [],
+    "body": {
+     "content_type": "application/json",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "ma": {
+        "type": "string"
+       },
+       "cha": {
+        "$ref": "Phieu"
+       }
+      },
+      "required": [
+       "ma"
+      ]
+     },
+     "required": true
+    },
+    "source": "openapi",
+    "verified": false
+   },
+   {
+    "method": "GET",
+    "path": "/phieu/{ma}",
+    "operation_id": "",
+    "summary": "Xem một phiếu",
+    "tags": [],
+    "params": [
+     {
+      "name": "ma",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "source": "openapi",
+    "verified": true
+   }
+  ],
+  "updated_at": 1766450000.5,
+  "spec_truncated": false
+ },
+ "swagger": {
+  "version": 1,
+  "title": "Cũ",
+  "kind": "swagger2",
+  "sources": [
+   {
+    "kind": "swagger2",
+    "source": "openapi",
+    "url": "https://x/spec",
+    "fetched_at": 1766450000.5
+   }
+  ],
+  "truncated": false,
+  "auth": {
+   "style": "",
+   "note": "several auth schemes declared",
+   "apply": false
+  },
+  "operations": [
+   {
+    "method": "GET",
+    "path": "/ton",
+    "operation_id": "",
+    "summary": "Tồn kho",
+    "tags": [],
+    "params": [],
+    "body": null,
+    "source": "openapi",
+    "verified": false
+   },
+   {
+    "method": "PUT",
+    "path": "/ton/{id}",
+    "operation_id": "",
+    "summary": "Sửa tồn",
+    "tags": [],
+    "params": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": {
+     "content_type": "application/json",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "so": {
+        "type": "integer"
+       }
+      }
+     }
+    },
+    "source": "openapi",
+    "verified": false
+   }
+  ],
+  "updated_at": 1766450000.5,
+  "spec_truncated": false
+ },
+ "postman": {
+  "version": 1,
+  "title": "Ghi chú",
+  "kind": "postman",
+  "sources": [
+   {
+    "kind": "postman",
+    "source": "openapi",
+    "url": "https://x/spec",
+    "fetched_at": 1766450000.5
+   }
+  ],
+  "truncated": false,
+  "auth": {
+   "style": "",
+   "note": "needs a ready-made pack (token exchange)",
+   "apply": false
+  },
+  "operations": [
+   {
+    "method": "POST",
+    "path": "/ghi/{id}",
+    "operation_id": "",
+    "summary": "Thêm ghi chú",
+    "tags": [
+     "Kho"
+    ],
+    "params": [
+     {
+      "name": "id",
+      "in": "path",
+      "required": true,
+      "type": "",
+      "description": ""
+     }
+    ],
+    "body": {
+     "content_type": "text/plain",
+     "example": "khoa=***&chu=xin chao"
+    },
+    "source": "openapi",
+    "verified": true
+   }
+  ],
+  "updated_at": 1766450000.5,
+  "spec_truncated": false
+ },
+ "cut": {
+  "version": 1,
+  "title": "Kho Lạnh",
+  "kind": "openapi3",
+  "sources": [
+   {
+    "kind": "openapi3",
+    "source": "openapi",
+    "url": "https://x/spec",
+    "fetched_at": 1766450000.5
+   }
+  ],
+  "truncated": true,
+  "auth": {
+   "style": "X-Kho-Key: {key}",
+   "note": "",
+   "apply": true
+  },
+  "operations": [
+   {
+    "method": "GET",
+    "path": "/phieu",
+    "operation_id": "listPhieu",
+    "summary": "Danh sách phiếu nhập",
+    "tags": [
+     "Kho"
+    ],
+    "params": [
+     {
+      "name": "ngay",
+      "in": "query",
+      "required": false,
+      "type": "string",
+      "description": ""
+     }
+    ],
+    "body": null,
+    "source": "openapi",
+    "verified": false
+   },
+   {
+    "method": "POST",
+    "path": "/phieu",
+    "operation_id": "",
+    "summary": "Tạo phiếu nhập",
+    "tags": [],
+    "params": [],
+    "body": {
+     "content_type": "application/json",
+     "schema": {
+      "type": "object",
+      "properties": {
+       "ma": {
+        "type": "string"
+       },
+       "cha": {
+        "$ref": "Phieu"
+       }
+      },
+      "required": [
+       "ma"
+      ]
+     },
+     "required": true
+    },
+    "source": "openapi",
+    "verified": false
+   }
+  ],
+  "updated_at": 1766450000.5,
+  "spec_truncated": true
+ }
+}

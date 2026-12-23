@@ -288,76 +288,48 @@ async def connect_add(request: Request):
         mcp_store.update_connection(conn_id, {'label': check['label']})
     _after_mcp_registry_change()
     if _is_custom_api(conn_id):
-        # A custom API connection maps its API description in the background (api_map.py). The
-        # account menu shows how many endpoints it found once that is done.
-        _DEPS.track_shadow_task(_api_map().import_for_connection(conn_id, new=True))
+        # The API map is read behind the reply; the account menu shows what it found.
+        await _reread_api_map(conn_id, None)
     saved = mcp_store.get_connection(conn_id) or {}
     return {'ok': True, 'id': conn_id, 'label': saved.get('label'), 'tools': check.get('tools', 0)}
 
 
 # ---- Custom API connections: their API map ----
 
-def _api_map():
-    """api_map is imported on first use only: most installs never build a custom API card."""
-    import api_map
-    return api_map
-
-
-# Ids whose API map is refreshing at this moment, so a connection never runs two at once.
-_API_MAP_REFRESHING: set[str] = set()
+def _api_card():
+    """Loaded on first use only: most installs never build a custom API card."""
+    import custom_api_wiring
+    return custom_api_wiring
 
 
 def _is_custom_api(conn_id) -> bool:
-    """True for a connection built with the custom API card (catalog `internal` http_api)."""
+    """Asked for every connection, so the answer must not load the card's own modules."""
     saved = mcp_store.get_connection(str(conn_id or '').strip())
     return bool(saved) and bool(mcp_catalog.is_api_gateway(mcp_catalog.get(saved.get('connector_id'))))
 
 
-def _remap_if_moved(conn_id: str, before: dict) -> None:
-    """Read a custom API's description again once its base URL or docs link has changed."""
-    import http_api_mcp
-    old = before or {}
-    new = mcp_store.connection_secrets(conn_id) or {}
-    if all(str(old.get(key) or '').strip() == str(new.get(key) or '').strip()
-           for key in ('base_url', 'docs_url')):
+async def _reread_api_map(conn_id: str, before: dict | None) -> None:
+    """Call once the fields are stored; `before` holds the previous ones, None for a new connection."""
+    maps = _api_card().maps
+    try:
+        stored = mcp_store.connection_secrets(conn_id) or {}
+        plan = await asyncio.to_thread(maps.after_save, conn_id, before, stored)
+    except Exception as exc:
+        # The connection itself is saved; its owner can still press Refresh.
+        print(f'[connect] api map after save: {type(exc).__name__}: {exc}', file=sys.stderr)
         return
-    # A new host is a new API: the key format guessed for the old one goes, and the fresh import
-    # may guess another.
-    other_host = http_api_mcp._base(old)[1] != http_api_mcp._base(new)[1]
-    if other_host:
-        _api_map().stop_applying(conn_id)
-    _DEPS.track_shadow_task(_api_map().import_for_connection(conn_id, new=other_host))
-
-
-def _not_custom_api() -> dict:
-    """Answer for API-map calls on a connection that is not a custom API card."""
-    return {'ok': False, 'error': localefmt.chu('Kết nối này không phải thẻ API tuỳ chỉnh.',
-                                                'This connection is not a custom API connection.')}
+    if plan != 'skip':
+        _DEPS.track_shadow_task(maps.reread(conn_id, fresh=plan == 'fresh'))
 
 
 @app.get('/connect/api-map')
 async def connect_api_map(id: str = ''):
-    """API map status for the account menu: endpoints, verified ones, key host, key hint. No secrets."""
-    if not _is_custom_api(id):
-        return _not_custom_api()
-    return {'ok': True, **await asyncio.to_thread(_api_map().status, id.strip())}
+    return await asyncio.to_thread(_api_card().map_status, id.strip())
 
 
 @app.post('/connect/api-map/refresh')
 async def connect_api_map_refresh(request: Request):
-    """Re-read the API description; for an existing connection the key format stays a hint."""
-    conn_id = str((await request.json()).get('id') or '').strip()
-    if not _is_custom_api(conn_id):
-        return _not_custom_api()
-    if conn_id in _API_MAP_REFRESHING:
-        busy = localefmt.chu('Đang làm mới bản đồ API của kết nối này.',
-                             "This connection's API map is being refreshed.")
-        return {'ok': False, 'busy': True, 'error': busy}
-    _API_MAP_REFRESHING.add(conn_id)
-    try:
-        return await _api_map().import_for_connection(conn_id, new=False)
-    finally:
-        _API_MAP_REFRESHING.discard(conn_id)
+    return await _api_card().refresh_map(str((await request.json()).get('id') or '').strip())
 
 
 # ---- Testing a connection and its health light ----
@@ -511,7 +483,7 @@ async def connect_update(request: Request):
     done = mcp_store.update_connection(sent.get('id'), sent)
     mcp_hub.invalidate_cache()
     if done and custom_api:
-        _remap_if_moved(conn_id, before)
+        await _reread_api_map(conn_id, before)
     return {'ok': done}
 
 

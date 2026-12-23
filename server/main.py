@@ -1422,7 +1422,7 @@ settings_routes.register(app, settings_routes.SettingsDeps(
 ))
 # Read as main.<name> by tests and by the rest of main.py.
 from routes.connect import (  # noqa: E402,F401
-    _API_MAP_REFRESHING, _local_browser_blocker, connect_add, connect_oauth_callback,
+    _local_browser_blocker, connect_add, connect_oauth_callback,
     connect_oauth_start, connect_update,
 )
 from routes.settings_page import (  # noqa: E402,F401

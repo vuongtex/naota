@@ -1,120 +1,84 @@
-/* api-map-menu.js: the API map block inside a custom API connection's account menu (window.NaotaApiMap).
+// API map block of the account menu, for custom API connections only.
+// Loads in Node without a page: nothing here touches `document` at load time.
+(function (root) {
+  'use strict';
 
-   A connection created from the "Custom API (API key)" card keeps an API map (server/api_map.py): every
-   endpoint read from the API's own description, so the model can search them and call the right one.
-   This block shows how many endpoints the map holds, which host receives the key and which key format the
-   docs suggest, plus a button that reads the description again.
+  var KINDS = { openapi3: 'OpenAPI 3', swagger2: 'Swagger 2', postman: 'Postman' };
+  var REASONS = { several: 'cs.api_map_auth_several', pack: 'cs.api_map_auth_pack', unsupported: 'cs.api_map_auth_unsupported' };
+  var STATUS_URL = '/connect/api-map?id=';
+  var REFRESH_URL = '/connect/api-map/refresh';
 
-     NaotaApiMap.html(con)            -> the block's HTML; "" for any card that is not a custom API card
-     NaotaApiMap.wire(modal, c, deps) -> fills in the status line and wires the refresh button
+  function t(key, vars) { return root.t(key, vars); }
 
-   console.js hands over `deps = { postJson, esc, ic, WARN_ICON }`, so the file needs no other globals and
-   loads on its own in a Node test (tests/js/test_api_map_menu.js). wire() runs after console.js has wired
-   the menu's buttons, so its onclick replaces the generic one. Every value from the server is passed
-   through esc(): a stranger wrote the description. */
-(() => {
-	const SOURCE_KINDS = { openapi3: 'OpenAPI 3', swagger2: 'Swagger 2', postman: 'Postman' };
-	// Why no key format could be worked out -> the sentence that says so.
-	const AUTH_REASONS = {
-		several: 'cs.api_map_auth_several',
-		pack: 'cs.api_map_auth_pack',
-		unsupported: 'cs.api_map_auth_unsupported',
-	};
-	const HTML_ENTITIES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' };
+  // The status row holds only the text and the (i) button, so the text gets the whole width of a phone.
+  // The explanation comes right after the row (plain text when the page has no NaotaInfo), then the button.
+  function html(con) {
+    if (!con || !con.api_gateway) return '';
+    var info = root.NaotaInfo, shared = info && info.btn && info.body, text = t('cs.api_map_info');
+    return '<div class="noi-apimap">' +
+      '<div id="cmMap" class="mdon-ghi"></div>' + (shared ? info.btn(t('info.more')) : '') +
+      '</div>' +
+      (shared ? info.body(text) : '<div class="chuthich-than">' + text + '</div>') +
+      '<button type="button" class="noi-bang-nut" data-m="apimap">' + root.ic('refresh-cw') + ' ' + t('cs.api_map_refresh') + '</button>';
+  }
 
-	const translate = (key, vars) => (typeof window.t === 'function' ? window.t(key, vars) : key);
-	const escapeHtml = (value) =>
-		String(value == null ? '' : value).replace(/[&<>"']/g, (ch) => HTML_ENTITIES[ch]);
+  // Second line: which machine gets the key, then how the key is sent or why that is unknown.
+  function keyLine(s) {
+    var parts = [];
+    if (s.host) parts.push(t('cs.api_map_key_to', { host: s.host }));
+    if (s.auth_owner) parts.push(t('cs.api_map_auth_owner'));
+    else if (s.auth_style) parts.push(t(s.auth_applied ? 'cs.api_map_auth' : 'cs.api_map_auth_hint', { style: s.auth_style }));
+    else if (Object.prototype.hasOwnProperty.call(REASONS, s.auth_reason)) parts.push(t(REASONS[s.auth_reason]));
+    return parts.join(' · ');
+  }
 
-	const html = (con) => {
-		if (!con || !con.api_gateway) return '';
-		const tips = window.NaotaInfo;
-		const refreshIcon = typeof window.ic === 'function' ? window.ic('refresh-cw') : '';
-		const explanation = escapeHtml(translate('cs.api_map_info'));
-		// Without info-tip.js (in a Node test) the explanation is printed rather than dropped.
-		const infoButton = tips ? tips.btn(translate('info.more')) : '';
-		const infoBody = tips
-			? tips.body(explanation)
-			: '<div class="chuthich-than">' + explanation + '</div>';
-		const statusRow =
-			'<div class="noi-apimap"><div class="mdon-ghi" id="cmMap">…</div>' + infoButton + '</div>';
-		const refreshLabel = escapeHtml(translate('cs.api_map_refresh'));
-		const refreshButton = `<button class="noi-bang-nut" data-m="apimap">${refreshIcon} ${refreshLabel}</button>`;
-		return statusRow + infoBody + refreshButton;
-	};
+  function errorHtml(answer, deps) {
+    return deps.WARN_ICON + ' ' + deps.esc((answer && answer.error) || t('app.err_cap'));
+  }
 
-	const countLine = (status) => {
-		if (!status.exists || !status.operations) return translate('cs.api_map_none');
-		const kind = SOURCE_KINDS[status.kind] || status.kind || '?';
-		return translate('cs.api_map_count', { n: status.operations, kind, v: status.verified || 0 });
-	};
+  // Every string from the server was written by a stranger, so it goes through esc().
+  function statusHtml(s, deps) {
+    if (!s || s.ok === false) return errorHtml(s, deps);
+    var top = s.exists && s.operations
+      ? t('cs.api_map_count', { n: s.operations, kind: Object.prototype.hasOwnProperty.call(KINDS, s.kind) ? KINDS[s.kind] : s.kind, v: s.verified })
+      : t('cs.api_map_none');
+    return '<div>' + deps.esc(top) + '</div><div>' + deps.esc(keyLine(s)) + '</div>';
+  }
 
-	// What to say about the key format. One the owner set themselves beats any suggestion, and the line
-	// then only says so: the server never sends that value, since a format can hold a fixed header value.
-	const authLine = (status) => {
-		if (status.auth_owner) return translate('cs.api_map_auth_owner');
-		if (status.auth_style) {
-			const key = status.auth_applied ? 'cs.api_map_auth' : 'cs.api_map_auth_hint';
-			return translate(key, { style: status.auth_style });
-		}
-		// With no format inferred, say why, or every call meets a 401 with no hint (auth_note is for the model).
-		const reason = AUTH_REASONS[status.auth_reason];
-		return reason ? translate(reason) : null;
-	};
+  function getJson(url, deps) {
+    if (deps.getJson) return deps.getJson(url);
+    return root.fetch(url, { credentials: 'same-origin' }).then(function (r) { return r.json(); });
+  }
 
-	// The status line: the endpoint count (or "no map yet"), then the key's host and the key format.
-	const lines = (status, esc) => {
-		const details = [];
-		if (status.host) details.push(esc(translate('cs.api_map_key_to', { host: status.host })));
-		const auth = authLine(status);
-		if (auth !== null) details.push(esc(auth));
-		const rows = [esc(countLine(status))];
-		if (details.length) rows.push(details.join(' · '));
-		return rows.join('<br>');
-	};
+  function wire(modal, c, deps) {
+    var box = modal.querySelector('#cmMap');
+    var button = modal.querySelector('[data-m="apimap"]');
+    var note = modal.querySelector('#cmNote');
+    if (!box) return;
+    function say(html) { if (note) note.innerHTML = html; }
 
-	const wire = (modal, c, deps) => {
-		const box = modal && modal.querySelector('#cmMap');
-		if (!box || !c) return;
-		const note = modal.querySelector('#cmNote');
-		const refresh = modal.querySelector('[data-m="apimap"]');
-		const esc = (deps && deps.esc) || escapeHtml;
-		const warnIcon = (deps && deps.WARN_ICON) || '';
-		const failure = (reply) =>
-			warnIcon + ' ' + esc((reply && reply.error) || translate('app.err_cap'));
+    Promise.resolve()
+      .then(function () { return getJson(STATUS_URL + encodeURIComponent(c.id), deps); })
+      .then(function (s) { box.innerHTML = statusHtml(s, deps); })
+      .catch(function () { box.innerHTML = ''; });   // offline: stay quiet, no red text
 
-		const loadStatus = async () => {
-			try {
-				const response = await fetch('/connect/api-map?id=' + encodeURIComponent(c.id));
-				const status = await response.json();
-				box.innerHTML = status && status.ok !== false ? lines(status, esc) : failure(status);
-			} catch (err) {
-				box.innerHTML = '';
-			}
-		};
-		Promise.resolve().then(loadStatus);
-		if (!refresh) return;
+    if (!button) return;
+    button.addEventListener('click', function () {
+      if (button.disabled) return;
+      button.disabled = true;
+      say(deps.esc(t('cs.api_map_refreshing')));
+      return Promise.resolve()
+        .then(function () { return deps.postJson(REFRESH_URL, { id: c.id }); })
+        .then(function (r) {
+          if (r && r.ok) { box.innerHTML = statusHtml(r, deps); say(''); }
+          else say(errorHtml(r, deps));
+        })
+        .catch(function () { say(errorHtml(null, deps)); })
+        .then(function () { button.disabled = false; });
+    });
+  }
 
-		const showReply = (reply) => {
-			if (reply && reply.ok) {
-				box.innerHTML = lines(reply, esc);
-				if (note) note.textContent = '';
-				return;
-			}
-			if (note) note.innerHTML = failure(reply);
-		};
-		refresh.onclick = async () => {
-			refresh.disabled = true;
-			if (note) note.textContent = translate('cs.api_map_refreshing');
-			try {
-				showReply(await deps.postJson('/connect/api-map/refresh', { id: c.id }));
-			} catch (err) {
-				if (note) note.innerHTML = failure(null);
-			} finally {
-				refresh.disabled = false;
-			}
-		};
-	};
-
-	window.NaotaApiMap = { html, wire };
-})();
+  var api = { html: html, wire: wire };
+  if (root) root.NaotaApiMap = api;
+  if (typeof module !== 'undefined' && module.exports) module.exports = api;
+})(typeof window !== 'undefined' ? window : (typeof globalThis !== 'undefined' ? globalThis.window || globalThis : null));

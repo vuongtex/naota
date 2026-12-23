@@ -229,7 +229,7 @@ def key_family(con):
 
 
 def is_api_gateway(connector) -> bool:
-    """True for the built-in custom API card (http_api_mcp.py), which has an API map and lets scripts
+    """True for the built-in custom API card (custom_api.py), which has an API map and lets scripts
     write. A Store pack may not use the internal transport (packs._TRANSPORT_CAM), so a pack that
     copies the `internal` field is not this card."""
     if not isinstance(connector, dict):
@@ -318,7 +318,7 @@ def _public_entry(connector: dict) -> dict:
         # Where it comes from: a connector supplied by a PACK must never look exactly like a core one.
         'pack': connector.get('_pack', ''),
         'pack_name': connector.get('_pack_name', ''),
-        # The custom API card (http_api_mcp.py): its account menu shows the API map and a refresh.
+        # The custom API card (custom_api.py): its account menu shows the API map and a refresh.
         'api_gateway': is_api_gateway(connector),
     }
 
