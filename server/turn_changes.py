@@ -29,10 +29,11 @@ _FOLDERS = {
     "skill": ("skills",),
 }
 _OFF = ".disabled"
-_VERBS = {
-    "new": ("đã tạo", "created"),
-    "updated": ("đã sửa", "edited"),
-    "removed": ("đã gỡ", "removed"),
+_JOIN = " · "
+_VERBS = {  # imposed wording, with _NOUNS: customers already read these words
+    "new": ("Đã tạo", "Created"),
+    "updated": ("Đã sửa", "Edited"),
+    "removed": ("Đã gỡ", "Removed"),
 }
 _NOUNS = {
     "reminder": ("lịch", "schedule"),
@@ -191,14 +192,15 @@ def changes(root, before, chat_id=None, busy=None) -> list:
     if isinstance(now, dict) and (old is None or isinstance(old, dict)):
         old = old or {}
         for rid, (status, title, owner, born) in now.items():
-            was = old.get(rid)
-            if status == "cancelled":
-                if was and was[0] in _ALIVE and not _other_web(owner, chat):
-                    found.append(("reminder", rid, was[1] or rid, "removed"))
-            elif was is None and _mine(owner, chat, born, root, busy):
+            if status == "cancelled" or rid in old:
+                continue
+            if _mine(owner, chat, born, root, busy):
                 found.append(("reminder", rid, title or rid, "new"))
         for rid, was in old.items():
-            if rid not in now and was[0] in _ALIVE:
+            if was[0] not in _ALIVE:
+                continue
+            row = now.get(rid)
+            if row is None or (row[0] == "cancelled" and not _other_web(row[2], chat)):
                 found.append(("reminder", rid, was[1] or rid, "removed"))
 
     for kind, parts in _FOLDERS.items():
@@ -224,7 +226,9 @@ def changes(root, before, chat_id=None, busy=None) -> list:
             if was is not None and slug not in live1 and slug not in off1:
                 found.append((kind, slug, slug, "removed"))
 
-    found.sort(key=lambda row: (KINDS.index(row[0]), row[3] == "removed", row[1]))
+    # Reminders tie on the last key, so the stable sort keeps them in file order.
+    found.sort(key=lambda row: (KINDS.index(row[0]), row[3] == "removed",
+                                "" if row[0] == "reminder" else row[1]))
     return _clean([dict(zip(("kind", "id", "title", "act"), row)) for row in found])
 
 
@@ -262,23 +266,20 @@ def block(brain, items) -> str:
 
 
 def plain(items, pick) -> str:
-    """One line saying the same, for Telegram and screen readers.
+    """The same changes in words, for Telegram and screen readers.
 
     pick(vietnamese, english) returns the sentence in the owner's language.
     """
     vi, en = [], []
     for row in _clean(items):
-        name = " ".join((row["title"].strip() or row["id"]).split())
+        name = row["title"] if row["title"].strip() else row["id"]  # verbatim
         verb, noun = _VERBS[row["act"]], _NOUNS[row["kind"]]
-        vi.append(f'{verb[0]} {noun[0]} "{name}"')
-        en.append(f'{verb[1]} {noun[1]} "{name}"')
-    if not vi:
-        return ""
-    first, second = "; ".join(vi) + ".", "; ".join(en) + "."
-    return pick(first[0].upper() + first[1:], second[0].upper() + second[1:])
+        vi.append(f"{verb[0]} {noun[0]}: {name}")
+        en.append(f"{verb[1]} {noun[1]}: {name}")
+    return pick(_JOIN.join(vi), _JOIN.join(en)) if vi else ""
 
 
 def message(brain, items, pick) -> str:
-    """The whole stored message: block first, then the plain line. "" for nothing."""
+    """The whole stored message: block first, then the plain words. "" for nothing."""
     head = block(brain, items)
     return head + "\n" + plain(items, pick) if head else ""

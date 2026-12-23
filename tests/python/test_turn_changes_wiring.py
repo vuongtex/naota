@@ -20,6 +20,7 @@ os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-turn-changes-')
 
 import channel_context  # noqa: E402
 import improvement_loops  # noqa: E402
+import localefmt  # noqa: E402
 import main  # noqa: E402
 import memory_control  # noqa: E402
 from routes import web_chat  # noqa: E402
@@ -137,6 +138,13 @@ class Turn(unittest.TestCase):
         self.assertEqual({(r['id'], r['act']) for r in self.rows(line)['items']},
                          {(f'r_{state}', 'removed') for state in reminders._LIVE})
 
+    def test_two_schedules_keep_the_order_they_were_made_in(self):
+        (line,) = self.turn(lambda: self.reminders(
+            [self.reminder('r_z', 'Trước', self.chat), self.reminder('r_a', 'Sau', self.chat)]))
+        self.assertEqual([r['id'] for r in self.rows(line)['items']], ['r_z', 'r_a'])
+        self.assertEqual(channel_context.strip_control_blocks(line).strip(), localefmt.chu(
+            'Đã tạo lịch: Trước · Đã tạo lịch: Sau', 'Created schedule: Trước · Created schedule: Sau'))
+
 
 class StoredLines(unittest.TestCase):
     def test_lines_of_the_previous_release_are_still_recognised(self):
@@ -146,6 +154,14 @@ class StoredLines(unittest.TestCase):
             self.assertEqual(set(body), {'brain', 'items'})
             shown = channel_context.strip_control_blocks(row['text'] + '\n' + row['block']).strip()
             self.assertEqual(shown, row['text'])
+
+    def test_the_words_are_the_ones_customers_already_read(self):
+        rows = json.loads((ROOT / 'tests/fixtures/turn_change_words.json').read_text(encoding='utf-8'))
+        self.assertEqual(len({(r['items'][0]['kind'], r['items'][0]['act']) for r in rows if len(r['items']) == 1}), 15)
+        for row in rows:
+            for index, lang in enumerate(('vi', 'en')):
+                said = web_chat.turn_changes.plain(row['items'], lambda *pair, index=index: pair[index])
+                self.assertEqual(said, row[lang])
 
     def test_undo_addresses_exist(self):
         paths = {getattr(route, 'path', '') for route in _all_routes()}

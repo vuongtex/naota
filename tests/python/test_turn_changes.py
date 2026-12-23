@@ -160,6 +160,13 @@ class Finding(Base):
         self.assertEqual([r["id"] for r in got], ["r1", "r0", "l1", "z-cu", "a1", "w1"])  # 7th dropped
         self.assertEqual(len(tc.changes(self.root, tc.snapshot(self.root))), 0)
 
+    def test_H16_reminders_keep_file_order(self):
+        got = self.turn(lambda: self.reminders([rem("r_z"), rem("r_a")]))
+        self.assertEqual([r["id"] for r in got], ["r_z", "r_a"])
+        self.reminders([rem("z"), rem("m"), rem("a")])  # removed: order of the "before" picture
+        got = self.turn(lambda: self.reminders([rem("a", "cancelled"), rem("n"), rem("z", "cancelled")]))
+        self.assertEqual([r["id"] for r in got], ["n", "z", "m", "a"])
+
     def test_H7_damaged_files_and_missing_folders_do_not_stop_the_turn(self):
         self.assertEqual(self.turn(lambda: None), [])  # empty brain, no folder at all
 
@@ -216,7 +223,7 @@ class Finding(Base):
     def test_H14_only_a_living_reminder_can_be_removed(self):
         full = [rem("d%d" % n, "done", chat="web:khac") for n in range(500)]  # a full book drops its oldest
         mixed = [rem(s, s) for s in ("pending", "paused", "done", "failed", "cancelled", "chữ lạ")]
-        gone = [("paused", "removed"), ("pending", "removed")]
+        gone = [("pending", "removed"), ("paused", "removed")]
         for old, new, want in ((full, full[1:] + [rem("moi")], [("moi", "new")]), (mixed, [], gone),
                                (mixed, [dict(r, status="cancelled") for r in mixed], gone)):
             self.reminders(old)
@@ -277,15 +284,25 @@ class Writing(unittest.TestCase):
         self.assertEqual(tc.KINDS, ("reminder", "loop", "agent", "workflow", "skill"))
         self.assertEqual(tc.ACTS, ("new", "updated", "removed"))
 
-    def test_H10_H19_plain_line_in_both_languages(self):
-        items = [row(), row("loop", "quet-ton", "Quét tồn", "updated"), row("agent", "vy", "Vy lễ tân", "removed"),
-                 row("workflow", "w", "Chốt đơn"), row("skill", "s", "Soạn\nbáo  giá")]
-        self.assertEqual(tc.plain(items, vi), 'Đã tạo lịch "gọi xưởng"; đã sửa việc lặp "Quét tồn"; '
-                         'đã gỡ cộng sự "Vy lễ tân"; đã tạo quy trình "Chốt đơn"; đã tạo kỹ năng "Soạn báo giá".')
-        self.assertEqual(tc.plain(items, en), 'Created schedule "gọi xưởng"; edited loop "Quét tồn"; '
-                         'removed assistant "Vy lễ tân"; created workflow "Chốt đơn"; created skill "Soạn báo giá".')
-        self.assertEqual(tc.message("b", items, en).count("\n"), 1)  # block line, then one plain line
+    def test_H10_H19_every_kind_and_act_in_both_languages(self):
+        verbs = {"new": ("Đã tạo", "Created"), "updated": ("Đã sửa", "Edited"), "removed": ("Đã gỡ", "Removed")}
+        nouns = {"reminder": ("lịch", "schedule"), "loop": ("việc lặp", "loop"), "agent": ("cộng sự", "assistant"),
+                 "workflow": ("quy trình", "workflow"), "skill": ("kỹ năng", "skill")}
+        for kind, noun in nouns.items():
+            for act, verb in verbs.items():
+                for side, pick in enumerate((vi, en)):
+                    self.assertEqual(tc.plain([row(kind, "x", "Tên", act)], pick), verb[side] + " " + noun[side] + ": Tên")
+
+    def test_H19_three_changes_one_exact_line(self):
+        items = [row(), row("agent", "vy", "Vy lễ tân", "updated"), row("skill", "viet-email", "viet-email", "removed")]
+        self.assertEqual(tc.plain(items, vi), "Đã tạo lịch: gọi xưởng \u00b7 Đã sửa cộng sự: Vy lễ tân \u00b7 Đã gỡ kỹ năng: viet-email")
+        self.assertEqual(tc.plain(items, en), "Created schedule: gọi xưởng \u00b7 Edited assistant: Vy lễ tân \u00b7 Removed skill: viet-email")
+        self.assertEqual(tc.message("b", items, en), tc.block("b", items) + "\n" + tc.plain(items, en))
         self.assertEqual(tc.plain([], vi), "")
+
+    def test_H19_name_kept_verbatim(self):
+        for name in ('gọi "xưởng" (gấp)', '"cả câu"', "dòng 1\ndòng  2", " lề --> "):
+            self.assertEqual(tc.plain([row(title=name)], vi), "Đã tạo lịch: " + name)
 
     def test_H11_H20_odd_text_cannot_break_the_block(self):
         # example 5
@@ -305,14 +322,14 @@ class Writing(unittest.TestCase):
         self.assertEqual((items[2]["title"], items[3]["title"]), (long[:120], long[:120]))
         self.assertEqual((items[4]["id"], items[4]["act"]), (long[:120], "updated"))  # cut id: no undo
         self.assertEqual((items[5]["id"], items[5]["act"]), (long[:120], "new"))
-        self.assertEqual(tc.plain([row("agent", "vy", "  ")], vi), 'Đã tạo cộng sự "vy".')
-        self.assertEqual(tc.plain([row("agent", "vy", "Vy (claude-fable-5-2)")], vi), 'Đã tạo cộng sự "Vy (claude-fable-5-2)".')
+        self.assertEqual(tc.plain([row("agent", "vy", "  ")], vi), "Đã tạo cộng sự: vy")
+        self.assertEqual(tc.plain([row("agent", "vy", "Vy (claude-fable-5-2)")], vi), "Đã tạo cộng sự: Vy (claude-fable-5-2)")
 
     def test_contract_six_rows_at_most_when_writing(self):
         many = [row(ident="r%d" % n) for n in range(7)]
         self.assertEqual(len(parse(tc.block("b", many[:6]))["items"]), 6)
         self.assertEqual([i["id"] for i in parse(tc.block("b", many))["items"]], ["r%d" % n for n in range(6)])
-        self.assertEqual(tc.plain(many, vi).count(";"), 5)
+        self.assertEqual(tc.plain(many, vi).count(" \u00b7 "), 5)
 
     def test_H21_rows_of_other_units_are_not_written(self):
         mixed = [row("chat_project", "p1", "Dự án"), "junk", None, row()]

@@ -1,0 +1,224 @@
+[
+ {
+  "items": [
+   {
+    "kind": "reminder",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   }
+  ],
+  "vi": "Đã tạo lịch: Gọi xưởng",
+  "en": "Created schedule: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "reminder",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "updated"
+   }
+  ],
+  "vi": "Đã sửa lịch: Gọi xưởng",
+  "en": "Edited schedule: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "reminder",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã gỡ lịch: Gọi xưởng",
+  "en": "Removed schedule: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "loop",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   }
+  ],
+  "vi": "Đã tạo việc lặp: Gọi xưởng",
+  "en": "Created loop: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "loop",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "updated"
+   }
+  ],
+  "vi": "Đã sửa việc lặp: Gọi xưởng",
+  "en": "Edited loop: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "loop",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã gỡ việc lặp: Gọi xưởng",
+  "en": "Removed loop: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "agent",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   }
+  ],
+  "vi": "Đã tạo cộng sự: Gọi xưởng",
+  "en": "Created assistant: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "agent",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "updated"
+   }
+  ],
+  "vi": "Đã sửa cộng sự: Gọi xưởng",
+  "en": "Edited assistant: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "agent",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã gỡ cộng sự: Gọi xưởng",
+  "en": "Removed assistant: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "workflow",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   }
+  ],
+  "vi": "Đã tạo quy trình: Gọi xưởng",
+  "en": "Created workflow: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "workflow",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "updated"
+   }
+  ],
+  "vi": "Đã sửa quy trình: Gọi xưởng",
+  "en": "Edited workflow: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "workflow",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã gỡ quy trình: Gọi xưởng",
+  "en": "Removed workflow: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "skill",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   }
+  ],
+  "vi": "Đã tạo kỹ năng: Gọi xưởng",
+  "en": "Created skill: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "skill",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "updated"
+   }
+  ],
+  "vi": "Đã sửa kỹ năng: Gọi xưởng",
+  "en": "Edited skill: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "skill",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã gỡ kỹ năng: Gọi xưởng",
+  "en": "Removed skill: Gọi xưởng"
+ },
+ {
+  "items": [
+   {
+    "kind": "reminder",
+    "id": "r_1",
+    "title": "Gọi xưởng",
+    "act": "new"
+   },
+   {
+    "kind": "loop",
+    "id": "r_1",
+    "title": "Quét --> đơn",
+    "act": "updated"
+   },
+   {
+    "kind": "skill",
+    "id": "r_1",
+    "title": "Viết \"thư\" <b>",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã tạo lịch: Gọi xưởng · Đã sửa việc lặp: Quét --> đơn · Đã gỡ kỹ năng: Viết \"thư\" <b>",
+  "en": "Created schedule: Gọi xưởng · Edited loop: Quét --> đơn · Removed skill: Viết \"thư\" <b>"
+ },
+ {
+  "items": [
+   {
+    "kind": "agent",
+    "id": "vy",
+    "title": "Vy · claude-sonnet-5-5",
+    "act": "new"
+   },
+   {
+    "kind": "workflow",
+    "id": "chot-don",
+    "title": "",
+    "act": "removed"
+   }
+  ],
+  "vi": "Đã tạo cộng sự: Vy · claude-sonnet-5-5 · Đã gỡ quy trình: chot-don",
+  "en": "Created assistant: Vy · claude-sonnet-5-5 · Removed workflow: chot-don"
+ }
+]
