@@ -1487,10 +1487,9 @@ async def _restore_point_before(t):
         if not roots:
             return
         t.restore = cli_restore_point.CliRestorePoint(t.sid, roots)
-        why = await t.restore.before()
-        if why:
-            await t.send({"type": "tool_call", "tool": "naota_undo", "content": localefmt.chu(
-                f"⚠ Lượt này không hoàn tác được: {why}.", f"⚠ This turn cannot be undone: {why}.")})
+        line = await t.restore.before()
+        if line:
+            await t.send({"type": "tool_call", "tool": "naota_undo", "content": line})
     except Exception as exc:  # noqa: BLE001 - no restore point never stops the answer
         print(f"[cli restore point] {type(exc).__name__}: {exc}", file=sys.stderr)
 

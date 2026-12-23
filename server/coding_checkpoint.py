@@ -305,8 +305,8 @@ _CHANGED_LATER = (
     'changed after Naota last worked, possibly by you',
 )
 _UNSURE = (
-    'đổi trong lúc Naota làm việc nhưng không chắc do Naota hay do bạn',
-    'changed while Naota worked, but it is not certain whether by Naota or by you',
+    'không chắc do Naota hay bạn sửa',
+    'not certain whether Naota or you changed it',
 )
 _NO_RECORD = (
     'không còn ghi chép file này do Naota sửa hay do bạn sửa',
@@ -509,6 +509,10 @@ def _drop_damaged(ws: str, blob: str) -> bool:
     return False
 
 
+class TooHeavy(LoiMoc):
+    """The folder is over the size a turn may capture."""
+
+
 def _capture(ws: str, also=(), max_mb: int = 0) -> _State:
     """Bring the bytes of `ws` into the store and describe the folder as it is now.
 
@@ -519,12 +523,7 @@ def _capture(ws: str, also=(), max_mb: int = 0) -> _State:
         raise LoiMoc(refused)
     size_mb = sum(info.st_size for info in files.values()) // _MB if max_mb else 0
     if size_mb > max_mb:
-        raise LoiMoc(
-            chu(
-                f'thư mục nặng {size_mb} MB, quá mức {max_mb} MB',
-                f'the folder holds {size_mb} MB, over the limit of {max_mb} MB',
-            )
-        )
+        raise TooHeavy(chu(f'thư mục nặng {size_mb} MB', f'the folder holds {size_mb} MB'))
     with suppress(OSError):  # left by a git that was killed; the folder's lock keeps others out
         os.unlink(f'{_index(ws)}.lock')
     try:

@@ -542,8 +542,8 @@ def _revert_beside_staged(root: str, target: dict) -> dict:
     failed = {
         'ok': False,
         'error': _say(
-            'Các bài học sau đó đã sửa cùng chỗ nên không tự lùi được',
-            'Later changes touch the same lines, so this round cannot be undone automatically',
+            'Chỗ này đã được sửa tiếp nên không lùi được',
+            'This was edited again since, so it cannot be undone',
         ),
     }
     full = _out(_git(root, 'rev-parse', target['hash']))

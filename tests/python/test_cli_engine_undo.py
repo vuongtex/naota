@@ -222,6 +222,8 @@ cli.MAX_FOLDER_MB = 1
 size = marks._store_mb()
 said = turn('claude-code', 'heavy', talk, folder=heavy)
 check('a heavy folder is refused before anything is copied', marks._store_mb() - size < 0.5 and 'naota_undo' in said, said)
+again = turn('claude-code', 'heavy', talk, folder=heavy)
+check('and that is said once in a chat, not under every message', 'naota_undo' not in again, again)
 cli.MAX_FOLDER_MB = 300
 
 for number in range(3):

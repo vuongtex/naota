@@ -677,7 +677,7 @@
 			order: 25,
 			icon: ic('undo-2'),
 			label: 'cp.undo',
-			emptyKey: 'cp.undo_empty',
+			emptyKey: 'coding.undo_empty',
 			submenu: undoSubmenu,
 		});
 	};

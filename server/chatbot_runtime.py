@@ -3811,7 +3811,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         ):
             _rp_retract(decision, 'taken_over')
             dropped = localefmt.chu(
-                '(bỏ câu trả lời: người trực nhận cuộc chat trước khi bot kịp gửi)',
+                '(bỏ câu trả lời: người trực nhận cuộc chat trong lúc bot chờ gửi)',
                 '(reply dropped: a person took the chat before the bot could send)',
             )
             log(dropped, bo_qua='taken_over_while_waiting')

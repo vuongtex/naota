@@ -42,6 +42,12 @@ _COMMAND_FIELD = re.compile(r'^(?:command|cmd|script|code|input|command_?line)$'
 _WORD_BREAK = re.compile(r'[\s\'"`;|&()<>=,\[\]{}]+')
 _FINISHED = frozenset({'tool_result', 'text', 'final', 'error'})
 
+_SAID_HEAVY: dict = {}  # chats that were told their folder is too heavy
+
+
+def _not_this_turn() -> str:
+    return localefmt.chu('⚠ Lượt này không hoàn tác được.', '⚠ This turn cannot be undone.')
+
 
 class CliRestorePoint:
     """The points of one turn. Every call is safe to make: a failure only means there is no point."""
@@ -59,34 +65,41 @@ class CliRestorePoint:
     # ---- before the CLI starts
 
     async def before(self) -> str:
-        """Capture the folders. Gives '' or why this turn cannot be undone. Never raises."""
+        """Capture the folders. Gives '' or a line for the chat: no undo here. Never raises."""
         if not (self.sid and self.roots):
             return ''
         capture = asyncio.create_task(asyncio.to_thread(self._take))
         done, _late = await asyncio.wait({capture}, timeout=WAIT_S)
         if not done:
             capture.add_done_callback(lambda task: task.exception())  # its result is of no use now
-            return localefmt.chu(
-                f'chưa chụp xong thư mục trong {WAIT_S:.0f} giây',
-                f'the folder was not captured within {WAIT_S:.0f} seconds',
+            return _not_this_turn()
+        taken, problem = capture.result()
+        if problem == 'heavy':
+            # True for every turn of this chat: said once, not under every message.
+            said, _SAID_HEAVY[self.sid] = self.sid in _SAID_HEAVY, True
+            return '' if said else localefmt.chu(
+                '⚠ Thư mục quá nặng, chat này không hoàn tác được.',
+                '⚠ The folder is too large, this chat cannot be undone.',
             )
-        taken, why = capture.result()
-        if why:
-            return why
+        if problem:
+            return _not_this_turn()
         await asyncio.to_thread(self._list, taken)
         return ''
 
     def _take(self) -> tuple:
         import coding_checkpoint
 
-        taken, why = [], ''
+        taken, problem = [], ''
         for root in self.roots:
             try:
                 taken.append(coding_checkpoint.snapshot(root, MAX_FOLDER_MB))
             except Exception as exc:  # noqa: BLE001 - one folder without a point: say so, go on
                 self._store_full = coding_checkpoint._store_mb() > coding_checkpoint.KHO_TOI_DA_MB
-                why = why or str(exc)
-        return taken, why
+                heavy = isinstance(exc, coding_checkpoint.TooHeavy)
+                problem = problem or ('heavy' if heavy else 'failed')
+                if not heavy:
+                    print(f'[cli restore point] {root}: {exc}', file=sys.stderr)
+        return taken, problem
 
     def _list(self, taken: list) -> None:
         import coding_checkpoint

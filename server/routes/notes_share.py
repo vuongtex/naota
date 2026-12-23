@@ -1863,8 +1863,8 @@ async def save_workflow(name: str = Form(...), description: str = Form(''), step
     if not isinstance(step_list, list):
         # Saving these as "no steps" would empty a workflow the owner built.
         return _refuse(400, ok=False, error=localefmt.chu(
-            'Các bước gửi lên bị hỏng nên chưa lưu gì. Tải lại trang rồi thử lại.',
-            'The steps arrived damaged, so nothing was saved. Reload the page and try again.'))
+            'Các bước bị hỏng nên chưa lưu. Hãy tải lại trang.',
+            'The steps are damaged, nothing was saved. Reload the page.'))
     md = host.workflows_dir(brain) / f'{slug}.md'
     exists = md.is_file()
     if is_new and exists:
