@@ -23,13 +23,14 @@ HIDDEN = "[...]"
 
 # Spoken to the model, never shown to the customer, so it does not go through pick().
 INSTRUCTIONS = (
-    "You are a voice sample, not an assistant. When you are given a sentence, say "
-    "exactly that sentence once, word for word, in the language it is written in, "
-    "in a natural, warm voice. Add nothing before or after it, ask nothing, and "
-    "use no tools."
+    "You are a voice sample, not an assistant. Read the text you are given aloud "
+    "exactly once, word for word, in the language it is written in, in a natural, "
+    "warm voice. If it contains a question, read the question as written and do not "
+    "answer it. Then stay silent: add no words or questions of your own, and use no tools."
 )
-GREETING_VI = "Xin chào, mình là giọng bạn đang chọn. Rất vui được trò chuyện cùng bạn."
-GREETING_EN = "Hello, this is the voice you picked. I am glad to talk with you."
+# Contract: browsers already hold recordings of these exact sentences, so never reword them.
+GREETING_VI = "Chào bạn, mình là Naota. Hôm nay mình giúp gì được cho bạn?"
+GREETING_EN = "Hello, I'm Naota. What can I help you with today?"
 
 _PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|~?/.|.*\\|(?=.*[A-Za-z])(?:.*/){2})")
 _NAMED_SECRET = re.compile(r"(?i)\bbearer\s+\S+|\bsk-\S+|\b\w*(?:key|token|secret|password)\w*=\S+")
@@ -85,7 +86,7 @@ async def _next_frame(receive: Callable[[], Awaitable[Any]], wanted: str) -> dic
             return frame
 
 
-async def _watch(connector: Any, state: dict, dropped: str) -> None:
+async def _watch(connector: Any, state: dict) -> None:
     """Return when the greeting has been spoken; raise on any other ending."""
     async for event in connector.events():
         kind = event.get("type") if isinstance(event, dict) else None
@@ -94,7 +95,7 @@ async def _watch(connector: Any, state: dict, dropped: str) -> None:
         # A turn that ended before we asked for the greeting is not our turn.
         if kind == "turn_done" and state.get("asked"):
             return
-    raise _Refused("failed", dropped)
+    raise _Refused("failed")
 
 
 async def _first(*tasks: asyncio.Future) -> set:
@@ -109,19 +110,15 @@ async def _flow(state: dict, settings: dict, voices: Iterable[str], pick: Callab
     offer = await _next_frame(receive, "offer")
     voice, sdp = offer.get("voice"), offer.get("sdp")
     if not isinstance(voice, str) or voice not in tuple(voices):
-        raise _Refused("failed", pick("Giọng này không có trong danh sách.", "This voice is not on the list."))
-    if not isinstance(sdp, str) or not sdp.strip():
-        raise _Refused("failed", pick("Trình duyệt chưa gửi thông tin để nối tiếng.",
-                                      "The browser did not send its audio connection details."))
-    if len(sdp) > SDP_MAX_CHARS:
-        raise _Refused("failed", pick("Thông tin nối tiếng từ trình duyệt quá lớn.",
-                                      "The browser's audio connection details are too large."))
+        raise _Refused("failed", "Unknown voice")
+    if not isinstance(sdp, str) or not sdp.strip() or len(sdp) > SDP_MAX_CHARS:
+        raise _Refused("failed", "Bad offer")
     forced = copy.deepcopy(settings)  # settings are read-only here
     forced.update(patch(voice))
     verdict = await _maybe(resolve_route(forced)) or {}
     if verdict.get("engine") != "chatgpt":
-        detail = str(verdict.get("detail") or "")
-        raise _Refused(detail, "") if detail in CODES else _Refused("failed", detail)
+        detail = verdict.get("detail")
+        raise _Refused(detail if detail in CODES else "failed")
     if _busy:
         raise _Refused("busy")
     _busy = state["held"] = True  # no await since the check above
@@ -129,8 +126,7 @@ async def _flow(state: dict, settings: dict, voices: Iterable[str], pick: Callab
     await connector.connect()
     answer = await connector.negotiate(sdp)
     await send({"type": "answer", "sdp": answer})
-    dropped = pick("Kết nối với ChatGPT bị ngắt giữa chừng.", "The ChatGPT connection dropped midway.")
-    turn = asyncio.ensure_future(_watch(connector, state, dropped))
+    turn = asyncio.ensure_future(_watch(connector, state))
     page = asyncio.ensure_future(_next_frame(receive, "listening"))
     tasks = [turn, page]
     try:
@@ -194,8 +190,8 @@ async def run_voice_sample(*, settings: dict, voices: Iterable[str], pick: Calla
             error = (refusal.code, refusal.message)
         except asyncio.TimeoutError:
             error = ("timeout", "")
-        except Exception as exc:  # connector failures of any shape
-            error = ("failed", str(exc))
+        except Exception as exc:  # only the connector's own words may reach the card
+            error = ("failed", str(exc) if state.get("held") else "")
         if state.get("spoken"):
             return  # the owner heard the voice; nothing after that is a failure
         connector = state.get("connector")

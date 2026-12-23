@@ -8,7 +8,7 @@ goes out once the page can hear, every ending hangs up, a second press is told t
 plan rests the account, each reason ChatGPT Live cannot run reaches the page and opens nothing.
 """
 
-from _paths import DASHBOARD, SERVER  # noqa: F401
+from _paths import DASHBOARD  # noqa: F401
 import asyncio, contextlib, json, os, re, tempfile, time, unittest  # noqa: E401
 from unittest import mock
 
@@ -142,7 +142,9 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(self.rested, [])
 
     def test_the_sentence_follows_the_language_of_the_screen(self):
-        for lang, sentence in (('vi', voice_sample.GREETING_VI), ('en', voice_sample.GREETING_EN)):
+        # Word for word: browsers hold recordings of these sentences.
+        for lang, sentence in (('vi', 'Chào bạn, mình là Naota. Hôm nay mình giúp gì được cho bạn?'),
+                               ('en', "Hello, I'm Naota. What can I help you with today?")):
             self.codex = FakeCodex()
             with mock.patch.object(wiring.localefmt, 'ngon_ngu_giao_dien', return_value=lang):
                 self.hear_it()
@@ -167,9 +169,9 @@ class SampleTests(unittest.TestCase):
         self.assertEqual((self.providers, self.rested), ([], []))
 
     def test_unknown_voice_or_offer_is_refused(self):
-        for offer in ({**OFFER, 'voice': '../x'}, {**OFFER, 'sdp': ''}, {'type': 'offer'}):
+        for offer, words in (({**OFFER, 'voice': '../x'}, 'Unknown voice'), ({**OFFER, 'sdp': ''}, 'Bad offer')):
             with self.page(offer) as socket:
-                self.assertEqual(socket.receive_json()['code'], 'failed')
+                self.assertEqual(socket.receive_json(), {'type': 'error', 'code': 'failed', 'message': words})
         self.assertEqual((self.asked, self.providers), ([], []))
 
     def test_all_nine_voices_are_accepted(self):
@@ -207,8 +209,7 @@ class SampleTests(unittest.TestCase):
         with self.page() as socket:
             frame = socket.receive_json()
         self.assertEqual(frame['code'], 'failed')
-        self.assertIn('voice not allowed here', frame['message'])
-        self.assertLessEqual(len(frame['message']), 300)
+        self.assertIn(frame['message'], ('ChatGPT Live không mở được: voice not allowed here',))
         self.assertTrue(self.hung_up())
         self.assertEqual(self.rested, [])
 
@@ -269,13 +270,10 @@ class SampleTests(unittest.TestCase):
         self.assertEqual(refused.exception.code, 1008)
         self.assertEqual(self.providers, [])
 
-    def test_the_page_asks_again_for_a_new_sentence(self):
-        # A browser keeps the sound under this number: the sentence of number 1 was another one.
+    def test_sounds_kept_by_browsers_stay_good(self):
+        # A browser keeps the sound under this number; the sentence is the one it was recorded with.
         script = (DASHBOARD / 'voice-sample.js').read_text(encoding='utf-8')
-        revision = int(re.search(r'\bREVISION = (\d+)', script).group(1))
-        self.assertGreaterEqual(revision, 2)
-        page = (DASHBOARD / 'index.html').read_text(encoding='utf-8')
-        self.assertGreaterEqual(int(re.search(r'voice-sample\.js\?v=(\d+)', page).group(1)), 2)
+        self.assertRegex(script, r'\bREVISION = 1;')
         self.assertLess(voice_sample.SESSION_SECONDS * 1000, int(re.search(r'LIMIT_MS = (\d+)', script).group(1)))
         self.assertGreater(voice_sample.LINGER_SECONDS * 1000, int(re.search(r'TAIL_MS = (\d+)', script).group(1)))
 

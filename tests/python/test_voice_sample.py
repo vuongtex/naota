@@ -113,10 +113,11 @@ def test_H1_H2_H3_H12_frame_order_and_one_greeting():
     assert out.end == 4 and out.made[0].closed == 1  # spoken at 3, page stop at 4, then closed
 
 
-def test_H22_greeting_follows_pick_and_is_short():
-    out = run(session([offer(), LISTEN, stop()], english=True))
-    assert out.made[0].said[0][1] == vs.GREETING_EN and (vs.GREETING_VI, vs.GREETING_EN) in out.picks
-    assert len(vs.GREETING_VI.split()) <= 15 and len(vs.GREETING_EN.split()) <= 15
+def test_H1_H22_exact_contract_greeting_in_each_language():
+    vi, en = "Chào bạn, mình là Naota. Hôm nay mình giúp gì được cho bạn?", "Hello, I'm Naota. What can I help you with today?"
+    for english, words in ((False, vi), (True, en)):
+        out = run(session([offer(), LISTEN, stop()], english=english))
+        assert [text for _, text in out.made[0].said] == [words] and out.picks == [(vi, en)]
 
 
 def test_H4_H8_H21_forced_live_route_private_instructions_settings_untouched():
@@ -181,8 +182,9 @@ def test_H14_H16_route_check_codes_example_2():
     for code in ("no_cli", "old_cli", "locked", "quota"):
         assert run(session([offer()], route={"engine": "x", "detail": code})).codes == [code]
     assert run(session([offer()], route={"engine": "other", "detail": ""})).sent == [vs.error_frame("failed")]
-    odd = run(session([offer()], route={"engine": "other", "detail": "why not"}))
-    assert odd.sent == [{"type": "error", "code": "failed", "message": "why not"}] and not odd.made
+    for route in ({"engine": "other", "detail": "why not"}, "breaks inside"):  # H23: neither text reaches the card
+        odd = run(session([offer()], route=route))
+        assert odd.sent == [{"type": "error", "code": "failed", "message": ""}] and not odd.made
     assert vs.CODES == ("no_login", "no_cli", "old_cli", "quota", "locked", "busy", "timeout", "failed")
     for code in vs.CODES:
         frame = vs.error_frame(code, "extra words")
@@ -198,25 +200,25 @@ def test_H15_message_300_chars_no_paths_no_keys():
     assert vs.tidy_message("0123456789abcdef01234") == "0123456789abcdef01234"  # 21 chars: under the 22 threshold
 
 
-def test_H16_voice_and_handshake_checked_before_anything_opens():
+def test_H16_H23_voice_and_handshake_checked_before_anything_opens():
     bad = [offer("not-a-voice"), offer(None), offer(["cove"]), offer(sdp=""), offer(sdp="  \n"), offer(sdp=None),
            offer(sdp="a" * (vs.SDP_MAX_CHARS + 1))]
-    for step in bad:
+    for step, words in zip(bad, ["Unknown voice"] * 3 + ["Bad offer"] * 4, strict=True):
         out = run(session([step], hang=True))
-        assert out.codes == ["failed"] and out.sent[0]["message"] and not out.made and not out.asked
+        assert out.sent == [{"type": "error", "code": "failed", "message": words}] and not out.made and not out.asked
     assert run(session([offer(sdp="a" * vs.SDP_MAX_CHARS)])).sent == [ANSWER]  # at the ceiling
     assert run(session([offer(sdp="a" * 20_000)])).sent == [ANSWER]  # contract: 20 000 must pass
     assert all(run(session([offer(v)])).sent == [ANSWER] for v in VOICES) and len(VOICES) == 9
 
 
-def test_H17_early_turn_done_ignored_errors_and_dropped_stream_fail():
+def test_H17_H23_early_turn_done_ignored_errors_and_dropped_stream_fail():
     out = run(session([offer(), LISTEN, stop()], pre=[{"type": "turn_done"}, {"type": "other"}]))
     assert out.sent == [ANSWER, SPOKEN] and out.made[0].said[0][0] == 1 and out.end == 4
     out = run(session([offer(), LISTEN], hang=True, pre=[{"type": "error", "message": "voice refused"}]))
     assert out.sent == [ANSWER, {"type": "error", "code": "failed", "message": "voice refused"}]
     for end in ("drop", "early"):
         out = run(session([offer(), LISTEN], hang=True, end=end))
-        assert out.codes == ["failed"] and out.sent[-1]["message"] and SPOKEN not in out.sent
+        assert out.sent == [ANSWER, {"type": "error", "code": "failed", "message": ""}]
 
 
 def test_H18_linger_after_spoken():
