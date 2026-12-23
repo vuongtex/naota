@@ -23,7 +23,7 @@ import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
 import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
-import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
+import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 
@@ -3220,8 +3220,8 @@ def _add_data_tools(tools_spec, route, query_route, query_specs, vault_root, mod
         attach(scout.build(vault_root, mode))
     if agent_recall.tool_available():
         attach(agent_recall.build(vault_root, mode))
-    if vault_root and wiki_recall.tool_available():
-        attach(wiki_recall.build(vault_root, STATE_DIR))
+    if vault_root and wiki_hub.available():
+        attach(wiki_hub.build(vault_root, STATE_DIR))
 
 
 def _merge_plugin_tools(tools_spec, route, plugin_specs, plugin_route) -> None:

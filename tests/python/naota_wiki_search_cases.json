@@ -1,0 +1,231 @@
+{
+ "pages": {
+  "wiki/quan-sat/Sao Hoả.md": "---\ntype: wiki\n---\n# Sao Hoả\n\nHành tinh màu cam đỏ, sáng nhất vào dịp xung đối, cứ khoảng 26 tháng một lần. Xem thêm [[Dịp xung đối]].\n\n## Nhìn thấy gì\n\nKính nhỏ chỉ thấy một chấm tròn màu cam. Kính 150 mm, đêm khí quyển yên, mới thấy chỏm băng trắng ở cực và vài vệt sẫm.\n\n## Kính lọc màu\n\nLọc màu đỏ làm vệt sẫm rõ hơn. Lọc màu xanh lam giúp thấy mây.\n",
+  "wiki/quan-sat/Sao Thổ.md": "# Sao Thổ\n\nHành tinh có vành đai. Độ phóng đại 50 lần đã thấy vành tách khỏi thân.\n\n## Vành đai\n\nVành nghiêng dần theo năm. Khoảng 15 năm một lần, vành quay cạnh về phía Trái Đất và gần như biến mất.\n\n## Vệ tinh\n\nTitan sáng nhất, nhìn được bằng ống nhòm gắn chân máy.\n",
+  "wiki/quan-sat/Sao Mộc.md": "# Sao Mộc\n\nHành tinh lớn nhất, dễ nhìn nhất sau Sao Kim.\n\n## Bốn vệ tinh lớn\n\nIo, Europa, Ganymede, Callisto đổi chỗ từng đêm. Ống nhòm 10x50 đủ thấy bốn chấm thẳng hàng.\n\n## Vết đỏ\n\nCơn bão lớn. Cần kính từ 100 mm và biết giờ vết quay về phía mình, vì một ngày ở đó chưa tới 10 giờ.\n",
+  "wiki/quan-sat/Dịp xung đối.md": "# Dịp xung đối\n\nLúc Trái Đất nằm giữa Mặt Trời và một hành tinh vòng ngoài. Hành tinh mọc khi trời lặn, sáng cả đêm, đĩa to nhất trong năm.\n\nÁp dụng cho [[Sao Hoả]], [[Sao Mộc]], [[Sao Thổ]]. Sao Kim và Sao Thuỷ không có dịp này.\n",
+  "wiki/quan-sat/Mưa sao băng.md": "# Mưa sao băng\n\nVệt sáng do bụi sao chổi cháy trong khí quyển.\n\n## Các đợt đáng xem\n\n- Perseids: giữa tháng 8, thường vướng mây mùa mưa.\n- Geminids: đêm 13 và 14 tháng 12, trời khô, nhiều vệt sáng chậm.\n- Quadrantids: đầu tháng 1, đỉnh chỉ vài giờ.\n\n## Cách xem\n\nNằm ngửa trên ghế xếp, không cần kính. Chờ mắt quen tối rồi mới đếm.\n",
+  "wiki/quan-sat/Mắt quen tối.md": "# Mắt quen tối\n\nCon ngươi mở ngay, nhưng võng mạc cần chừng nửa giờ trong bóng tối mới nhạy hết mức.\n\n## Giữ mắt\n\nChỉ dùng đèn đỏ mờ. Một lần nhìn màn hình điện thoại là phải chờ lại từ đầu.\n\n## Nhìn lệch\n\nVật mờ thì nhìn chếch sang bên một chút, vùng rìa võng mạc nhạy sáng hơn vùng giữa.\n",
+  "wiki/quan-sat/Vì Sao Trăng Có Lúc Đỏ.md": "# Vì Sao Trăng Có Lúc Đỏ\n\nNguyệt thực toàn phần: ánh sáng lọt qua khí quyển Trái Đất chỉ còn màu đỏ, chiếu lên mặt Trăng.\n\nGần chân trời, Trăng cũng ngả cam vì ánh sáng đi qua lớp khí dày hơn.\n",
+  "wiki/quan-sat/Khi Nào Thì Không Nên Ra Ngoài Xem.md": "# Khi Nào Thì Không Nên Ra Ngoài Xem\n\nCó sấm, gió giật trên cấp 6, hoặc sương dày làm ướt gương. Bãi đồi trống là chỗ dễ trúng sét.\n",
+  "wiki/quan-sat/Vết đen Mặt Trời.md": "# Vết đen Mặt Trời\n\nVùng nguội hơn chung quanh trên bề mặt Mặt Trời.\n\n## An toàn\n\nPhải gắn tấm lọc phủ kín đầu ống kính, loại có chứng nhận ISO 12312-2 hoặc phim Baader. Không bao giờ dùng miếng lọc vặn vào thị kính: nóng lên là nứt, hỏng mắt ngay.\n\n## Cách khác\n\nChiếu hình lên giấy trắng, cả nhóm cùng xem được.\n",
+  "wiki/dung-cu/Kính phản xạ.md": "# Kính phản xạ\n\nDùng gương thay thấu kính. Cùng số tiền thì được khẩu độ lớn hơn. Xem [[Khẩu độ]].\n\n## Chỉnh gương\n\nGương lệch thì ảnh nhoè hết. Chỉnh gương phụ trước, gương chính sau, dùng nắp có lỗ ở giữa. Làm lại sau mỗi lần chở xe máy.\n\n## Chờ nguội\n\nĐể ống ngoài trời nửa tiếng cho gương bằng nhiệt với không khí.\n",
+  "wiki/dung-cu/Kính khúc xạ.md": "# Kính khúc xạ\n\nDùng thấu kính, ống kín nên ít phải chăm. Ảnh sắc, hợp ngắm Trăng và hành tinh.\n\n## Viền tím\n\nThấu kính đơn làm vật sáng có viền tím. Loại ED hoặc apo giảm gần hết.\n",
+  "wiki/dung-cu/Khẩu độ.md": "# Khẩu độ\n\nĐường kính phần gom ánh sáng. Quyết định nhìn được vật mờ tới đâu, quan trọng hơn độ phóng đại.\n\n## Mức phóng đại dùng được\n\nTối đa chừng hai lần số milimét khẩu độ. Kính 100 mm thì quá 200 lần ảnh chỉ to mà mờ.\n",
+  "wiki/dung-cu/Thị kính.md": "# Thị kính\n\nPhóng đại bằng tiêu cự ống chia tiêu cự thị kính.\n\n## Nên có mấy cái\n\nBa cái là đủ: 25 mm để tìm, 10 mm để ngắm, 6 mm cho hành tinh đêm yên gió.\n\n## Người đeo kính cận\n\nChọn loại có khoảng đặt mắt từ 15 mm trở lên thì không phải tháo kính cận.\n",
+  "wiki/dung-cu/Ống nhòm.md": "# Ống nhòm\n\nDụng cụ đầu tiên nên có. 7x50 hoặc 10x50 là vừa tay.\n\n## Vì sao trước kính thiên văn\n\nTrường nhìn rộng nên tập tìm chòm sao dễ. Rẻ, bỏ vừa ba lô, đi chơi vẫn dùng được.\n",
+  "wiki/dung-cu/Chân đế.md": "# Chân đế\n\nKính tốt đặt trên chân rung thì cũng bằng không.\n\n## Hai loại\n\nChân kiểu ngang dọc dễ dùng cho người mới. Chân xích đạo có một trục hướng về cực bắc, xoay một trục là bám được sao.\n\n## Hướng về cực\n\nỞ Việt Nam sao Bắc Cực rất thấp, ngang vĩ độ nơi đứng, hay bị nhà che. Khi đó đặt theo la bàn và góc vĩ độ.\n",
+  "wiki/dung-cu/Chống sương.md": "# Chống sương\n\nSương đọng trên thấu kính là lý do phải nghỉ sớm nhất.\n\n## Cách làm\n\nQuấn ống che sương dài gấp rưỡi đường kính. Dây sưởi 12 V để mức nhỏ. Không lau kính lúc đang ướt, để khô tự nhiên.\n",
+  "wiki/chup-anh/Chụp vệt sao.md": "# Chụp vệt sao\n\nMáy đặt yên, chụp hàng trăm tấm liền rồi ghép lại.\n\n## Thông số\n\nỐng góc rộng, khẩu f/2.8, ISO 800, mỗi tấm 30 giây, nghỉ giữa hai tấm 1 giây để vệt không đứt.\n\n## Hướng máy\n\nQuay về cực bắc thì vệt thành vòng tròn. Quay về đông thì vệt chéo.\n",
+  "wiki/chup-anh/Chụp Dải Ngân Hà.md": "# Chụp Dải Ngân Hà\n\nMùa từ tháng 3 tới tháng 9, đêm không trăng.\n\n## Quy tắc 500\n\nLấy 500 chia tiêu cự ra số giây tối đa trước khi sao kéo thành vệt. Ống 20 mm thì 25 giây.\n\n## Lấy nét\n\nPhóng to một ngôi sao sáng trên màn hình, vặn tay tới khi chấm nhỏ nhất, rồi dán băng keo giữ vòng nét.\n",
+  "wiki/chup-anh/Chụp Trăng bằng điện thoại.md": "# Chụp Trăng bằng điện thoại\n\nÁp ống kính điện thoại vào thị kính, dùng kẹp giữ cho khỏi rung. Hạ sáng tới khi thấy rõ hố trên bề mặt. Hẹn giờ 2 giây.\n",
+  "wiki/cau-lac-bo/Buổi ngắm sao cho trẻ em.md": "# Buổi ngắm sao cho trẻ em\n\n## Chuẩn bị\n\nBục đứng cao 30 cm cho bé dưới 1 mét 2. Mỗi kính một người lớn đứng cạnh. Dây phản quang quấn chân đế để khỏi vấp.\n\n## Kể gì cho các bé\n\nBắt đầu bằng Trăng, rồi Sao Thổ. Kể chuyện chòm sao bằng tên Việt: Cày, Thần Nông, Vịt.\n",
+  "wiki/cau-lac-bo/Mượn kính của câu lạc bộ.md": "# Mượn kính của câu lạc bộ\n\nThành viên từ ba tháng trở lên được mượn, mỗi lần tối đa mười đêm.\n\n## Ký quỹ\n\nGửi lại một phần ba giá trị kính. Trả đủ, không xước gương thì nhận lại hết.\n\n## Trả muộn\n\nTrễ quá hai đêm thì lượt sau xếp cuối hàng.\n",
+  "wiki/cau-lac-bo/Chọn bãi quan sát.md": "# Chọn bãi quan sát\n\nCách trung tâm thành phố ít nhất 40 km, chân trời phía nam thoáng, có chỗ đậu xe.\n\n## Thang đo độ tối\n\nThang Bortle từ 1 tới 9. Bãi đồi chè là cấp 4: thấy Dải Ngân Hà bằng mắt thường. Sân thượng nội đô là cấp 8.\n\n## Xin phép\n\nBáo công an xã trước ba ngày, kèm danh sách người ngủ lại.\n",
+  "wiki/index.md": "[[Sao Hoả]] [[Sao Thổ]] [[Khẩu độ]]\n",
+  "sources/2024-08 Lời kể bác Tư Đài.md": "Bác Tư kể: năm 1995 nhật thực toàn phần ở Phan Thiết, cả bãi biển im phăng phắc, gà bay lên chuồng, trời lạnh hẳn đi. Bác đứng trên nóc xe tải, xem đúng một phút năm mươi giây. Hồi đó không ai có kính lọc, bác lấy phim X quang chồng ba lớp, giờ nghĩ lại thấy liều. Sau hôm ấy bác bán chiếc xe máy để mua cái gương 200 mm đầu tiên, tự mài thêm bốn tháng trong bếp, mài bằng bột cát với nhựa thông. Vợ bác giận cả tuần. Gương ấy tới nay vẫn treo ở phòng họp câu lạc bộ. Bác dặn: mua kính thì mua cái mình chịu xách đi, chứ kính to để góc nhà thì cũng như không có.\n",
+  "sources/Biên bản họp tháng 9.md": "# Biên bản họp tháng 9\n\nCó mặt 14 người. Quỹ còn 6.400.000 đồng.\n\n## Việc đã chốt\n\nMua hai dây sưởi. Chị Vân giữ chìa khoá tủ kính. Đổi tối sinh hoạt từ thứ Sáu sang thứ Bảy vì nhiều bạn làm ca.\n\n## Việc còn treo\n\nBảo hiểm cho đêm đông người chưa ai nhận. Cần hỏi giá thuê lều bạt.\n",
+  "sources/Sách gương phản xạ tự làm.md": "# Sách gương phản xạ tự làm\n\nTóm tắt sách: kính phản xạ chỉnh gương thế nào, mài gương ra sao. Chỉnh gương phụ trước, gương chính sau.\n\n## Tráng bạc\n\nMặt gương mài xong đem tráng nhôm trong buồng chân không. Tráng bạc tại nhà thì xỉn sau vài tháng.\n\n## Thử gương\n\nThử bằng lưỡi dao Foucault: đặt đèn điểm ở tâm cong, đưa lưỡi dao cắt chùm sáng, nhìn bóng mà biết chỗ lồi lõm.\n",
+  "sources/Nhật ký đêm Geminids.md": "Đêm 14 tháng 12, bãi đồi chè. Mười một giờ đêm mây tan. Từ 0 giờ tới 2 giờ đếm được 87 vệt, có một quả cầu lửa màu xanh lục nổ ở phía tây. Hai kính bị ướt sương, dây sưởi hết pin lúc 1 giờ. Bạn Khôi ngủ quên. Lần sau mang thêm bình nước nóng và tấm trải cách nhiệt, đất lạnh hơn mọi người tưởng.\n",
+  "sources/Hỏi đáp trên nhóm chat.md": "Hỏi: em cận 5 độ thì xem được không? Đáp: được, vặn nét là bù được, trừ loạn thị nặng.\nHỏi: mua kính cho con 7 tuổi loại nào? Đáp: ống nhòm trước đã, đừng mua kính nhựa phóng đại 600 lần trong siêu thị.\nHỏi: thấy chuỗi đèn thẳng hàng bay qua là gì? Đáp: vệ tinh Starlink mới phóng, vài hôm sau tản ra.\nHỏi: gửi kính bằng xe khách có vỡ không? Đáp: tháo gương ra gói riêng, dán chữ hàng dễ vỡ, đừng để nằm.\n",
+  "sources/Bản dịch cẩm nang sao biến quang.md": "# Bản dịch cẩm nang sao biến quang\n\nSao biến quang là sao đổi độ sáng theo thời gian.\n\n## Ước lượng độ sáng\n\nChọn hai ngôi sao so sánh, một sáng hơn, một mờ hơn, rồi chia khoảng giữa thành mười phần. Ghi lại giờ quốc tế, không ghi giờ địa phương.\n\n## Gửi số liệu\n\nGửi về hiệp hội AAVSO, mỗi người có một mã quan sát viên.\n",
+  "sources/Chép lời buổi nói chuyện.md": "Hôm nay mình nói về trăng với sao cho các bạn mới. Trời thì tối, sao thì nhiều, các bạn cứ nhìn lên đã, đừng vội mua kính. Mua kính rồi mà không biết nhìn đâu thì cũng chán. Có bạn hỏi kính nào tốt, mình nói kính nào bạn dùng mỗi tuần là kính tốt.\n\nCó người đi xem một lần rồi bỏ vì lạnh. Có người mang con đi, con khóc đòi về. Nên lần đầu đi gần thôi, đi ngắn thôi, mang áo ấm, mang đồ ăn. Trước khi đi nhớ xem dự báo mây.\n\nCòn chuyện chụp ảnh thì từ từ. Chụp được một tấm trăng cho rõ cũng vui rồi. Khi nào quen tay thì chụp sao, chụp dải sao, chụp vệt sao. Mỗi thứ một kiểu, cái gì cũng phải tập, phải chờ, phải để ý trời đất.\n",
+  "sources/Bảng giá cửa hàng Ngân Hà.md": "# Bảng giá cửa hàng Ngân Hà\n\nỐng nhòm 10x50: 1.450.000 đồng. Kính phản xạ 130 mm kèm chân: 5.900.000 đồng. Thị kính 6 mm: 780.000 đồng. Phim lọc Mặt Trời khổ A4: 650.000 đồng.\n\n## Bảo hành\n\nMười hai tháng, không gồm gương bị mốc. Đổi trong bảy ngày nếu lỗi do nơi làm.\n"
+ },
+ "questions": [
+  {
+   "id": 1,
+   "kind": "co-dau",
+   "q": "sao Thổ mấy năm thì mất vành một lần",
+   "page": "wiki/quan-sat/Sao Thổ.md",
+   "rank_now": 1
+  },
+  {
+   "id": 2,
+   "kind": "co-dau",
+   "q": "người bị cận nên chọn thị kính nào",
+   "page": "wiki/dung-cu/Thị kính.md",
+   "rank_now": 1
+  },
+  {
+   "id": 3,
+   "kind": "co-dau",
+   "q": "trễ hẹn trả kính thì bị gì",
+   "page": "wiki/cau-lac-bo/Mượn kính của câu lạc bộ.md",
+   "rank_now": 1
+  },
+  {
+   "id": 4,
+   "kind": "co-dau",
+   "q": "kính gương tự chỉnh thế nào",
+   "page": "wiki/dung-cu/Kính phản xạ.md",
+   "rank_now": 2
+  },
+  {
+   "id": 5,
+   "kind": "co-dau",
+   "q": "gửi lại bao nhiêu tiền để được mang kính về nhà",
+   "page": "wiki/cau-lac-bo/Mượn kính của câu lạc bộ.md",
+   "rank_now": 3
+  },
+  {
+   "id": 6,
+   "kind": "co-dau",
+   "q": "vì sao trăng có lúc đỏ",
+   "page": "wiki/quan-sat/Vì Sao Trăng Có Lúc Đỏ.md",
+   "rank_now": 1
+  },
+  {
+   "id": 7,
+   "kind": "co-dau",
+   "q": "kính để lâu ngoài trời cho nó nguội thì mất bao nhiêu phút",
+   "page": "wiki/dung-cu/Kính phản xạ.md",
+   "rank_now": 1
+  },
+  {
+   "id": 8,
+   "kind": "khong-dau",
+   "q": "do toi cua bai doi che",
+   "page": "wiki/cau-lac-bo/Chọn bãi quan sát.md",
+   "rank_now": 1
+  },
+  {
+   "id": 9,
+   "kind": "khong-dau",
+   "q": "mat bao lau moi quen toi",
+   "page": "wiki/quan-sat/Mắt quen tối.md",
+   "rank_now": 1
+  },
+  {
+   "id": 10,
+   "kind": "khong-dau",
+   "q": "vet do tren sao moc",
+   "page": "wiki/quan-sat/Sao Mộc.md",
+   "rank_now": 1
+  },
+  {
+   "id": 11,
+   "kind": "khong-dau",
+   "q": "nen mua cai gi truoc tien",
+   "page": "wiki/dung-cu/Ống nhòm.md",
+   "rank_now": 3
+  },
+  {
+   "id": 12,
+   "kind": "khong-dau",
+   "q": "cho be dung cao bao nhieu",
+   "page": "wiki/cau-lac-bo/Buổi ngắm sao cho trẻ em.md",
+   "rank_now": 1
+  },
+  {
+   "id": 13,
+   "kind": "khong-dau",
+   "q": "ky quy muon kinh",
+   "page": "wiki/cau-lac-bo/Mượn kính của câu lạc bộ.md",
+   "rank_now": 1
+  },
+  {
+   "id": 14,
+   "kind": "cau-dai",
+   "q": "nhà mình ở thành phố mà muốn cả nhóm ngủ lại qua đêm ngoài đồi thì có phải báo với ai trước không",
+   "page": "wiki/cau-lac-bo/Chọn bãi quan sát.md",
+   "rank_now": 1
+  },
+  {
+   "id": 15,
+   "kind": "cau-dai",
+   "q": "mình có cái kính một trăm mi li mét thì phóng to đến bao nhiêu lần là ảnh bắt đầu mờ đi không đáng xem nữa",
+   "page": "wiki/dung-cu/Khẩu độ.md",
+   "rank_now": 2
+  },
+  {
+   "id": 16,
+   "kind": "cau-dai",
+   "q": "đi xem với mấy đứa nhỏ thì phải để cái gì cho chúng đứng lên cho vừa tầm kính và kể chuyện gì cho khỏi chán",
+   "page": "wiki/cau-lac-bo/Buổi ngắm sao cho trẻ em.md",
+   "rank_now": 3
+  },
+  {
+   "id": 17,
+   "kind": "cau-dai",
+   "q": "trước khi chụp phải làm gì để ngôi sao hiện ra thành một chấm nhỏ chứ không bị nhoè trên màn hình máy",
+   "page": "wiki/chup-anh/Chụp Dải Ngân Hà.md",
+   "rank_now": 1
+  },
+  {
+   "id": 18,
+   "kind": "cau-dai",
+   "q": "đang ngắm mà trời nổi gió với có tiếng sấm thì cả nhóm nên ở lại hay đi về",
+   "page": "wiki/quan-sat/Khi Nào Thì Không Nên Ra Ngoài Xem.md",
+   "rank_now": 2
+  },
+  {
+   "id": 19,
+   "kind": "cau-dai",
+   "q": "kính cầm tay hai ống có hơn gì cái kính to để trong nhà cho người mới tập xem",
+   "page": "wiki/dung-cu/Ống nhòm.md",
+   "rank_now": 3
+  },
+  {
+   "id": 20,
+   "kind": "chi-nguon",
+   "q": "nhật thực 1995 ở Phan Thiết kéo dài mấy phút",
+   "page": "sources/2024-08 Lời kể bác Tư Đài.md",
+   "rank_now": 1
+  },
+  {
+   "id": 21,
+   "kind": "chi-nguon",
+   "q": "tối thứ mấy thì câu lạc bộ sinh hoạt",
+   "page": "sources/Biên bản họp tháng 9.md",
+   "rank_now": 3
+  },
+  {
+   "id": 22,
+   "kind": "chi-nguon",
+   "q": "phim lọc bao nhiêu tiền một tấm",
+   "page": "sources/Bảng giá cửa hàng Ngân Hà.md",
+   "rank_now": 2
+  },
+  {
+   "id": 23,
+   "kind": "chi-nguon",
+   "q": "đêm Geminids đếm được bao nhiêu vệt",
+   "page": "sources/Nhật ký đêm Geminids.md",
+   "rank_now": 1
+  },
+  {
+   "id": 24,
+   "kind": "chi-nguon",
+   "q": "thử gương bằng lưỡi dao Foucault",
+   "page": "sources/Sách gương phản xạ tự làm.md",
+   "rank_now": 1
+  },
+  {
+   "id": 25,
+   "kind": "chi-nguon",
+   "q": "tu kinh ai giu",
+   "page": "sources/Biên bản họp tháng 9.md",
+   "rank_now": 1
+  }
+ ],
+ "nothing_there": [
+  {
+   "q": "cách nướng bánh mì tại nhà cho giòn vỏ",
+   "passages_now": 0
+  },
+  {
+   "q": "lịch tàu hoả đi Lào Cai cuối tuần",
+   "passages_now": 8
+  },
+  {
+   "q": "day dan ghi ta cho nguoi moi",
+   "passages_now": 8
+  }
+ ],
+ "floor": {
+  "top1": 16,
+  "top3": 25,
+  "top8": 25
+ }
+}

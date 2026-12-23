@@ -26,7 +26,6 @@ old_dir = Path(STATE, 'cache', 'graph'); old_dir.mkdir(parents=True)
 
 import main
 from fastapi.testclient import TestClient
-import wiki_recall
 main.cfgmod.gate_active = lambda: False
 V = Path(tempfile.mkdtemp(prefix='vault-'))
 for rel, text in (('wiki/A.md', '[[B]] [[C]]'), ('wiki/B.md', '```bash\n[[ -f x ]]\n```\n[[A]]'), ('wiki/C.md', 'c')):
@@ -47,7 +46,6 @@ r3 = cl.get('/graph', params=Q, headers={'If-None-Match': big.headers['etag'], '
 check('304 still works for the gzipped answer', r3.status_code == 304, r3.status_code)
 check('old 1.176 cache file left alone', (old_dir / '51bc614460d6ce9f33c2.json').exists() and json.loads((old_dir / '51bc614460d6ce9f33c2.json').read_text(encoding='utf-8')) == OLD_CACHE)
 check('new cache lives under the state folder', any(Path(STATE, 'graph-cache').glob('*.json')))
-check('wiki recall still gets link names', wiki_recall.extract_link_targets('[[Kho/Đất phèn#pH|đất]] `[[x]]`') == ['đất phèn'])
 named = {(getattr(r, 'path', None), getattr(r, 'name', None)) for r in moi_route(main.app)}
 check('the three addresses are mounted once each', {('/graph', 'graph'), ('/graph/counts', 'counts'), ('/ws/graph', 'live')} <= named
       and sum(1 for p, _ in named if p in ('/graph', '/graph/counts', '/ws/graph')) == 3, sorted(n for n in named if n[0] and 'graph' in n[0]))

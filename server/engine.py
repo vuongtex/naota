@@ -3279,7 +3279,7 @@ CAT_RONG = frozenset(
         'naota_web_search',
         'naota_run_command',
         'naota_query',  # pages by whole records and honours max_chars (tool_result_tools)
-        'naota_wiki',  # cuts its own answer to max_chars and says what it left out (wiki_recall)
+        'naota_wiki',  # cuts its own answer to max_chars and says what it left out (naota_wiki.py)
     }
 )
 # Tools whose result goes to the model whole, up to WHOLE_RESULT_MAX. Any other long result loses its
