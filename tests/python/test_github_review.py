@@ -1,586 +1,540 @@
-"""Chat-driven GitHub, phase G5: cross review, per-repo lessons, metrics, many repos and many engines.
-
-    python tests/run.py github_review      (offline: a local fake GitHub plus bare repos; git and bash required)
-
-Pinned down here. Criterion 11: two chats on two engines keep their engine and credentials apart (PR body,
-git environment). Criterion 12: a chat holding one green and one red repo shows the worse state and never
-claims it is done. Also spec 10 (a review from another engine family, findings returned to the author, a
-rejection recorded, a skipped review noted on the PR), 13.1 (a real failure turns into a lesson in the
-brain that the next turn reads) and 13.2 (metrics by engine and model).
-"""
-
-from _paths import ROOT, SERVER  # noqa: E402,F401
+"""Seeing, ordering and cross review (xem-va-duyet-github.md), and the web addresses of all parts."""
 import asyncio
-import importlib.util
+import json
 import os
-import sys
-import tempfile
-from pathlib import Path
 
-os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-ghr-')
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
+from github_fakes import TOKEN, case, finish, fresh, git, make_hub, small_repo, write
+from github_common import HubError
+from github_panel import (TOOL_MODE, TOOL_NAME, TOOL_PARAMS, TOOL_TEXT, commands_to_text, icon_of, repo_settings,
+                          text_to_commands)
+from github_review import FINDINGS, PROMPT_CHARS, build_prompt, parse_findings
+from github_routes import ROUTES, GitHubRoutes
 
-from _fake_github import FakeGitHub, GOOD_TOKEN  # noqa: E402
-
-hub = FakeGitHub()
-os.environ['NAOTA_GITHUB_API'] = hub.url
-
-import github_repos  # noqa: E402
-import github_store  # noqa: E402
-import github_work as work  # noqa: E402
-
-failed = []
-notes = []  # (session, text, ok)
-started = []  # (session, prompt)
-asked = []  # (provider, prompt, model) every review request
-reviewer = {'text': '{"findings": []}', 'fail': False}
-CLEAN = '{"findings": []}'
-FINDING = '{"findings": [{"file": "src/a.py", "line": 1, "problem": "a phải là số âm", "scenario": "gọi f(2)"}]}'
-ENGINE_OF = {'cc': 'anthropic-cli', 'cx': 'openai'}
-ALL_REVIEWERS = ['anthropic-cli', 'openai', 'gemini']
+W, HAI, SID = "ancoffee/web", "ancoffee/hai", "chataaaa1"
+BUG = {"file": "gia.js", "line": 1, "problem": "giá âm", "scenario": "khi giảm 100%"}
+CARDS = [{"provider": "codex", "label": "ChatGPT", "model": "gpt", "usable": True, "toolless": False, "background": True},
+         {"provider": "claude", "label": "Claude Code", "model": "sonnet", "usable": True, "toolless": True, "effort": "high"},
+         {"provider": "groq", "label": "Groq", "model": "llama", "usable": True, "toolless": True},
+         {"provider": "gemini", "label": "Gemini", "model": "flash", "usable": True, "toolless": True, "limited": True}]
 
 
-def expect(label, passed):
-    print(('ok   ' if passed else 'FAIL ') + label)
-    if not passed:
-        failed.append(label)
+def answer(*findings):
+    return "Đây là kết quả:\n```json\n" + json.dumps({"findings": list(findings)}) + "\n```\nhết"
 
 
-async def _on_notify(sid, text, ok):
-    notes.append((sid, text, ok))
-
-
-async def _on_turn(sid, text):
-    started.append((sid, text))
-    return True
-
-
-async def _fake_review(prompt, provider, model=''):
-    asked.append((provider, prompt, model))
-    if reviewer['fail']:
-        raise RuntimeError('reviewer down')
-    return reviewer['text']
-
-
-def plain_info(sid):
-    return {
-        'title': f'Việc {sid}',
-        'engine': ENGINE_OF.get(sid[:2], 'anthropic-cli'),
-        'model': 'm-' + sid[:2],
-    }
-
-
-work.configure(
-    notify=_on_notify,
-    start_turn=_on_turn,
-    review=_fake_review,
-    reviewers=lambda: list(ALL_REVIEWERS),
-    session_info=plain_info,
-)
-brain_dir = tempfile.mkdtemp(prefix='brain-')
-github_repos.connect(GOOD_TOKEN)
-rows = github_store.store
-environ_at_start = dict(os.environ)
-
-
-def drive(coro):
-    return asyncio.run(coro)
-
-
-def tick():
-    drive(work.tick())
-
-
-def open_chat(sid, repos):
+async def world(repos=(W,), review=True, push=True):
+    hub = make_hub()
+    hub.app.cards = [dict(c) for c in CARDS]
     for name in repos:
-        if name not in hub.repos:
-            hub.add_repo(name, files={'README.md': 'x\n', 'src/a.py': 'a = 1\n'})
-    github_repos.attach(sid, brain_dir, brain_dir, repos)
-    for name in repos:
-        github_repos.set_checks(brain_dir, name, [])
-    return {
-        item['full_name']: Path(item['worktree'])
-        for item in github_repos.session_repos(sid, brain_dir)
-    }
+        hub.github.add_repo(name, {"gia.js": "1\n"})
+        hub.desk.add("brain", SID, name)
+        hub.desk.set_setting("brain", name, "checks", [])
+        if review:
+            hub.desk.set_setting("brain", name, "review", {"on": True, "provider": ""})
+    if push:
+        await edit(hub, "2\n", *repos)
+    return hub
 
 
-def write_turn(sid, tree, rel, body, msg='đổi'):
-    (tree / rel).write_text(body, encoding='utf-8')
-    drive(work.after_turn(sid, brain_dir, msg))
+async def edit(hub, text, *repos, say="Đổi giá"):
+    for repo in hub.desk.session_repos(SID, "brain"):
+        if not repos or repo["full_name"] in repos:
+            write(repo["worktree"], "gia.js", text)
+    await hub.jobs.turn_saved(SID, "brain", say)
 
 
-def one_repo(sid, repo, body, review_on=False, auto=True):
-    """Open a single-repo chat, set its switches, write src/a.py and return the worktree."""
-    tree = open_chat(sid, [repo])[repo]
-    if review_on:
-        github_repos.set_review(brain_dir, repo, True)
-    if not auto:
-        github_repos.set_auto_merge(brain_dir, repo, False)
-    write_turn(sid, tree, 'src/a.py', body)
-    return tree
+async def follow(hub, seconds=21, times=1):
+    for _ in range(times):
+        hub.clock.now += seconds
+        await hub.jobs.tick()
+        await rest(hub)
 
 
-def ci(sid, repo, *runs):
-    hub.set_checks(rows().get(sid, repo)['head_sha'], list(runs))
+async def rest(hub):
+    await hub.jobs.settle()
+    while hub.reviewer._running:
+        await asyncio.gather(*hub.reviewer._running.values(), return_exceptions=True)
+        await asyncio.sleep(0)
+    await hub.jobs.settle()
 
 
-def pass_ci(sid, repo):
-    ci(sid, repo, ('test', 'completed', 'success'))
+async def green(hub, name=W):
+    hub.github.check(name, row(hub, name)["head_sha"], "success")
+    await follow(hub)
 
 
-def integ(sid, repo):
-    return rows().get(sid, repo)['integ']
+def row(hub, name=W):
+    return hub.store.row(SID, name)
 
 
-def said(sid, *parts):
-    return any(s == sid and all(p in text for p in parts) for s, text, _ in notes)
+def told(hub, word):
+    return [t for t, _g in hub.app.told if word in t]
 
 
-async def _wait_person_review(sid, repo, provider=''):
-    out = work.review_now(sid, repo, provider)
-    pending = work._PERSON_REVIEWS.get(work._person_key(sid, repo))
-    if pending is not None:
-        await pending
-    return out
-
-
-def review_now(sid, repo, provider=''):
-    return drive(_wait_person_review(sid, repo, provider))
-
-
-def refusal(fn, *args):
+async def refused(job, word=""):
     try:
-        fn(*args)
-    except github_repos.RepoError as err:
-        return str(err)
-    return ''
+        await job
+    except HubError as exc:
+        assert word in str(exc), str(exc)
+        return exc
+    raise AssertionError("not refused")
 
 
-def parsing():
-    found = work.parse_findings('Here: {"findings":[{"file":"a.py","line":3,"problem":"x"}]}')
-    expect('a JSON object buried in prose is still parsed', found[0]['line'] == 3)
-    expect(
-        "an answer that cannot be read gives None rather than 'no findings'",
-        work.parse_findings('looks fine to me') is None,
-    )
-    expect('an empty findings list means nothing was found', work.parse_findings(CLEAN) == [])
+@case
+async def example():
+    """Example 2, H9 H13 H14 L3-4 L3-11 H16: held, the owner says fix, a new commit, a clean second read, merged; 2 found"""
+    hub = await world()
+    hub.app.answers = [answer(BUG, {**BUG, "line": "7-9"}), answer()]
+    await green(hub)
+    now = row(hub)
+    assert now["ci"] == "green" and now["integ"] != "merged" and len(now["gate"]["review_open"]) == 2
+    assert "giá âm" in told(hub, "tìm ra 2 điều")[0] and "Claude Code (opus)" in told(hub, "tìm ra")[0] and not hub.app.turns
+    prompt, engine, model, effort, files = hub.app.asked[0]
+    assert (engine, model, effort, files) == ("claude", "opus", "high", []) and "Đổi giá" in prompt and "+2" in prompt
+    await follow(hub, 21, 2)
+    assert row(hub)["integ"] == "ready" and len(hub.app.asked) == 1
+    assert hub.reviewer.gate(SID, W) == {"state": "held", "count": 2}
+    await hub.reviewer.fix(SID, W)
+    text = hub.app.turns[0]
+    assert text.startswith("[Naota GitHub]") and "giá âm" in text and "khi giảm 100%" in text
+    await refused(hub.reviewer.fix(SID, W))
+    await edit(hub, "3\n", say=text)
+    assert hub.reviewer.gate(SID, "khac/kho") == {"state": "clear", "count": 0} and not hub.reviewer.open_findings(row(hub))
+    await green(hub)
+    await follow(hub, 1)
+    assert told(hub, "không thấy lỗi") and row(hub)["integ"] == "merged" and hub.store.metrics(W)[0]["review_findings"] == 2
 
 
-def default_off():
-    one_repo('cc0', 'acme/off', 'a = 10\n')
-    pass_ci('cc0', 'acme/off')
-    before = len(asked)
-    tick()
-    expect(
-        'by default there is no cross review and a green CI merges',
-        len(asked) == before and integ('cc0', 'acme/off') == 'merged',
-    )
-    settings = github_repos.review_settings(github_repos.find(brain_dir, 'acme/off'))
-    expect('the per-repo switch starts out off', settings['on'] is False)
+@case
+async def nothing_changed():
+    """H14 XD2: the AI refutes everything: findings let go, with a message, and the merge goes on"""
+    hub = await world()
+    hub.app.answers = [answer(BUG)]
+    await green(hub)
+    await hub.reviewer.fix(SID, W)
+    await hub.jobs.turn_saved(SID, "brain", hub.app.turns[0])
+    await follow(hub, 1)
+    assert told(hub, "không cần sửa") and row(hub)["integ"] == "merged"
 
 
-def switch_on_findings():
-    one_repo('cc1', 'acme/app', 'a = 2\n', review_on=True)
-    reviewer['text'] = FINDING
-    pass_ci('cc1', 'acme/app')
-    turns_before = len(started)
-    tick()
-    job = rows().get('cc1', 'acme/app')
-    expect('with the switch on the diff gets reviewed', asked and 'a = 2' in asked[-1][1])
-    expect(
-        'unless told otherwise the chat engine and model do the review',
-        asked[-1][0] == 'anthropic-cli' and asked[-1][2] == 'm-cc',
-    )
-    expect(
-        'a finding keeps the PR from merging',
-        job['integ'] != 'merged' and not hub.pulls['acme/app'][0]['merged'],
-    )
-    expect('the findings are NOT pushed to the author by themselves', len(started) == turns_before)
-    expect(
-        'the chat shows the findings plus both choices', said('cc1', 'a phải là số âm', 'Bỏ qua')
-    )
-    panel = work.session_state('cc1')['repos'][0]['review_open']
-    expect('the panel shows the findings still open', panel[0]['problem'] == 'a phải là số âm')
-    tick()
-    expect('one head is reviewed a single time', sum(1 for x in asked if 'a = 2' in x[1]) == 1)
-    drive(work.review_fix('cc1', 'acme/app'))
-    expect(
-        "'Fix them' starts a single fix round carrying the findings",
-        len(started) == turns_before + 1
-        and started[-1][1].startswith(work.FIX_MARKER + ' Review chéo')
-        and 'a phải là số âm' in started[-1][1],
-    )
-    drive(work.after_turn('cc1', brain_dir, started[-1][1]))  # author checked and changed nothing
-    expect(
-        'when the author rejects the findings they are released',
-        not work.open_findings(rows().get('cc1', 'acme/app')),
-    )
-    tick()
-    expect('after that the PR merges', integ('cc1', 'acme/app') == 'merged')
+@case
+async def skipping():
+    """H15: skipping merges at once, or says what is missing; without findings nothing is said to be skipped"""
+    hub = await world()
+    hub.app.answers = [answer(BUG)]
+    await green(hub)
+    now, note = await hub.reviewer.skip(SID, W)
+    assert now["integ"] == "merged" and "bỏ qua" in note
+    hub = await world(review=False)
+    hub.app.answers = [answer(BUG)]
+    assert (await hub.reviewer.start(SID, W)) == {"started": True, "reviewer": "Claude Code (opus)"}
+    await refused(hub.reviewer.start(SID, W), "Đang duyệt")
+    await refused(hub.reviewer.skip(SID, W), "Đang duyệt")
+    await rest(hub)
+    now, note = await hub.reviewer.skip(SID, W)
+    assert "bỏ qua" in note and "chưa xanh" in note and now["integ"] == "pr_open" and not hub.reviewer.open_findings(now)
+    assert "bỏ qua" not in str(await refused(hub.reviewer.skip(SID, W)))
 
 
-def skip_and_newer_commit():
-    one_repo('cc2', 'acme/two', 'a = 3\n', review_on=True)
-    pass_ci('cc2', 'acme/two')
-    tick()
-    expect(
-        'a finding is holding it',
-        integ('cc2', 'acme/two') == 'ready' and work.open_findings(rows().get('cc2', 'acme/two')),
-    )
-    drive(work.review_skip('cc2', 'acme/two'))
-    expect("'Skip and merge' merges right away", integ('cc2', 'acme/two') == 'merged')
-
-    tree = one_repo('cc8', 'acme/newer', 'a = 30\n', auto=False)
-    pass_ci('cc8', 'acme/newer')
-    tick()
-    review_now('cc8', 'acme/newer')
-    expect(
-        'a review asked by a person stores findings',
-        work.open_findings(rows().get('cc8', 'acme/newer')),
-    )
-    reviewer['text'] = CLEAN
-    write_turn('cc8', tree, 'src/a.py', 'a = -30\n')
-    expect(
-        'after a newer commit the old findings stop holding the merge',
-        not work.open_findings(rows().get('cc8', 'acme/newer')),
-    )
+async def held(hub):
+    hub.app.live, hub.app.answers = [SID], [answer(BUG)]
+    await hub.reviewer.start(SID, W, "groq")
+    await rest(hub)
+    assert hub.reviewer.open_findings(row(hub))
 
 
-async def _slow_review_over_green():
-    release = asyncio.Event()
-    real = work._review
+@case
+async def skipping_by_words():
+    """L2-B1: the AI's review_skip drops the findings only; what the owner decides still waits for the owner's button"""
+    def off(hub):
+        hub.desk.set_setting("brain", W, "auto_merge", False)
 
-    async def waiting(prompt, provider, model=''):
-        await release.wait()  # CI goes green while this review is still going
-        return await real(prompt, provider, model)
-
-    work.configure(review=waiting)
-    out = work.review_now('cc3', 'acme/manual', 'gemini')
-    pending = work._PERSON_REVIEWS[work._person_key('cc3', 'acme/manual')]
-    pass_ci('cc3', 'acme/manual')
-    await work.tick()  # green CI while the review runs must not merge past it
-    during = integ('cc3', 'acme/manual')
-    release.set()
-    await pending
-    work.configure(review=real)
-    return out, during
-
-
-def person_review_switch_off():
-    one_repo('cc3', 'acme/manual', 'a = 4\n')
-    reviewer['text'] = FINDING
-    out, during = drive(_slow_review_over_green())
-    expect(
-        'Review now uses the engine the person chose',
-        out['reviewer'].startswith('gemini') and asked[-1][0] == 'gemini',
-    )
-    expect("green CI in the middle of a person's review does not merge past it", during != 'merged')
-    tick()
-    expect('then its findings hold the merge', integ('cc3', 'acme/manual') != 'merged')
-    expect(
-        'a plan that runs through a CLI cannot be chosen as reviewer',
-        'openai-oauth' in refusal(review_now, 'cc3', 'acme/manual', 'openai-oauth'),
-    )
-    drive(work.review_skip('cc3', 'acme/manual'))
-    expect("skipping after a person's review merges", integ('cc3', 'acme/manual') == 'merged')
-    expect(
-        'once merged there is nothing left to review',
-        bool(refusal(review_now, 'cc3', 'acme/manual')),
-    )
-    reviewer['text'] = CLEAN
+    def look(hub):
+        hub.store.save(SID, W, merge_block=[{"path": "ci.yml", "line": 1, "kind": "sửa file CI"}])
+    for barrier, word, ci in ((off, "tự gộp đang tắt", "success"), (look, "ci.yml", "success"), (lambda _h: None, "không có CI", "")):
+        hub = await world(review=False)
+        barrier(hub)
+        await held(hub)
+        if ci:
+            hub.github.check(W, row(hub)["head_sha"], ci)
+        await follow(hub, 200)
+        out = await hub.tool.run("brain", "review_skip")
+        now = row(hub)
+        assert now["integ"] != "merged" and hub.github.pulls[1]["state"] == "open", word
+        assert not hub.reviewer.open_findings(now) and "Đã bỏ qua các phát hiện" in out
+        assert word in out and "Chưa gộp" in out and "bấm Gộp" in out, out
+        await follow(hub, 200, 2)
+        assert row(hub)["integ"] != "merged", "nor later"
+        again = await hub.tool.run("brain", "review_skip")
+        assert "Không có phát hiện nào" in again and row(hub)["integ"] != "merged"
+        assert (await hub.reviewer.skip(SID, W))[0]["integ"] == "merged", "the owner's own button still does"
+    hub = await world(review=False)
+    await held(hub)
+    out = await hub.tool.run("brain", "review_skip")
+    assert "CI chưa xanh" in out and "tự gộp" in out and "bấm Gộp" not in out
+    await green(hub)
+    assert row(hub)["integ"] == "merged", "nothing in the way: the usual way merges it"
 
 
-def pinned_and_task_request():
-    tree = open_chat('cc4', ['acme/pin'])['acme/pin']
-    github_repos.set_review(brain_dir, 'acme/pin', True, 'openai')
-    write_turn('cc4', tree, 'src/a.py', 'a = 5\n')
-    pass_ci('cc4', 'acme/pin')
-    tick()
-    expect(
-        'the reviewer pinned on the repo does the review',
-        asked[-1][0] == 'openai' and integ('cc4', 'acme/pin') == 'merged',
-    )
-    expect(
-        'the chat is told the review came back clean',
-        any(s == 'cc4' and 'review' in text.lower() for s, text, _ in notes),
-    )
-
-    requests = {'cc7': 'Đổi lời chào thành tiếng Anh'}
-    work.configure(
-        session_info=lambda sid: {
-            'title': 'Tiêu đề cũ của cuộc trò chuyện',
-            'task': requests.get(sid, ''),
-            'engine': ENGINE_OF.get(sid[:2], 'anthropic-cli'),
-            'model': 'm-' + sid[:2],
-        }
-    )
-    one_repo('cc7', 'acme/task', 'a = 11\n', review_on=True)
-    expect(
-        "the PR takes its title from the job's own request, not from the chat title",
-        hub.pulls['acme/task'][0]['title'] == 'Đổi lời chào thành tiếng Anh',
-    )
-    before = len(asked)
-    pass_ci('cc7', 'acme/task')
-    tick()
-    expect(
-        'the reviewer is handed the latest request to measure against',
-        len(asked) == before + 1 and 'Đổi lời chào thành tiếng Anh' in asked[-1][1],
-    )
-    work.configure(session_info=plain_info)
+@case
+async def not_all_was_read():
+    """L2-B4: a change cut for its length, or files left out: the message says what was not read instead of "no defect\""""
+    hub = await world(review=False)
+    tree = hub.desk.session_repos(SID, "brain")[0]["worktree"]
+    for name in ("a.js", "b.js", "c.js"):
+        write(tree, name, "let a = 1;\n" * 3000)
+    write(tree, "package-lock.json", "{}\n")
+    await edit(hub, "5\n")
+    for reply, word in ((answer(), "chưa thấy lỗi nào trong phần đã đọc"), (answer(BUG), "tìm ra 1 điều")):
+        hub.app.told.clear()
+        hub.app.answers = [reply]
+        await hub.reviewer.start(SID, W)
+        await rest(hub)
+        text = told(hub, word)[0]
+        assert "không thấy lỗi" not in text and "60000 ký tự đầu" in text and "bỏ qua 1 file" in text and "package-lock.json" in text, text
+        assert row(hub)["gate"]["review_partial"] == {"unread": 3, "skipped": 1}, row(hub)["gate"]["review_partial"]
+    for name in ("a.js", "b.js", "c.js"):
+        write(tree, name, "let a = 1;\n")
+    os.unlink(os.path.join(tree, "package-lock.json"))
+    await edit(hub, "6\n")
+    hub.app.answers = [answer()]
+    await hub.reviewer.start(SID, W)
+    await rest(hub)
+    assert told(hub, "đã đọc phần thay đổi và không thấy lỗi") and "review_partial" not in row(hub)["gate"]
 
 
-def no_or_broken_reviewer():
-    work.configure(reviewers=lambda: [])
-    one_repo('cc5', 'acme/solo', 'a = 12\n', review_on=True)
-    pass_ci('cc5', 'acme/solo')
-    tick()
-    expect('with no reviewer the merge is not held up', integ('cc5', 'acme/solo') == 'merged')
-    expect(
-        'with no reviewer the chat explains why and what could review',
-        said('cc5', 'API', 'ChatGPT'),
-    )
-    work.configure(reviewers=lambda: list(ALL_REVIEWERS))
-
-    reviewer['fail'] = True
-    one_repo('ccD', 'acme/down', 'a = 13\n', review_on=True)
-    pass_ci('ccD', 'acme/down')
-    tick()
-    expect(
-        'a reviewer that breaks is skipped with a notice and the PR merges',
-        integ('ccD', 'acme/down') == 'merged',
-    )
-    down = [text for s, text, _ in notes if s == 'ccD' and 'reviewer down' in text]
-    expect(
-        'with every reviewer down the notice lists who was tried and why',
-        bool(down) and 'anthropic-cli' in down[-1] and 'openai' in down[-1],
-    )
-    reviewer['fail'] = False
+@case
+async def another_brain():
+    """L2-B3: a chat id of another brain is refused, also when the asking brain runs nothing; an unknown brain only while it runs"""
+    hub = await world(review=False)
+    hub.app.brains["khac"] = fresh("khac")
+    run = lambda brain, **kw: hub.tool.run(brain, "next", text="việc lạ", **kw)
+    hub.app.live = []
+    hub.app.chat = {"brain": "khac"}
+    assert "chỉ dùng" in await run("brain", chat_id="web:" + SID) and not hub.jobs.queue_list(SID)
+    hub.app.live = [SID]
+    assert "chỉ dùng" in await run("brain", chat_id="web:" + SID) and "chỉ dùng" in await run("brain")
+    for unknown in ("", None):
+        hub.app.chat, hub.app.live = {"brain": unknown}, []
+        assert "chỉ dùng" in await run("brain", chat_id="web:" + SID) and not hub.jobs.queue_list(SID)
+        hub.app.live = [SID]
+        assert "Đã xếp" in await run("brain", chat_id="web:" + SID)
+        hub.jobs.queue_cancel(SID, hub.jobs.queue_list(SID)[0]["id"])
+    hub.app.chat, hub.app.live = {"brain": "path:" + hub.app.brain_path("brain")}, []
+    assert "Đã xếp" in await run("brain", chat_id="web:" + SID), "the same brain in other words"
 
 
-async def _claude_down(prompt, provider, model=''):
-    asked.append((provider, prompt, model))
-    if provider == 'anthropic-cli':
-        raise RuntimeError('claude down')
-    return CLEAN
+@case
+async def who_reads():
+    """H10 H11 L3-5 L3-6 L3-13 example 3: order of choice, never one with tools, fall back only when nobody was named"""
+    hub = await world(review=False)
+    assert hub.reviewer.reviewers() == [{"provider": "claude", "label": "Claude Code (sonnet)"}, {"provider": "groq", "label": "Groq (llama)"}]
+    of = lambda wanted="", pinned="": [(c["provider"], c["model"]) for c in hub.reviewer._candidates(SID, wanted, pinned)[0]]
+    assert of() == [("claude", "opus"), ("groq", "llama")] and of(pinned="groq")[0] == ("groq", "llama")
+    assert of(wanted="groq") == [("groq", "llama")]
+    for name, word in (("codex", "không công cụ"), ("gemini", "hạn mức"), ("la", "Không có thẻ")):
+        await refused(hub.reviewer.start(SID, W, name), word)
+    hub.app.chat = {"engine": "codex", "model": "gpt"}
+    assert of() == [("claude", "sonnet"), ("groq", "llama")]
+    hub.app.cards[1].update(usable=False, why="thiếu chương trình")
+    hub.app.cards[2].update(limited=None)
+    hub.app.answers = [answer()]
+    await hub.reviewer.start(SID, W)
+    await rest(hub)
+    assert told(hub, "Groq (llama) đã đọc")
+    hub.app.cards[2]["model"] = ""
+    err = await refused(hub.reviewer.start(SID, W), "khoá API")
+    assert "không công cụ" in str(err)
+    hub.app.cards = [{**CARDS[2], "background": True, "model": "nền"}, *CARDS[1:3]]
+    assert [r["label"] for r in hub.reviewer.reviewers()] == ["Groq (nền)", "Claude Code (sonnet)"]
 
 
-def fallback_reviewer():
-    real = work._review
-    work.configure(review=_claude_down)
-    start = len(asked)
-    one_repo('cc9', 'acme/next', 'a = 14\n', review_on=True)
-    pass_ci('cc9', 'acme/next')
-    tick()
-    expect(
-        'when a reviewer cannot run the next one takes over',
-        [x[0] for x in asked[start:]] == ['anthropic-cli', 'openai'],
-    )
-    job = rows().get('cc9', 'acme/next')
-    expect(
-        'a clean review from the fallback reviewer lets the PR merge',
-        job['integ'] == 'merged' and (job['gate'] or {}).get('reviewer') == 'openai',
-    )
-    expect(
-        "since the fallback ran there is no 'did not run' notice",
-        not any(
-            s == 'cc9' and ('did not run' in text or 'không chạy được' in text)
-            for s, text, _ in notes
-        ),
-    )
-    work.configure(review=real)
+@case
+async def all_fail():
+    """H12 H16 L3-2 L3-3: unreadable is not "no defect"; who was tried and why; once per commit; the PR is not held"""
+    hub = await world()
+    hub.app.answers = ["tôi thấy ổn", RuntimeError(f"hỏng {TOKEN}")]
+    await green(hub)
+    await follow(hub, 21, 2)
+    text = told(hub, "Chưa duyệt chéo được")[0]
+    assert "Claude Code (opus): trả lời không đọc được" in text and "Groq (llama): hỏng ***" in text
+    assert len(hub.app.asked) == 2 and row(hub)["integ"] == "merged" and "review_running" not in row(hub)["gate"]
+    hub = await world()
+    hub.app.cards = CARDS[:1]
+    await green(hub)
+    await follow(hub, 1)
+    assert "khoá API" in told(hub, "Chưa duyệt")[0] and row(hub)["integ"] == "merged"
+    hub = await world(review=False)
+    hub.reviewer._wait = 0.05
+
+    async def slow():
+        await asyncio.sleep(5)
+    hub.app.answers = [slow]
+    await hub.reviewer.start(SID, W, "groq")
+    await rest(hub)
+    assert told(hub, "quá lâu") and len(hub.app.asked) == 1
 
 
-def restart_clears_flag():
-    job = rows().get('cc8', 'acme/newer')
-    rows().update('cc8', 'acme/newer', gate=dict(job.get('gate') or {}, review_running=True))
-    work.reconcile_on_start()
-    expect(
-        "a restart wipes an old 'review running' flag",
-        not (rows().get('cc8', 'acme/newer')['gate'] or {}).get('review_running'),
-    )
+@case
+async def moves_meanwhile():
+    """L3-4 L3-7: a commit during the review makes its answer void; a lost folder asks no model"""
+    hub = await world(review=False)
+
+    async def late():
+        await edit(hub, "9\n", say="tiếp")
+        return answer(BUG)
+    hub.app.answers = [late]
+    await hub.reviewer.start(SID, W)
+    await rest(hub)
+    assert "review_open" not in row(hub)["gate"] and not told(hub, "tìm ra")
+    hub.desk.detach("brain", SID, W)
+    await hub.reviewer.start(SID, W)
+    await rest(hub)
+    assert len(hub.app.asked) == 1 and told(hub, "không còn trên máy")
 
 
-def lessons():
-    tree = one_repo('cc5', 'acme/learn', 'a = 6\n', auto=False)
-    ci('cc5', 'acme/learn', ('unit-tests', 'completed', 'failure', 901))
-    tick()
-    write_turn('cc5', tree, 'src/a.py', 'a = 7\n', msg=started[-1][1])
-    ci('cc5', 'acme/learn', ('unit-tests', 'completed', 'success'))
-    tick()
-    expect(
-        '13.1: a CI failure that later got fixed turns into a lesson',
-        any('unit-tests' in x for x in work.read_lessons(brain_dir, 'acme/learn')),
-    )
-    where = work.lessons_path(brain_dir, 'acme/learn')
-    expect(
-        '13.1: lessons are kept in the brain and not in the repo',
-        where.is_file() and str(where).startswith(brain_dir) and not (tree / 'Naota').exists(),
-    )
-    expect(
-        '13.1: the prompt of the next turn includes the lesson',
-        'unit-tests' in github_repos.prompt_block('cc5', brain_dir),
-    )
-    for i in range(40):
-        work.add_lesson(brain_dir, 'acme/learn', f'bài học {i}')
-    expect(
-        '13.1: the number of lessons is capped',
-        len(work.read_lessons(brain_dir, 'acme/learn')) == work.LESSONS_MAX,
-    )
-    expect(
-        '13.1: a lesson already present is not added again',
-        work.add_lesson(brain_dir, 'acme/learn', 'bài học 39') is False,
-    )
+@case
+async def restart():
+    """L3-2: a review cut by a restart leaves no mark and the commit is read again"""
+    hub = await world()
+    head = row(hub)["head_sha"]
+    hub.jobs.patch_review(SID, W, {"review_running": True, "reviewed_sha": head, "la": 1})
+    assert "la" not in row(hub)["gate"], "TL2 takes review cells only"
+    hub.store.claim(f"review:{W}:{head}")
+    hub.reviewer.recover()
+    assert "review_running" not in row(hub)["gate"]
+    hub.app.answers = [answer()]
+    await green(hub)
+    assert len(hub.app.asked) == 1
 
 
-def metrics():
-    table = {(m['engine'], m['model']): m for m in work.metrics_summary()}
-    key = ('anthropic-cli', 'm-cc')
-    expect('13.2: metrics are split by engine and model', key in table and table[key]['jobs'] >= 3)
-    expect(
-        '13.2: the green-on-first-push share and the review findings are counted',
-        0 <= table[key]['first_push_green_pct'] <= 100 and table[key]['review_findings'] >= 1,
-    )
+@case
+async def before_a_pull():
+    """L3-1: no pull request, or merged already: refused with the reason"""
+    hub = await world(push=False)
+    await refused(hub.reviewer.start(SID, W), "chưa có việc")
+    hub.store.begin(SID, W, brain="brain")
+    await refused(hub.reviewer.start(SID, W), "chưa có PR")
+    hub.store.save(SID, W, pr_number=1, integ="merged")
+    await refused(hub.reviewer.start(SID, W), "đã gộp")
 
 
-def two_repos_one_chat():
-    trees = open_chat('cc6', ['acme/g', 'acme/r'])
-    write_turn('cc6', trees['acme/g'], 'src/a.py', 'a = 8\n')
-    write_turn('cc6', trees['acme/r'], 'src/a.py', 'a = 9\n')
-    ci('cc6', 'acme/g', ('test', 'completed', 'success'))
-    ci('cc6', 'acme/r', ('test', 'completed', 'failure', 950))
-    tick()
-    chat_rows = rows().for_session('cc6')
-    expect(
-        'every repo holds its own state',
-        {row['full_name']: row['integ'] for row in chat_rows}
-        == {'acme/g': 'merged', 'acme/r': 'pr_open'},
-    )
-    expect(
-        "criterion 12: a single merged repo does not turn the chat 'merged'",
-        github_store.icon(chat_rows)['state'] != 'merged',
-    )
-    rows().update('cc6', 'acme/r', exec='stuck', stuck_reason='x')
-    expect(
-        "criterion 12: one stuck repo puts the chat on 'needs attention'",
-        github_store.icon(rows().for_session('cc6'))['state'] == 'broken',
-    )
-    expect(
-        'criterion 12: follow-up work waits on every repo in the chat',
-        drive(work.maybe_next('cc6')) is False,
-    )
+@case
+def answers():
+    """H12 and privacy: text around the data, missing fields, foreign files, limits; the instructions' size and fence"""
+    assert parse_findings(answer(BUG), {"gia.js"}) == [BUG] and parse_findings(answer()) == []
+    assert parse_findings("không có gì") is None and parse_findings('{"findings": "x"}') is None and parse_findings(json.dumps([BUG])) == [BUG]
+    assert parse_findings(answer({**BUG, "scenario": ""}, {**BUG, "file": "khac.js"}, {**BUG, "line": None}), {"gia.js"}) == []
+    assert parse_findings(answer({**BUG, "file": "b/gia.js"}), {"gia.js"})[0]["file"] == "gia.js"
+    many = parse_findings(answer(*[{**BUG, "problem": "x" * 900}] * 40))
+    assert len(many) == FINDINGS == 21 and len(many[0]["problem"]) == 500
+    diff = "d" * 60_000
+    prompt = build_prompt("giao " * 900, diff)
+    assert diff in prompt and len(prompt) - len(diff) <= PROMPT_CHARS + 40 and "was cut" not in prompt
+    assert "was cut" in build_prompt("", diff + "d") and build_prompt("", "x")[-20:] != build_prompt("", "x")[-20:]
 
 
-def two_engines():
-    left = open_chat('cxA', ['acme/eng'])['acme/eng']
-    right = open_chat('ccB', ['acme/eng'])['acme/eng']
-    write_turn('cxA', left, 'x.txt', 'a\n')
-    write_turn('ccB', right, 'y.txt', 'b\n')
-
-    def pr_of(sid):
-        branch = rows().get(sid, 'acme/eng')['branch']
-        return next(p for p in hub.pulls['acme/eng'] if p['head']['ref'] == branch)
-
-    expect(
-        'criterion 11: every PR names the engine of its own chat',
-        'openai m-cx' in pr_of('cxA')['body'] and 'anthropic-cli m-cc' in pr_of('ccB')['body'],
-    )
-    expect(
-        'criterion 11: the metrics row of each chat keeps that engine',
-        rows().get('cxA', 'acme/eng')['engine'] == 'openai'
-        and rows().get('ccB', 'acme/eng')['engine'] == 'anthropic-cli',
-    )
-
-    def git_vars(env):
-        return {k: v for k, v in env.items() if k.startswith('GIT_')}
-
-    expect(
-        'criterion 11: no credential or identity ends up in the process environment',
-        git_vars(os.environ) == git_vars(environ_at_start)
-        and GOOD_TOKEN not in ''.join(os.environ.values()),
-    )
+@case
+def settings():
+    """XD3: defaults, saved values, a ledger edited by hand"""
+    assert repo_settings(None) == {"auto_merge": True, "checks": None, "review": {"on": False, "provider": ""}}
+    out = repo_settings({"auto_merge": False, "checks": [], "review": {"on": True, "provider": "groq"}})
+    assert out == {"auto_merge": False, "checks": [], "review": {"on": True, "provider": "groq"}}
+    odd = repo_settings({"auto_merge": "false", "checks": ["npm test", {"run": "a\nb"}, {"x": 1}, 5], "review": "on"})
+    assert odd["auto_merge"] is False and [c["name"] for c in odd["checks"]] == ["npm test", "a"] and not odd["review"]["on"]
+    assert repo_settings({"auto_merge": [], "checks": 5, "review": {"on": [], "provider": 7}}) == repo_settings({})
 
 
-class Ctx:
-    vault_root = None
+@case
+def command_text():
+    """H18: a line is a command, a backslash goes on, and any list survives being opened and saved"""
+    assert [c["run"] for c in text_to_commands("npm ci\n\nnpm test \\\n  --x\n")] == ["npm ci", "npm test \\\n  --x"]
+    items = [{"name": "Kiểm", "run": "cd 'a b' || exit 1\nif x; then\n\n  y\nfi"}, {"name": "t", "run": "pytest \\\n -q"},
+             {"name": "u", "run": "echo a\\\\\nb"}, {"name": "v", "run": "npm test"}, {"name": "w", "run": "x\ny"}, {"name": "w2", "run": "x \\\ny"}]
+    text = commands_to_text(items)
+    assert text.startswith("cd 'a b' || exit 1 \\\nif x; then \\\n \\\n  y \\\nfi\npytest \\\n -q\n")
+    assert text_to_commands(text, items) == items and text_to_commands(text.replace("\n", "\r\n") + "\r\n", items) == items
+    known = [{"name": "Web", "run": "cd web\nnpm run build"}]
+    out = text_to_commands("cd web \\\nnpm run prod \\\n  --x\nnpm test", known)
+    assert [c["run"] for c in out] == ["cd web\nnpm run prod \\\n  --x", "npm test"], "the untouched line keeps its line break"
 
 
-def tool_from_chat():
-    spec = importlib.util.spec_from_file_location(
-        'naota_github_plugin', ROOT / 'system/plugins/naota-github/plugin.py'
-    )
-    plugin = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(plugin)
-
-    async def _call(args):
-        out = plugin._chay(args, Ctx())
-        if asyncio.iscoroutine(out):
-            out = await out
-        pending = work._PERSON_REVIEWS.get(work._person_key('ccT', 'acme/tool'))
-        if pending is not None:
-            await pending
-        return out
-
-    def call(**args):
-        return drive(_call(dict(args, chat_id='web:ccT')))
-
-    one_repo('ccT', 'acme/tool', 'a = 21\n', auto=False)
-    reviewer['text'] = FINDING
-    before = len(asked)
-    out = call(op='review')
-    expect(
-        "review from the tool starts reviewing the chat's single PR",
-        'Đã bắt đầu review' in out and len(asked) == before + 1,
-    )
-    expect(
-        'status from the tool shows the findings waiting on the person',
-        'a phải là số âm' in call(op='status'),
-    )
-    out = call(op='review', provider='grok-cli')
-    expect(
-        'review from the tool turns down an engine that cannot review',
-        out.startswith('ERROR') and 'grok-cli' in out,
-    )
-    expect(
-        'review from the tool reports a repo with no PR in this chat',
-        call(op='review', repo='acme/none').startswith('ERROR'),
-    )
-    ci('ccT', 'acme/tool', ('Build', 'completed', 'failure', 9901))
-    out = call(op='rerun')
-    expect(
-        "rerun from the tool reruns the red CI of the chat's single PR",
-        'Đã chạy lại CI' in out and 9901 in hub.reruns,
-    )
-    pass_ci('ccT', 'acme/tool')
-    tick()
-    out = call(op='review_skip')
-    expect(
-        'review_skip from the tool drops the findings and merges',
-        'merge' in out and integ('ccT', 'acme/tool') == 'merged',
-    )
-    reviewer['text'] = CLEAN
+@case
+async def saving_checks():
+    """D8 H18 and limits: own list, back to what CI says, any number of commands as long as a machine takes, unknown repository"""
+    hub = await world(push=False)
+    path = hub.desk.entry("brain", W)["path"]
+    write(path, "package.json", json.dumps({"scripts": {"test": "x"}}))
+    hub.desk.set_setting("brain", W, "checks", None)
+    out = hub.panel.checks("brain", W)
+    assert not out["custom"] and out["checks"] == out["suggested"] == [{"name": "npm test", "run": "npm test"}]
+    out = hub.panel.save_checks("brain", W, "x" * 8191 + "\nb" * 99)
+    assert out["custom"] and len(out["checks"]) == 100 and len(out["checks"][0]["name"]) == 80
+    for bad in ("x" * 8192,):
+        try:
+            hub.panel.save_checks("brain", W, bad)
+            raise AssertionError
+        except HubError:
+            pass
+    assert hub.panel.save_checks("brain", W, "")["checks"] == [] and hub.panel.save_checks("brain", W, reset=True)["custom"] is False
 
 
-parsing()
-default_off()
-switch_on_findings()
-skip_and_newer_commit()
-person_review_switch_off()
-pinned_and_task_request()
-no_or_broken_reviewer()
-fallback_reviewer()
-restart_clears_flag()
-lessons()
-metrics()
-two_repos_one_chat()
-two_engines()
-tool_from_chat()
+def job(**more):
+    return {"sid": "s", "full_name": "a/b", "exec": "done", "ci": "pending", "integ": "pr_open", "pr_number": 1, "post_merge": "",
+            "gate": {}, "merge_block": [], "head_sha": "h", **more}
 
-hub.close()
-print()
-if failed:
-    print(f'FAIL {len(failed)} test: ' + ', '.join(failed))
-    sys.exit(1)
-print('TẤT CẢ PASS')
+
+@case
+def icons():
+    """H1 L3-10 XD4: every state, the worst one wins, what does not count"""
+    none, merged = job(exec="idle", ci="none", integ="no_pr", pr_number=0), job(integ="merged", ci="pending")
+    ready, clash = job(integ="ready", ci="green"), job(integ="conflict", ci="green")
+    for rows, state, sub in (([job()], "working", "waiting_ci"), ([job(exec="running", integ="no_pr", pr_number=0)], "working", ""),
+                             ([job(exec="stuck", integ="no_pr", pr_number=0)], "broken", "stuck"), ([job(ci="red")], "broken", ""),
+                             ([job(gate={"ship_failed": {"kind": "auth"}})], "broken", ""), ([ready], "ready", ""), ([job(ci="no_ci")], "ready", ""),
+                             ([job(ci="green", merge_block=[{}])], "ready", "waiting_review"),
+                             ([job(ci="green", gate={"review_open": [BUG]})], "ready", "waiting_review"),
+                             ([merged], "merged", ""), ([merged, none], "merged", ""), ([merged, ready], "ready", ""),
+                             ([ready, clash], "broken", ""), ([ready, job()], "working", "waiting_ci")):
+        out = icon_of(rows)
+        assert (out["state"], out["sub"]) == (state, sub), rows
+    assert icon_of([none]) is None and icon_of([]) is None and icon_of([job(), job()])["running"] == 2
+    assert icon_of([job(integ="merged", post_merge="red")])["merged_warning"] is True
+    assert icon_of([ready], lambda _r: True)["state"] == "working"
+
+
+@case
+async def numbers():
+    """H20 TL9: by engine and model, most jobs first"""
+    hub = await world(push=False)
+    for i in range(3):
+        for engine in ("claude", "groq")[:2 if i else 1]:
+            hub.store.add_metric({"sid": "s", "full_name": W, "engine": engine, "model": "m"}, i != 1, i, i, 60 * i)
+    rows = hub.panel.metrics(W.upper())
+    assert rows[0] == {"engine": "claude", "model": "m", "jobs": 3, "first_push_green_pct": 67, "avg_fix_rounds": 1.0,
+                       "review_findings": 3, "avg_minutes": 1.0} and rows[1]["jobs"] == 2
+    assert hub.panel.metrics("a/b") == [] and len(hub.panel.metrics()) == 2
+    for _ in range(510):
+        hub.store.add_metric({"sid": "s", "full_name": HAI, "engine": "", "model": ""}, True, 0, 0, 0)
+    assert len(hub.store.metrics()) == 500
+
+
+@case
+async def tool():
+    """H21 H23 H24 L3-9 example 4 6: one chat only, names, asking back, status, next, cancel, rerun, review, skip"""
+    hub = await world(repos=(W, HAI), review=False)
+    run = lambda op="status", **kw: hub.tool.run("brain", op, **kw)
+    assert "chỉ dùng trong cuộc chat web" in await run()
+    hub.app.live = ["khac"]
+    assert "chỉ dùng" in await run() and "chỉ dùng" in await run(chat_id="web:" + SID) and "chỉ dùng" in await run(chat_id="telegram:5")
+    hub.app.live = [SID]
+    text = await run()
+    assert W in text and HAI in text and "ci=pending" in text and "/pull/1" in text
+    out = await run("next", text="đổi màu")
+    number = int("".join(c for c in out if c.isdigit()))
+    assert f"{number}: đổi màu" in await run() and "Đã bỏ" in await run("cancel", id=number) and "Không bỏ được" in await run("cancel", id=number)
+    assert "không gắn" not in await run("next", text="") and "op phải là" in await run("xoa")
+    for op in ("review", "review_skip", "rerun"):
+        out = await run(op)
+        assert "hỏi lại chủ" in out and W in out and HAI in out
+    hub.app.answers = [answer(BUG)]
+    assert "Claude Code (opus) đang đọc" in await run("review", repo="WEB")
+    assert "đang duyệt chéo" in await run()
+    await rest(hub)
+    assert "gia.js:1: giá âm" in await run() and "không có PR" in await run("review", repo="la")
+    assert "còn đang chạy" in await run("rerun", repo=HAI)
+    hub.github.check(W, row(hub)["head_sha"], "success")
+    await follow(hub)
+    assert "Đã gộp" in await run("review_skip", repo=W)
+    text = [line for line in (await run()).split("\n") if line.startswith(W)][0]
+    assert "merge=merged" in text and "ci=" not in text
+    assert "chưa xanh" in await run("review_skip"), "one open pull request is left: no need to name it"
+    hub.store.save(SID, HAI, integ="merged")
+    assert "không có PR nào đang mở" in await run("rerun")
+    assert TOOL_NAME == "naota_github" and TOOL_MODE == "safe" and len(TOOL_TEXT) <= 1300
+    assert set(TOOL_PARAMS["properties"]) == {"op", "repo", "provider", "text", "id", "chat_id"}
+    assert hub.tool_spec()[0] == TOOL_NAME
+
+
+@case
+async def web():
+    """The contract of every address: answers, fields and the shape of an error"""
+    hub = await world(review=False)
+    routes = GitHubRoutes(hub)
+
+    async def ask(method, path, **params):
+        return await routes.handle(method, path, params, {"source": "session"})
+    good = {"brain": "brain", "full_name": W}
+    here = f"/github/session/{SID}"
+    status, body = await ask("GET", here, brain="brain")
+    assert status == 200 and body["ok"] and body["repos"][0]["full_name"] == W and body["icon"]["state"] == "working" and body["queue"] == []
+    work = body["work"][0]
+    assert set(work) == {"full_name", "branch", "head_sha", "pr_number", "pr_url", "exec", "ci", "integ", "post_merge", "stuck_reason",
+                         "fix_rounds", "merge_block", "checks_summary", "gate", "updated_at", "merging", "reviewing", "review_open", "review_on"}
+    assert (await ask("GET", "/github/icons", sids=SID + ",khac,"))[1]["icons"] == {SID: body["icon"]}
+    out = (await ask("GET", "/github/status"))[1]
+    assert out["connected"] and out["source"] == "app" and out["install_url"].endswith("/apps/naota/installations/new")
+    assert (await ask("GET", "/github/repos", q="web", brain="brain"))[1]["items"][0]["full_name"] == W
+    assert (await ask("GET", "/github/branches", full_name=W))[1]["default"] == "main"
+    local = (await ask("GET", "/github/local", brain="brain"))[1]["items"][0]
+    assert set(local) == {"full_name", "path", "exists", "default_branch", "chats", "auto_merge", "review", "fetched_at"} and local["chats"] == 1
+    assert (await ask("GET", "/github/local/checks", **good))[1]["custom"] is True
+    assert (await ask("POST", "/github/local/checks", **good, commands="a\nb"))[1]["checks"][1] == {"name": "b", "run": "b"}
+    assert (await ask("POST", "/github/local/automerge", **good, on="0"))[1] == {"ok": True, "full_name": W, "auto_merge": False}
+    out = (await ask("POST", "/github/local/review", **good, on="1", provider="groq"))[1]
+    assert out == {"ok": True, "full_name": W, "review": {"on": True, "provider": "groq"}}
+    assert (await ask("GET", "/github/reviewers"))[1]["items"] and (await ask("GET", "/github/local/metrics", full_name=W))[1]["rows"] == []
+    out = (await ask("POST", here + "/next", text="kế"))[1]
+    assert out["queue"] == [{"id": out["id"], "text": "kế"}]
+    assert (await ask("POST", here + "/next", cancel=str(out["id"])))[1] == {"ok": True, "cancelled": True, "queue": []}
+    assert (await ask("POST", here + "/next", cancel=str(out["id"])))[0] == 400
+    for tail in ("/merge", "/push", "/review/fix", "/review/skip"):
+        status, body = await ask("POST", here + tail, **good)
+        assert (status, body["ok"]) == ((200, True) if tail == "/push" else (400, False)) and (body.get("row") or body["error"]), tail
+    hub.app.answers = [answer()]
+    assert (await ask("POST", here + "/review", **good, provider="groq"))[1] == {"ok": True, "started": True, "reviewer": "Groq (llama)"}
+    await rest(hub)
+    assert (await ask("POST", here + "/base", **good, branch="khong"))[0] == 400
+    write(hub.desk.session_repos(SID, "brain")[0]["worktree"], "x", "x")
+    status, body = await ask("POST", here + "/detach", **good)
+    assert status == 400 and (body["code"], body["risk"], body["count"], body["full_name"]) == ("work_at_risk", "dirty", 1, W)
+    assert (await ask("POST", here + "/repos", brain="brain", repos=""))[0] == 400
+    assert (await ask("POST", here + "/detach", **good, force="1"))[1] == {"ok": True, "detached": True}
+    assert (await ask("POST", here + "/repos", brain="brain", add=W))[1]["repos"][0]["full_name"] == W
+    assert (await ask("POST", here + "/repos", brain="brain", repos=W))[1]["repos"][0]["worktree"]
+    hub.store.save(SID, W, integ="merged", exec="done")
+    out = await ask("POST", "/github/local/remove", **good)
+    if out[0] == 400:
+        assert "naota/" in out[1]["error"], out
+    else:
+        assert out[1] == {"ok": True, "removed": W, "github_untouched": True}
+    assert (await ask("GET", "/github/la"))[0] == 404 and (await ask("GET", here + "/repos"))[0] == 404
+    for path in ("start", "poll", "cancel"):
+        assert (await ask("POST", "/github/oauth/" + path))[0] in (200, 400)
+    assert (await ask("POST", "/github/connect", token="sai"))[0] == 400
+    assert (await ask("POST", "/github/disconnect"))[1]["connected"] is False
+    assert ("GET", "/github/icons") in ROUTES and len(set(ROUTES)) == 27
+
+
+@case
+def no_language_branch():
+    """The code never looks at a language code, uses no long dash, and every module loads alone without side effects"""
+    import os
+    import re
+    import subprocess
+    import sys
+    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server")
+    doors = ("github_app.py", "github_repos.py", "github_work.py", "github_gate.py")     # these reach into the app
+    names = [n for n in os.listdir(server) if n.startswith("github_") and n.endswith(".py") and n not in doors]
+    for name in names:
+        text = open(os.path.join(server, name), encoding="utf-8").read()
+        assert "\u2014" not in text and "\u2013" not in text, name
+        assert not re.search(r"""==\s*["'](vi|en)["']|dataclass|from \.""", text), name
+    folder = small_repo({"x": "x"})
+    for name in names:
+        done = subprocess.run([sys.executable, "-B", "-c", f"import {name[:-3]}"], cwd=folder, env={**os.environ, "PYTHONPATH": server})
+        assert done.returncode == 0, name
+    assert git(folder, "status", "--porcelain") == "" and fresh
+
+
+finish()

@@ -4568,7 +4568,7 @@ body.kb-open .doi-composer { padding-bottom: 8px; }
   color: var(--text3); white-space: nowrap; }
 .tmp-doc-note { padding: var(--pad-lg-xl); font-size: var(--fs-body); color: var(--text3); }
 .tmp-doc-warn { padding: 0 0 8px; color: var(--warn-ink); }
-/* 2026-11-15: GitHub repos chosen in the create box (team-github.js picker in .chondoi-kho-hop). */
+/* 2026-11-15: GitHub repos chosen in the create box (github-page.js picker in .chondoi-kho-hop). */
 :is(.chondoi-kho, .chondoi-kho-mo) .hopc-hinh { width: 16px; height: 16px; }
 .chondoi-kho-mo { display: inline-flex; gap: var(--gap-sm); align-items: center; }
 .chondoi-kho-hop:not([hidden]) { margin-bottom: 8px; }
@@ -5179,7 +5179,7 @@ body.col-resizing { cursor: col-resize; user-select: none; }
 .doi-tep.is-img .tro-anh-gone { max-width: 160px; margin: 0; white-space: normal; }
 .doi-tep.is-img .tro-anh-gone + span { display: none; }
 .doi-thumuc-noi { position: fixed; z-index: 80; }
-/* GitHub repos and /skill in a team chat (team-github.js, teams.js). */
+/* GitHub repos and /skill in a team chat (github-page.js, teams.js). */
 .doi-gh-noi { width: min(360px, calc(100vw - 16px)); }
 .doi-gh-noi .gh-results { max-height: min(50vh, 360px); overflow-y: auto; }
 .tm-chip-gh { background: var(--accent-wash, var(--c-ember-12)); border-color: transparent; }

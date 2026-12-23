@@ -1,13 +1,11 @@
-// GitHub repos and /skill commands in a team chat (teams.js, team-github.js).
+// GitHub repos and /skill commands in a team chat (teams.js, github-page.js).
 //
 //     node tests/js/test_team_github_skill.js
 'use strict';
 const fs = require('fs');
 const path = require('path');
-const { napTruoc } = require('./_thu_tu_nap');
 const ROOT = path.join(__dirname, '..', '..');
 const TM = require(path.join(ROOT, 'dashboard', 'teams.js'));
-const TG = require(path.join(ROOT, 'dashboard', 'team-github.js'));
 const SL = require(path.join(ROOT, 'dashboard', 'chat-slash.js'));
 const vi = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'vi.json'), 'utf8'));
 const en = JSON.parse(fs.readFileSync(path.join(ROOT, 'dashboard', 'i18n', 'en.json'), 'utf8'));
@@ -93,13 +91,6 @@ check(
   'a /skill message is sent as the skill block',
   teamsJs.indexOf('SLASH.buildSkillInvocation(skillUse.cmd, textVal, skillUse.mid)') >= 0,
 );
-check('team-github.js runs before teams.js', napTruoc('team-github.js', ['teams.js']));
-check(
-  'team-github.js is cache-busted in the lazy group',
-  /"\/static\/team-github\.js\?v=\d+"/.test(
-    fs.readFileSync(path.join(ROOT, 'dashboard', 'index.html'), 'utf8'),
-  ),
-);
 ['teams.gh_attach', 'teams.gh_how', 'teams.skill_used'].forEach(function (k) {
   check('key ' + k + ' in vi and en', !!vi[k] && !!en[k]);
 });
@@ -110,32 +101,7 @@ check(
     css.indexOf('.doi-gh-noi') >= 0,
 );
 
-// ───────────── team-github.js pure helpers ─────────────
-check(
-  "chip text: first repo's short name, +N for the rest",
-  TG.chipText(['a/web', 'a/api'], 18) === 'web +1',
-);
-check(
-  'chip text is cut on a narrow screen',
-  TG.chipText(['a/a-very-long-repository-name'], 10).length === 10,
-);
-check('no repo: no chip text', TG.chipText([], 18) === '');
-// The list itself is the main chat's (github-connect.js, NaotaGithubRepos.list), so a team chat, a project
-// and an assistant get the same X and the same one-change-per-request rule. tests/js/test_github_repo_picker.js runs it.
-const tgJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'team-github.js'), 'utf8');
-check(
-  'the team picker draws the shared repo list',
-  /G\.list\(box, \{/.test(tgJs) && !/function split\(/.test(tgJs),
-);
-check(
-  'a team chat adds one repo and detaches one repo, never the whole list',
-  /["']\/repos["']\), \{ brain: brain, add: name \}/.test(tgJs) &&
-    /\{ brain: brain, full_name: name, force: force \? ["']1["'] : ["']["'] \}/.test(tgJs),
-);
-check(
-  'a project or an assistant still saves its list of names',
-  /store\(\s*chosen\(\)\.filter\(/.test(tgJs) && /store\(now\.indexOf\(name\) < 0 \? now\.concat\(\[name\]\)/.test(tgJs),
-);
+// The picker itself: tests/js/test_github_page.js.
 check(
   'the team repo chip has an X like the folder chip',
   /class="tm-chip-x" data-gh-remove="1"/.test(teamsJs) &&
@@ -147,12 +113,6 @@ check(
     teamsJs,
   ),
 );
-
-[
-  ['team-github.js', fs.readFileSync(path.join(ROOT, 'dashboard', 'team-github.js'), 'utf8')],
-].forEach(function (f) {
-  check(f[0] + ' has no em dash', f[1].indexOf('—') < 0);
-});
 
 console.log(fails ? '\nĐỎ: ' + fails : '\nXANH');
 process.exit(fails ? 1 : 0);

@@ -17,7 +17,7 @@
 	'use strict';
 
 	// Pure helpers.
-	// Same rule as the GitHub card (github-connect.js statusState), copied so node tests can load
+	// Same rule as the GitHub card (github-account.js readStatus), copied so node tests can load
 	// this file on its own; tests/js/test_github_status_unknown.js keeps the two in step. Only a
 	// real answer may report "not connected".
 	function statusState(st) {

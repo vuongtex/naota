@@ -11,7 +11,7 @@ const ROOT = path.join(__dirname, '../..');
 const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
 const html = read('dashboard/index.html');
 const js = read('dashboard/backup-link.js');
-const ghJs = read('dashboard/github-connect.js');
+const ghJs = read('dashboard/github-page.js') + read('dashboard/github-account.js');
 const consoleJs = read('dashboard/console.js');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
 const en = JSON.parse(read('dashboard/i18n/en.json'));
@@ -68,17 +68,17 @@ check('other hosts get no link', bl.repoWeb('https://git.example.com/team/brain'
 
 // ---- wiring ----
 check(
-  'index.html loads backup-link.js after github-connect.js',
-  html.indexOf('/static/backup-link.js') > html.indexOf('/static/github-connect.js') &&
+  'index.html loads backup-link.js after github-page.js',
+  html.indexOf('/static/backup-link.js') > html.indexOf('/static/github-page.js') &&
     html.indexOf('/static/backup-link.js') < html.indexOf('/static/console.js'),
 );
 check(
   'the Connect button opens the same dialog as the Connections page',
-  /NaotaGithubRepos\.connect\(\)/.test(js) && /connect: connectFromElsewhere/.test(ghJs),
+  /NaotaGithubRepos\.connect\(\)/.test(js) && /connect: \(\) => NaotaGH\.account\.openConnect\(\)/.test(ghJs),
 );
 check(
   'a sign-in anywhere tells the backup box',
-  (ghJs.match(/tellConnected\(\);/g) || []).length >= 3 &&
+  (ghJs.match(/emit\('naota:github-connected'/g) || []).length >= 2 &&
     /naota:github-connected/.test(consoleJs),
 );
 check(

@@ -25,7 +25,7 @@ import re
 from urllib.parse import quote
 from typing import Any, Dict, List
 
-from github_api import GitHub, GitHubError
+from github_api import GitHubApi, GitHubError
 import localefmt
 
 DEFAULT_NAME = 'naota-brain-backup'
@@ -95,7 +95,7 @@ def ready(section: Dict[str, Any]) -> bool:
     return has_repo and bool(effective_token(section))
 
 
-def _api() -> GitHub:
+def _api() -> GitHubApi:
     connection = _connection()
     try:
         return connection.client()
@@ -243,7 +243,7 @@ def create(name: str = DEFAULT_NAME) -> Dict[str, Any]:
     api = _api()
     body = dict(name=repo_name, private=True, auto_init=False, description=_REPO_DESCRIPTION)
     try:
-        made = api.post('/user/repos', json=body)
+        made = api.request('POST', '/user/repos', json=body)
     except GitHubError as exc:
         if exc.status == 422:
             return _name_taken(repo_name)

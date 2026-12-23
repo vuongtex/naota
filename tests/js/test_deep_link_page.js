@@ -163,7 +163,7 @@ const fallbacks = {
   'chat-viec.js': "location.hash = '#p=' + page",
   'chat-wiring.js': "location.hash = '#p=' + id",
   'teams.js': "location.hash = '#p=mcp'",
-  'github-connect.js': "location.hash = '#p=mcp'",
+  'github-page.js': "location.hash = '#p=mcp'",
 };
 for (const [file, expectedLine] of Object.entries(fallbacks)) {
   const source = readDashboard(file);

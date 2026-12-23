@@ -36,10 +36,22 @@ def _src(path: Path, name: str) -> str:
     return ast.get_source_segment(_text(path), _handler(path, name))
 
 
-def test_github_status_and_optional_tools_leave_the_loop():
-    assert 'run_in_threadpool(github_repos.status)' in _src(
-        SERVER / 'routes' / 'github.py', 'gh_status'
-    )
+def test_github_status_leaves_the_loop():
+    import asyncio, threading  # noqa: E401
+    import github_repos
+    from github_routes import GitHubRoutes
+
+    seen = []
+    hub = github_repos.hub()
+    before, hub.account.status = hub.account.status, lambda refresh=False: seen.append(threading.current_thread()) or {}
+    try:
+        status, _body = asyncio.run(GitHubRoutes(hub).handle('GET', '/github/status', {}, {}))
+    finally:
+        hub.account.status = before
+    assert status == 200 and seen and seen[0] is not threading.main_thread()
+
+
+def test_optional_tools_leave_the_loop():
     assert 'to_thread(optional_tools.danh_sach)' in _src(
         SERVER / 'routes' / 'tools.py', 'tools_list'
     )
@@ -52,34 +64,21 @@ def test_minify_and_fingerprints_leave_the_loop():
     assert 'to_thread(_asset_fps, html)' in _src(main, 'root')
 
 
-def test_github_install_count_failure_is_remembered(monkeypatch):
-    import github_repos
+def test_github_install_count_failure_is_remembered():
+    import httpx
+    from github_account import GitHubAccount
 
     requested = []
 
-    class UnreachableGitHub:
-        """Every request fails the way an outage or a dead network does."""
+    def down(request):
+        requested.append(request.url.path)
+        raise httpx.ConnectError('down')
 
-        def __init__(self, token):
-            self.token = token
-
-        def get(self, path, **params):
-            requested.append(path)
-            raise github_repos.GitHubError(0, 'down')
-
-    def forget_cache():
-        github_repos._INSTALL_CACHE.update(at=0.0, n=-1)
-
-    monkeypatch.setattr(github_repos, 'GitHub', UnreachableGitHub)
-    forget_cache()
-    try:
-        answers = [github_repos._installs('tok') for _ in range(2)]
-        assert answers == [-1, -1]
-        assert requested == ['/user/installations'], (
-            'a failed lookup must not be repeated on every status call'
-        )
-    finally:
-        forget_cache()
+    block = {'source': 'app', 'token': 'ghu_x', 'login': 'a'}
+    account = GitHubAccount(lambda: block, block.update, lambda: '', lambda vi, en: en, client_id='c',
+                            transport=httpx.MockTransport(down))
+    assert [account.status()['installs'] for _ in range(2)] == [-1, -1]
+    assert requested == ['/user/installations'], 'a failed lookup must not be repeated on every status call'
 
 
 def test_offline_ear_leaves_a_core_and_runs_niced(monkeypatch):

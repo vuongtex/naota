@@ -2518,13 +2518,8 @@ check(
         !!en['teams.status.lease_lost'],
     );
     // a team chat's GitHub repo shows the same GitHub logo as the main chat, not a branch icon.
-    const ghJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'github-connect.js'), 'utf8');
-    check(
-      'GitHub logo: github-connect.js shares its logo',
-      /current: \(\) => chatRepos\.slice\(\),\s*logo: GITHUB_MARK,\s*list: mountRepoList,/.test(
-        ghJs,
-      ),
-    );
+    const ghJs = fs.readFileSync(path.join(ROOT, 'dashboard', 'github-page.js'), 'utf8');
+    check('GitHub logo: github-page.js shares its logo', /window\.NaotaGithubRepos = \{\s*logo,/.test(ghJs));
     check(
       "GitHub logo: the team's + menu, repo chip and info panel use it",
       teamsJs.includes(

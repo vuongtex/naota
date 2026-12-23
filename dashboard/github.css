@@ -1,0 +1,19 @@
+/* Only what the classes of the page do not cover. Sizes and colors of everything else are theirs. */
+#hopcCanh2[hidden], .hopc-tim[hidden], .gh-foot[hidden], .hopc-ngan[hidden], [data-back][hidden] { display: none !important; }
+
+/* links that look like the buttons beside them */
+a.ngh-plain { text-decoration: none; }
+
+/* places filled by another part: they take no room of their own */
+.ngh-slot:empty, .ngh-tell:empty, .ngh-cell:empty { display: none; }
+.ngh-cell { display: contents; }
+
+/* long names and reasons break instead of widening the frame */
+.ngh-box, .ngh-part { min-width: 0; }
+.ngh-box { outline: none; }
+.ngh-box .khoa-ghi, .ngh-box .khoa-phu, .ngh-box .khoa-tin, .ngh-tell .hopc-ghim-loi, .gh-card .khoa-ghi { overflow-wrap: anywhere; }
+.ngh-tell .hopc-ghim-loi { margin: 0; white-space: pre-line; }
+.ngh-box pre { white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.ngh-box output { user-select: all; }
+
+.gh-git-cmd:focus-visible, .gh-code:focus-visible, .gh-table-wrap:focus-visible { outline: 2px solid var(--accent-ink); outline-offset: 2px; }

@@ -9788,7 +9788,7 @@
 			'> ' +
 			esc(window.t('cs.cn_strict')) +
 			'</label></div>' +
-			// GitHub is built into Naota (github-connect.js): its card is always first, connected or not.
+			// GitHub is built into Naota (github-page.js): its card is always first, connected or not.
 			'<div class="prov-list" id="mcpGithub" style="margin-top:12px"></div>' +
 			'<div class="prov-list" id="connList" style="margin-top:12px">' +
 			(connectedMarkup ||

@@ -6114,7 +6114,7 @@
 	}
 
 	// Composer "+" menu: Assign as job, Mention, Search, room for more without widening the row. GitHub logo
-	// shared with github-connect.js; a branch icon when that file is absent.
+	// shared with github-page.js; a branch icon when that file is absent.
 	function githubLogo() {
 		var GITHUB = typeof window !== 'undefined' && window.NaotaGithubRepos;
 		return GITHUB && GITHUB.logo ? GITHUB.logo : iconSvg('git-branch');
@@ -8084,7 +8084,7 @@
 			.then(fetchRepos);
 	}
 
-	// GitHub repos attached to the team chat (team-github.js). Work and Help steps edit them and Naota pushes
+	// GitHub repos attached to the team chat (github-page.js). Work and Help steps edit them and Naota pushes
 	// when a job finishes.
 	function fetchRepos() {
 		var sessId = currentSession(),

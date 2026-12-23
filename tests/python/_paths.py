@@ -308,7 +308,7 @@ MAIN_PARTS = (
     'bot_turn_parts.py',
     'bot_tool_turns.py',
     'telegram_menus.py',
-    'github_watch.py',
+    'github_app.py',
     'routes/cli_channel.py',
     'web_chat_commands.py',
     'routes/team_share.py',

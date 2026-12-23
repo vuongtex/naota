@@ -79,10 +79,8 @@ class DeskPorts(TeamPorts):
         self.chats.delete(session_id)
         # The chat's GitHub worktrees go too, except one still holding unsaved or unpushed work.
         from github_repos import forget_session
-        from github_store import store
 
         forget_session(session_id)
-        store().delete_session(session_id)
 
     def last_messages(self, session_ids):
         return self.chats.team_last_messages(session_ids)

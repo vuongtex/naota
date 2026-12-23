@@ -254,7 +254,7 @@ that first. Below, one line per module, grouped by topic.
   - `chat_turn`, `routes/web_chat`, `chat_socket`, `model_gates`: storing a turn, the `/ws` turn and
     its receive loop, Naota Gate.
   - `routes/home_ollama`, `telegram_core`, `bot_turn_parts`, `bot_tool_turns`, `telegram_menus`,
-    `github_watch`: local Ollama, the Telegram core, shared bot-turn pieces, bot turns with tools,
+    `github_app`: local Ollama, the Telegram core, shared bot-turn pieces, bot turns with tools,
     Telegram menus, GitHub in chat.
   - `routes/cli_channel`, `web_chat_commands`, `routes/team_share`, `pulse_glue`, `learned_tab`,
     `improvement_wiring`, `routes/office_page`: the CLI channel, web chat slash commands, team

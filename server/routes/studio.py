@@ -930,7 +930,7 @@ async def agent_assets_pin_link(slug: str, link_id: str, pinned: str = Form('1')
 
 
 def repo_names_from_form(raw: str) -> list:
-    """The repo picker sends full names separated by commas (team-github.js)."""
+    """The repo picker sends full names separated by commas (github-page.js)."""
     return [piece.strip() for piece in str(raw or '').split(',') if piece.strip()]
 
 

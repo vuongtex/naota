@@ -91,6 +91,7 @@ class FakeGitHub:
         git(['remote', 'add', 'origin', str(bare_dir)], seed_dir)
         git(['push', '-q', 'origin', default_branch], seed_dir)
         self.repos[full_name] = {
+            'id': 7000 + len(self.repos),  # GitHub gives every repository one, for ever
             'full_name': full_name,
             'default_branch': default_branch,
             'private': private,
@@ -107,6 +108,7 @@ class FakeGitHub:
         bare_dir = self.root / (full_name.replace('/', '__') + '.git')
         git(['init', '-q', '--bare', '-b', 'main', str(bare_dir)], self.root)
         self.repos[full_name] = {
+            'id': 7000 + len(self.repos),  # GitHub gives every repository one, for ever
             'full_name': full_name,
             'default_branch': 'main',
             'private': private,

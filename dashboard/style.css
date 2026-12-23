@@ -4887,7 +4887,7 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 .canh-the3 .canh-loi { margin-top: 4px; font-size: var(--fs-sm); color: var(--warn-ink); }
 .canh-the3 .canh-lam { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-top: 8px; }
 .canh-the3 .canh-xoa2 { color: var(--red); }
-/* Shared by the boxes of github-connect.js, messenger-connect.js and backup-link.js. Text is 16px or
+/* Shared by the boxes of github-account.js, messenger-connect.js and backup-link.js. Text is 16px or
    larger: it is read on phones. */
 .khoa-lam .s-btn-ghost {
   display: inline-flex; gap: var(--gap-sm); align-items: center; min-height: 38px;
@@ -5835,7 +5835,7 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 .buoc-hang:not(.open) .buoc-dau .agent-picker { display: none; }
 .st-verify .agent-picker { flex: 1; min-width: 160px; }
 
-/* GitHub inside chat (github-connect.js): the built-in card on Connections and the repo chip. */
+/* GitHub inside chat (github-page.js): the built-in card on Connections and the repo chip. */
 .gh-card .gh-local { display: flex; flex-direction: column; gap: var(--gap-md); margin-top: 12px; }
 /* The same 32px as the logos on the other connection cards (.hinh2-anh), not the 18px menu icon. */
 .gh-card .noi-hinh.gh-logo { display: inline-flex; align-items: center; justify-content: center; }
@@ -5846,7 +5846,6 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 .gh-local-row {
   display: flex; flex-wrap: wrap; gap: var(--gap-md) var(--gap-xl); align-items: center;
   padding: var(--pad-md-0); font-size: var(--fs-body); border-top: 1px solid var(--border); }
-.gh-local-name { font-weight: 600; word-break: break-all; }
 .gh-local-meta { flex: 1; min-width: 120px; color: var(--text2); }
 .gh-chip svg { flex: none; width: 15px; height: 15px; }
 /* Repos of this brain, in the Tasks page style (tasks.css .viecl-rrow, .viecl-cong, .viecl-chams, .viecl-tam).
@@ -6042,6 +6041,7 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
   font-size: var(--fs-body); line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere;
   background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-md);
   user-select: all; }
+.gh-form > .gh-git { display: flex; flex-direction: column; gap: inherit; }
 .gh-git-ok {
   display: flex; gap: var(--gap-sm); align-items: center; margin-bottom: 10px;
   color: var(--green, var(--c-green-forest)); }
@@ -6089,9 +6089,6 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
 .gh-rv-line .gh-sw { margin-left: auto; }
 .gh-chk-failure, .gh-chk-timed_out { color: var(--danger-ink, var(--c-red-deep)); }
 .gh-chk-success { color: var(--green, var(--c-green-forest)); }
-.gh-auto {
-  display: inline-flex; gap: var(--gap-sm); align-items: center; font-size: var(--fs-body);
-  cursor: pointer; }
 .gh-table-wrap { margin-top: 10px; overflow-x: auto; }
 .gh-table { width: 100%; font-size: var(--fs-body); border-collapse: collapse; }
 .gh-table :is(th, td) {

@@ -2312,7 +2312,7 @@
 		return `<div class="ngan-nhom">${escapeHtml(caption)}</div>`;
 	}
 
-	// GitHub repos of a project or an assistant (team-github.js picker, saved to assetBase() + "/repos").
+	// GitHub repos of a project or an assistant (github-page.js picker, saved to assetBase() + "/repos").
 	function githubMark() {
 		const gh = window.NaotaGithubRepos;
 		return gh && gh.logo ? gh.logo : ic('git-branch');
@@ -2378,7 +2378,7 @@
 	async function mountRepoPicker(paneEl) {
 		const boxEl = paneEl.querySelector('.ngan-kho-hop');
 		if (!boxEl) return;
-		// team-github.js is loaded lazily with the "teams" group.
+		// teams.js and its styles come with the lazy "teams" group.
 		if (!window.NaotaTeamGithub && window.NaotaNapCham) {
 			boxEl.innerHTML = `<div class="ngan-trong pg-loading">${escapeHtml(phrase('proj.loading'))}…</div>`;
 			await Promise.resolve()
@@ -3423,7 +3423,7 @@
 			// chat, unless a long press just opened the menu.
 			mountRow(rowEl, chat, () => openChat(chat.id));
 		});
-		// GitHub status icons (github-connect.js).
+		// GitHub status icons (github-page.js).
 		const repos = window.NaotaGithubRepos;
 		if (repos && repos.decorate) attempt(() => repos.decorate(historyList));
 		// Endless list: a loading line that pulls the next rows when seen.

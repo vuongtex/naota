@@ -1066,14 +1066,8 @@ async def _forget_github_state(session_id: str) -> None:
     # The chat's GitHub worktrees go too, unless one still holds unsaved or unpushed work.
     try:
         import github_repos
-        import github_store
 
-        steps = (
-            lambda: github_repos.forget_session(session_id),
-            lambda: github_store.store().delete_session(session_id),
-        )
-        for step in steps:
-            await asyncio.to_thread(step)
+        await asyncio.to_thread(github_repos.forget_session, session_id)
     except Exception as exc:  # noqa: BLE001 - best effort, the chat is already gone
         _log("github forget", exc)
 

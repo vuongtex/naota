@@ -58,6 +58,8 @@ INFO_OPENERS = (
     # The inbox hands its text to the wiring, which builds the (i) button and its block.
     'I.ports.info(',
     'k.info(',
+    # The GitHub scripts get theirs from github-page.js.
+    'app.info(',
 ) + MARKUP_OPENERS
 LOOKBACK = 400
 
@@ -69,6 +71,9 @@ SHOP_STATS_HELP = ('shop-stats.js', 'info.body(text)')
 CHATBOT_DETAILS = ('chatbots.js', 'infoPanel(details)')
 USAGE_EXPLAIN = ('usage.js', 'infoBody(explain)')
 INDIRECT = {
+    # `info` of a GitHub dialog: github-page.js puts it behind the (i) of the title.
+    'gh.local_how': ('github-repos.js', "info: t('gh.local_how')"),
+    'gh.metrics_how': ('github-work.js', "info: t('gh.metrics_how')"),
     'cs.api_map_info': ('api-map-menu.js', 'info.body(text)'),
     'cb.intro_3': CHATBOT_DETAILS,
     'cb.intro_6': CHATBOT_DETAILS,

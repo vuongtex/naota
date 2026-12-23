@@ -1,380 +1,472 @@
-"""GitHub in chat, phase G1: built-in connection, one clone per brain, repos attached to chats, guards on removal.
+"""Repositories of a chat (kho-github.md): choosing, attaching, leaving, stored data."""
+import json
+import os
+import shutil
+import threading
 
-    python tests/run.py github_repos      (offline: a local fake GitHub with bare repos as remotes; git required)
+from github_fakes import FakeApp, FakeGitHub, case, finish, fresh, git, make_hub, read, write
+from github_brief import build_brief
+from github_common import HubError, valid_branch, valid_repo
 
-From github-trong-chat-spec, these acceptance criteria are pinned here:
-  1. Choosing a repo again reuses its clone; there is never a second clone.
-  2. Two chats on one repo get two separate worktrees, so neither overwrites the files of the other.
-  3. Removing a repo from the brain is refused while commits are unpushed, and GitHub is never asked to delete.
-  4. A folder the user added by hand is never deleted from disk when it leaves the registry.
-Also: the token is stored encrypted and never shows in git's argv or the remote URL of the clone;
-clones live outside the brain tree; a pinned folder and attached repos work side by side.
-"""
-
-from _paths import ROOT, SERVER  # noqa: E402,F401
-import json, os, subprocess, sys, tempfile
-from pathlib import Path
-
-STATE = tempfile.mkdtemp(prefix='naota-gh-')
-os.environ['NAOTA_STATE_DIR'] = STATE
-
-try:
-    sys.stdout.reconfigure(encoding='utf-8')
-except Exception:
-    pass
-
-from _fake_github import FakeGitHub, GOOD_TOKEN, git  # noqa: E402
-
-fake = FakeGitHub()
-os.environ['NAOTA_GITHUB_API'] = fake.url
-
-import config, coding_store, github_repos  # noqa: E402
-
-failures = []
-APP, LIB, DOCS = 'acme/app', 'acme/lib', 'acme/docs'
+W = "ancoffee/web"
+FILES = {"gia.js": "let gia = 1;\n", "README.md": "web\n", "a/b.txt": "x\n"}
 
 
-def check(name, cond):
-    print(f"{'ok  ' if cond else 'FAIL'} {name}")
-    if not cond:
-        failures.append(name)
+def world(**more):
+    hub = make_hub(**more)
+    hub.github.add_repo(W, FILES)
+    hub.github.branch(W, "thu-nghiem")
+    return hub
 
 
-def raises(fn, *a, **kw):
-    """The RepoError message from fn, or '' when it does not raise."""
+def tree(hub, sid="chat-aaaa-1", name=W, brain="brain"):
+    return next(r for r in hub.desk.session_repos(sid, brain) if r["full_name"] == name)
+
+
+def refused(call, *args, **kw):
     try:
-        fn(*a, **kw)
-    except github_repos.RepoError as exc:
-        return str(exc)
-    return ''
+        call(*args, **kw)
+    except HubError as exc:
+        return exc
+    raise AssertionError("not refused")
 
 
-def names(repos):
-    return [entry['full_name'] for entry in repos]
+@case
+def attach():
+    """H8 H9 H10 H13 KH1 L3-2: two chats, two folders, two branches, the download untouched"""
+    hub = world()
+    ran = os.path.join(hub.state, "ran")
+    hub.github.commit(W, {"package.json": json.dumps({"scripts": {"postinstall": f"touch {ran}"}})})
+    rows = hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.desk.add("brain", "chat-bbbb-2", W)
+    one, two = tree(hub), tree(hub, "chat-bbbb-2")
+    assert set(rows[0]) == {"full_name", "folder_id", "clone", "worktree", "branch", "default_branch", "repo_id",
+                            "base_branch", "can_push"}
+    assert one["branch"] == "naota/chataaaa" and two["branch"] == "naota/chatbbbb", (one, two)
+    assert os.path.basename(one["worktree"]) == f"gh-{one['repo_id']}-chataaaa"
+    assert one["clone"].replace("\\", "/").endswith("repos/brain/ancoffee/web")
+    write(one["worktree"], "gia.js", "let gia = 2;\n")
+    assert read(two["worktree"], "gia.js") == read(one["clone"], "gia.js") == FILES["gia.js"]
+    assert git(one["worktree"], "config", "user.email") == "77+ancoffee@users.noreply.github.com"
+    assert git(one["worktree"], "config", "branch.naota/chataaaa.naotaBase") == "main"
+    assert not os.path.exists(ran) and one["base_branch"] == "main" and one["can_push"]
+    entry = hub.desk.entry("brain", "ANCOFFEE/WEB")
+    assert entry["merge_methods"] == ["squash", "merge"] and entry["added_at"] and entry["folder_id"] == one["folder_id"]
 
 
-def on_chat(sid):
-    return names(github_repos.session_repos(sid, BRAIN))
+@case
+def attach_together():
+    """H14: two chats attach the same new repository at the same moment"""
+    hub, bad = world(), []
+
+    def go(sid):
+        try:
+            hub.desk.add("brain", sid, W)
+        except Exception as exc:
+            bad.append(exc)
+    threads = [threading.Thread(target=go, args=(s,)) for s in ("aaaaaaaa1", "bbbbbbbb1", "cccccccc1")]
+    [t.start() for t in threads]
+    [t.join() for t in threads]
+    assert not bad, bad
+    assert all(tree(hub, s)["worktree"] for s in ("aaaaaaaa1", "bbbbbbbb1", "cccccccc1"))
+    assert len(hub.book.read()["repos"]) == 1
 
 
-def app_lookups():
-    return len([c for c in fake.calls if c[1] == '/repos/acme/app'])
+@case
+def attach_edges():
+    """H11 H12 L3-1 L3-11: wrong names, no access, no chat id, pinned folder first, add touches nothing else"""
+    hub = world()
+    hub.github.add_repo("khac/web", {"k.txt": "k"})
+    for bad in ("../x", "-a/b", "a/..", "a b/c", "x"):
+        refused(hub.desk.add, "brain", "chat-aaaa-1", bad)
+    assert refused(hub.desk.add, "brain", "chat-aaaa-1", "ancoffee/none").code == "no_access"
+    assert hub.desk.session_repos("chat-aaaa-1", "brain") == []
+    refused(hub.desk.add, "brain", "", W)
+    pin = hub.app.folders.add("brain", "/pinned", "user", "")
+    hub.app.folders.set_session("brain", "chat-aaaa-1", [pin])
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    write(tree(hub)["worktree"], "gia.js", "dirty")
+    hub.github.calls.clear()
+    hub.desk.add("brain", "chat-aaaa-1", "khac/web")
+    assert not [c for c in hub.github.calls if W in c[1]], "the repository already there was asked about"
+    assert read(tree(hub)["worktree"], "gia.js") == "dirty"
+    ids = hub.app.folders.chats["chat-aaaa-1"]
+    assert ids[0] == pin and len(ids) == 3
+    assert tree(hub)["worktree"] != tree(hub, name="khac/web")["worktree"]
+    before = hub.github.calls[:]
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    assert hub.github.calls == before
 
 
-def main_py(tree):
-    return (tree / 'src' / 'main.py').read_text()
+def half_place(hub):
+    """Where a download is while it runs."""
+    seen, real = [], hub.git.clone
+    hub.git.clone = lambda url, target: seen.append(target) or (_ for _ in ()).throw(HubError("đứt mạng"))
+    refused(hub.desk.download, "brain", W)
+    hub.git.clone = real
+    return seen[0]
 
 
-BRAIN = tempfile.mkdtemp(prefix='brain-')
-fake.add_repo(APP, files={'README.md': 'app\n', 'src/main.py': "print('hi')\n"})
-fake.add_repo(LIB, default_branch='trunk')
-
-# === 1. The connection ===
-check('nothing is connected at the start', github_repos.status()['connected'] is False)
-check(
-    'a bad token is refused with a plain reason', 'GitHub' in raises(github_repos.connect, 'nope')
-)
-status = github_repos.connect(GOOD_TOKEN)
-check(
-    'a good token connects and shows the login', status['connected'] and status['login'] == 'tester'
-)
-stored = json.loads(config.SETTINGS_PATH.read_text(encoding='utf-8'))
-check('the token is not stored in plain text', GOOD_TOKEN not in json.dumps(stored))
-check('status never includes the token', GOOD_TOKEN not in json.dumps(github_repos.status()))
-fake.scopes = 'public_repo'
-github_repos.disconnect()
-status = github_repos.connect(GOOD_TOKEN)
-check(
-    'a classic token without some scopes names them', set(status['missing']) == {'repo', 'workflow'}
-)
-for token, classic, label in (
-    ('github_pat_x', False, 'a fine-grained token is never scope-checked'),
-    ('ghu_x', False, 'a GitHub App user token is never scope-checked'),
-    ('ghp_x', True, 'a classic personal token is scope-checked'),
-):
-    check(label, github_repos._is_classic(token) is classic)
-fake.scopes = 'repo, workflow'
-github_repos.connect(GOOD_TOKEN)
-
-# Reusing the token of the brain backup.
-github_repos.disconnect()
-config.update_settings({'backup': {'token': GOOD_TOKEN}})
-check('status offers the backup token', github_repos.status()['backup_token'] is True)
-status = github_repos.connect_backup()
-check(
-    'after a check the backup token can be reused',
-    status['connected'] and status['source'] == 'backup',
-)
-check('the token in use is the backup one', github_repos.token() == GOOD_TOKEN)
-
-# === 2. Listing remote repos ===
-listed = github_repos.remote_repos('', BRAIN)
-check('the repos of the account are listed', {x['full_name'] for x in listed} == {APP, LIB})
-check('a search narrows the list', names(github_repos.remote_repos('lib', BRAIN)) == [LIB])
-
-# === 3. Clone and attach ===
-first = github_repos.attach('chat-one', BRAIN, BRAIN, [APP])['repos']
-check('attach returns the repo', len(first) == 1 and first[0]['full_name'] == APP)
-clone = Path(first[0]['clone'])
-check(
-    'the clone sits under STATE_DIR/repos, outside the brain',
-    str(clone).startswith(str(Path(STATE) / 'repos')) and not str(clone).startswith(BRAIN),
-)
-origin = git(['remote', 'get-url', 'origin'], clone).stdout.strip()
-check('origin contains no token', GOOD_TOKEN not in origin and 'x-access-token' not in origin)
-check(
-    'the git config of the clone holds no token',
-    GOOD_TOKEN not in (clone / '.git' / 'config').read_text(),
-)
-tree_one = Path(first[0]['worktree'])
-check('this chat has a worktree of its own', tree_one.is_dir() and tree_one != clone)
-check('it is on branch naota/<chat>', first[0]['branch'] == 'naota/chatone')
-check(
-    'the engine works inside the worktree', coding_store.cwd_cua_phien('chat-one') == str(tree_one)
-)
-
-second = github_repos.attach('chat-two', BRAIN, BRAIN, [APP])['repos']
-check('criterion 1: picking it again reuses the clone', Path(second[0]['clone']) == clone)
-check('the brain holds a single clone of the repo', len(github_repos.list_local(BRAIN)) == 1)
-tree_two = Path(second[0]['worktree'])
-check(
-    'criterion 2: the second chat gets another worktree', tree_two.is_dir() and tree_two != tree_one
-)
-(tree_one / 'src' / 'main.py').write_text("print('one')\n", encoding='utf-8')
-(tree_two / 'src' / 'main.py').write_text("print('two')\n", encoding='utf-8')
-check(
-    'criterion 2: what one chat edits leaves the other alone',
-    main_py(tree_one) == "print('one')\n" and main_py(tree_two) == "print('two')\n",
-)
-check('the shared clone is left as it was', main_py(clone) == "print('hi')\n")
-
-# The prompt block names the worktree and forbids pushing.
-block = github_repos.prompt_block('chat-one', BRAIN)
-check('the prompt block names the worktree', str(tree_one) in block and APP in block)
-check('the prompt block tells the model not to push', 'git push' in block)
-
-# A pinned folder and attached repos side by side.
-pinned = tempfile.mkdtemp(prefix='pinned-')
-record = coding_store.them_thu_muc(pinned, brain=BRAIN)
-folder_ids = [record['id']] + [r['id'] for r in coding_store.thu_muc_cua_phien('chat-one')]
-coding_store.dat_rang_buoc('chat-one', thu_muc_ids=folder_ids)
-check(
-    'the pinned folder stays the main one',
-    coding_store.cwd_cua_phien('chat-one') == str(Path(pinned).resolve()),
-)
-work_dirs = [r['lam_viec'] for r in coding_store.thu_muc_cua_phien('chat-one')]
-check(
-    'the repo is reached through its worktree, not through the clone',
-    str(tree_one) in work_dirs and str(clone) not in work_dirs,
-)
-coding_store.dat_rang_buoc('chat-one', thu_muc_ids=folder_ids[1:])
-
-# Two repos in one chat, the second with another default branch.
-both = github_repos.attach('chat-one', BRAIN, BRAIN, [APP, LIB])['repos']
-check('a chat can hold two repos', names(both) == [APP, LIB])
-lib = next(r for r in both if r['full_name'] == LIB)
-ancestor = git(
-    ['merge-base', '--is-ancestor', 'origin/trunk', 'HEAD'], lib['worktree'], check=False
-)
-check('the second repo branches off its own default branch', ancestor.returncode == 0)
-
-# === 4. Guards on detach and removal ===
-check(
-    'detach is refused while the worktree of this chat has unsaved edits',
-    APP in raises(github_repos.detach, 'chat-one', APP, BRAIN),
-)
-
-# From a user report (the chat kept flipping back to the old repo): the picker sent the WHOLE list of
-# the chat on every tick, and one repo that could not be removed refused the lot, so the repo just
-# ticked was lost too. Adding and removing are now separate (`add`, `detach`), and the refusal has a
-# code the picker can respond to.
-fake.add_repo(DOCS)
-try:
-    github_repos.detach('chat-one', APP, BRAIN)
-    refusal = None
-except github_repos.RepoError as exc:
-    refusal = exc
-check(
-    "the refusal has a code and states what is at risk, so the picker can ask 'remove anyway?'",
-    refusal is not None
-    and refusal.code == 'work_at_risk'
-    and refusal.data == {'full_name': APP, 'risk': 'dirty', 'count': 0},
-)
-whole_list = raises(github_repos.attach, 'chat-one', BRAIN, BRAIN, [LIB, DOCS])
-check(
-    'the old whole-list request: swapping the dirty repo for another is refused entirely',
-    APP in whole_list and DOCS not in on_chat('chat-one'),
-)
-added = github_repos.add('chat-one', BRAIN, BRAIN, DOCS)['repos']
-check(
-    'add attaches ONE more repo and keeps the rest, the dirty one too',
-    names(added) == [APP, LIB, DOCS],
-)
-docs = next(r for r in added if r['full_name'] == DOCS)
-check(
-    'the added repo gets a worktree for this chat',
-    Path(docs['worktree']).is_dir() and docs['branch'] == 'naota/chatone',
-)
-check('the edits in the dirty repo survive the add', main_py(tree_one) == "print('one')\n")
-lookups = app_lookups()
-repeat = github_repos.add('chat-one', BRAIN, BRAIN, DOCS)['repos']
-check(
-    'adding a repo the chat already has changes nothing and asks GitHub nothing about the others',
-    names(repeat) == names(added) and app_lookups() == lookups,
-)
-no_chat = raises(github_repos.add, '', BRAIN, BRAIN, DOCS)
-check('add requires a conversation', 'conversation' in no_chat.lower() or 'cuộc' in no_chat)
-result = github_repos.detach('chat-one', DOCS, BRAIN)
-check(
-    'the added repo can be detached again while the dirty one stays',
-    result['detached'] and on_chat('chat-one') == [APP, LIB],
-)
-
-# "Remove anyway": force takes the repo off a second chat despite unsaved edits; the clone stays.
-github_repos.add('chat-force', BRAIN, BRAIN, APP)
-tree_force = Path(github_repos.session_repos('chat-force', BRAIN)[0]['worktree'])
-(tree_force / 'src' / 'main.py').write_text("print('force')\n", encoding='utf-8')
-check(
-    'without force the dirty worktree keeps the repo on the chat',
-    APP in raises(github_repos.detach, 'chat-force', APP, BRAIN),
-)
-result = github_repos.detach('chat-force', APP, BRAIN, force=True)
-check(
-    'with force the repo leaves the chat and its worktree is removed',
-    result['detached']
-    and not tree_force.exists()
-    and not github_repos.session_repos('chat-force', BRAIN),
-)
-check(
-    'force never touches the clone or the worktrees of other chats',
-    clone.is_dir() and tree_one.is_dir() and tree_two.is_dir(),
-)
-git(['checkout', '--', 'src/main.py'], tree_one)
-result = github_repos.detach('chat-one', LIB, BRAIN)
-check(
-    'a clean repo detaches',
-    result['detached'] and len(github_repos.session_repos('chat-one', BRAIN)) == 1,
-)
-check('detaching leaves the clone in place', Path(lib['clone']).is_dir())
-
-# An unpushed commit in chat-two blocks removal from the brain.
-for args in (
-    ['config', 'user.email', 't@t'],
-    ['config', 'user.name', 'T'],
-    ['commit', '-qam', 'work'],
-):
-    git(args, tree_two)
-reason = raises(github_repos.remove_from_brain, BRAIN, APP)
-check(
-    'criterion 3: removal is refused while a commit is unpushed',
-    'commit' in reason and str(tree_two) in reason,
-)
-check('a refused removal keeps the clone', clone.is_dir())
-reason = raises(github_repos.remove_from_brain, BRAIN, APP, ['fix CI on chat-two'])
-check('removal is refused while a job is running', 'fix CI on chat-two' in reason)
-git(['reset', '-q', '--hard', 'origin/main'], tree_two)
-removed = github_repos.remove_from_brain(BRAIN, APP)
-check('once nothing would be lost the removal goes through', removed['ok'] and not clone.exists())
-check('the worktrees of the removed repo are gone', not tree_one.exists() and not tree_two.exists())
-check(
-    'criterion 3: GitHub was never asked to delete anything',
-    not [c for c in fake.calls if c[0] == 'DELETE'],
-)
-check("the bare repo on 'GitHub' is still there", Path(fake.repos[APP]['bare']).is_dir())
-check('chats stop listing the removed repo', not github_repos.session_repos('chat-two', BRAIN))
-
-# Criterion 4: a folder added by hand is never deleted from disk.
-mine = tempfile.mkdtemp(prefix='mine-')
-coding_store.bo_thu_muc(coding_store.them_thu_muc(mine, brain=BRAIN)['id'])
-check(
-    'criterion 4: a hand-added folder stays on disk once it leaves the registry',
-    Path(mine).is_dir(),
-)
-check(
-    'removing a repo the brain does not have says so',
-    'acme/zzz' in raises(github_repos.remove_from_brain, BRAIN, 'acme/zzz'),
-)
-check(
-    'a repo name that looks like a path is refused',
-    raises(github_repos.norm_full_name, '../../etc') != '',
-)
-
-# === 5. A chat gets deleted ===
-tree_z = Path(github_repos.attach('chat-z', BRAIN, BRAIN, [LIB])['repos'][0]['worktree'])
-(tree_z / 'new.txt').write_text('x\n', encoding='utf-8')
-result = github_repos.forget_session('chat-z')
-check(
-    'deleting a chat keeps a worktree with unsaved work',
-    result['kept'] == [str(tree_z)] and tree_z.is_dir(),
-)
-(tree_z / 'new.txt').unlink()
-result = github_repos.forget_session('chat-z')
-check('deleting a chat removes its clean worktree', not result['kept'] and not tree_z.exists())
-check('the binding of the deleted chat is gone', coding_store.rang_buoc('chat-z') == {})
-
-# === Picker routes: add one, detach one, and a refusal the dashboard can respond to ===
-fake.add_repo('acme/web', files={'README.md': 'web\n'})
-fake.add_repo('acme/api', files={'README.md': 'api\n'})
-from fastapi import FastAPI  # noqa: E402
-from fastapi.testclient import TestClient  # noqa: E402
-import routes.github as gh_routes  # noqa: E402
-
-app = FastAPI()
-gh_routes.register(app, gh_routes.GitHubDeps(brain_root=lambda b: b))
-http = TestClient(app)
+@case
+def half_done():
+    """H11 and error cases: a cut download starts clean, a failed attach leaves the chat as it was"""
+    hub = world()
+    part = half_place(hub)
+    write(part, "junk", "junk")
+    write(os.path.join(hub.state, "repos", "brain", "ancoffee", "web"), "junk", "junk")
+    hub.github.server.answer, real = (lambda h, _b: h._answer(500, {})), hub.github.server.answer
+    refused(hub.desk.add, "brain", "chat-aaaa-1", W)
+    assert hub.desk.session_repos("chat-aaaa-1", "brain") == [] and not hub.desk.entry("brain", W)
+    hub.github.server.answer = real
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    assert read(tree(hub)["worktree"], "gia.js") == FILES["gia.js"] and not os.path.exists(part)
 
 
-def post(path, **form):
-    return http.post(f'/github/session/chat-r/{path}', data={'brain': BRAIN, **form})
+@case
+def names_that_look_half_done():
+    """L2-B2: downloading x leaves x.part alone, a repository like any other, with the work in it"""
+    hub = world()
+    other = W + ".part"
+    hub.github.add_repo(other, {"quy.txt": "quý\n"})
+    hub.desk.add("brain", "chat-pppp-1", other)
+    there = tree(hub, "chat-pppp-1", other)
+    write(there["worktree"], "quy.txt", "chưa lưu\n")
+    git(there["clone"], "tag", "dau")
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    assert git(there["clone"], "tag") == "dau" and read(there["worktree"], "quy.txt") == "chưa lưu\n"
+    assert hub.desk.entry("brain", other)["path"] != hub.desk.entry("brain", W)["path"]
+    part, clones = half_place(world()), os.path.join(hub.state, "repos")
+    assert os.sep + "repos" + os.sep not in part and "web" not in os.path.basename(part)
+    assert not os.path.exists(clones + ".part") and not os.listdir(os.path.join(hub.state, "repos-half"))
 
 
-reply = post('repos', add='acme/web').json()
-check(
-    'POST /repos with add attaches just that repo',
-    reply['ok'] and names(reply['repos']) == ['acme/web'],
-)
-reply = post('repos', add='acme/api').json()
-check(
-    'a second add keeps the first one',
-    reply['ok'] and names(reply['repos']) == ['acme/web', 'acme/api'],
-)
-tree_r = Path(reply['repos'][0]['worktree'])
-(tree_r / 'README.md').write_text('edited\n', encoding='utf-8')
-resp = post('detach', full_name='acme/web')
-body = resp.json()
-check(
-    'a refused detach answers 400 with code, risk and repo alongside the sentence',
-    resp.status_code == 400
-    and body['ok'] is False
-    and body['code'] == 'work_at_risk'
-    and body['risk'] == 'dirty'
-    and body['full_name'] == 'acme/web'
-    and 'acme/web' in body['error'],
-)
-reply = http.get('/github/session/chat-r', params={'brain': BRAIN}).json()
-check(
-    'both the refused repo and the other stay on the chat',
-    names(reply['repos']) == ['acme/web', 'acme/api'],
-)
-reply = post('detach', full_name='acme/web', force='1').json()
-check(
-    "force=1 is the 'remove anyway' of the person",
-    reply['ok'] and reply['detached'] and not tree_r.exists(),
-)
-reply = post('repos', repos='acme/web').json()
-check(
-    'without add, repos still replaces the whole list (first message of a new chat)',
-    reply['ok'] and names(reply['repos']) == ['acme/web'],
-)
-resp = post('repos', add='acme/none')
-check(
-    'a failed add explains why, with no code',
-    resp.status_code == 400 and 'code' not in resp.json() and 'acme/none' in resp.json()['error'],
-)
+@case
+def worktree_deleted_by_hand():
+    """Error case: the folder comes back from its old branch, with its commits; L3-9 old downloads get an identity"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    old = tree(hub)
+    write(old["worktree"], "gia.js", "let gia = 5;\n")
+    git(old["worktree"], "commit", "-qam", "mine")
+    git(old["worktree"], "branch", "-m", "naota/doi-gia")
+    git(old["clone"], "config", "--unset", "user.email")
+    shutil.rmtree(old["worktree"], onerror=lambda f, p, _e: (os.chmod(p, 0o700), f(p)))
+    assert tree(hub)["worktree"] == ""
+    hub.desk.repair("chat-aaaa-1", "brain")
+    now = tree(hub)
+    assert now["branch"] == "naota/doi-gia" and read(now["worktree"], "gia.js") == "let gia = 5;\n"
+    assert git(now["worktree"], "config", "user.email").startswith("77+")
+    git(now["clone"], "config", "user.email", "own@x")
+    hub.desk.set_identity(now["worktree"])
+    assert git(now["worktree"], "config", "user.email") == "own@x"
 
-fake.close()
-print()
-if failures:
-    print(f'FAIL {len(failures)} test: ' + ', '.join(failures))
-    sys.exit(1)
-print('TẤT CẢ PASS')
+
+@case
+def base_branch():
+    """H16 L3-8 L3-7: change of base, refusals, back to the default leaves no trace, new files arrive"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.github.commit(W, {"moi.txt": "file mới\n"}, branch="thu-nghiem")
+    rows = hub.desk.change_base("brain", "chat-aaaa-1", W, "thu-nghiem")
+    assert rows[0]["base_branch"] == "thu-nghiem" and rows[0]["branch"] == "naota/chataaaa"
+    assert read(rows[0]["worktree"], "moi.txt") == "file mới\n"
+    assert hub.book.read()["bases"] == {"chat-aaaa-1": {W: "thu-nghiem"}}
+    refused(hub.desk.change_base, "brain", "chat-aaaa-1", W, "khong-co")
+    refused(hub.desk.change_base, "brain", "chat-aaaa-1", W, "x.lock")
+    refused(hub.desk.change_base, "brain", "chat-aaaa-1", "khac/web", "main")
+    hub.desk.change_base("brain", "chat-aaaa-1", W, "main")
+    assert hub.book.read()["bases"] == {} and tree(hub)["base_branch"] == "main"
+    write(tree(hub)["worktree"], "gia.js", "x")
+    assert "1 file" in str(refused(hub.desk.change_base, "brain", "chat-aaaa-1", W, "thu-nghiem"))
+    git(tree(hub)["worktree"], "commit", "-qam", "own")
+    assert "1 commit" in str(refused(hub.desk.change_base, "brain", "chat-aaaa-1", W, "thu-nghiem"))
+    hub.book.change(lambda d: d["bases"].update({"chat-cccc-3": {W: "tinh/nang"}}))
+    hub.github.branch(W, "tinh/nang", "thu-nghiem")
+    hub.desk.add("brain", "chat-cccc-3", W)
+    assert tree(hub, "chat-cccc-3")["base_branch"] == "tinh/nang"
+    assert read(tree(hub, "chat-cccc-3")["worktree"], "moi.txt") == "file mới\n"
+
+
+@case
+def branch_list():
+    """H15: default first, the rest by name, chat branches hidden"""
+    hub = world()
+    for name in ("zeta", "Alpha", "naota/x-1"):
+        hub.github.branch(W, name)
+    assert hub.desk.branches(W) == {"default": "main", "items": ["main", "Alpha", "thu-nghiem", "zeta"]}
+
+
+@case
+def detach():
+    """H17 H20: unsaved and unpushed work is asked about first; the download and other chats stay"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.desk.add("brain", "chat-bbbb-2", W)
+    place = tree(hub)["worktree"]
+    write(place, "new.txt", "x")
+    err = refused(hub.desk.detach, "brain", "chat-aaaa-1", W)
+    assert err.code == "work_at_risk" and err.data == {"risk": "dirty", "count": 1, "full_name": W} and place in str(err)
+    git(place, "add", "-A")
+    git(place, "commit", "-qm", "c")
+    err = refused(hub.desk.detach, "brain", "chat-aaaa-1", W)
+    assert err.data["risk"] == "unpushed" and err.data["count"] == 1
+    assert hub.desk.detach("brain", "chat-aaaa-1", W, force=True) is True
+    assert not os.path.exists(place) and hub.desk.session_repos("chat-aaaa-1", "brain") == []
+    assert os.path.isdir(tree(hub, "chat-bbbb-2")["worktree"]) and hub.desk.detach("brain", "chat-aaaa-1", W) is False
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    assert read(tree(hub)["worktree"], "new.txt") == "x", "commits come back with the chat"
+    os.unlink(os.path.join(tree(hub)["worktree"], ".git"))
+    assert refused(hub.desk.detach, "brain", "chat-aaaa-1", W).data["count"] == -1, "cannot tell counts as work"
+
+
+@case
+def whole_list():
+    """L3-2: the whole list with a busy repository missing changes nothing at all; order is kept"""
+    hub = world()
+    hub.github.add_repo("khac/hai", {"h": "h"})
+    hub.desk.set_all("brain", "chat-aaaa-1", [W])
+    write(tree(hub)["worktree"], "gia.js", "x")
+    refused(hub.desk.set_all, "brain", "chat-aaaa-1", ["khac/hai"])
+    assert [r["full_name"] for r in hub.desk.session_repos("chat-aaaa-1", "brain")] == [W]
+    rows = hub.desk.set_all("brain", "chat-aaaa-1", ["khac/hai", W, W.upper()])
+    assert [r["full_name"] for r in rows] == ["khac/hai", W]
+    git(tree(hub)["worktree"], "checkout", "-q", "gia.js")
+    refused(hub.desk.set_all, "brain", "chat-aaaa-1", ["khac/hai", "khac/none"])
+    assert len(hub.desk.session_repos("chat-aaaa-1", "brain")) == 2
+    assert hub.desk.set_all("brain", "chat-aaaa-1", []) == []
+
+
+@case
+def chat_deleted():
+    """H19 N2: clean folders go, folders with work stay and are reported; the chat's choices are forgotten"""
+    hub = world()
+    hub.github.add_repo("khac/hai", {"h": "h"})
+    hub.desk.seed("brain", "chat-aaaa-1", [W, "khac/hai"])
+    hub.desk.change_base("brain", "chat-aaaa-1", W, "thu-nghiem")
+    clean, busy = tree(hub)["worktree"], tree(hub, name="khac/hai")["worktree"]
+    git(busy, "commit", "-q", "--allow-empty", "-m", "one")
+    kept = hub.chat_deleted("brain", "chat-aaaa-1")
+    assert not os.path.exists(clean) and os.path.isdir(busy)
+    assert kept == [{"full_name": "khac/hai", "path": busy, "dirty": 0, "unpushed": 1}]
+    data = hub.book.read()
+    assert data["bases"] == {} and data["seeded"] == {}
+    assert "naota/chataaaa" in git(hub.desk.entry("brain", W)["path"], "branch", "--list", "naota/*")
+
+
+@case
+def remove_from_brain():
+    """H18 L3-10 B25: refuses while anything could be lost, never deletes outside its own place"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.desk.add("brain", "chat-bbbb-2", W)
+    path, place = hub.desk.entry("brain", W)["path"], tree(hub)["worktree"]
+    elsewhere = os.path.join(fresh("own"), "tay")
+    git(path, "worktree", "add", "-q", "--detach", elsewhere)
+    write(place, "x", "x")
+    git(tree(hub, "chat-bbbb-2")["worktree"], "commit", "-q", "--allow-empty", "-m", "c")
+    hub.desk.busy_jobs = lambda _b, _n: ["đổi giá"]
+    err = str(refused(hub.desk.remove, "brain", W))
+    assert os.path.normcase(place) in os.path.normcase(err) and "naota/chatbbbb" in err and "đổi giá" in err
+    hub.desk.busy_jobs = lambda _b, _n: []
+    os.unlink(os.path.join(place, "x"))
+    git(tree(hub, "chat-bbbb-2")["worktree"], "reset", "-q", "--hard", "origin/main")
+    assert hub.desk.remove("brain", W) == W
+    assert not os.path.exists(path) and not os.path.exists(place) and os.path.isdir(elsewhere)
+    assert hub.desk.local("brain") == [] and hub.desk.session_repos("chat-aaaa-1", "brain") == []
+    refused(hub.desk.remove, "brain", W)
+    outside = write(fresh("mine"), "keep/me.txt", "x")
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.book.change(lambda d: d["repos"][0].update(path=os.path.dirname(outside)))
+    hub.app.folders.trees.clear()
+    hub.desk.remove("brain", W)
+    assert os.path.exists(outside)
+
+
+@case
+def symlink_out():
+    """B25: a link inside our place that leads out is not followed"""
+    from github_common import remove_tree
+    hub, out = world(), fresh("out")
+    write(out, "a", "a")
+    link = os.path.join(hub.state, "repos", "l")
+    os.makedirs(os.path.dirname(link))
+    try:
+        os.symlink(out, link, target_is_directory=True)
+    except OSError:
+        print("     (no right to make links on this machine: only the path check was tried)")
+        assert not remove_tree(out, os.path.join(hub.state, "repos"))
+        return
+    assert not remove_tree(link, os.path.join(hub.state, "repos")) and os.path.exists(os.path.join(out, "a"))
+
+
+@case
+def seeds():
+    """H21 H22: project repositories arrive once, a detached one does not return, a broken one is retried"""
+    hub = world()
+    hub.github.add_repo("khac/hai", {"h": "h"})
+    out = hub.desk.seed("brain", "chat-aaaa-1", [W, "khac/sau"])
+    assert out["attached"] == [W] and out["failed"][0]["full_name"] == "khac/sau" and out["failed"][0]["error"]
+    assert hub.desk.seeded("chat-aaaa-1") == [W]
+    hub.desk.detach("brain", "chat-aaaa-1", W)
+    hub.github.add_repo("khac/sau", {"s": "s"})
+    assert hub.desk.seed("brain", "chat-aaaa-1", [W, "khac/sau"])["attached"] == ["khac/sau"]
+    hub.desk.add("brain", "chat-aaaa-1", "khac/hai")
+    out = hub.desk.seed("brain", "chat-aaaa-1", [W, "khac/sau", "khac/hai"])
+    assert out == {"attached": [], "failed": []} and "khac/hai" in hub.desk.seeded("chat-aaaa-1")
+
+
+@case
+def prepare():
+    """H23: GitHub's spelling, once each; a broken name stops the save and is named"""
+    hub = world()
+    assert hub.desk.prepare("brain", ["ANCOFFEE/web", W, " "]) == [W]
+    assert "khac/none" in str(refused(hub.desk.prepare, "brain", [W, "khac/none"]))
+
+
+@case
+def brief():
+    """H24 H25 H26: folders, branches, real state, rules and lessons; nothing for a chat without repositories"""
+    hub = world()
+    reads = hub.app.folders.reads
+    assert hub.brief("empty", "brain") == "" and hub.app.folders.reads == reads + 1
+    hub.github.commit(W, {"AGENTS.md": "Luật riêng ở đây\n"})
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    row = hub.store.begin("chat-aaaa-1", W, brain="brain")
+    hub.store.save("chat-aaaa-1", W, gate={"ship_failed": {"kind": "auth"}}, stuck_reason="chưa đăng nhập")
+    hub.jobs._learn({**row, "full_name": W, "brain": "brain"}, "Chạy npm ci trước")
+    text = hub.brief("chat-aaaa-1", "brain")
+    for part in (tree(hub)["worktree"], "naota/chataaaa", "main", "Luật riêng ở đây", "Chạy npm ci trước", "chưa đăng nhập",
+                 "HỎNG", "git push", "CI"):
+        assert part in text, part
+    assert build_brief("chat-aaaa-1", "brain", None, None, None, None, None) == ""
+
+
+@case
+def account_list():
+    """H2 L3-13: 250 repositories, search, downloaded mark, 140 characters; a rename stays one repository"""
+    hub = world()
+    for i in range(250):
+        hub.github.repos[f"khac/r{i}"] = {"id": i, "full_name": f"khac/r{i}", "_bare": ""}
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    items = hub.desk.account_repos("", "brain")
+    assert len(items) == 251 and items[0]["cloned"] and items[0]["can_push"] and len(items[0]["description"]) == 140
+    assert set(items[0]) == {"full_name", "private", "default_branch", "pushed_at", "description", "can_push", "cloned"}
+    assert [i["full_name"] for i in hub.desk.account_repos("R249", "brain")] == ["khac/r249"]
+    old = hub.github.repos[W]
+    hub.github.repos["ancoffee/moi"] = {**old, "full_name": "ancoffee/moi"}
+    hub.github.repos[W] = {**old, "_moved": "ancoffee/moi"}
+    hub.desk.add("brain", "chat-bbbb-2", "ancoffee/moi")
+    assert len(hub.book.read()["repos"]) == 1 and tree(hub, "chat-bbbb-2")["worktree"]
+    assert hub.desk.account_repos("", "brain", refresh=True)[-1]["full_name"] == W
+
+
+@case
+def renamed_on_github():
+    """L3-13 B1: git may not follow the redirect; the new address comes from GitHub's API, then the push goes through"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    old = hub.github.repos[W]
+    bare = os.path.join(hub.github.root, "ancoffee", "moi.git")
+    shutil.copytree(old["_bare"], bare)
+    hub.github.repos["ancoffee/moi"] = {**old, "full_name": "ancoffee/moi", "_bare": bare,
+                                        "clone_url": old["clone_url"].replace("web.git", "moi.git")}
+    hub.github.repos[W] = {**old, "_moved": "ancoffee/moi"}
+    hub.github.git_moved[W] = "ancoffee/moi"
+    git(tree(hub)["worktree"], "commit", "-q", "--allow-empty", "-m", "x")
+    hub.git.with_token(tree(hub)["worktree"], ["push", "origin", "HEAD:refs/heads/x"])
+    assert hub.github.sha("ancoffee/moi", "refs/heads/x") and hub.desk.entry("brain", W)["clone_url"].endswith("/moi.git")
+
+
+@case
+def brains():
+    """H28 L3-12 L3-15: spellings of one brain, an unknown one, two with the same folder name"""
+    state = fresh("state")
+    app = FakeApp(state)
+    app.brains = {"brain": os.path.join(state, "b1", "nao"), "hai": os.path.join(state, "b2", "nao")}
+    hub = world(state=state, app=app)
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    alias = "path:" + app.brains["brain"]
+    assert hub.desk.entry(alias, W) and hub.desk.local(app.brains["brain"]) and not hub.desk.entry("la", W)
+    hub.desk.add("hai", "chat-bbbb-2", W)
+    one, two = hub.desk.entry("brain", W)["path"], hub.desk.entry("hai", W)["path"]
+    assert one != two and os.path.isdir(one) and os.path.isdir(two)
+    hub.desk.remove("hai", W)
+    assert os.path.isdir(one) and not os.path.exists(two)
+    hub.book.change(lambda d: d["repos"].append({**d["repos"][0], "brain": "hai", "folder_id": ""}))   # old shared path
+    hub.desk.remove("hai", W)
+    assert os.path.isdir(one) and hub.desk.entry("brain", W)
+
+
+@case
+def old_ledger():
+    """Stored data: missing fields, two spellings of one brain, a base kept only in git, a broken file"""
+    hub = world()
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    row = hub.book.read()["repos"][0]
+    git(row["path"], "config", "branch.naota/chataaaa.naotaBase", "thu-nghiem")
+    old = {k: row[k] for k in ("id", "brain", "full_name", "path", "default_branch", "clone_url", "folder_id")}
+    alias = {**old, "brain": hub.app.brains["brain"], "default_branch": "alias"}
+    with open(hub.book.path, "w", encoding="utf-8") as handle:
+        json.dump({"version": 1, "repos": [alias, old], "bases": {}}, handle)
+    assert hub.desk.entry("brain", W)["default_branch"] == "main"
+    assert len(hub.desk.local("brain")) == 1 and hub.desk.local("brain")[0]["auto_merge"] is True
+    assert tree(hub)["base_branch"] == "thu-nghiem"
+    assert hub.desk.set_setting("brain", W.upper(), "auto_merge", False)["auto_merge"] is False
+    hub.desk.download("brain", W)
+    assert hub.desk.entry("brain", W)["auto_merge"] is False, "KH3: a new download keeps settings"
+    assert "auto_merge" not in hub.desk.set_setting("brain", W, "auto_merge", None)
+    refused(hub.desk.set_setting, "brain", "a/b", "checks", [])
+    with open(hub.book.path, "w", encoding="utf-8") as handle:
+        handle.write("{broken")
+    assert hub.desk.local("brain") == [] and os.path.exists(hub.book.path + ".broken") and os.path.isdir(row["path"])
+    assert tree(hub)["full_name"] == W, "the folder ledger alone still shows it"
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.desk.download("brain", W)
+    assert hub.desk.entry("brain", W)["path"] == row["path"]
+    hub.app.folders.items.clear()
+    assert hub.desk.remove("brain", W) == W, "the other ledger lost its row: still removable"
+
+
+@case
+def no_id():
+    """A3: two repositories whose answers from GitHub lack the id stay two; a missing id is filled in once it is known"""
+    hub = world()
+    hub.github.add_repo("ancoffee/hai", {"b": "b"})
+    for name in (W, "ancoffee/hai"):
+        hub.github.repos[name].pop("id")
+    hub.desk.add("brain", "chat-aaaa-1", W)
+    hub.desk.add("brain", "chat-aaaa-1", "ancoffee/hai")
+    rows = hub.desk.session_repos("chat-aaaa-1", "brain")
+    assert [r["full_name"] for r in rows] == [W, "ancoffee/hai"] and len({r["clone"] for r in rows} | {r["worktree"] for r in rows}) == 4
+    assert [i["full_name"] for i in hub.desk.account_repos(brain="brain")] == [W, "ancoffee/hai"]
+    hub.github.repos[W]["id"] = 5
+    assert hub.desk.download("brain", W)["id"] == 5
+
+
+@case
+def empty_repo():
+    """N1: a repository without any branch is said in words"""
+    hub = make_hub()
+    hub.github.add_repo("ancoffee/trong")
+    assert "chưa có nhánh" in str(refused(hub.desk.add, "brain", "chat-aaaa-1", "ancoffee/trong"))
+
+
+@case
+def no_git():
+    """Error case: a machine without git is told where to install it"""
+    hub = world()
+    hub.git._has_git = lambda: False
+    assert refused(hub.desk.add, "brain", "chat-aaaa-1", W).code == "no_git"
+
+
+@case
+def names():
+    """B26: repository and branch names"""
+    assert valid_repo("a/b.c-d_e") and valid_branch("a/" + "b" * 198) and valid_branch("tính-năng/ổn")
+    for bad in ("-a/b", "a/..", "a/b/c", "a/b c", "a\n/b", "a/", ""):
+        assert not valid_repo(bad), bad
+    for bad in ("-x", "a..b", "a.lock", "a/b.lock/c", "a.", "/a", "a/", "a b", "a~1", "a:b", "a\\b", "@{x", "a@{u}", "", "x" * 201):
+        assert not valid_branch(bad), bad
+
+
+finish()

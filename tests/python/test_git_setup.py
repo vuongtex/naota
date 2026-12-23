@@ -269,21 +269,22 @@ def server_source(*parts):
     return SERVER.joinpath(*parts).read_text(encoding='utf-8')
 
 
-github_routes = server_source('routes', 'github.py')
-check(
-    'GET /github/git reports git_setup.state',
-    "@api.get('/github/git')" in github_routes
-    and "run_in_threadpool(_late('git_setup').state)" in github_routes,
-)
-check(
-    'POST /github/git/install runs git_setup.start off the event loop',
-    "@api.post('/github/git/install')" in github_routes
-    and "run_in_threadpool(_late('git_setup').start)" in github_routes,
-)
-check(
-    'GitHub status asks git_setup, which also sees a git installed after start-up',
-    "'has_git': git_setup.available()" in server_source('github_repos.py'),
-)
+import asyncio  # noqa: E402
+import threading  # noqa: E402
+
+import github_app  # noqa: E402
+import routes.github as github_web  # noqa: E402
+
+for name, wanted, where in (('gh_git', git_setup.state, 'GET /github/git reports git_setup.state'),
+                            ('gh_git_install', git_setup.start, 'POST /github/git/install runs git_setup.start')):
+    check(where, github_web._GIT[name] is wanted)
+ran_in = []
+asyncio.run(github_web._git_answer(lambda: ran_in.append(threading.current_thread()) or {})())
+check('both off the event loop', ran_in[0] is not threading.main_thread())
+real_available, git_setup.available = git_setup.available, lambda: 'just installed'
+check('GitHub status asks git_setup, which also sees a git installed after start-up',
+      github_app.HostApp.has_git() == 'just installed')
+git_setup.available = real_available
 check('brain backup asks git_setup too', 'git_setup.available()' in server_source('git_brain.py'))
 check('the module has no em dash', chr(0x2014) not in server_source('git_setup.py'))
 

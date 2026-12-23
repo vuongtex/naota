@@ -4779,30 +4779,27 @@ coding_routes.register(app, coding_routes.CodingDeps(
     brain_root=lambda brain: str(_brain_root(brain)),
 ))
 
-# GitHub in chat (github-trong-chat-spec): the built-in connection, per-brain repo clones kept outside the brain tree,
-# and the repos hung on each conversation. What github_work needs from the app (news delivery, fix rounds, PR details,
-# cross reviewers) is in github_watch.py.
-import routes.github as github_routes  # noqa: E402  (GitHub connection)
-import github_work  # noqa: E402
-import github_watch  # noqa: E402
+# GitHub in chat: the built-in connection, downloads per brain, the repositories of each chat, and what happens after a
+# turn. github_repos.py is the door, github_app.py is what the GitHub parts take from this file.
+import routes.github as github_routes  # noqa: E402
+import github_app  # noqa: E402
+import github_repos  # noqa: E402
+from github_app import notify as _github_notify, start_turn as _github_start_turn, team_of as _github_team  # noqa: E402,F401
 
-github_routes.register(app, github_routes.GitHubDeps(brain_root=lambda brain: str(_brain_root(brain))))
-github_watch.configure(globals())
-from github_watch import (  # noqa: E402,F401
-    notify as _github_notify,
-    reviewer_label as _github_reviewer_label,
-    reviewer_spec as _github_reviewer_spec,
-    reviewers as _github_reviewers,
-    start_turn as _github_start_turn,
-    team_of as _github_team,
-)
+github_app.bind(globals())
+github_routes.register(app)
 
-# Gate results, and later PR and CI news, go to the chat that owns the repo and to the inbox.
-github_work.configure(notify=_github_notify, start_turn=_github_start_turn, session_info=github_watch.session_info,
-                      review=github_watch.review_ask, reviewers=_github_reviewers,
-                      reviewer_label=_github_reviewer_label, brain_root=lambda brain: str(_brain_root(brain)))
-github_routes._DEPS.busy_jobs = lambda brain, repo: github_work.busy_jobs(brain, repo)
-github_watch.register(app)   # startup: follow each pushed commit's CI and PR
+
+@app.on_event("startup")
+async def _github_follow():
+    github_repos.hub().start()
+
+
+@app.on_event("shutdown")
+async def _github_stop():
+    await github_repos.close()
+
+
 owner_chat_channels.register_telegram_test(app)   # POST /telegram/test
 
 

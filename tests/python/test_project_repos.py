@@ -379,15 +379,6 @@ check(
     'pages without the picker load it when needed',
     "window.NaotaNapCham.cho('teams')" in sessions_ui,
 )
-team_github = dashboard_file('team-github.js')
-# The list comes from github-connect.js; a project still saves the chosen names through opts.save.
-check(
-    'the team picker can hand its choice to a caller other than a chat',
-    'Promise.resolve(opts.save(names))' in team_github
-    and re.search(r'if \(opts\.save\) \{\s*var now = chosen\(\);\s*return store\(', team_github)
-    is not None
-    and re.search(r'if \(opts\.save\) \{\s*return store\(', team_github) is not None,
-)
 teams_js = dashboard_file('teams.js')
 check(
     'a newly created team is linked to the repos chosen in the create dialog',

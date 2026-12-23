@@ -97,32 +97,11 @@ check(
 check("the assistant's repos are read with its documents", /repos: reply\.repos \|\| \[\]/.test(SU));
 
 // ---- the "+" row of the picker (owner 15/11: "cần thêm nút + để thêm repo mới như ở hội thoại") ----
-const G = require(path.join(root, 'dashboard', 'team-github.js'));
-const TG = read('team-github.js');
+// One list for every picker (github-repos.js); github-page.js hands it to projects, assistants and teams.
+// tests/js/test_github_page.js drives it.
 check(
-  "signed in with the app, the + row opens the app's page on GitHub",
-  G.addReposUrl({ source: 'app', install_url: 'https://github.com/apps/x/installations/new' }) ===
-    'https://github.com/apps/x/installations/new',
-);
-check(
-  'a pasted token gets no GitHub link',
-  G.addReposUrl({ source: 'token', install_url: 'https://x' }) === '' && G.addReposUrl(null) === '',
-);
-// One list for every picker (github-connect.js, NaotaGithubRepos.list); team-github.js only wires it.
-const GC = read('github-connect.js');
-check(
-  'the picker draws the + row under its list, like the chat composer',
-  GC.includes(
-    '`<div class="gh-foot"><div class="hopc-ghim-loi" role="status"></div>${listFootMarkup(addUrl)}</div>`',
-  ) &&
-    GC.includes("tw('gh.add_on_github')") &&
-    GC.includes("tw('gh.connect_more')") &&
-    /G\.list\(box, \{/.test(TG) &&
-    TG.includes('addUrl: addUrl'),
-);
-check(
-  'the list is fetched again on return from GitHub',
-  /if \(!leftForGithub\) return;\s*leftForGithub = false;\s*fetchRepos\(\);/.test(GC),
+  'the picker of a project, an assistant and a team is the one of the chat',
+  /NaotaGH\.repos\.picker\(box, \{/.test(read('github-page.js')),
 );
 check(
   'the + row sits under the list in the drawer and the create box',

@@ -257,7 +257,7 @@
 		listOf(state.docs).length + listOf(state.links).length + listOf(state.repos).length;
 
 	// 2026-11-15 (the owner asked that agent and team documents can take repos too): GitHub repos picked in the create
-	// box. The picker itself is team-github.js, which saves into this box's state; once POST /teams answers, teams.js
+	// box. The picker itself is github-page.js, which saves into this box's state; once POST /teams answers, teams.js
 	// attaches them to the new team's chat by the same route as the "Repo GitHub" part of the team's Info tab.
 	function repoLogo() {
 		const github = hasWindow && window.NaotaGithubRepos;
