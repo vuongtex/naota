@@ -69,7 +69,7 @@ from fastapi import APIRouter, Form, Query
 from claude_cli import claude_engine, cancel_all, _empty_mcp_file
 import aux_engine  # background engine follows the auxiliary model the owner picked
 import claude_install_wait, cli_autoinstall, job_scorecard, turn_context  # noqa: E401
-import verify_rubric  # the checklist every independent check uses
+import review_criteria  # the wording every review of finished work shares
 import store_guard  # a store that cannot be read is never written over
 import memory_control  # background writers are not stamped with a chat source
 import channel_context  # strips NAOTA_* blocks before a plain-text channel sees the report
@@ -1327,7 +1327,7 @@ class LoopFeature:
     async def _check_round(
         self, loop: dict, cwd: str, brain: str, summary: str
     ) -> Tuple[str, bool]:
-        """Independent read-only check against the shared checklist (verify_rubric.py) and this
+        """Independent read-only check against the shared wording (review_criteria.py) and this
         loop's focus. Returns (verify line, failed); ('', False) when there is nothing to check."""
         worth_checking = (
             loop['mode'] in _WRITING_MODES
@@ -1338,16 +1338,22 @@ class LoopFeature:
         if not worth_checking:
             return '', False
         checker = self._make_cli(
-            loop, cwd, verify_rubric.LOOP_VERIFIER_ROLE, for_verify=True, brain=brain
+            loop, cwd, review_criteria.loop_review_system(), for_verify=True, brain=brain
         )
         if checker is None:
             return '', False
-        focus = verify_rubric.loop_focus(loop['tools_profile'], loop['goal'], loop['mode'])
+        question = review_criteria.loop_review_prompt(
+            loop.get('body') or loop.get('name'),
+            summary,
+            loop['tools_profile'],
+            loop['goal'],
+            loop['mode'],
+        )
         last_final, trouble = '', ''
         # The work is done by now. A checker that breaks must not escape: the round would go
         # unrecorded, stay the most overdue one and do its work again on every tick.
         try:
-            async for event in checker.query(verify_rubric.loop_verifier(summary, focus)):
+            async for event in checker.query(question):
                 if event['type'] == 'final':
                     last_final = event.get('content', '') or last_final
                 elif event['type'] == 'error':

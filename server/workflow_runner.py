@@ -48,7 +48,7 @@ import project_context
 import reaction_values
 import resonance_store
 import system_sync
-import verify_rubric
+import review_criteria
 import workflow_graph
 import workflow_runtime
 
@@ -274,8 +274,9 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
         checker_name, checker_body, checker_model, checker_provider = agent_sysprompt(
             node.verify_agent, 'workflow')
         await emit('step_verify', agent=checker_name, attempt=attempt)
-        # The shared checklist is in verify_rubric.py.
-        check_system, check_prompt = verify_rubric.step_verifier(checker_body, prompt, output)
+        # The wording is shared by every review (review_criteria.py).
+        check_system = review_criteria.step_review_system(checker_body)
+        check_prompt = review_criteria.step_review_prompt(prompt, output)
         checker = mk(check_system, checker_model, checker_provider,
                      **_step_reasoning_kw(agent_sysprompt, node.verify_agent))
         check_answer, check_error = await _collect_verifier(checker, check_prompt)
@@ -288,7 +289,7 @@ async def _run_workflow_step(node, prompt, mk, agent_sysprompt, sink, router=Non
             break
         attempt += 1
         await emit('step_retry', attempt=attempt)
-        current = verify_rubric.step_retry(prompt, output, reason, fixes)
+        current = review_criteria.step_retry_prompt(prompt, output, reason, fixes)
     if learn:
         output = learn(node.agent, output)   # NAOTA_LESSON lines go to memory before output moves on
     if log_run:
@@ -1679,8 +1680,9 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
             # A SECOND agent checks the result on its own model, assuming it is wrong.
             checker_name, checker_body, checker_model, checker_provider = agent_prompt(verify_slug, 'workflow')
             yield event('step_verify', agent=checker_name, attempt=attempt)
-            # The rubric text is shared with the graph path.
-            check_system, check_prompt = verify_rubric.step_verifier(checker_body, task_text, output)
+            # Same wording as the graph path.
+            check_system = review_criteria.step_review_system(checker_body)
+            check_prompt = review_criteria.step_review_prompt(task_text, output)
             # fmt: off
             checker = make_engine(check_system, checker_model, checker_provider,
                                   **_step_reasoning_kw(agent_prompt, verify_slug))
@@ -1696,7 +1698,7 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
             yield event('step_retry', attempt=attempt)
             # Evaluator-optimizer: the next try SEES the last result and the feedback and improves
             # on it, rather than a blind redo that tends to make the same mistake again.
-            attempt_text = verify_rubric.step_retry(task_text, output, reason, fixes)
+            attempt_text = review_criteria.step_retry_prompt(task_text, output, reason, fixes)
 
         if failure:
             # A broken step ends the WHOLE run: no `step_done`, no `done`, and nothing passed on as

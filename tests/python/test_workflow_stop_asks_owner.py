@@ -24,10 +24,10 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-wf-stop-
 
 import pytest  # noqa: E402
 
-import verify_rubric  # noqa: E402
+import review_criteria  # noqa: E402
 from tasks import TasksDeps, TasksFeature, workflow_stops_for_owner  # noqa: E402
 
-# FAIL, PASS, _drain and _workflow_brain are imported by test_verify_rubric.py: their names and
+# FAIL, PASS, _drain and _workflow_brain are imported by test_review_wiring.py: their names and
 # signatures stay fixed. The rejection mentions "timeout" on purpose, since the old worker read
 # such a step error as a passing network hiccup and retried straight away.
 FAIL = '{"pass": false, "reason": "trang giá bị timeout nên bài thiếu giá", "fixes": "thêm giá"}'
@@ -94,7 +94,7 @@ def _workflow_brain(tmp_path, monkeypatch, verify_answers, graph=False):
 
         async def query(self, prompt):
             seen_prompts.append(prompt)
-            if verify_rubric.STEP_RESULT_HEADING not in prompt:
+            if review_criteria.DATA_HEADING not in prompt:
                 text = f'draft {len(seen_prompts)}'
             else:
                 text = queued_verdicts.pop(0) if queued_verdicts else ''

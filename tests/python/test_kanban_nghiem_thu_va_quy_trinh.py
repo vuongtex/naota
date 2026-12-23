@@ -25,7 +25,7 @@ from types import SimpleNamespace
 
 import pytest
 
-import plugins_host, verify_rubric, workflow_graph as wg
+import plugins_host, review_criteria, workflow_graph as wg
 from tasks import TasksDeps
 from tasks import TasksFeature
 from tasks import asks_for_input
@@ -483,7 +483,7 @@ def demo_brain(tmp_path, monkeypatch, verifier_answers, status='active', step_ex
 
         async def query(self, prompt):
             prompts.append(prompt)
-            if verify_rubric.STEP_RESULT_HEADING not in prompt:
+            if review_criteria.DATA_HEADING not in prompt:
                 yield {'type': 'final', 'content': f'KQ({len(prompts)})'}
                 return
             answer = queued_answers.pop(0) if queued_answers else ''

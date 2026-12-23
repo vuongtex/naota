@@ -17,7 +17,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bg-assis
 
 import pytest  # noqa: E402
 
-import reminders, self_improve, verify_rubric  # noqa: E402
+import reminders, review_criteria, self_improve  # noqa: E402
 
 MINH_SPEC = {'provider': 'openai-oauth', 'model': 'gpt-5.5', 'reasoning': 'low'}
 KNOWN_ASSISTANTS = ('minh', 'lan')
@@ -36,7 +36,7 @@ class StubEngine:
         return True
 
     async def query(self, prompt):
-        is_verifier = verify_rubric.LOOP_VERIFIER_ROLE in (self.system_prompt or '')
+        is_verifier = review_criteria.LOOP_REVIEWER_ROLE in (self.system_prompt or '')
         answer = '{"pass": true, "reason": "ok"}' if is_verifier else 'Đã đăng 1 video.'
         yield {'type': 'final', 'content': answer}
 
