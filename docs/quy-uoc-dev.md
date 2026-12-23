@@ -139,9 +139,9 @@ nhắc thêm một lượt.
 - Các màn đang có: chat chính (`app.js`, `composer-dictate.js`), Nhóm (`teams.js`), Hội thoại và
   Chatbot (`conversations.js`). Mic đọc thành chữ dùng chung `dictate.js`. Tìm mọi chỗ gọi bằng
   `grep -n "NaotaDictate" dashboard/*.js`. Có thêm màn chat mới thì ghi tên vào danh sách này.
-- Tự đánh số tiếp khi xuống dòng (`chat-list.js`, từ 11/11/2026) chạy bằng MỘT bộ nghe dùng chung.
+- Tự đánh số tiếp khi xuống dòng (`numbered_lines.js`, từ 11/11/2026) chạy bằng MỘT bộ nghe dùng chung.
   Bộ này biết các ô chat qua danh sách `BOXES` trong file đó. Có ô chat mới thì thêm selector của
-  nó vào `BOXES`, kèm một dòng kiểm trong `tests/js/test_chat_list_continue.js`.
+  nó vào `BOXES`, kèm một dòng kiểm trong `tests/js/test_numbered_lines_wiring.js`.
 - Màn nào cố ý để khác thì ghi lý do trong mô tả PR và báo rõ cho chủ.
 - Mỗi màn đã đổi phải có test, để lần sau lệch nhau là CI đỏ.
 

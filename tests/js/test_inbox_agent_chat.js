@@ -13,7 +13,7 @@ const CV = read('dashboard/conversations.js');
 const AG = read('dashboard/inbox-agent-chat.js');
 const CSS = read('dashboard/inbox-v5.css');
 const HTML = read('dashboard/index.html');
-const LIST = read('dashboard/chat-list.js');
+const LIST = read('dashboard/numbered_lines.js');
 const vi = JSON.parse(read('dashboard/i18n/vi.json'));
 const en = JSON.parse(read('dashboard/i18n/en.json'));
 
@@ -87,7 +87,7 @@ check('the agent tab is wider', /\.hthu-v5 \.hthoai-tin2\.ag-on \{ width: 420px;
 
 // ---- the agent module ----
 check(
-  'its box is the shared reply box: list continuation (chat-list.js) covers it',
+  'its box is the shared reply box: list continuation (numbered_lines.js) covers it',
   AG.includes('<div class="hthu-cin">') &&
     AG.includes('<textarea') &&
     LIST.includes('.hthu-cin textarea'),

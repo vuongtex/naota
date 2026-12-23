@@ -12,7 +12,7 @@
    five-second redraw nor a tab switch loses it.
 
    The composer obeys the shared chat-box conventions (docs/quy-uoc-dev.md, "Khung chat"): a
-   `.hthu-cin textarea` so chat-list.js continues numbered lists, Enter handled by
+   `.hthu-cin textarea` so numbered_lines.js continues numbered lists, Enter handled by
    NaotaActs.enterSends, the mic through NaotaDictate, + and file chips borrowed from the customer
    reply box (.hthu-cong2, .ib-files) with uploads going to /upload like the main chat (pasted
    pictures included), and Send becoming the red Stop while the agent answers. The model and
