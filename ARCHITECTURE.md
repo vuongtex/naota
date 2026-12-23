@@ -157,7 +157,7 @@ GitHub sync, the operations index and media cleanup. Kanban runs its own dispatc
   only token hashes. `POST /hooks/<id>` starts a workflow or job when something happens outside.
 - **Incidents**: `incident_desk.py`, stored in `STATE_DIR/incidents.json`. A failed background
   run is sent to Naota Core, which retries it once or tells the owner what needs fixing.
-- **Health scan**: `sentinel.py` and `tools/sentinel.py`, read only. Collects failures from all
+- **Health scan**: `health_scan.py` and `tools/sentinel.py`, read only. Collects failures from all
   stores and groups them by cause; it also works with the server stopped.
 - **Workflows**: `execute_workflow()` in `main.py`, `workflow_runtime.py`, `workflow_runs.py`.
   Defined in `<brain>/workflows/<slug>.md`, run history in SQLite. A workflow is a chain of

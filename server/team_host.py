@@ -1711,10 +1711,9 @@ class MandateSources:
         return host._brain_root(team['brain_id'])
 
     def kanban_failures(self, brain, since) -> list:
-        import sentinel
-        brain_dir = str(host._brain_root(brain))
-        return [item for item in sentinel.kanban_failures(cfgmod.STATE_DIR, since)
-                if str(item.get('brain') or '') == brain_dir]
+        import health_scan
+        jobs = health_scan.failed_tasks(cfgmod.STATE_DIR, host._brain_root(brain), since)
+        return [{'ref': job['id'], **job} for job in jobs]
 
     def mcp_status(self, conn_id) -> dict:
         conn = mcp_store.get_connection(conn_id)

@@ -34,13 +34,13 @@ import cache_keepwarm
 import compaction
 import config as cfgmod
 import customer_profile
+import health_scan
 import incident_desk as incident_desk_mod
 import localefmt
 import mcp_client
 import mcp_hub
 import plugins_host
 import schedule_overview_glue
-import sentinel
 import store_guard
 import tasks as tasks_mod
 import turn_context
@@ -476,14 +476,15 @@ async def resolve_incident(payload: dict = Body(None)):
 
 @router.get('/sentinel/scan', name='sentinel_scan')
 async def scan_stores(hours: float = 24):
-    """Health scan of every store, read only and model free (same as `python tools/sentinel.py`)."""
-    try:
-        found = await asyncio.to_thread(_deps.list_brains)
-        roots = [Path(entry['path']) for entry in found.get('brains', []) if entry.get('path')]
-    except Exception:  # an unreadable brain list still scans the shared stores
-        roots = []
-    span_h = min(max(float(hours or 24), 1.0), 24 * 14)
-    return await asyncio.to_thread(sentinel.scan, cfgmod.STATE_DIR, roots, None, span_h * 3600)
+    """What failed lately, for the Health page. Reads disk, so it runs on a worker thread; a brain
+    list that cannot be had leaves the two shared ledgers in the report."""
+
+    def brain_paths():
+        return [brain['path'] for brain in _deps.list_brains()['brains'] if brain.get('path')]
+
+    return await asyncio.to_thread(
+        health_scan.scan, cfgmod.STATE_DIR, brain_paths, health_scan.app_hours(hours)
+    )
 
 
 # ---- prompt cache of subscription chats -----------------------------------------------------------

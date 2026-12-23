@@ -2,7 +2,7 @@
  *
  * Incidents come from server/incident_desk.py: a background run broke, and Naota Core either
  * retried it once or said what only the owner can fix. Every open row has a "Done" button that
- * closes it. The health scan (server/sentinel.py) gathers the last 24 hours of failures from every
+ * closes it. The health scan (server/health_scan.py) gathers the last 24 hours of failures from every
  * store, grouped by cause and sorted by count. Interface errors reported by browsers
  * (loi-may-khach.js) get their own list. Nothing here starts or changes a job.
  *
