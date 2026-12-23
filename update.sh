@@ -16,7 +16,8 @@ SUDO=""
 # Giá trị cuối cùng của một khoá trong .env ở thư mục này (trống nếu không có).
 dotenv_get() {
   [ -f .env ] || return 0
-  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1
+  sed -n "s/^[[:space:]]*$1[[:space:]]*=[[:space:]]*//p" .env | tail -1 | tr -d '\r' |
+    sed -e 's/[[:space:]]*$//' -e "s/^\"\(.*\)\"$/\1/" -e "s/^'\(.*\)'$/\1/"
 }
 
 # Mỗi bản Naota trên cùng một VPS có .env riêng, và tên bản nằm trong đó. Bỏ qua bước này thì
@@ -34,19 +35,34 @@ is_docker() {
   container_names | grep -qx "$NAME"
 }
 
+# Container Caddy của file https có tên cố định, nên bản mang tên khác phải nhìn thư mục compose.
+has_own_caddy() {
+  container_names | grep -qx "$NAME-caddy" && return 0
+  local folder
+  folder="$(docker inspect -f '{{index .Config.Labels "com.docker.compose.project.working_dir"}}' \
+    naota-caddy 2>/dev/null)" || return 1
+  [ -n "$folder" ] && [ "$folder" -ef "$PWD" ]
+}
+
+# Có mạng naota-web trên máy chưa đủ: chính bản này phải đang nối vào nó.
+on_shared_proxy() {
+  docker inspect -f '{{range $name, $_ := .NetworkSettings.Networks}}{{println $name}}{{end}}' \
+    "$NAME" 2>/dev/null | grep -qx naota-web
+}
+
 # ---------------------------------------------------------------- Docker
 update_docker() {
   echo "==> Docker → pulling the new image from GHCR and restarting..."
   # Lượt cập nhật phải dùng lại đúng các file compose phụ đang chạy, nếu không chúng bị gỡ mất.
   # Không có file phụ nào thì để compose tự chọn file như lúc cài (không truyền -f).
   local overlay="" args=()
-  if container_names | grep -qx "$NAME-caddy"; then
+  if has_own_caddy; then
     overlay=docker-compose.https.yml
     echo "==> Caddy (HTTPS) detected → keeping the HTTPS setup."
   fi
   # Proxy chung cho nhiều bản, mỗi bản một tên miền. Thiếu file multi thì bản này mất nhãn
   # Caddy và rời khỏi proxy, nên khi có proxy chung thì file này thay chỗ file https.
-  if [ -f docker-compose.multi.yml ] && docker network inspect naota-web >/dev/null 2>&1; then
+  if [ -f docker-compose.multi.yml ] && on_shared_proxy; then
     overlay=docker-compose.multi.yml
     echo "==> Shared proxy (naota-web) detected → keeping the multi-instance setup."
   fi
@@ -89,8 +105,14 @@ restart_with_launchd() {
 
 # Không có systemd hay launchd: tắt tiến trình đang giữ cổng rồi chạy nền lại như install.sh.
 restart_with_nohup() {
-  local port="${NAOTA_PORT:-7777}" pids
-  pids="$(lsof -ti tcp:"$port" 2>/dev/null || true)"
+  local port state host pids
+  port="${NAOTA_PORT:-$(dotenv_get NAOTA_PORT)}"
+  port="${port:-7777}"
+  host="${NAOTA_HOST:-$(dotenv_get NAOTA_HOST)}"
+  # Thư mục dữ liệu khách đã chọn phải đi theo, không thì Naota mở lên như máy mới tinh.
+  state="${NAOTA_STATE_DIR:-$(dotenv_get NAOTA_STATE_DIR)}"
+  # Chỉ bên đang nghe ở cổng: trình duyệt đang mở app cũng nối vào cổng này.
+  pids="$(lsof -ti tcp:"$port" -sTCP:LISTEN 2>/dev/null || true)"
   if [ -n "$pids" ]; then
     echo "==> Stopping the old process (PID: $pids)..."
     # shellcheck disable=SC2086  # một PID mỗi từ
@@ -99,8 +121,8 @@ restart_with_nohup() {
   fi
   (
     cd server &&
-      NAOTA_STATE_DIR="$PWD" nohup ../.venv/bin/python -m uvicorn main:app \
-        --host "${NAOTA_HOST:-127.0.0.1}" --port "$port" > naota.log 2>&1 &
+      NAOTA_STATE_DIR="${state:-$PWD}" nohup ../.venv/bin/python -m uvicorn main:app \
+        --host "${host:-127.0.0.1}" --port "$port" > naota.log 2>&1 &
   )
   echo "==> Restarted (nohup). Logs: server/naota.log"
 }
