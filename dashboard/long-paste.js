@@ -7,40 +7,26 @@
 
   // Shown when the page's word file has not arrived.
   const FALLBACK = {
-    'paste.title': 'Long text pasted',
-    'paste.note': 'Characters: {chars}. Lines: {lines}. Nothing is cut off.',
-    'paste.preview': 'Pasted text',
+    'paste.title': 'Preview pasted text',
+    'paste.note': '{chars} characters · {lines} lines. Paste it into the chat or attach it as a file. Nothing is cut.',
+    'paste.preview': 'Full pasted text',
     'paste.cancel': 'Cancel',
     'paste.attach': 'Send as .txt file',
-    'paste.inline': 'Paste into chat',
+    'paste.inline': 'Paste right in',
   };
 
   let active = null; // { dialog, promise, finish } while a box is open
 
-  function measure(text) {
-    let chars = 0;
-    for (const _ of text) chars++; // code points, so an emoji is not two
-    // A final newline ends the last line, it does not start another.
-    const lines = text.split('\n').length - (text.endsWith('\n') ? 1 : 0);
-    return { chars, lines };
+  // The browser's own number style, whatever language the page is in.
+  // 'always': some languages leave four digits ungrouped by default.
+  function formatNumber(n) {
+    return n.toLocaleString(undefined, { useGrouping: 'always' });
   }
 
-  function formatNumber(n, locale) {
-    const options = { useGrouping: 'always' };
-    try {
-      return n.toLocaleString(locale || undefined, options);
-    } catch (_) { // a malformed lang attribute
-      return n.toLocaleString(undefined, options);
-    }
-  }
-
-  function word(key, numbers = {}) {
-    const fill = (locale) => Object.fromEntries(
-      Object.entries(numbers).map(([name, n]) => [name, formatNumber(n, locale)]));
-    const found = window.t(key, fill(document.documentElement.lang));
+  function word(key, values = {}) {
+    const found = window.t(key, values);
     if (found && found !== key) return found;
-    const english = fill('en');
-    return FALLBACK[key].replace(/\{(\w+)\}/g, (_, name) => english[name]);
+    return FALLBACK[key].replace(/\{(\w+)\}/g, (_, name) => values[name]);
   }
 
   function make(tag, className, props) {
@@ -54,11 +40,12 @@
     return new File([text], `van-ban-dan-${stamp}.txt`, { type: 'text/plain' });
   }
 
-  function build(text, size) {
+  function build(text, chars, lines) {
     const dialog = make('dialog', 'paste-ask');
     const frame = make('div', 'paste-ask-frame');
     const title = make('h2', 'paste-ask-title', { id: 'paste-ask-title', textContent: word('paste.title') });
-    const note = make('p', 'paste-ask-note', { id: 'paste-ask-note', textContent: word('paste.note', size) });
+    const counts = { chars: formatNumber(chars), lines: formatNumber(lines) };
+    const note = make('p', 'paste-ask-note', { id: 'paste-ask-note', textContent: word('paste.note', counts) });
     const preview = make('textarea', 'paste-ask-preview', { readOnly: true, spellcheck: false, value: text });
     const actions = make('div', 'paste-ask-actions');
     const button = (key, className) => make('button', className, { type: 'button', textContent: word(key) });
@@ -92,7 +79,8 @@
   /**
    * Returns null when the text is short: let the browser paste it.
    * Otherwise opens the box and returns a promise of what happened:
-   * 'inline', 'file', 'cancel', or 'stale' (the chat box is no longer the right place).
+   * 'inline', 'file' or 'cancel'. Every choice is a cancel once the chat box is
+   * no longer the right place.
    *   text       pasted plain text
    *   box        the chat <textarea>
    *   attach     receives the File
@@ -100,8 +88,9 @@
    */
   function askLongPaste({ text, box, attach, isCurrent = () => true }) {
     const clean = String(text || '').replace(/\r\n?/g, '\n');
-    const size = measure(clean);
-    if (size.chars <= MAX_CHARS && size.lines <= MAX_LINES) return null;
+    const chars = clean.length;
+    const lines = clean.split('\n').length; // a final newline counts as one more line
+    if (chars <= MAX_CHARS && lines <= MAX_LINES) return null;
     if (active) {
       if (active.dialog.isConnected) return active.promise;
       active.finish('cancel'); // the page threw the old box away
@@ -110,7 +99,7 @@
     const before = {
       value: box.value, start: box.selectionStart, end: box.selectionEnd, direction: box.selectionDirection,
     };
-    const ui = build(clean, size);
+    const ui = build(clean, chars, lines);
     const stops = [ui.preview, ui.cancel, ui.attach, ui.inline];
     let settle;
     const promise = new Promise((resolve) => { settle = resolve; });
@@ -122,9 +111,10 @@
       // Not close(): that gives focus back without scrolling to the caret.
       ui.dialog.remove();
       const usable = box.isConnected && isCurrent();
-      const outcome = choice === 'cancel' || usable ? choice : 'stale';
+      const outcome = usable ? choice : 'cancel';
       if (box.isConnected) {
-        if (box.value === before.value) box.setSelectionRange(before.start, before.end, before.direction);
+        // Elsewhere, the caret belongs to another conversation.
+        if (usable && box.value === before.value) box.setSelectionRange(before.start, before.end, before.direction);
         if (outcome === 'inline') box.setRangeText(clean, box.selectionStart, box.selectionEnd, 'end');
         box.focus();
         if (outcome === 'inline') box.dispatchEvent(new Event('input', { bubbles: true }));

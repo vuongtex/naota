@@ -21,12 +21,12 @@ const settle = () => new Promise((done) => setImmediate(done));
 
 // The paste listener of app.js with a stand-in page. `answer` is what long-paste.js replies.
 function mainChat(answer) {
-  const seen = { files: [], notes: [], asked: null, prevented: 0 };
+  const seen = { files: [], asked: null, prevented: 0 };
   let listener;
   const chatInput = { id: 'chatInput' };
   const run = new Function(
     'env',
-    `let { chatInput, document, window, chatIsVisible, snapshotFile, sendFile, flashNote } = env;
+    `let { chatInput, document, window, chatIsVisible, snapshotFile, sendFile } = env;
      let activeSid = 'a'; env.openChat = (id) => { activeSid = id; };
      ${between(app, "document.addEventListener('paste', (ev) => {", '\n});\n')}`,
   );
@@ -37,7 +37,6 @@ function mainChat(answer) {
     chatIsVisible: () => true,
     snapshotFile: async (file) => file,
     sendFile: (file) => seen.files.push(file),
-    flashNote: (text) => seen.notes.push(text),
   };
   run(env);
   const paste = (target, text, items = []) => {
@@ -66,14 +65,12 @@ check('main chat: a long paste is held back, and the .txt goes through the norma
   page.seen.asked.attach('the file');
   assert.deepEqual(page.seen.files, ['the file']);
 });
-check('main chat: another conversation opened meanwhile gets nothing and the owner is told', async () => {
-  const page = mainChat(Promise.resolve('stale'));
+check('main chat: another conversation opened meanwhile gets nothing', () => {
+  const page = mainChat(Promise.resolve('cancel'));
   page.paste(page.chatInput, 'long');
   assert.equal(page.seen.asked.isCurrent(), true);
   page.env.openChat('b');
   assert.equal(page.seen.asked.isCurrent(), false);
-  await settle();
-  assert.deepEqual(page.seen.notes, ['paste.stale']);
 });
 check('main chat: other boxes and pasted files never reach the question', async () => {
   const page = mainChat(Promise.resolve('inline'));
@@ -85,7 +82,7 @@ check('main chat: other boxes and pasted files never reach the question', async 
 });
 
 check('Team chat: a composer redraw asked for while the question is open waits for the answer', async () => {
-  const seen = { redraws: 0, notes: [], asked: null };
+  const seen = { redraws: 0, asked: null };
   let answer;
   const box = () => ({ value: 'abc', selectionStart: 2, selectionEnd: 3, focus() { doc.activeElement = this; },
     setSelectionRange(a, b) { this.range = [a, b]; }, classList: { contains: (c) => c === 'doi-o' } });
@@ -99,13 +96,11 @@ check('Team chat: a composer redraw asked for while the question is open waits f
       activeId: 't1', team: { status: 'open' },
       el: { querySelector: (sel) => (sel === '.doi-o' ? field : composer) },
     },
-    showNote: (text) => seen.notes.push(text),
-    tr: (key) => key,
     addAttachments: (list) => (seen.files = list),
     drawn: () => { seen.redraws += 1; field = box(); },
   };
   const guard = between(teams, 'function renderComposer() {', 'boxEl.hidden = !state.team;');
-  const page = new Function('env', `let { document, window, state, showNote, tr, addAttachments, drawn } = env;
+  const page = new Function('env', `let { document, window, state, addAttachments, drawn } = env;
     ${guard} drawn(); }
     ${between(teams, 'function attachAllowed() {', '\n\t}\n')}
     ${between(teams, 'function handlePaste(ev) {', '\n\t}\n')}
@@ -135,9 +130,9 @@ check('Team chat: a composer redraw asked for while the question is open waits f
   assert.equal(seen.asked.isCurrent(), false);
   page.renderComposer();
   assert.equal(seen.redraws, 3, 'another team is drawn at once');
-  answer('stale');
+  answer('cancel');
   await settle();
-  assert.deepEqual(seen.notes, ['paste.stale']);
+  assert.equal(seen.redraws, 3);
 });
 
 check('the page loads it before both chats, and nothing is left of the former dialog', () => {
@@ -148,7 +143,7 @@ check('the page loads it before both chats, and nothing is left of the former di
 check('its words exist in both languages, with the two numbers in the note', () => {
   for (const file of ['i18n/vi.json', 'i18n/en.json']) {
     const words = JSON.parse(read(file));
-    for (const part of ['title', 'note', 'preview', 'cancel', 'attach', 'inline', 'stale'])
+    for (const part of ['title', 'note', 'preview', 'cancel', 'attach', 'inline'])
       assert.ok(words[`paste.${part}`], `${file} paste.${part}`);
     assert.match(words['paste.note'], /\{chars\}[\s\S]*\{lines\}/);
   }

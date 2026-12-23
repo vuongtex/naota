@@ -6531,10 +6531,6 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
   padding: var(--pad-sm-lg); text-align: left; white-space: nowrap;
   border-bottom: 1px solid var(--border); }
 
-/* The three buttons of the long-paste question (long-paste.css) stand side by side: a card button is
-   full width by default. */
-.paste-ask-actions .gcard-btn { width: auto; }
-
 /* .html in the brain editor (html-preview.js): the page itself fills the editor, white like a
    browser tab. */
 .sua-html-truoc {

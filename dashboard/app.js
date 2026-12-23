@@ -7218,11 +7218,7 @@ document.addEventListener('paste', (ev) => {
 		attach: (fileObj) => sendFile(fileObj),
 		isCurrent: () => activeSid === chatAtPaste,
 	});
-	if (!asked) return; // moderate text: let the browser paste so Ctrl+Z works
-	ev.preventDefault();
-	asked.then((outcome) => {
-		if (outcome === 'stale') flashNote(window.t('paste.stale'));
-	});
+	if (asked) ev.preventDefault(); // else moderate text: the browser pastes, so Ctrl+Z works
 });
 
 // Drag and drop. Boxes with their own drop target (project drawer, Teams, a

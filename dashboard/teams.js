@@ -7881,14 +7881,11 @@
 		ev.stopPropagation();
 		var pageState = state;
 		pageState.pasteTeam = teamAtPaste;
-		asked.then(function (outcome) {
+		asked.then(function () {
 			pageState.pasteTeam = '';
-			if (state !== pageState) return;
-			if (state.composerLate) {
-				state.composerLate = false;
-				redrawComposerInPlace();
-			}
-			if (outcome === 'stale') showNote(tr('paste.stale'));
+			if (state !== pageState || !state.composerLate) return;
+			state.composerLate = false;
+			redrawComposerInPlace();
 		});
 	}
 	// Redraws the composer with the caret where it was.
