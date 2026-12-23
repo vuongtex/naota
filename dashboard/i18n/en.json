@@ -6551,7 +6551,6 @@
   "ed.chg_drop": "Discard those words",
   "ed.chg_kept": "Your version is kept as {name}",
   "ed.chg_failed": "Not saved yet. Press again.",
-  "ed.chg_mine": "my version",
   "hp.scan_failed": "Could not check. Scan again in a few minutes.",
   "hp.src_reminder": "Scheduled reminder",
   "hp.src_store": "Unreadable data file",

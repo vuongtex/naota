@@ -16737,7 +16737,7 @@ ${sectionIcons}
 					original: data.content || '',
 					rev: data.rev,
 					ask: window.NaotaAutosave.barIn(bodyEl),
-					aside: (text) => window.NaotaAutosave.keepAside(noteBrain, rel, text),
+					aside: (text, into) => window.NaotaAutosave.keepAside(noteBrain, rel, text, into),
 					onTaken: () => {
 						if (_neLayNoiDung === getter) _neGocText = getter();
 					},

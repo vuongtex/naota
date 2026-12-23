@@ -782,8 +782,8 @@
 				save: persist,
 				rev: cfg.rev,
 				ask: AS.barIn(elBody),
-				aside: function (text) {
-					return AS.keepAside(brainName, filePath, text);
+				aside: function (text, into) {
+					return AS.keepAside(brainName, filePath, text, into);
 				},
 				sources: cfg.sources || [],
 				apply: cfg.apply,

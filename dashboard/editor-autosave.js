@@ -91,14 +91,28 @@
 		});
 	}
 	function storeCopy(key, record) {
-		withBox(key, undefined, function (box, full) {
+		return withBox(key, false, function (box, full) {
 			box.setItem(full, JSON.stringify(record));
+			return true;
 		});
 	}
 	function forgetCopy(key) {
 		withBox(key, undefined, function (box, full) {
 			box.removeItem(full);
 		});
+	}
+
+	// Words typed over versions of the file that are gone, oldest first: every one waits for an answer.
+	function leftBehind(key) {
+		var stored = loadCopy(key + OLD_COPY);
+		var list = (stored && (stored.list || [stored])) || [];
+		return list.filter(isRecent);
+	}
+	function addLeftBehind(key, copy) {
+		var list = leftBehind(key).filter(function (one) {
+			return one.text !== copy.text;
+		});
+		return storeCopy(key + OLD_COPY, { list: list.concat({ text: copy.text, ts: copy.ts }) });
 	}
 
 	// True when a body of this size can still be sent with keepalive.
@@ -147,7 +161,7 @@
 		form.append('path', path);
 		form.append('content', content);
 		if (cfg.rev) form.append('rev', cfg.rev);
-		if (cfg.create) form.append('create', '1');
+		if (cfg.aside) form.append('aside', cfg.aside);
 		return fetch('/files/write', { method: 'POST', body: form, keepalive: !!cfg.keepalive })
 			.then(function (response) {
 				return response.json();
@@ -166,22 +180,12 @@
 		return typeof window !== 'undefined' && window.t ? window.t(key, vars) : key;
 	}
 
-	// "notes/plan.md" -> "notes/plan (<label> 2026-12-23 14-05-09).md"
-	function asidePath(path, label, when) {
-		var two = function (n) {
-			return String(n).padStart(2, '0');
-		};
-		var day = [when.getFullYear(), two(when.getMonth() + 1), two(when.getDate())].join('-');
-		var clock = [two(when.getHours()), two(when.getMinutes()), two(when.getSeconds())].join('-');
-		var cut = path.lastIndexOf('.') > path.lastIndexOf('/') + 1 ? path.lastIndexOf('.') : path.length;
-		return path.slice(0, cut) + ' (' + label + ' ' + day + ' ' + clock + ')' + path.slice(cut);
-	}
-
-	// Puts `text` into a new file beside `path`. Gives that file's name, or '' when it was not written.
-	function keepAside(brain, path, text) {
-		var target = asidePath(path, say('ed.chg_mine'), new Date());
-		return post(brain, target, text, { create: true }).then(function (answer) {
-			return answer.ok ? target.slice(target.lastIndexOf('/') + 1) : '';
+	// Puts `text`, words typed into the file `path`, into the folder for kept copies. The server picks the
+	// name: a copy beside the file would run as a second loop or show as a second assistant. `into` is the
+	// copy to write again. Gives the copy's name, or '' when it was not written.
+	function keepAside(brain, path, text, into) {
+		return post(brain, path, text, { aside: into || 'new' }).then(function (answer) {
+			return (answer.ok && answer.kept) || '';
 		});
 	}
 
@@ -212,7 +216,12 @@
 					all.forEach(function (one) {
 						one.disabled = true;
 					});
-					choice.run().then(function (result) {
+					var answer = Promise.resolve()
+						.then(choice.run)
+						.catch(function () {
+							return { ok: false };
+						});
+					answer.then(function (result) {
 						if (!result.ok) {
 							words.textContent = say('ed.chg_failed');
 							all.forEach(function (one) {
@@ -241,8 +250,8 @@
 	//   baseline (text that counts as saved right now, defaults to get()), save(content, {keepalive}) -> Promise<bool>,
 	//   sources (elements whose input events signal a change), apply(text) (loads a restored copy into the editor),
 	//   onStatus(state), onRestored(), delay,
-	//   rev (the version /files/read gave), ask (see barIn), aside(text) -> Promise<file name or ''>, onTaken()
-	//   (the editor now shows the newer file).
+	//   rev (the version /files/read gave), ask (see barIn), aside(text, name) -> Promise<name of the kept copy or
+	//   ''> (with `name`: that copy again), onTaken() (the editor now shows the newer file).
 	function attach(opts) {
 		var cfg = opts || {};
 		var ended = false;
@@ -253,7 +262,7 @@
 		var origin = hash(cfg.original);
 		var rev = cfg.rev || '';
 		var clash = null; // {content, rev}: the file as somebody else left it, until the person chooses
-		var sentTexts = []; // what this editor sent lately: a lost answer must not look like someone else's change
+		var unsure = []; // texts sent without an answer: they may be on disk, and are then no change by others
 		var lastSaved = null;
 		try {
 			lastSaved = String(cfg.baseline != null ? cfg.baseline : cfg.get());
@@ -302,18 +311,20 @@
 		}
 
 		function save(text, keepalive) {
-			sentTexts = [text].concat(sentTexts).slice(0, 5);
 			return settled(
 				Promise.resolve().then(function () {
 					return cfg.save(text, { keepalive: !!keepalive && fitsKeepalive(text), rev: rev });
 				}),
 			).then(function (result) {
+				if (result.ok) unsure = [];
+				else if (!result.changed) unsure = [text].concat(unsure).slice(0, 8);
 				var ours =
 					result.changed &&
-					sentTexts.some(function (sent) {
+					unsure.some(function (sent) {
 						return hash(sent) === hash(result.content);
 					});
 				if (!ours) return result;
+				unsure = [];
 				rev = result.rev; // our own earlier write: carry on from there
 				return save(text, keepalive);
 			});
@@ -331,28 +342,66 @@
 			]);
 		}
 		function keepMine() {
-			rev = clash.rev;
-			clash = null;
-			// Sent even when it equals what was last saved here: the file on disk is the other text.
-			return send(readEditor(), false).then(function (ok) {
-				return { ok: ok || !!clash }; // a new clash has asked its own question
+			var against = clash;
+			if (!against || ended) return Promise.resolve({ ok: false });
+			var text = readEditor();
+			var before = rev;
+			rev = against.rev;
+			// The question stays open until the server has the words: without an answer nothing is decided, and the
+			// other button must still work.
+			return save(text, false).then(function (result) {
+				if (clash !== against || ended) return { ok: false };
+				if (result.ok) {
+					clash = null;
+					afterWrite(text, result);
+					return { ok: true };
+				}
+				if (result.changed) {
+					onClash(result); // changed once more: asks anew about the newest text
+					return { ok: true };
+				}
+				rev = before;
+				return { ok: false };
 			});
 		}
 		function takeNewer() {
 			var newer = clash;
-			var mine = readEditor();
-			return cfg.aside(mine).then(function (name) {
-				if (!name || ended || clash !== newer) return { ok: false };
-				cfg.apply(newer.content);
-				lastSaved = readEditor();
-				origin = hash(newer.content);
-				rev = newer.rev;
-				clash = null;
-				forgetCopy(cfg.key);
-				if (cfg.onTaken) cfg.onTaken();
-				report('saved');
-				return { ok: true, name: name };
+			if (!newer || ended) return Promise.resolve({ ok: false });
+			function keepThenShow(name) {
+				var mine = readEditor();
+				return cfg.aside(mine, name).then(function (kept) {
+					if (!kept || ended || clash !== newer) return { ok: false };
+					// Words typed while the copy was on its way go into the same copy before the editor changes.
+					if (readEditor() !== mine) return keepThenShow(kept);
+					cfg.apply(newer.content);
+					lastSaved = readEditor();
+					origin = hash(newer.content);
+					rev = newer.rev;
+					clash = null;
+					forgetCopy(cfg.key);
+					if (cfg.onTaken) cfg.onTaken();
+					report('saved');
+					// An earlier "Keep mine" without an answer may have reached the disk after all.
+					if (unsure.length) putBack(newer.content);
+					return { ok: true, name: kept };
+				});
+			}
+			return keepThenShow('');
+		}
+		// Makes sure the file holds the text the person chose, however an unanswered write ended.
+		function putBack(text) {
+			var attempt = save(text, false).then(function (result) {
+				if (pending === attempt) pending = null;
+				if (ended) return result.ok;
+				if (result.changed) onClash(result);
+				else if (result.ok) rev = result.rev || rev;
+				else
+					setTimeout(function () {
+						if (!ended && !clash && !pending && !hasChanges()) putBack(text);
+					}, RETRY_AFTER_MS);
+				return result.ok;
 			});
+			pending = attempt;
 		}
 
 		function afterWrite(text, result) {
@@ -499,12 +548,16 @@
 		if (restore == null) {
 			var leftover = loadCopy(cfg.key);
 			if (leftover && leftover.base !== hash(cfg.original)) {
-				if (cfg.ask && isRecent(leftover) && hash(leftover.text) !== hash(cfg.original))
-					storeCopy(cfg.key + OLD_COPY, leftover);
-				forgetCopy(cfg.key);
+				var lost = cfg.ask && isRecent(leftover) && hash(leftover.text) !== hash(cfg.original);
+				if (!lost || addLeftBehind(cfg.key, leftover)) forgetCopy(cfg.key);
+				else
+					cfg.aside(leftover.text).then(function () {
+						/* no room in this browser: the words go to the server at once */
+					});
 			}
 		} else if (cfg.apply && restore !== readEditor()) {
 			try {
+				unsure = [restore]; // the closing editor sent these words; they may land after this read
 				cfg.apply(restore);
 				if (cfg.onRestored) cfg.onRestored();
 				nudge();
@@ -512,17 +565,13 @@
 				/* the editor keeps the text it read from disk */
 			}
 		}
-		var old = cfg.ask ? loadCopy(cfg.key + OLD_COPY) : null;
-		if (old && !isRecent(old)) forgetCopy(cfg.key + OLD_COPY);
-		else if (old) {
+		var old = cfg.ask ? leftBehind(cfg.key) : [];
+		if (old.length) {
 			cfg.ask('ed.chg_left', [
 				{
 					label: 'ed.chg_aside',
 					run: function () {
-						return cfg.aside(old.text).then(function (name) {
-							if (name) forgetCopy(cfg.key + OLD_COPY);
-							return { ok: !!name, name: name };
-						});
+						return asideAll(old, []);
 					},
 				},
 				{
@@ -533,6 +582,17 @@
 					},
 				},
 			]);
+		}
+		// One copy after the other; what is safe on the server leaves the browser at once.
+		function asideAll(rest, names) {
+			if (!rest.length) return Promise.resolve({ ok: true, name: names.join(', ') });
+			return cfg.aside(rest[0].text).then(function (name) {
+				if (!name) return { ok: false };
+				old = rest.slice(1);
+				if (old.length) storeCopy(cfg.key + OLD_COPY, { list: old });
+				else forgetCopy(cfg.key + OLD_COPY);
+				return asideAll(old, names.concat(name));
+			});
 		}
 		return controller;
 	}
@@ -570,7 +630,6 @@
 		pickDraft: pickDraft,
 		post: post,
 		keepAside: keepAside,
-		asidePath: asidePath,
 		barIn: barIn,
 		DELAY_MS: WRITE_PAUSE_MS,
 		DRAFT_PREFIX: COPY_KEY_PREFIX,

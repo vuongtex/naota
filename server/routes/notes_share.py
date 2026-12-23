@@ -341,20 +341,60 @@ def _create_new_file(target: Path, content: str):
     return {'ok': True}
 
 
+# Copies of words that could not go into their file. One folder of its own and a `.txt` ending: beside
+# the file, and as `.md`, a copy of a loop would run, a copy of an assistant or workflow would be listed.
+KEPT_COPIES_DIR = 'ban-cat-rieng'
+
+
+def _keep_aside(brain: str, original: Path, content: str, into: str):
+    """Keep `content`, typed into `original`, as `ban-cat-rieng/<its path> (<time>).txt` of the brain. `into` names
+    a copy to write again. Answers {ok, kept: path inside the brain}."""
+    host = _host()
+    root = Path(host.brain_root(brain)).resolve()
+    folder = root / KEPT_COPIES_DIR
+    if into != 'new':
+        again = (root / into).resolve()
+        if again.parent != folder.resolve() or not again.is_file():
+            return _refuse(404, ok=False, error=localefmt.chu('Không thấy bản đã cất', 'The kept copy was not found'))
+        host.atomic_write_text(again, content)
+        return {'ok': True, 'kept': into}
+    try:
+        inside = original.resolve().relative_to(root).as_posix()
+    except ValueError:
+        inside = original.name
+    label = inside.replace('/', ' - ')[-120:].strip(' -.') or 'file'
+    folder.mkdir(parents=True, exist_ok=True)
+    stamp = time.strftime('%Y-%m-%d %H-%M-%S')
+    for extra in ('', *(f' {number}' for number in range(2, 100))):
+        name = f'{label} ({stamp}{extra}).txt'
+        try:
+            with open(folder / name, 'x', encoding='utf-8', newline='') as copy:
+                copy.write(content)
+        except FileExistsError:
+            continue
+        except OSError as exc:
+            return _refuse(500, ok=False, error=str(exc))
+        return {'ok': True, 'kept': f'{KEPT_COPIES_DIR}/{name}'}
+    return _name_in_use()
+
+
 @router.post('/files/write')
 async def files_write(brain: str = Form('brain'), path: str = Form(...), content: str = Form(''),
-                      create: str = Form(''), rev: str = Form('')):
+                      create: str = Form(''), rev: str = Form(''), aside: str = Form('')):
     """Save a file. `rev` is the fingerprint /files/read gave with the text being edited: when Naota or another
-    device changed the file since, nothing is written and the 409 carries the newer text. `create=1` only ever makes a new file and answers 409 for a taken name, leaving that file alone
-    (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
+    device changed the file since, nothing is written and the 409 carries the newer text. `aside` (`new`, or the name
+    an earlier call gave) leaves the file alone and keeps the text as a copy, see _keep_aside. `create=1` only ever makes a new file and
+    answers 409 for a taken name, leaving that file alone (the dashboard's "New file" once sent a plain empty save that wiped a same-named file)."""
     host = _host()
     target = _resolved(host.safe_path, brain, path)
     if isinstance(target, JSONResponse):
         return target
+    if isinstance(aside, str) and aside.strip():
+        return _keep_aside(brain, target, content, aside.strip())
     target.parent.mkdir(parents=True, exist_ok=True)
     if create.strip().lower() in _YES:
         return _create_new_file(target, content)
-    newer = _changed_since(target, rev, content) if rev else None
+    newer = _changed_since(target, rev, content) if rev and isinstance(rev, str) else None
     if newer is not None:
         return newer
     host.atomic_write_text(target, content)

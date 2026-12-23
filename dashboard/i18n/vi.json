@@ -6551,7 +6551,6 @@
   "ed.chg_drop": "Bỏ chữ đó",
   "ed.chg_kept": "Đã cất bản của bạn: {name}",
   "ed.chg_failed": "Chưa lưu được. Bấm lại lần nữa.",
-  "ed.chg_mine": "bản của tôi",
   "hp.scan_failed": "Chưa kiểm tra được. Bấm quét lại sau ít phút.",
   "hp.src_reminder": "Lịch nhắc",
   "hp.src_store": "Không đọc được file dữ liệu",
