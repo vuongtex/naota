@@ -474,12 +474,6 @@ def _port_now():
     return int(os.getenv('NAOTA_PORT', '7777') or 7777)
 
 
-def remote_access_deps(deps_type):
-    """routes/remote_access.py's RemoteAccessDeps: only a signed-in browser may reach the tunnel
-    settings, never an API token alone."""
-    return deps_type(browser_session_error=host._doi_phien_that)
-
-
 def browser_deps(deps_type):
     """routes/browser_setup.py's BrowserDeps: the owner check, folders and the port Naota listens on."""
     return deps_type(has_session=owner_cookie_valid, brain_root=host._brain_root,

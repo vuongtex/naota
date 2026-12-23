@@ -4887,32 +4887,13 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 .canh-the3 .canh-loi { margin-top: 4px; font-size: var(--fs-sm); color: var(--warn-ink); }
 .canh-the3 .canh-lam { display: flex; flex-wrap: wrap; gap: var(--gap-sm); margin-top: 8px; }
 .canh-the3 .canh-xoa2 { color: var(--red); }
-/* Cookies page, formerly the Login vault (login-vault.js). Text is 16px or larger: it is read on
-   phones. */
-.khoa-trang { max-width: 760px; }
-.khoa-dau {
-  display: flex; flex-wrap: wrap; gap: var(--gap-lg); align-items: center; justify-content: space-between;
-  margin: 6px 0 10px; }
-.khoa-tde {
-  display: inline-flex; gap: var(--gap-md); align-items: center; font-size: var(--fs-xl); font-weight: 600;
-  color: var(--text); }
-.khoa-them2 { display: inline-flex; gap: var(--gap-sm); align-items: center; font-size: var(--fs-body); }
-.khoa-dau-lam1 { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
-.khoa-dau-lam1 [hidden] { display: none; }
-.khoa-tailen, :is(.khoa-lam, .khoa-them) .s-btn-ghost {
+/* Shared by the boxes of github-connect.js, messenger-connect.js and backup-link.js. Text is 16px or
+   larger: it is read on phones. */
+.khoa-lam .s-btn-ghost {
   display: inline-flex; gap: var(--gap-sm); align-items: center; min-height: 38px;
-  font-size: var(--fs-body); }
-.khoa-dan-hang {
-  display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; justify-content: space-between; }
-.khoa-tep {
-  display: inline-flex; gap: var(--gap-sm); align-items: center; min-height: 36px;
   font-size: var(--fs-body); }
 .khoa-phieu textarea.drop {
   background: var(--surface-2, var(--surface-1)); border-color: var(--accent2); border-style: dashed; }
-.khoa-canh {
-  margin: 6px 0 12px; padding: var(--pad-lg-xl); font-size: var(--fs-body); line-height: 1.5;
-  background: rgba(224,102,74,.08); border: 1px solid rgba(224,102,74,.5); border-radius: var(--radius-md); }
-.khoa-ds { display: flex; flex-direction: column; gap: var(--gap-xl); }
 .khoa-the3 {
   display: flex; flex-direction: column; gap: var(--gap-md); padding: var(--pad-2xl-3xl);
   background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-xl);
@@ -4920,82 +4901,18 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 .khoa-the3:hover { border-color: var(--accent2-line); }
 .khoa-the3.off { opacity: .72; }
 .khoa-the3.busy { opacity: .55; pointer-events: none; }
-.lv-card-new { margin-bottom: 12px; border-color: var(--accent2-line); }
 .khoa-tren {
   display: flex; gap: var(--gap-lg); align-items: center; justify-content: space-between;
   min-width: 0; }
 .khoa-ten { display: flex; gap: var(--gap-md); align-items: center; min-width: 0; font-size: var(--fs-lg); }
 .khoa-ten b { overflow: hidden; text-overflow: ellipsis; font-weight: 600; white-space: nowrap; }
 .khoa-hinh { display: inline-flex; flex: none; color: var(--accent2-ink); }
-.khoa-st {
-  display: inline-flex; flex: none; gap: var(--gap-sm); align-items: center;
-  padding: 3px 10px; font-size: var(--fs-body); color: var(--text2); white-space: nowrap;
-  border: 1px solid var(--hairline); border-radius: var(--radius-pill); }
-.khoa-st i { width: 8px; height: 8px; background: var(--text3); border-radius: var(--radius-round); }
-.khoa-st.ok { color: var(--text); background: var(--ok-wash); border-color: var(--ok-line); }
-.khoa-st.ok i { background: var(--green); }
-.khoa-st.bad { color: var(--text); background: rgba(244,86,90,.1); border-color: rgba(244,86,90,.45); }
-.khoa-st.bad i { background: var(--red); }
-.khoa-st.warn i { background: var(--warn-ink); }
-.khoa-dom { display: flex; flex-wrap: wrap; gap: var(--gap-sm); }
-.khoa-dom span {
-  padding: var(--pad-3xs-md); font-size: var(--fs-body); color: var(--text2); overflow-wrap: anywhere;
-  background: var(--surface-1); border: 1px solid var(--hairline); border-radius: var(--radius-xs); }
 .khoa-phu { font-size: var(--fs-body); line-height: 1.5; color: var(--text3); }
-.khoa-xau { color: var(--red); }
-.khoa-warnt { color: var(--warn-ink); }
 .khoa-ghi { font-size: var(--fs-body); line-height: 1.5; color: var(--warn-ink); overflow-wrap: anywhere; }
-.khoa-allow {
-  display: inline-flex; gap: var(--gap-lg); align-items: center; align-self: flex-start;
-  min-height: 32px; font-size: var(--fs-body); cursor: pointer; }
-.khoa-allow input { position: absolute; width: 1px; height: 1px; opacity: 0; }
-.khoa-allow.dis { opacity: .5; cursor: default; }
-/* The risk of handing over a sign-in, stated in the add form before Save: one line in the open, the
-   detail behind the info icon. */
-.khoa-rui {
-  display: flex; gap: var(--gap-lg); align-items: flex-start; padding: var(--pad-lg-xl);
-  font-size: var(--fs-body); line-height: 1.5; color: var(--text);
-  background: var(--warn-wash); border: 1px solid var(--warn-line); border-radius: var(--radius-md); }
-.khoa-rui > .ic { flex: none; margin-top: 4px; color: var(--warn-ink); }
-/* The sentence and its info icon share one left edge: side by side when there is room, the icon
-   under the sentence on a phone. */
-.khoa-rui-than {
-  display: flex; flex: 1; flex-wrap: wrap; gap: var(--gap-xs) var(--gap-xl); align-items: center;
-  min-width: 0; }
-.khoa-rui-than > span:first-child { flex: 1 1 240px; min-width: 0; }
-.khoa-rui .chuthich-i.with-text { padding-left: 0; }
-.khoa-cong {
-  flex: none; position: relative; width: 38px; height: 22px; background: var(--bg3);
-  border: 1px solid var(--border); border-radius: var(--radius-pill);
-  transition: background var(--dur-swift) ease; }
-.khoa-cong::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px;
-  background: var(--text3); border-radius: var(--radius-round);
-  transition: transform var(--dur-swift) ease, background var(--dur-swift) ease; }
-.khoa-allow input:checked + .khoa-cong { background: var(--accent2); border-color: var(--accent2); }
-.khoa-allow input:checked + .khoa-cong::after { background: var(--c-white); transform: translateX(16px); }
-.khoa-allow input:focus-visible + .khoa-cong { outline: 2px solid var(--accent2); outline-offset: 2px; }
-.khoa-lam, .khoa-them { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
-
-.khoa-them { padding-top: 8px; border-top: 1px dashed var(--hairline); }
-.khoa-them .khoa-xoa2 { color: var(--red); }
-.khoa-thu { flex-basis: 100%; font-size: var(--fs-body); color: var(--text3); overflow-wrap: anywhere; }
+.khoa-lam { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
 .khoa-phieu { display: flex; flex-direction: column; gap: var(--gap-lg); }
-.khoa-slot .khoa-phieu { padding-top: 10px; border-top: 1px dashed var(--hairline); }
-/* Add form, first route: sign in on the Browser page. The paste route follows under an "or" rule. */
-.khoa-via {
-  display: flex; flex-wrap: wrap; gap: var(--gap-lg) var(--gap-xl); align-items: center;
-  padding: var(--pad-xl); background: var(--surface-1); border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg); }
-.khoa-via > .ic { flex: none; width: 22px; height: 22px; color: var(--accent2); }
-.khoa-via-chu {
-  display: flex; flex: 1 1 220px; flex-direction: column; gap: 2px;
-  min-width: 0; font-size: var(--fs-body); line-height: 1.45; }
-.khoa-via-chu span, .khoa-tin.ok { color: var(--text2); }
-:is(.khoa-via, .khoa-phieu-lam1) .s-btn, .khoa-phieu-lam1 .s-btn-ghost { min-height: 40px; font-size: var(--fs-body); }
-.khoa-or {
-  display: flex; gap: var(--gap-lg); align-items: center; font-size: var(--fs-body); color: var(--text3); }
-.khoa-or::before, .khoa-or::after { content: ""; flex: 1; border-top: 1px solid var(--hairline); }
+.khoa-tin.ok { color: var(--text2); }
+.khoa-phieu-lam1 :is(.s-btn, .s-btn-ghost) { min-height: 40px; font-size: var(--fs-body); }
 .khoa-phieu label { font-size: var(--fs-body); }
 .khoa-phieu :is(input, textarea) {
   box-sizing: border-box; width: 100%; padding: var(--pad-lg-xl); font-size: var(--fs-body);
@@ -5003,13 +4920,7 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
   border-radius: var(--radius-md); }
 .khoa-phieu textarea { min-height: 110px; font-family: var(--mono, ui-monospace, monospace); resize: vertical; }
 .khoa-phieu-lam1 { display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; }
-
 .khoa-tin { font-size: var(--fs-body); color: var(--warn-ink); }
-
-.khoa-trong {
-  padding: 36px 16px; font-size: var(--fs-body); color: var(--text3); text-align: center;
-  border: 1px dashed var(--border); border-radius: var(--radius-xl); }
-.khoa-trong .ic { width: 28px; height: 28px; opacity: .6; }
 .canh-login {
   width: 100%; padding: 9px 11px; font-size: var(--fs-body); color: var(--text);
   background: var(--bg2); border: 1px solid var(--hairline); border-radius: var(--radius-sm); }

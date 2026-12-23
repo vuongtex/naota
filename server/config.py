@@ -1442,10 +1442,16 @@ _FALSY = ('0', 'false', 'no', 'off')
 _LOOPBACK_HOSTS = ('127.0.0.1', 'localhost', '::1')
 
 
+def tunnel_may_be_open() -> bool:
+    """Replaced by tunnel_wiring once remote access is built: true from before the way in opens until
+    it is really shut, which the saved setting alone cannot tell."""
+    return False
+
+
 def require_login():
     """Must every visitor sign in (forcing account setup when there is no password yet)?
 
-    - The built-in remote access (Cloudflare Tunnel, remote_tunnel.py) is on: yes. It wins even
+    - The built-in remote access (remote_tunnel.py) is on, or not yet shut: yes. It wins even
       over NAOTA_REQUIRE_LOGIN=0, because it publishes a localhost-only server the bind address
       below cannot reveal.
     - NAOTA_REQUIRE_LOGIN=1/0 forces it either way.
@@ -1454,6 +1460,8 @@ def require_login():
     with contextlib.suppress(Exception):
         if (read_settings().get('remote_tunnel') or {}).get('enabled'):
             return True
+    if tunnel_may_be_open():
+        return True
     forced = os.getenv('NAOTA_REQUIRE_LOGIN', '').strip().lower()
     if forced in _TRUTHY:
         return True

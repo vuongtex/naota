@@ -1,0 +1,103 @@
+/* Saved logins page. Sizes and colours are what customers already see (imposed). */
+.lgn { max-width: 760px; line-height: 1.5; font-size: 16px; color: var(--text); }
+.lgn [hidden] { display: none !important; } /* the shared button classes set display too */
+.lgn-banner:empty, .lgn-sites:empty, .lgn-note:empty, .lgn-say:empty { display: none; }
+.lgn .gk-ic { display: inline-flex; flex: none; }
+.lgn .gk-info { min-width: 0; }
+.lgn .gk-info button { vertical-align: top; } /* no gap under it, so its row centres it exactly */
+.lgn .lgn-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; box-sizing: border-box;
+  min-height: 38px; max-width: 100%; font-size: 16px; }
+.lgn .lgn-tall { min-height: 40px; }
+.lgn .lgn-file { min-height: 36px; }
+.lgn .lgn-delete { color: var(--red); }
+.lgn .lgn-btn[aria-disabled="true"] { opacity: .55; cursor: default; }
+.lgn button:focus-visible { outline: 2px solid var(--accent2-ink); outline-offset: 2px; }
+.lgn-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin: 6px 0 10px; }
+.lgn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; }
+.lgn-banner { margin: 6px 0 12px; padding: 10px 12px; border-radius: 10px; overflow-wrap: anywhere;
+  background: rgba(224, 102, 74, .08); border: 1px solid rgba(224, 102, 74, .5); }
+.lgn-grid, .lgn-card, .lgn-stack { display: grid; grid-template-columns: minmax(0, 1fr); }
+.lgn-grid { gap: 12px; }
+.lgn-card { gap: 8px; }
+.lgn-stack { gap: 10px; }
+.lgn-card, .lgn-panel { padding: 14px 16px; background: var(--bg2); border: 1px solid var(--border); border-radius: 14px; }
+.lgn-card { transition: border-color .2s, opacity .2s; }
+.lgn-panel { margin-bottom: 12px; }
+.lgn-panel, .lgn-card:hover { border-color: var(--accent2-line); }
+.lgn-busy { opacity: .55; pointer-events: none; }
+.lgn-title { display: flex; align-items: center; gap: 10px; }
+.lgn-title > .gk-ic { color: var(--accent2-ink); margin-right: -2px; }
+.lgn-title > .gk-ic svg { width: 17px; height: 17px; }
+.lgn .lgn-name { flex: 1 1 0; min-width: 0; min-height: 32px; padding: 0; border: 0; background: none; color: inherit;
+  font: inherit; font-size: 17px; font-weight: 600; text-align: left; cursor: default; }
+/* The words are cut inside the button: cutting the button would cut its touch area too. */
+.lgn-name > span { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lgn-name.lgn-wide > span { white-space: normal; overflow-wrap: anywhere; }
+.lgn-badge { display: inline-flex; flex: none; align-items: center; gap: 6px; padding: 3px 10px;
+  color: var(--text2); border: 1px solid var(--hairline); border-radius: 999px; }
+.lgn-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--text3); }
+.lgn-ok { color: var(--text); background: var(--ok-wash); border-color: var(--ok-line); }
+.lgn-ok .lgn-dot { background: var(--green); }
+.lgn-signed_out { color: var(--text); background: rgba(244, 86, 90, .1); border-color: rgba(244, 86, 90, .45); }
+.lgn-signed_out .lgn-dot { background: var(--red); }
+.lgn-error .lgn-dot { background: var(--warn-ink); }
+.lgn-sites { display: flex; flex-wrap: wrap; gap: 6px; }
+.lgn-tag { min-width: 0; padding: 2px 8px; border: 1px solid var(--hairline); border-radius: 6px; overflow-wrap: anywhere;
+  background: var(--surface-1); color: var(--text2); }
+.lgn-facts, .lgn-test { color: var(--text3); overflow-wrap: anywhere; }
+.lgn-note, .lgn-soon, .lgn-say { color: var(--warn-ink); overflow-wrap: anywhere; }
+.lgn-say { flex: 0 1 auto; min-width: 0; }
+.lgn-good { color: var(--text2); }
+.lgn-late { color: var(--red); }
+.lgn-switch { display: flex; align-items: center; justify-self: start; gap: 10px; min-height: 32px; padding: 0; text-align: left;
+  font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.lgn-switch:disabled { cursor: not-allowed; }
+.lgn-switch:disabled > * { opacity: .5; }
+.lgn-track { position: relative; flex: none; box-sizing: border-box; width: 38px; height: 22px; border-radius: 999px;
+  background: var(--bg3); border: 1px solid var(--border); transition: background .18s, border-color .18s; }
+.lgn-track::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%;
+  background: var(--text3); transition: transform .18s, background .18s; }
+[aria-checked="true"] > .lgn-track { background: var(--accent2); border-color: var(--accent2); }
+[aria-checked="true"] > .lgn-track::after { background: var(--c-white); transform: translateX(16px); }
+.lgn-drawer { padding-top: 10px; border-top: 1px dashed var(--hairline); }
+.lgn-menu { display: grid; gap: 8px; padding-top: 8px; }
+/* Switched off: paler, but words in a warning colour keep their full strength. */
+.lgn-off { --text3: var(--text2); }
+.lgn-off { background: color-mix(in srgb, var(--bg2) 72%, transparent); }
+.lgn-title > *, .lgn-sites, .lgn-facts > *, .lgn-switch, .lgn-row > *, .lgn-test { transition: opacity .2s; }
+.lgn-off > .lgn-title > *, .lgn-off > .lgn-sites, .lgn-off > .lgn-facts > :not(.lgn-soon, .lgn-late), .lgn-off > .lgn-switch,
+.lgn-off .lgn-row > :not(.lgn-delete, .lgn-say), .lgn-off .lgn-test { opacity: .72; }
+.lgn-via { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; padding: 12px; border-radius: 12px;
+  background: var(--surface-1); border: 1px solid var(--hairline); }
+.lgn-via > .gk-ic { color: var(--accent2); }
+.lgn-via > .gk-ic svg { width: 22px; height: 22px; }
+.lgn-via > div { flex: 1 1 220px; min-width: 0; line-height: 1.45; }
+.lgn-sub { margin-top: 2px; color: var(--text2); }
+.lgn-or { display: flex; align-items: center; gap: 10px; color: var(--text3); }
+.lgn-or::before, .lgn-or::after { content: ""; flex: 1; border-top: 1px solid var(--hairline); }
+.lgn-over-box { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.lgn-input { display: block; width: 100%; box-sizing: border-box; padding: 10px 12px; font: inherit; line-height: normal;
+  color: var(--text); background: var(--surface-1); border: 1px solid var(--hairline); border-radius: 10px; }
+.lgn-input::placeholder { color: var(--text3); opacity: 1; }
+.lgn-paste { min-height: 110px; margin-bottom: 6px; resize: vertical; font-family: var(--mono, ui-monospace, monospace); font-size: 16px; }
+.lgn-over { background: var(--surface-2); border: 1px dashed var(--accent2); }
+.lgn-risk { display: flex; align-items: flex-start; gap: 10px; padding: 10px 12px; border-radius: 10px;
+  background: var(--warn-wash); border: 1px solid var(--warn-line); }
+.lgn-risk > .gk-ic { margin-top: 4px; color: var(--warn-ink); }
+.lgn-risk-words { display: flex; flex: 1; flex-wrap: wrap; align-items: center; gap: 10px; min-width: 0; }
+.lgn-risk-words > span { flex: 1 1 240px; min-width: 0; }
+.lgn-risk .gk-info button { padding-left: 0; }
+.lgn-empty { padding: 36px 16px; text-align: center; color: var(--text3); border: 1px dashed var(--border); border-radius: 14px; }
+.lgn .lgn-empty .gk-ic { display: flex; justify-content: center; margin-bottom: 4px; opacity: .6; }
+.lgn-empty svg { width: 28px; height: 28px; }
+@media (pointer: coarse) {
+  .lgn .lgn-add { min-height: 36px; }
+  /* Looks the same as with a mouse; an unseen layer makes every control at least 40px to touch.
+     The gaps are 8px and the smallest neighbours are 32px, so two layers meet but never overlap. */
+  .lgn-switch, .lgn .lgn-btn, .lgn .lgn-name, .lgn .gk-info button { position: relative; }
+  .lgn-switch::after, .lgn .lgn-btn::after, .lgn .lgn-name::after, .lgn .gk-info button::after { content: "";
+    position: absolute; top: 50%; left: 50%; width: max(100%, 40px); height: max(100%, 40px); transform: translate(-50%, -50%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .lgn *, .lgn *::after { transition: none; animation: none; }
+}

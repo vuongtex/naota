@@ -14,10 +14,15 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
-import config, lang_registry, localefmt, login_vault, optional_tools, secrets_store, winproc  # noqa: E401
+import config, lang_registry, localefmt, login_wiring, optional_tools, secrets_store, winproc  # noqa: E401
 from browser_downloads import Downloads
 from browser_service import BrowserService, Needs
+from gate_kit import UserError
+from login_cookies import from_chromium, to_chromium
+from login_signs import looks_signed_out
+from login_vault import LoginVault
 from routes import browser_downloads_routes, browser_routes
+from site_names import site_of
 
 auto_clean_days = browser_downloads_routes.auto_clean_days
 
@@ -39,43 +44,59 @@ class BrowserDeps:
 class VaultDoor:
     """The login vault in the words the browser uses. All of it may touch the disk."""
 
-    Error = login_vault.VaultError
+    Error = UserError
+    # login id -> which stored copy the browser was given. A copy the owner pastes later must not be
+    # overwritten when the browser hands its session back.
+    _given: dict[str, str] = {}
 
-    def __init__(self, vault: login_vault.LoginVault) -> None:
+    def __init__(self, vault: LoginVault) -> None:
         self._vault = vault
 
-    site_of = staticmethod(login_vault.site_of)
-    to_browser = staticmethod(login_vault.to_browser)
-    from_browser = staticmethod(login_vault.from_browser)
-    looks_signed_out = staticmethod(login_vault.looks_signed_out)
+    site_of = staticmethod(site_of)
+    looks_signed_out = staticmethod(looks_signed_out)
     can_encrypt = staticmethod(secrets_store.encryption_available)
 
+    @staticmethod
+    def to_browser(cookies: list) -> list:
+        return [to_chromium(cookie) for cookie in cookies]
+
+    @staticmethod
+    def from_browser(cookies: list) -> list:
+        return [kept for kept in map(from_chromium, cookies) if kept]
+
+    def _note(self, login_id: str) -> None:
+        self._given[login_id] = self._vault.by_id(login_id)['stamp']
+
     def pick_for_load(self) -> dict:
-        chosen = self._vault.pick_per_site()
-        return {s: {'id': row['id'], 'name': row['name'], 'cookies': jar} for s, (row, jar) in chosen.items()}
+        chosen = self._vault.one_per_site()
+        for login_id in {login['id'] for login in chosen.values()}:
+            self._note(login_id)
+        return chosen
 
     def list(self) -> list[dict]:
-        return [self._vault.view(row) for row in self._vault.store.list()]
+        return self._vault.list()
 
     def read(self, login_id: str) -> dict | None:
-        row = self._vault.store.get(login_id)
-        if row is None:
-            return None
-        shown = self._vault.view(row)
-        return {'check_url': shown['test_url'], 'domains': shown['domains']}
+        shown = next((login for login in self._vault.list() if login['id'] == login_id), None)
+        return shown and {'check_url': shown['test_url'], 'domains': shown['domains']}
 
     def create(self, name: str, cookies: list, check_url: str) -> dict:
-        return self._vault.create_from_cookies(name, cookies, check_url)
+        login = self._vault.add(name, cookies, check_url)
+        self._note(login['id'])
+        return login
 
     def replace(self, login_id: str, cookies: list, sites: list[str]) -> dict:
-        return self._vault.replace_from_cookies(login_id, cookies, set(sites))
+        login = self._vault.replace_sites(login_id, cookies, set(sites))
+        self._note(login_id)
+        return login
 
     def save_back(self, login_id: str, cookies: list, sites: list[str]) -> bool:
-        return self._vault.save_browser_cookies(login_id, cookies, set(sites))
+        stamp = self._given.get(login_id, '')
+        return self._vault.save_back(login_id, cookies, stamp, set(sites))
 
 
 def _vault() -> VaultDoor | None:
-    vault = login_vault.current()
+    vault = login_wiring.vault()
     return VaultDoor(vault) if vault else None
 
 

@@ -105,12 +105,14 @@
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=225">
+  <link rel="stylesheet" href="/static/style.css?v=226">
   <link rel="stylesheet" href="/static/console.css?v=203">
   <link rel="stylesheet" href="/static/account-and-settings.css?v=1">
   <!-- Sau console.css: phần nhìn của cảm xúc, bảng giữ, dấu vuốt (message-tools), thanh ghim và mục lục (chat-nav). -->
   <link rel="stylesheet" href="/static/message-tools.css?v=1">
   <link rel="stylesheet" href="/static/chat-nav.css?v=1">
+  <link rel="stylesheet" href="/static/logins.css?v=1">
+  <link rel="stylesheet" href="/static/remote-access.css?v=1">
   <link rel="stylesheet" href="/static/think-bar.css?v=2">
   <link rel="stylesheet" href="/static/resume-card.css?v=3">
   <link rel="stylesheet" href="/static/suggest.css?v=1">
@@ -593,12 +595,12 @@
             </div>
 
             <!-- ──── Truy cập từ xa ──── qua Cloudflare Tunnel có sẵn. Máy chủ tự tải và trông cloudflared
-                 (remote_tunnel.py); remote-access.js vẽ #raHop từ /remote-access/status. -->
+                 (remote_tunnel.py); remote-access.js vẽ vào #raHop, branding.js gọi vẽ lại khi mở Cài đặt. -->
             <div class="nhanh-khoi" data-settings-section="general" id="remoteAccessKhoi">
               <div class="noi2-nhan2"><span data-i18n="ra.title">VÀO TỪ NƠI KHÁC</span> <button type="button" class="chuthich-i" aria-expanded="false" aria-label="Đọc giải thích" title="Đọc giải thích" data-i18n-aria="info.more" data-i18n-title="info.more"><i data-ic="info"></i></button></div>
               <div class="chuthich-than" hidden data-i18n="ra.intro_long">Naota tự tải và chạy cloudflared (công cụ chính thức, miễn phí của Cloudflare) ngay trên máy này.</div>
               <div class="tuychon-duoi" data-i18n="ra.sub">Mở Naota từ điện thoại hay máy khác qua link HTTPS, không cần VPS.</div>
-              <div id="raHop" class="ra"></div>
+              <div id="raHop"></div>
             </div>
 
           </div>
@@ -1191,9 +1193,11 @@
   <script src="/static/github-connect.js?v=15"></script>
   <!-- Sao lưu bộ não lên tài khoản GitHub đã đăng nhập: phần đầu hộp đồng bộ của trang Tự học. -->
   <script src="/static/backup-link.js?v=2"></script>
-  <script src="/static/branding.js?v=12"></script>
+  <script src="/static/branding.js?v=13"></script>
   <script src="/static/quick-settings.js?v=11"></script>
-  <script src="/static/remote-access.js?v=3"></script>
+  <!-- gate-kit.js: phần chung của thẻ Vào từ nơi khác và trang Phiên đăng nhập (logins.js, nạp dưới kia). -->
+  <script src="/static/gate-kit.js?v=1"></script>
+  <script src="/static/remote-access.js?v=4"></script>
   <script src="/static/chat-zoom.js?v=6"></script>
   <script src="/static/brains-ui.js?v=11"></script>
   <!-- Bảng chọn bộ não vẽ đè lên #graphSource: sau brains-ui.js và app.js. -->
@@ -1226,7 +1230,7 @@
   <script src="/static/mcp-form-parse.js?v=1"></script>
   <script src="/static/health-panel.js?v=1"></script>
   <script src="/static/web-watch.js?v=4"></script>
-  <script src="/static/login-vault.js?v=4"></script>
+  <script src="/static/logins.js?v=1"></script>
   <script src="/static/voice-catalog.js?v=1"></script>
   <!-- console.js đăng ký store của Alpine TRƯỚC khi Alpine (defer, cuối trang) khởi động. -->
   <!-- Settings, Security, API tokens and Updates. page-kit.js first: the others are written with it. -->

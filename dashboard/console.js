@@ -41,7 +41,7 @@
 		// RIENG của dashboard/icons.js cho chỗ nào cần chính con pet.
 		pet: 'user-square-rounded',
 		share: 'share-2',
-		// login vault, the owner's stored sign-ins (login-vault.js). Renamed Cookies, cookie icon.
+		// Saved logins, the owner's stored sign-ins (logins.js), cookie icon.
 		logins: 'cookie',
 	};
 	const ICON = Object.fromEntries(
@@ -883,12 +883,13 @@
 		}
 		if (key === 'webhooks') return renderWebhooks(node);
 		if (key === 'logins') {
-			// the Login vault page lives in login-vault.js, delegated like the Packs page.
-			if (window.NaotaLoginVault) return window.NaotaLoginVault.mount(node);
-			node.innerHTML = placeholder(
-				'logins',
-				window.t('cs.mod_not_ready', { ten: 'login-vault.js' }),
-			);
+			// The Saved logins page lives in logins.js, delegated like the Packs page.
+			if (!window.NaotaLogins) {
+				node.innerHTML = placeholder('logins', window.t('cs.mod_not_ready', { ten: 'logins.js' }));
+				return;
+			}
+			const logins = window.NaotaLogins.mount(node);
+			_pageLeave = () => logins.destroy();
 			return;
 		}
 		if (key === 'chatbots') return renderChatbots(node);

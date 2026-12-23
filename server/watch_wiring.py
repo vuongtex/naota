@@ -10,7 +10,8 @@ from pathlib import Path
 
 import ip_safety
 import localefmt
-import login_vault
+import login_cookies
+import login_desk
 import luot_dang_chay
 import page_fetch
 import screen_words
@@ -25,13 +26,7 @@ def open_the_fence() -> None:
     web_address.configure(
         public_check=ip_safety.is_public_ip, chooser=localefmt.chu, words=screen_words.words
     )
-    page_fetch.configure(cookies_for=login_vault.cookie_header)
-
-
-async def load_signed_in(url: str, cookies: list | None = None) -> tuple[str, str, str]:
-    """A page as (final address, title, text), the shape the login vault takes."""
-    page = await page_fetch.load_page(url, cookies)
-    return page['url'], page['title'], page['text']
+    page_fetch.configure(cookies_for=login_cookies.cookie_line)
 
 
 def _not_ready() -> dict:
@@ -39,16 +34,19 @@ def _not_ready() -> dict:
 
 
 def _find_login(url: str, wanted: str) -> dict:
-    vault = login_vault.current()
-    if vault is None:
+    desk = login_desk.current()
+    if desk is None:
         return _not_ready()
-    row, _cookies, problem = vault.pick(url, wanted, only_allowed=True)
-    return {'error': problem} if problem else {'id': row['id'], 'name': row['name']}
+    found = desk.lookup(url, wanted)
+    return {'id': found['id'], 'name': found['name']} if found['ok'] else {'error': found['error']}
 
 
 async def _open_with_login(url: str, login_id: str) -> dict:
-    vault = login_vault.current()
-    return _not_ready() if vault is None else await vault.open(url, login_id)
+    desk = login_desk.current()
+    if desk is None:
+        return _not_ready()
+    page = await desk.open_page(url, login_id)
+    return {**page, 'login': (page['login'] or {}).get('name', '')}
 
 
 def _count(kind: str, id: str, title: str, status: str, brain: str) -> None:

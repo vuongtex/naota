@@ -51,9 +51,9 @@ def _live_callback(stored: str) -> str | None:
     saved = urlsplit(stored)
     if not _is_quick_tunnel(saved, origin_only=False):
         return None
-    from remote_tunnel import MANAGER
+    from tunnel_wiring import tunnel
 
-    status = MANAGER.status()
+    status = tunnel.status()
     live = urlsplit(str(status.get('url') or ''))
     if not (_tunnel_running(status) and _is_quick_tunnel(live, origin_only=True)):
         return None

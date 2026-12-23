@@ -14,8 +14,11 @@ from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
 import config
-import login_vault as lv
+import localefmt
 import media_gc
+import screen_words
+import secrets_store
+from login_vault import LoginVault
 from routes import browser_setup as setup
 
 DAY = 86400
@@ -63,7 +66,7 @@ def web(tmp_path, brain, monkeypatch):
 
 def cookie(name, value, domain):
     raw = {'name': name, 'value': value, 'domain': domain, 'path': '/', 'session': True, 'secure': True}
-    return lv.from_browser([raw])
+    return setup.VaultDoor.from_browser([raw])
 
 
 def test_every_address_wants_a_signed_in_dashboard(web):
@@ -112,11 +115,19 @@ def test_the_switch_for_daily_cleaning_keeps_every_other_setting(web):
 
 
 def test_the_vault_door_speaks_for_the_real_vault(tmp_path):
-    vault = lv.LoginVault(lv.LoginVaultDeps(state_dir=lambda: tmp_path, has_session=lambda r: True))
+    vault = LoginVault(
+        tmp_path,
+        secrets_store.encrypt_required,
+        secrets_store.decrypt,
+        secrets_store.encryption_available,
+        localefmt.chu,
+        screen_words.words,
+    )
     door = setup.VaultDoor(vault)
     one = door.create('Quầy 1', cookie('sid', 'MOT', f'.{SITE}'), f'https://{SITE}/')
     two = door.create('Quầy 2', cookie('sid', 'HAI', f'.{SITE}') + cookie('z', 'Z', '.lua.vn'), '')
-    vault.store.update(one['id'], status='ok', allow_ai=0)
+    vault.record(one['id'], 'ok')
+    vault.permit(one['id'], ai=False)
 
     chosen = door.pick_for_load()
     assert {site: login['name'] for site, login in chosen.items()} == {SITE: 'Quầy 1', 'lua.vn': 'Quầy 2'}
@@ -126,13 +137,18 @@ def test_the_vault_door_speaks_for_the_real_vault(tmp_path):
 
     assert door.save_back(two['id'], cookie('z', 'Z2', '.lua.vn'), ['lua.vn']) is True
     door.replace(one['id'], cookie('sid', 'MOI', f'.{SITE}'), [SITE])
-    values = {c['value'] for i in (one['id'], two['id']) for c in vault.cookies(i)}
+    values = {c['value'] for i in (one['id'], two['id']) for c in vault.by_id(i)['cookies']}
     assert values == {'MOI', 'HAI', 'Z2'}
     shown = json.dumps([one, two, door.list(), door.read(two['id'])])
     assert not any(secret in shown for secret in ('MOT', 'HAI', '"Z"'))
     with pytest.raises(door.Error):
         door.create('Quầy 1', cookie('a', 'b', '.x.vn'), '')
-    vault.store.close()
+
+    # The owner pastes a new sign-in while the browser still holds the old one: the paste stays.
+    vault.replace_paste(one['id'], 'sid=DAN', SITE)
+    assert door.save_back(one['id'], cookie('sid', 'CU', f'.{SITE}'), [SITE]) is False
+    assert [c['value'] for c in vault.by_id(one['id'])['cookies']] == ['DAN']
+    vault.close()
 
 
 @pytest.mark.parametrize(

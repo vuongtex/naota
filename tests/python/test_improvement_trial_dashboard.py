@@ -41,7 +41,7 @@ _BOOT_STATE = SCRATCH / 'boot-state'
 # (store, the attribute holding its file, where the file is when this test opened it)
 _boot_stores = (
     (H.tasks_feature.store, 'path', _BOOT_STATE / 'kanban.sqlite3'),
-    (H.login_vault.current().store, 'path', _BOOT_STATE / 'login_vault.sqlite3'),
+    (H.login_wiring.vault(), 'path', _BOOT_STATE / 'login_vault.sqlite3'),
     (H.sessions._store, 'db_path', SCRATCH / 'boot-sessions.db'),
 )
 for _boot_store, _file_attr, _ours in _boot_stores:

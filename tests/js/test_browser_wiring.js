@@ -23,13 +23,7 @@ check('no page header: the height goes to the web page', /classList\.toggle\('cv
 check('it sits in the menu after Coding', /['"]terminal['"],\s*['"]coding['"],\s*['"]browser['"]/.test(app));
 check('every list of pages knows it', /'coding',\s*'browser'/.test(R('dashboard/ui-actions.js')) && /"coding", "browser"/.test(R('server/ui_targets.py')));
 
-global.window = { t: (key) => VI[key] || key, ic: () => '' };
-const vault = require('../../dashboard/login-vault.js');
-check('Logins page: signing in again opens the test page, else the first site',
-  vault.reloginUrl({ test_url: 'https://a.vn/x', domains: ['b.vn'] }) === 'https://a.vn/x' && vault.reloginUrl({ domains: ['.shopee.vn'] }) === 'https://shopee.vn/' && vault.reloginUrl({}) === '');
-const form = vault.pasteFormHtml(true);
-check('Logins page: the add form offers the Browse page first', form.indexOf('data-f="browser"') > 0 && form.indexOf('data-f="browser"') < form.indexOf('data-f="text"') && !vault.pasteFormHtml(false).includes('data-f="browser"'));
-const [left, taken] = [R('dashboard/login-vault.js'), R('dashboard/browser-page.js')].map((text) => text.includes("'naota.browser.open'"));
+const [left, taken] = [R('dashboard/logins.js'), R('dashboard/browser-page.js')].map((text) => text.includes("'naota.browser.open'"));
 check('Logins page: both sides use the same slot to hand a sign-in over', left && taken);
 
 const code = files.filter((f) => f.endsWith('.js')).map((f) => R('dashboard/' + f)).join('\n');

@@ -63,8 +63,8 @@ class QuickTunnelCallbackTests(unittest.TestCase):
             'url': 'https://new.trycloudflare.com',
         }
         manager = types.SimpleNamespace(status=lambda: self.tunnel)
-        fake_module = types.SimpleNamespace(MANAGER=manager)
-        swap = patch.dict(sys.modules, {'remote_tunnel': fake_module})
+        fake_module = types.SimpleNamespace(tunnel=manager)
+        swap = patch.dict(sys.modules, {'tunnel_wiring': fake_module})
         swap.start()
         self.addCleanup(swap.stop)
 

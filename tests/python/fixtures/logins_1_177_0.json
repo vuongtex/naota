@@ -1,0 +1,138 @@
+{
+ "made_by": "1.177.0",
+ "schema": [
+  "CREATE TABLE logins (id TEXT PRIMARY KEY, name TEXT NOT NULL, domains TEXT NOT NULL DEFAULT '[]', cookies_enc TEXT NOT NULL, origins_enc TEXT NOT NULL DEFAULT '', count INTEGER NOT NULL DEFAULT 0, allow_ai INTEGER NOT NULL DEFAULT 1, test_url TEXT NOT NULL DEFAULT '', status TEXT NOT NULL DEFAULT 'unknown', status_note TEXT NOT NULL DEFAULT '', checked_at REAL NOT NULL DEFAULT 0, used_at REAL NOT NULL DEFAULT 0, uses INTEGER NOT NULL DEFAULT 0, expires_at REAL NOT NULL DEFAULT 0, created_at REAL NOT NULL, updated_at REAL NOT NULL, allow_act INTEGER NOT NULL DEFAULT 0, browser_at REAL NOT NULL DEFAULT 0)",
+  "CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT NOT NULL)"
+ ],
+ "rows": [
+  {
+   "id": "lg_f4d5c9eb9f",
+   "name": "Shopee bán hàng",
+   "domains": "[\"banhang.shopee.vn\", \"shopee.vn\"]",
+   "count": 2,
+   "allow_ai": 1,
+   "test_url": "https://banhang.shopee.vn/don",
+   "status": "ok",
+   "status_note": "Kênh người bán",
+   "checked_at": 1798042014.6505141,
+   "used_at": 1798042014.650516,
+   "uses": 1,
+   "expires_at": 1893456000.0,
+   "created_at": 1798042014.6199625,
+   "updated_at": 1798042014.6199625,
+   "allow_act": 1,
+   "browser_at": 1798042014.6537502,
+   "cookies_plain": [
+    {
+     "name": "SPC_EC",
+     "value": "giá=trị1",
+     "domain": ".shopee.vn",
+     "path": "/",
+     "expires": 1893456000.0,
+     "httpOnly": true,
+     "secure": true,
+     "sameSite": "None"
+    },
+    {
+     "name": "seller",
+     "value": "s1",
+     "domain": "banhang.shopee.vn",
+     "path": "/",
+     "expires": -1,
+     "httpOnly": false,
+     "secure": true,
+     "sameSite": "Lax"
+    }
+   ],
+   "origins_plain": []
+  },
+  {
+   "id": "lg_62341bed5b",
+   "name": "ĐƠN HÀNG",
+   "domains": "[\"app.vidu.vn\"]",
+   "count": 1,
+   "allow_ai": 0,
+   "test_url": "https://app.vidu.vn/",
+   "status": "unknown",
+   "status_note": "",
+   "checked_at": 0.0,
+   "used_at": 0.0,
+   "uses": 0,
+   "expires_at": 1893456000.0,
+   "created_at": 1798042014.6461842,
+   "updated_at": 1798042014.649025,
+   "allow_act": 1,
+   "browser_at": 0.0,
+   "cookies_plain": [
+    {
+     "name": "sid",
+     "value": "abc",
+     "domain": "app.vidu.vn",
+     "path": "/",
+     "expires": 1893456000.0,
+     "httpOnly": false,
+     "secure": true,
+     "sameSite": "Lax"
+    }
+   ],
+   "origins_plain": [
+    {
+     "origin": "https://app.vidu.vn",
+     "localStorage": [
+      {
+       "name": "tok",
+       "value": "x"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lg_6eaee4ca1f",
+   "name": "đơn hàng",
+   "domains": "[\"shop.id.vn\"]",
+   "count": 2,
+   "allow_ai": 1,
+   "test_url": "https://shop.id.vn/",
+   "status": "signed_out",
+   "status_note": "Trang chuyển về màn đăng nhập",
+   "checked_at": 1798042014.6517293,
+   "used_at": 0.0,
+   "uses": 0,
+   "expires_at": 0.0,
+   "created_at": 1798042014.6469834,
+   "updated_at": 1798042014.648083,
+   "allow_act": 0,
+   "browser_at": 0.0,
+   "cookies_plain": [
+    {
+     "name": "a",
+     "value": "1",
+     "domain": ".shop.id.vn",
+     "path": "/",
+     "expires": -1,
+     "httpOnly": false,
+     "secure": true,
+     "sameSite": "Lax"
+    },
+    {
+     "name": "b",
+     "value": "2",
+     "domain": ".shop.id.vn",
+     "path": "/",
+     "expires": -1,
+     "httpOnly": false,
+     "secure": true,
+     "sameSite": "Lax"
+    }
+   ],
+   "origins_plain": []
+  }
+ ],
+ "meta": [
+  [
+   "browser_signed_in",
+   "1798042014"
+  ]
+ ]
+}

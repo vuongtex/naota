@@ -1,0 +1,46 @@
+/* Inside of the remote access card. Sizes and colours are what customers already see (imposed). */
+.rac { margin-top: 8px; line-height: 1.5; font-size: 16px; color: var(--text); }
+.rac, .rac-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+.rac > div:empty, .rac-part > div:empty, .rac [hidden] { display: none; }
+.rac-head, .rac-label { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.rac-label { gap: 6px; }
+.rac-label .gk-info { display: grid; grid-template-columns: minmax(0, 1fr); } /* the (i) sits on the middle of the label line */
+.rac-label .gk-info > button { justify-self: start; }
+.rac-head > *, .rac-label > * { min-width: 0; }
+.rac-dim, .rac-bad, .rac-note, .rac-link, .rac-code { overflow-wrap: anywhere; }
+.rac-dim { color: var(--text3); }
+.rac-bad { color: var(--red); }
+.rac-label label, .rac-label strong { font-weight: 600; }
+.rac-badge { padding: 3px 10px; border: 1px solid var(--hairline); border-radius: 20px;
+  background: var(--surface-2); color: var(--text2); }
+.rac-badge.rac-running { background: var(--ok-wash); border-color: var(--green); color: var(--green); }
+.rac-badge.rac-installing, .rac-badge.rac-starting, .rac-badge.rac-waiting, .rac-note {
+  background: var(--warn-wash); border-color: var(--warn-line); color: var(--warn-ink); }
+.rac-badge.rac-error { background: var(--danger-wash); border-color: var(--danger-line); color: var(--red); }
+.rac .rac-link { color: var(--green); text-decoration: none; }
+.rac .rac-link:hover { text-decoration: underline; }
+.rac-note { padding: 8px 10px; border: 1px solid var(--warn-line); border-radius: 8px; }
+.rac .rac-note a { color: inherit; text-decoration: underline; }
+.rac-copy { display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding: 4px 10px;
+  font: inherit; line-height: normal; color: var(--text); background: var(--surface-2);
+  border: 1px solid var(--hairline); border-radius: 7px; cursor: pointer; }
+.rac-copy .gk-ic { display: inline-flex; }
+.rac-code { padding: 3px 7px; border-radius: 5px; font-family: monospace; font-size: 16px;
+  background: var(--info-wash); user-select: all; }
+.rac-modes, .rac-buttons { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 6px; }
+.rac .rac-mode { min-height: 40px; padding-left: 6px; padding-right: 6px; line-height: 1.25; font-size: 16px;
+  white-space: normal; color: var(--text2); background: var(--surface-2); border: 1px solid var(--border); }
+.rac .rac-mode.rac-picked { color: var(--on-accent); background: var(--accent); border-color: var(--accent); font-weight: 600; }
+.rac .rac-btn { min-height: 40px; font-size: 16px; }
+.rac .rac-btn[aria-disabled="true"] { opacity: 1; cursor: not-allowed; }
+.rac-input { width: 100%; box-sizing: border-box; padding: 9px 10px; font: inherit; line-height: normal; color: var(--text);
+  background: var(--field-bg); border: 1px solid var(--border); border-radius: 7px; }
+.rac-input::placeholder { color: var(--text3); opacity: 1; }
+.rac-input:focus { border-color: var(--accent); }
+.rac a:focus-visible, .rac button:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+@media (max-width: 600px) { .rac-buttons { grid-auto-flow: row; } }
+@media (pointer: coarse) { /* looks 30px high, touches at 40px */
+  .rac-copy { position: relative; }
+  .rac-copy::after { content: ""; position: absolute; top: 50%; left: 50%; width: max(100%, 40px); height: max(100%, 40px);
+    transform: translate(-50%, -50%); }
+}

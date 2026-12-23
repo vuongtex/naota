@@ -112,7 +112,7 @@ Những việc Naota tự lo cho bạn:
 
 ## Dành cho người viết code
 
-- Module ở `server/login_vault.py`. Dữ liệu nằm trong `login_vault.sqlite3` ở thư mục dữ liệu (quyền 600). Route là `/logins` và `/logins/action`. Giao diện ở `dashboard/login-vault.js`.
+- Kho ở `server/login_vault.py`, đọc cookie ở `login_cookies.py`, mở trang và công cụ ở `login_desk.py`, nối vào app ở `login_wiring.py`. Dữ liệu nằm trong `login_vault.sqlite3` ở thư mục dữ liệu (quyền 600). Route là `/logins` và `/logins/action`. Giao diện ở `dashboard/logins.js`.
 - Tool `naota_login` thuộc plugin `naota-login`. Hai lệnh `list` và `fetch` ở mức `readonly`, lệnh `browser` ở mức `full`. Tool nằm trong `OWNER_ONLY_TOOLS`.
 - Bảng theo dõi trang có thêm cột `login_id`.
 - Phần trình duyệt ở `server/browser_login.py`. Nó nạp, đọc và xoá cookie qua tool chạy mã của kết nối Playwright (`browser_run_code_unsafe`). Kho có thêm hai cột `allow_act` và `browser_at`. Hàm `mcp_hub.discover_all` bỏ kết nối trình duyệt ra khỏi danh sách tool của chatbot khách.

@@ -527,6 +527,9 @@
 		listen('domainHdan', 'click', copyFromGuide);
 		// The controls now sit in the always visible sidebar, so load the current values at once.
 		loadSettingsValues();
+		// The remote access card lives in remote-access.js; here it only gets its slot.
+		const slot = document.getElementById('raHop');
+		if (slot && window.NaotaRemoteAccess) window.NaotaRemoteAccess.mount(slot);
 	}
 
 	// Interface language changed (or the dictionary just arrived): rebuild the text JS drew. Only
@@ -538,7 +541,10 @@
 	});
 
 	// Settings (console.js) calls this to reload the avatar/domain values when its page opens.
-	window.__naotaRefreshExtras = loadSettingsValues;
+	window.__naotaRefreshExtras = () => {
+		if (window.NaotaRemoteAccess) window.NaotaRemoteAccess.refresh();
+		return loadSettingsValues();
+	};
 
 	if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', wireUp);
 	else wireUp();

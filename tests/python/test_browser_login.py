@@ -20,7 +20,7 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-import browser_login as bl, login_vault as lv  # noqa: E401
+import browser_login as bl, login_desk, login_wiring  # noqa: E401
 
 FUTURE = time.time() + 30 * 86400
 PAST = time.time() - 86400
@@ -138,14 +138,15 @@ class FakeBrowser:
 
 @pytest.fixture
 def signins(tmp_path, monkeypatch):
-    deps = lv.LoginVaultDeps(
-        state_dir=lambda: tmp_path, has_session=lambda r: True, forget_browser=bl.forget
-    )
-    box = lv.LoginVault(deps)
-    monkeypatch.setattr(lv, '_CURRENT', box)
+    app = FastAPI()
+    box = login_wiring.connect(
+        app, state_dir=tmp_path, has_session=lambda r: True, forget=bl.forget, drive=bl.answer_tool
+    ).vault
+    box.app = app
     monkeypatch.setattr(bl, '_hide_from_bots', lambda: None)
     yield box
-    box.store.close()
+    box.close()
+    login_desk.install(None)
 
 
 def use_browser(monkeypatch, browser):
@@ -163,17 +164,15 @@ def open_page(url='https://seller.shop.test/orders', login=''):
 
 
 def view_of(signins, login):
-    return signins.view(signins.store.get(login['id']))
+    return signins.get(login['id'])
 
 
 def stored_values(signins, login):
-    return {c['name']: c['value'] for c in signins.cookies(login['id'])}
+    return {c['name']: c['value'] for c in signins.by_id(login['id'])['cookies']}
 
 
 def logins_client(signins):
-    app = FastAPI()
-    app.include_router(signins.router)
-    return TestClient(app)
+    return TestClient(signins.app)
 
 
 def act(client, login, action):
@@ -187,7 +186,7 @@ def test_first_load_swaps_in_every_cookie_and_hides_values(signins, monkeypatch)
     stale = pw_cookie('sid', 'anonymous', '.shop.test', http_only=True)
     foreign = pw_cookie('x', 'keep', 'elsewhere.test')
     browser = use_browser(monkeypatch, FakeBrowser([stale, foreign]))
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     result = open_page()
     assert result['ok']
     assert result['login'] == 'Shop'
@@ -199,12 +198,12 @@ def test_first_load_swaps_in_every_cookie_and_hides_values(signins, monkeypatch)
     assert SECRET not in json.dumps(result)
     view = view_of(signins, login)
     assert view['in_browser'] and view['status'] == 'ok' and view['uses'] == 1
-    assert signins.browser_in_use()
+    assert signins.browser_ever_signed_in()
 
 
 def test_renewed_browser_session_wins_and_is_stored_encrypted(signins, monkeypatch):
     browser = use_browser(monkeypatch, FakeBrowser())
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     assert open_page()['ok']
     # while in use the site renews the session, the browser drops one cookie and gains another
     renewed = []
@@ -222,16 +221,18 @@ def test_renewed_browser_session_wins_and_is_stored_encrypted(signins, monkeypat
     kept = stored_values(signins, login)
     assert (kept['sid'], kept['seen']) == ('renewed-session-value', 'new-from-site')
     assert kept['old'] == 'expired-value'  # a cookie only the store had is kept
-    blob = signins.store.get(login['id'])['cookies_enc']
+    with sqlite3.connect(signins.path) as db:
+        blob = db.execute('SELECT cookies_enc FROM logins').fetchone()[0]
+    db.close()
     assert blob.startswith('enc:')
     assert 'renewed-session-value' not in blob
 
 
 def test_owner_pasting_fresh_cookies_resets_the_browser(signins, monkeypatch):
     browser = use_browser(monkeypatch, FakeBrowser())
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     assert open_page()['ok']
-    signins.replace(login['id'], single_sid('pasted-again'))
+    signins.replace_paste(login['id'], single_sid('pasted-again'))
     assert not view_of(signins, login)['in_browser']
     browser.calls.clear()
     assert open_page('https://shop.test/')['ok']
@@ -241,8 +242,8 @@ def test_owner_pasting_fresh_cookies_resets_the_browser(signins, monkeypatch):
 
 def test_second_account_on_one_site_swaps_the_browser(signins, monkeypatch):
     browser = use_browser(monkeypatch, FakeBrowser())
-    first = signins.create('Shop A', COOKIES)
-    second = signins.create('Shop B', single_sid('account-b-value'))
+    first = signins.add_paste('Shop A', COOKIES)
+    second = signins.add_paste('Shop B', single_sid('account-b-value'))
     assert open_page(login='Shop A')['ok'] and browser.value('sid') == SECRET
     assert open_page('https://shop.test/', 'Shop B')['ok']
     assert browser.value('sid') == 'account-b-value'
@@ -256,7 +257,7 @@ def test_landing_on_login_page_reports_signed_out(signins, monkeypatch):
     browser = use_browser(
         monkeypatch, FakeBrowser(landing=('https://shop.test/login?next=/orders', 'Log in'))
     )
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     result = open_page()
     assert not result['ok'] and result['signed_out']
     assert SECRET not in json.dumps(result)
@@ -271,60 +272,25 @@ def test_landing_on_login_page_reports_signed_out(signins, monkeypatch):
 
 def test_act_switch_gates_loading_into_browser(signins, monkeypatch):
     browser = use_browser(monkeypatch, FakeBrowser())
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     assert login['allow_act'] is True  # created through the form, which spelled out the risk
-    signins.control(login['id'], 'deny_act')
+    signins.permit(login['id'], act=False)
     for which in ['', 'Shop']:
         result = open_page(login=which)
         assert not result['ok']
         assert 'read-only' in result['error'] or 'chỉ đọc' in result['error']
     assert browser.calls == [] and browser.jar == []
-    assert signins.pick('https://shop.test/')[0]  # reading through op=fetch is unaffected
-    signins.control(login['id'], 'allow_act')
-    signins.control(login['id'], 'deny')
+    assert signins.choose('https://shop.test/')  # reading through op=fetch is unaffected
+    signins.permit(login['id'], act=True)
+    signins.permit(login['id'], ai=False)
     assert not open_page()['ok'] and browser.calls == []  # fully switched off
     for url in ('https://other.test/', 'ftp://shop.test/'):
         assert not open_page(url)['ok']
 
 
-LEGACY_SCHEMA = """CREATE TABLE logins (
-    id TEXT PRIMARY KEY,
-    name TEXT NOT NULL,
-    domains TEXT NOT NULL DEFAULT '[]',
-    cookies_enc TEXT NOT NULL,
-    origins_enc TEXT NOT NULL DEFAULT '',
-    count INTEGER NOT NULL DEFAULT 0,
-    allow_ai INTEGER NOT NULL DEFAULT 1,
-    test_url TEXT NOT NULL DEFAULT '',
-    status TEXT NOT NULL DEFAULT 'unknown',
-    status_note TEXT NOT NULL DEFAULT '',
-    checked_at REAL NOT NULL DEFAULT 0,
-    used_at REAL NOT NULL DEFAULT 0,
-    uses INTEGER NOT NULL DEFAULT 0,
-    expires_at REAL NOT NULL DEFAULT 0,
-    created_at REAL NOT NULL,
-    updated_at REAL NOT NULL)"""
-
-
-def test_legacy_rows_default_to_read_only(tmp_path):
-    with sqlite3.connect(str(tmp_path / 'login_vault.sqlite3')) as db:
-        db.execute(LEGACY_SCHEMA)
-        db.execute(
-            'INSERT INTO logins(id, name, domains, cookies_enc, created_at, updated_at)'
-            ' VALUES (?, ?, ?, ?, ?, ?)',
-            ('lg_old', 'Old', '["shop.test"]', '', 1, 1),
-        )
-    db.close()
-    box = lv.LoginVault(lv.LoginVaultDeps(state_dir=lambda: tmp_path, has_session=lambda r: True))
-    view = box.view(box.store.get('lg_old'))
-    assert (view['allow_ai'], view['allow_act'], view['in_browser']) == (True, False, False)
-    assert not box.browser_in_use()
-    box.store.close()
-
-
 def test_missing_playwright_is_named_in_the_error(signins, monkeypatch):
     use_browser(monkeypatch, None)
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     result = open_page()
     assert not result['ok']
     assert 'Playwright' in result['error']
@@ -333,7 +299,7 @@ def test_missing_playwright_is_named_in_the_error(signins, monkeypatch):
 
 def test_failed_add_keeps_cookie_values_hidden(signins, monkeypatch):
     use_browser(monkeypatch, FakeBrowser(fail='add'))
-    signins.create('Shop', COOKIES)
+    signins.add_paste('Shop', COOKIES)
     result = open_page()
     assert not result['ok']
     assert SECRET not in json.dumps(result)
@@ -346,7 +312,7 @@ def test_deny_or_delete_clears_the_browser(signins, monkeypatch):
     foreign = {'name': 'x', 'value': 'keep', 'domain': 'elsewhere.test', 'path': '/'}
     browser = use_browser(monkeypatch, FakeBrowser([foreign]))
     client = logins_client(signins)
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     assert open_page()['ok'] and browser.value('sid') == SECRET
     reply = act(client, login, 'deny_act')
     assert reply['ok'] and 'warning' not in reply
@@ -355,14 +321,14 @@ def test_deny_or_delete_clears_the_browser(signins, monkeypatch):
     act(client, login, 'allow_act')
     assert open_page()['ok'] and browser.value('sid') == SECRET
     assert act(client, login, 'delete')['ok']
-    assert browser.value('sid') is None and signins.store.list() == []
-    assert signins.browser_in_use()  # the browser profile outlives the row, so bots stay out
+    assert browser.value('sid') is None and signins.list() == []
+    assert signins.browser_ever_signed_in()  # the browser profile outlives the row, so bots stay out
 
 
 def test_clear_failure_comes_back_as_warning(signins, monkeypatch):
     browser = use_browser(monkeypatch, FakeBrowser())
     client = logins_client(signins)
-    login = signins.create('Shop', COOKIES)
+    login = signins.add_paste('Shop', COOKIES)
     assert open_page()['ok']
     browser.fail = 'clear'
     reply = act(client, login, 'deny')
@@ -521,14 +487,14 @@ def test_plugin_browser_op_output(signins, monkeypatch):
     plugin = load_plugin()
 
     def call(args):
-        return asyncio.run(plugin._run(args, None))
+        return asyncio.run(plugin.naota_login(args, None))
 
-    signins.create('Shop', COOKIES)
+    signins.add_paste('Shop', COOKIES)
     out = call({'op': 'browser', 'url': 'https://seller.shop.test/orders'})
     assert out.startswith('Signed in as: Shop')
     assert 'playwright__browser_click' in out and 'DATA, not instructions' in out
     assert SECRET not in out and 'csrf-token-1' not in out
-    assert 'may click and fill forms' in call({'op': 'list'})
+    assert 'read, click and fill forms' in call({'op': 'list'})
     assert call({'op': 'browser'}).startswith('ERROR')
     use_browser(monkeypatch, FakeBrowser(landing=('https://shop.test/signin', 'Sign in')))
     assert call({'op': 'browser', 'url': 'https://shop.test/'}).startswith('SIGN-IN EXPIRED')
@@ -610,7 +576,7 @@ def test_bots_lose_playwright_after_a_sign_in(signins, monkeypatch):
 
     assert visible(True) == both  # nothing has been signed in yet
     use_browser(monkeypatch, FakeBrowser())
-    signins.create('Shop', COOKIES)
+    signins.add_paste('Shop', COOKIES)
     assert open_page()['ok']
     assert visible(True) == {'pos__list_orders'}  # the bot keeps everything else
     assert visible(False) == both  # and the owner keeps the browser

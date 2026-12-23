@@ -2485,17 +2485,17 @@ task_stats_feature = task_stats_wiring.connect(
     who_set=bot_jobs_feature.report, tz=reminders_mod.VN_TZ, pick=localefmt.chu,
 )
 
-# Login vault (login_vault.py): the owner's sign-in cookies, encrypted, reused by naota_login and
+# Login vault (login_vault.py, joined by login_wiring.py): the owner's sign-in cookies, encrypted, reused by naota_login and
 # by page watches. Its routes demand a real dashboard session, so an API token can neither read nor
 # add a sign-in. A sign-in may also be loaded into the Playwright browser (browser_login.py), and
 # disabling or deleting it removes it from that browser as well.
 import browser_login  # noqa: E402
-import login_vault  # noqa: E402
+import login_wiring  # noqa: E402
 
-login_vault.register(app, login_vault.LoginVaultDeps(
-    state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
-    forget_browser=browser_login.forget, fetch=watch_wiring.load_signed_in,
-))
+login_wiring.connect(
+    app, state_dir=cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
+    forget=browser_login.forget, drive=browser_login.answer_tool,
+)
 
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
 # read-only health scan of every store (health_scan.py).
@@ -5183,11 +5183,11 @@ if __name__ == "__main__":
 # ("Mất kết nối tới máy chủ" showing up more and more), /health/loop and /diag/ws-drops.
 office_page_routes.register_share_and_health(app)
 
-# Remote access over the built-in Cloudflare Tunnel (routes/remote_access.py, remote_tunnel.py), registered at the end
-# of the file so the route table only grows at its end.
-import routes.remote_access as remote_access_routes  # noqa: E402
+# Remote access over Cloudflare or Tailscale (remote_tunnel.py, joined by tunnel_wiring.py), registered at the end of
+# the file so the route table only grows at its end. Only a signed-in browser may turn it on, never an API token.
+import tunnel_wiring  # noqa: E402
 
-remote_access_routes.register(app, office_page_routes.remote_access_deps(remote_access_routes.RemoteAccessDeps))
+tunnel_wiring.connect(app, session_refusal=_doi_phien_that)
 
 # The ElevenLabs voices of the Voice settings; one more row at the end of the route table.
 office_page_routes.register_voice_list(app)

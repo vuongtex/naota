@@ -91,5 +91,6 @@
  "usage.muc.chua_chon": "status: chưa từng chọn mức",
  "usage.tk.chinh_tay": "status: giải thích vì sao con số không đo được",
  "wh.secret_body": "status: hiện một lần sau khi tạo hoặc đổi mã bí mật",
- "ol.canh_bao_cong_khai": "toast: thông báo nổi sau khi kết nối"
+ "ol.canh_bao_cong_khai": "toast: thông báo nổi sau khi kết nối",
+ "ra.mismatch": "error: Cloudflare đang dẫn khách sang chỗ khác, phải thấy ngay"
 }
