@@ -152,6 +152,8 @@
 }
 .npk-day[hidden] { display: none; }
 .npk-day:hover { background: var(--surface-2); }
+/* Days of the month before or after: fainter, same size and press area. */
+.npk-day[data-dim] { color: var(--text3); }
 .npk-day[aria-disabled="true"] {
   background: transparent;
   color: var(--text3);

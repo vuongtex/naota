@@ -154,13 +154,16 @@ function makeWorld({ width = 1200, height = 800, lang = "vi", words } = {}) {
   world.buttons = () => find((e) => e.tag === "button" && !e.hidden);
   const nameOf = (e) => e.getAttribute("aria-label") || e.textContent;
   world.button = (key) => world.buttons().find((e) => nameOf(e) === win.t(key));
+  // cells: every day button; days: those in their own month; dim: the faint copies (H29).
+  world.cells = () => world.buttons().filter((e) => e.getAttribute("data-day"));
+  world.days = () => world.cells().filter((e) => !e.getAttribute("data-dim"));
+  world.dim = (iso) => world.cells().filter((e) => e.getAttribute("data-dim") && e.getAttribute("data-day") === iso);
   world.day = (iso) => {
-    const found = world.buttons().filter((e) => e.getAttribute("data-day") === iso);
-    assert.ok(found.length <= 1, iso + " is shown more than once");
+    const found = world.days().filter((e) => e.getAttribute("data-day") === iso);
+    assert.ok(found.length <= 1, iso + " is shown more than once in its own month");
     return found[0];
   };
-  world.days = () => world.buttons().filter((e) => e.getAttribute("data-day"));
-  world.marked = () => world.days().filter((e) => e.getAttribute("data-mark"));
+  world.marked = () => world.cells().filter((e) => e.getAttribute("data-mark"));
   world.apply = () => world.button("nperiod.apply");
   world.quick = () => world.buttons().filter((e) => e.getAttribute("aria-pressed") !== null);
   world.pressed = () => world.quick().filter((e) => e.getAttribute("aria-pressed") === "true").map((e) => e.textContent);
@@ -704,6 +707,138 @@ test("[2.4] owns(event) still answers after the pressed element is gone", () => 
   assert.strictEqual(answer, true);
   w.api.close();
   assert.strictEqual(w.api.owns(down), true);
+});
+
+/* ---------- H29: days of the month before and after ---------- */
+// The phone shows only the second month table.
+const phoneMonth = (w) => w.dialogs()[0].all((e) => e.tag === "table")[1];
+const phoneCells = (w) => phoneMonth(w).all((e) => e.tag === "button" && e.getAttribute("data-day"));
+const iso = (e) => e.getAttribute("data-day");
+
+test("[H29] phone 360px: a period across two months without turning, dim day as either end", () => {
+  for (const [first, second] of [["dim", "plain"], ["plain", "dim"]]) {
+    setNow(2027, 4, 15);
+    const w = makeWorld({ width: 360, height: 640 });
+    w.open(P("today"));
+    const pick = { dim: () => w.dim("2027-03-30")[0], plain: () => w.day("2027-04-02") };
+    assert.ok(phoneMonth(w).contains(pick.dim()), "30/03 is shown faint in April");
+    w.click(pick[first]());
+    assert.ok(w.status().includes(DICT.vi["nperiod.hint.other_end"]));
+    assert.strictEqual(w.apply().disabled, true);
+    w.click(pick[second]());
+    assert.strictEqual(w.status(), "30/03/2027 - 02/04/2027");
+    assert.ok(phoneMonth(w).contains(w.day("2027-04-30")), "still on April");
+    w.click(w.apply());
+    same(w.received, [R("2027-03-30", "2027-04-02")]);
+  }
+});
+
+test("[H29] [H7] phone 360px: a dim day after a full period starts a new one, focus stays on it", () => {
+  setNow(2027, 4, 15);
+  const w = makeWorld({ width: 360, height: 640 });
+  w.open(R("2027-04-01", "2027-04-05"));
+  const dim = w.dim("2027-03-29")[0];
+  w.click(dim);
+  assert.strictEqual(w.doc.activeElement, dim);
+  assert.strictEqual(w.focusedDay(), "2027-03-29");
+  same(phoneCells(w).filter((e) => e.tabIndex === 0), [dim]);
+  assert.ok(w.status().includes("29/03/2027") && !w.status().includes("05/04/2027"));
+  assert.strictEqual(w.apply().disabled, true);
+  assert.strictEqual(dim.getAttribute("data-mark"), "");
+  w.key("Enter");
+  assert.strictEqual(w.doc.activeElement, dim);
+  w.key("Tab");
+  w.key("Enter");
+  same(w.received, [R("2027-03-29", "2027-03-29")]);
+});
+
+test("[H29] phone 360px: dim cells are the same buttons as plain days, six full weeks", () => {
+  setNow(2027, 4, 15);
+  const w = makeWorld({ width: 360, height: 640 });
+  w.open(P("today"));
+  const cells = phoneCells(w);
+  same(cells.map(iso).slice(0, 4), ["2027-03-29", "2027-03-30", "2027-03-31", "2027-04-01"]);
+  same(cells.map(iso).slice(-2), ["2027-05-08", "2027-05-09"]);
+  assert.strictEqual(cells.length, 42);
+  assert.strictEqual(cells.filter((e) => e.getAttribute("data-dim")).length, 3 + 9);
+  const plain = w.day("2027-04-02");
+  for (const cell of cells) {
+    same([cell.tag, cell.className, cell.hidden], [plain.tag, plain.className, false]);
+    assert.strictEqual(cell.textContent, String(Number(iso(cell).slice(8))));
+  }
+});
+
+test("[H29] [H8] a dim day can be pressed up to today, not from tomorrow on", () => {
+  const w = makeWorld();
+  w.open(P("d7"));
+  const [today, tomorrow, nextMonth] = ["2027-03-11", "2027-03-12", "2027-04-01"].map((d) => w.dim(d)[0]);
+  same([today, tomorrow, nextMonth].map((e) => e.getAttribute("aria-disabled")), ["false", "true", "true"]);
+  w.click(tomorrow);
+  w.click(nextMonth);
+  same([w.pressed(), w.apply().disabled], [["7 ngày gần nhất"], false]);
+  w.click(today);
+  assert.strictEqual(w.apply().disabled, true);
+  w.click(today);
+  w.click(w.apply());
+  same(w.received, [R("2027-03-11", "2027-03-11")]);
+});
+
+test("[H29] [H10] two months: period, today and spoken state only in the day's own month", () => {
+  const w = makeWorld();
+  w.open(R("2027-02-27", "2027-03-02"));
+  const selected = () => w.cells().filter((e) => e.parent.getAttribute("aria-selected") === "true").map(iso);
+  same(w.marked().map((e) => [iso(e), e.getAttribute("data-mark")]), [
+    ["2027-02-27", "start"], ["2027-02-28", "between"], ["2027-03-01", "between"], ["2027-03-02", "end"],
+  ]);
+  same(selected(), ["2027-02-27", "2027-02-28", "2027-03-01", "2027-03-02"]);
+  for (const day of ["2027-03-01", "2027-03-02", "2027-03-11"]) {
+    const copies = w.dim(day);
+    assert.strictEqual(copies.length, 1, day);
+    same([copies[0].getAttribute("data-mark"), copies[0].getAttribute("aria-current")], ["", null]);
+    assert.strictEqual(copies[0].getAttribute("aria-label"), w.day(day).getAttribute("aria-label").split(", ").slice(0, 3).join(", "));
+  }
+  assert.ok(w.day("2027-03-02").getAttribute("aria-label").includes(DICT.vi["nperiod.day.end"]));
+  same(w.cells().filter((e) => e.getAttribute("aria-current")), [w.day("2027-03-11")]);
+  w.click(w.dim("2027-03-05")[0]);
+  same(w.marked(), [w.day("2027-03-05")]);
+  same(selected(), ["2027-03-05"]);
+});
+
+test("[H29] [H28] a dim cell is read with its own month", () => {
+  const w = makeWorld({ lang: "en" });
+  w.open(P("d7"));
+  assert.strictEqual(w.dim("2027-04-01")[0].getAttribute("aria-label"), "Thursday, 1 April 2027");
+  assert.strictEqual(w.dim("2027-03-11")[0].getAttribute("aria-label"), "Thursday, 11 March 2027");
+});
+
+test("[H29] [H27] two months: focus stays on the pressed dim cell, always one Tab stop", () => {
+  setNow(2027, 5, 20);
+  const w = makeWorld();
+  w.open(P("today"));
+  const stops = () => w.cells().filter((e) => e.tabIndex === 0);
+  const shownTwice = w.dim("2027-05-03")[0]; // faint in April, plain in May
+  w.click(shownTwice);
+  assert.strictEqual(w.doc.activeElement, shownTwice);
+  same(stops(), [w.day("2027-05-03")]);
+  const shownOnce = w.dim("2027-03-30")[0]; // March itself is not on screen
+  w.click(shownOnce);
+  assert.strictEqual(w.doc.activeElement, shownOnce);
+  same(stops(), [shownOnce]);
+  assert.ok(w.day("2027-05-20"), "the months did not turn");
+  w.click(w.apply());
+  same(w.received, [R("2027-03-30", "2027-05-03")]);
+});
+
+test("[H29] [H26] arrow keys from a dim cell go on to the day's own month", () => {
+  setNow(2027, 5, 20);
+  const w = makeWorld();
+  w.open(P("today"));
+  w.click(w.dim("2027-03-30")[0]);
+  w.key("ArrowRight");
+  assert.strictEqual(w.doc.activeElement, w.day("2027-03-31"));
+  w.key("Tab");
+  w.key("Tab", { shiftKey: true });
+  assert.strictEqual(w.doc.activeElement, w.day("2027-03-31"));
 });
 
 test("[L1] a broken value opens with nothing chosen and can be repaired", () => {

@@ -155,6 +155,26 @@ const BROKEN = [
     assert.strictEqual(drawn, 1);
   });
 
+  await test('[given back] the faint days of the month before and after reach both pages: one fresh copy, a colour both themes define', () => {
+    const groups = JSON.parse(/id="naota-lazy"[^>]*>([\s\S]*?)<\/script>/.exec(read('index.html'))[1]);
+    for (const file of ['period-picker.js', 'period-picker.css']) {
+      const urls = Object.values(groups).flat().filter((url) => url.includes('/static/' + file + '?v='));
+      assert.strictEqual(urls.length, 2, file);
+      assert.strictEqual(new Set(urls).size, 1, file + ' has two addresses');
+      assert.ok(Number(urls[0].split('?v=')[1]) >= 2, file + ' still has the address of the copy without faint days');
+    }
+    const css = read('period-picker.css');
+    const faint = /\.npk-day\[data-dim\] \{ color: var\((--[\w-]+)\); \}/.exec(css);
+    assert.ok(faint, 'no rule for the faint days');
+    const page = read('style.css');
+    const dark = page.slice(page.indexOf('--text: #f4f3ef'), page.indexOf(':root[data-theme="light"] {'));
+    const light = page.slice(page.indexOf(':root[data-theme="light"] {'));
+    for (const theme of [dark, light]) assert.ok(new RegExp(faint[1] + ':\\s*#').test(theme), faint[1] + ' is missing in a theme');
+    // Faint days keep the size and press area of a day: the rule changes nothing but the colour.
+    assert.ok(!/\.npk-day\[data-dim\][^{]*\{[^}]*(width|height|padding|display|pointer-events)/.test(css));
+    assert.ok(read('period-picker.js').includes('"data-dim"'));
+  });
+
   console.log(count - red + '/' + count + ' passed');
   process.exit(red ? 1 : 0);
 })();

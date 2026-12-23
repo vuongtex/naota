@@ -249,7 +249,7 @@
       for (let index = 0; index < CELLS; index++) {
         if (index % 7 === 0) row = make("tr", "", rows);
         const box = make("td", "", row, { role: "gridcell" });
-        const cell = { box, day: null };
+        const cell = { box, day: null, dim: false };
         cell.button = makeButton("npk-day", box, () => pressDay(cell.day));
         cells.push(cell);
       }
@@ -293,10 +293,15 @@
       setText(month.title, monthTitle(index));
       month.cells.forEach((cell, position) => {
         const day = start - weekdayOf(start) + position;
-        cell.day = monthOf(day) === index ? day : null;
-        if (cell.day === null) blankCell(cell);
-        else paintDay(cell, now, span, half);
+        // Days before the earliest month could not be stored as four-digit years.
+        cell.day = day < firstOf(EARLIEST_MONTH - 1) ? null : day;
+        cell.dim = monthOf(day) !== index;
       });
+    });
+    const stop = cursorCell();
+    allCells().forEach((cell) => {
+      if (cell.day === null) blankCell(cell);
+      else paintDay(cell, now, cell.dim ? null : span, half, cell === stop);
     });
 
     ui.back.forEach((b) => b.setAttribute("aria-disabled", String(view <= EARLIEST_MONTH)));
@@ -312,13 +317,12 @@
     ui.applyButton.disabled = !isReady();
   }
 
-  // Days of the neighbouring months are left out, so each day is shown exactly once.
   function blankCell({ box, button }) {
     box.removeAttribute("aria-selected");
     button.hidden = true;
     button.tabIndex = -1;
     setText(button, "");
-    ["data-day", "data-mark", "aria-label", "aria-current", "aria-disabled"].forEach((name) =>
+    ["data-day", "data-dim", "data-mark", "aria-label", "aria-current", "aria-disabled"].forEach((name) =>
       button.removeAttribute(name)
     );
   }
@@ -332,8 +336,12 @@
     return ["between", say("nperiod.day.between")];
   }
 
-  function paintDay({ box, button, day }, now, span, half) {
+  /* A dim cell repeats a day of the month before or after. It can be pressed
+     like any day, but today and the period are drawn (and spoken) only in the
+     day's own month, so no day is ever marked twice. */
+  function paintDay({ box, button, day, dim }, now, span, half, isStop) {
     const [mark, spokenMark] = markOf(day, span, half);
+    const isToday = day === now && !dim;
     const spoken = [
       say("nperiod.day.read", {
         weekday: say(WEEKDAYS_FULL[weekdayOf(day)]),
@@ -341,19 +349,21 @@
         month: monthTitle(monthOf(day)),
       }),
     ];
-    if (day === now) spoken.push(say("nperiod.day.today"));
+    if (isToday) spoken.push(say("nperiod.day.today"));
     if (spokenMark) spoken.push(spokenMark);
 
     box.setAttribute("aria-selected", String(mark !== ""));
     button.hidden = false;
-    button.tabIndex = day === live.cursor ? 0 : -1;
+    button.tabIndex = isStop ? 0 : -1;
     setText(button, String(parts(day).day));
     button.setAttribute("data-day", toIso(day));
     button.setAttribute("data-mark", mark);
+    if (dim) button.setAttribute("data-dim", "true");
+    else button.removeAttribute("data-dim");
     button.setAttribute("aria-label", spoken.join(", "));
     // Not the disabled attribute: a future day must stay readable, and a press on it still counts as inside.
     button.setAttribute("aria-disabled", String(day > now));
-    if (day === now) button.setAttribute("aria-current", "date");
+    if (isToday) button.setAttribute("aria-current", "date");
     else button.removeAttribute("aria-current");
   }
 
@@ -421,7 +431,14 @@
   }
 
   const allCells = () => live.ui.months[0].cells.concat(live.ui.months[1].cells);
-  const cursorCell = () => allCells().find((cell) => cell.day === live.cursor);
+  // The phone hides the left month, so its cells must never hold the focus.
+  const shownCells = () => (isPhone() ? live.ui.months[1].cells : allCells());
+
+  // The cursor's day in its own month; a dim copy only when that month is not shown.
+  function cursorCell() {
+    const cells = shownCells().filter((cell) => cell.day === live.cursor);
+    return cells.find((cell) => !cell.dim) || cells[0];
+  }
 
   function focusCursor() {
     const cell = cursorCell();
