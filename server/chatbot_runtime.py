@@ -24,7 +24,7 @@ from typing import Any, Callable, Dict, Optional
 # What one reply carries: markers, files, photos, receipts.
 import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
 import bot_rules
-import bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
+import bot_always_answers, bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
 # Channels and transports.
 import channel_accounts, channel_context, channels, chat_files  # noqa: E401
@@ -312,6 +312,14 @@ def leak_notice(text: str, cfg: Optional[BotRecord] = None) -> str:
         en = f"The bot's answer named a folder on the server ({where}). Naota held it back; the customer got nothing."
         return localefmt.chu(vi, en)
     return ''
+
+
+def without_private_lines(text: Any, cfg: Optional[BotRecord] = None) -> str:
+    """The answer without the lines that name one of this server's folders; '' when nothing is left or a
+    folder name still shows."""
+    kept = [line for line in str(text or '').splitlines() if not leak_notice(line, cfg)]
+    clean = '\n'.join(kept).strip()
+    return '' if leak_notice(clean, cfg) else clean
 
 
 def engine_notice(text: Optional[str]) -> str:
@@ -3747,7 +3755,9 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         if isinstance(out, dict) and engine_notice(out.get('text')):
             out = engine_notice(out.get('text'))
         if isinstance(out, dict) and leak_notice(out.get('text'), cfg):
-            out = leak_notice(out.get('text'), cfg)
+            # Only the lines naming a server folder are dropped; the rest still reaches the customer.
+            clean = without_private_lines(out.get('text'), cfg)
+            out = _set_text(out, clean) if clean else leak_notice(out.get('text'), cfg)
         if isinstance(out, str):
             failure = out.strip()
             print(f'[chatbot {bot_id}] lượt hỏng: {failure[:300]}', file=sys.stderr)
@@ -3788,6 +3798,24 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             log(said, **fields)
             keep_turn_sends(cfg, meta, turn_sends)
             return result
+
+        # The customer gets whatever the Agent wrote for them, and the owner the note. With only a note, the
+        # customer gets a short "we are checking" unless the owner chose silence (bot_always_answers.py).
+        handed_over = None if failure else escalation_note(reply)
+        if (
+            not failure
+            and (handed_over is not None or need_human is not None)
+            and bot_always_answers.is_private(meta)
+        ):
+            said = bot_always_answers.for_customer(reply)
+            may_hold = bot_always_answers.may_hold(cfg)
+            if not said and not files_now() and not private_text and may_hold:
+                said = bot_always_answers.holding_line(cfg, channel, chat_id)
+            if said or files_now():
+                if need_human is None and bot_rules.is_on(cfg, 'call_owner'):
+                    need_human = handed_over
+                reply = said
+                out = _set_text(out, reply)
 
         # The Agent chose silence, possibly handing the message to the owner ([BAO_CHU], or NAOTA_NEED_HUMAN with
         # nothing for the customer). Not a stuck turn, not an error: logged, nothing sent, nothing filed as said.
@@ -4324,6 +4352,8 @@ async def manual_answer(
     reply = bot_need_human.pick(str((out or {}).get('text') or '').strip())[
         0
     ]  # the owner is already here
+    if escalation_note(reply) is not None:
+        reply = bot_always_answers.for_customer(reply) or reply
     if reply and not is_silent_answer(reply):
         # The same AI disclosure as a live reply. A draft is not recorded as "told": the owner may drop it.
         shown = bot_disclosure.apply(
@@ -5015,6 +5045,21 @@ async def try_message(
         need_human = carried_need_human(answered)
     silent = not reply or IM_LANG.lower() in reply.lower()
     note = escalation_note(reply)
+    if (note is not None or (need_human is not None and silent)) and bot_always_answers.is_private(
+        meta
+    ):
+        said = bot_always_answers.for_customer(reply)
+        if not said and bot_always_answers.may_hold(cfg):
+            said = bot_always_answers.holding_line(cfg, channel, meta.get('chat_id'), note=False)
+        if said:
+            out.update(
+                stage='answered',
+                would_reply=True,
+                escalate=True,
+                text=bot_split.joined(said),
+                reason=note or need_human or '',
+            )
+            return out
     if need_human is not None and (note is not None or silent):
         note = note or need_human  # marker only: a live turn would escalate, never send
     if note is not None:

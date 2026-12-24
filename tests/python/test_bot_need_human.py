@@ -12,7 +12,7 @@ of them, so the tab stayed empty and the bell never rang. The model now appends
 - that the instruction is in the bot prompt for every channel;
 - that a marked turn hides the marker from the customer, the inbox and the log, lands in "Bot bí" and
   rings the bell straight away with the model's note;
-- that a reply made only of the marker sends nothing but still rings;
+- that a reply made only of the marker sends the "we are checking" line and rings (1.183.0);
 - that the phrase list still works as a fallback, while other wording without the marker is not flagged;
 - that "Thử bot" and the owner's draft never show the marker;
 - the same again through the engine's real packaging (`main._bot_ket`, `main._tg_buttons`), which
@@ -245,8 +245,8 @@ def check_marker_only_turn(bot):
         marked('Anh Nam đòi gặp người thật'), 'Cho anh gặp người thật', customer('u2', 'Anh Nam')
     )
     report(
-        'only the marker: nothing is sent',
-        out.get('im_lang') is True and not out.get('text'),
+        'only the marker: the customer gets the holding line, without the note',
+        bool(out.get('text')) and not shows_marker(out) and 'Anh Nam' not in str(out.get('text')),
         out,
     )
     report(
@@ -297,10 +297,11 @@ def check_test_chat(bot):
     )
     shown = bot.test_chat(WHOLESALE, WHOLESALE_QUESTION)
     report(
-        'Thử bot: only the marker shows as left to the owner',
+        'Thử bot: only the marker shows the holding line and the note for the owner',
         shown.get('escalate') is True
         and 'giá sỉ' in str(shown.get('reason'))
-        and not shown.get('would_reply'),
+        and shown.get('would_reply') is True
+        and not shows_marker(shown.get('text')),
         shown,
     )
 
@@ -365,9 +366,10 @@ def check_real_packaging(bot):
             marked('Anh Tú đòi gặp chủ shop'), 'Cho anh gặp chủ', customer(f's-{mode}', 'Anh Tú')
         )
         report(
-            f'real strip ({mode}), only the marker: nothing sent, the bell rang',
-            out.get('im_lang') is True
-            and not out.get('text')
+            f'real strip ({mode}), only the marker: the holding line is sent, the bell rang',
+            bool(out.get('text'))
+            and not shows_marker(out)
+            and 'gặp chủ' not in str(out.get('text'))
             and len(bell) == rings_before + 1
             and 'gặp chủ shop' in bell[-1],
             (out, bell[rings_before:]),

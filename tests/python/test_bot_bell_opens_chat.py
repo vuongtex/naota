@@ -6,7 +6,7 @@ private question.
 Covered:
   1. the escalation bell carries `chatbot-chat:<conversation id>` for the customer's chat;
   2. a notify that accepts only the text (older wiring) still rings;
-  3. `escalate_private`: None keeps the old rule (on only with reply_when=auto), True or False
+  3. `escalate_private`: None is off (the bot answers), True or False
      decide on any bot, and a group turn never escalates this way;
   4. the store cleans, saves and clears the field, and the create route accepts it;
   5. the dashboard: the bell opens the chat through NaotaOpenConv, the bot form draws the tick and
@@ -127,8 +127,8 @@ check(
 escalates = chatbot_tu_dong.private_escalation
 PRIVATE, GROUP = {'chat_type': 'private'}, {'chat_type': 'group'}
 RULE_CASES = (
-    ('unset: on with reply_when=auto (the old rule)', {'reply_when': 'auto'}, PRIVATE, True),
-    ('unset: off otherwise (the old rule)', {'reply_when': 'mention'}, PRIVATE, False),
+    ('unset: off even with reply_when=auto', {'reply_when': 'auto'}, PRIVATE, False),
+    ('unset: off otherwise', {'reply_when': 'mention'}, PRIVATE, False),
     (
         'ticked: on whatever reply_when says',
         {'reply_when': 'mention', 'escalate_private': True},

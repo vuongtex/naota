@@ -6,6 +6,13 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.183.0] - 2026-12-24
+### Sửa lỗi
+- **Bot không còn tự dưng im khi đang chốt đơn.** Trước đây bot viết xong câu trả lời, kèm ảnh, mà có dấu "báo chủ" thì Naota giữ lại hết, khách không nhận được gì. Giờ câu cho khách luôn được gửi, phần nhắn cho chủ vẫn vào chuông.
+- **Bot chưa có câu trả lời thì nhắn khách một câu giữ chỗ**, ví dụ "Em hỏi lại cho chắc rồi trả lời mình ngay nha", rồi báo bạn. Sửa câu này ở **Chatbot**, sửa bot, ô **Câu bot nhắn khi cần hỏi lại shop**.
+- **Chế độ "bot im, chỉ báo tôi" giờ mặc định tắt**, kể cả bot để tự lo hết. Ai cần thì tự bật trên từng bot.
+- Câu trả lời lỡ có đường dẫn thư mục máy chủ thì chỉ bỏ dòng đó, phần còn lại vẫn tới khách.
+
 ## [1.182.0] - 2026-12-24
 ### Sửa lỗi
 - **Bot đang tắt mà khách vẫn nhắn thì chuông báo ngay.** Trước đây lỡ tắt bot Messenger hay Instagram thì tin khách trôi qua mà không ai biết. Giờ Naota reo chuông ở tin đầu tiên, và nhắc lại sau mỗi 12 giờ nếu bot vẫn tắt. Bot tắt thì vẫn không trả lời khách.

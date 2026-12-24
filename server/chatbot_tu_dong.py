@@ -124,12 +124,8 @@ def private_escalation(cfg: dict, meta: dict) -> bool:
 
     Bug fixed: a bot on a channel without groups (Messenger, Zalo OA) could never select
     "Tự đánh giá", so it could never hold back on a hard private question. Every bot form now has
-    its own `escalate_private` tick that decides; a bot never ticked either way (None) keeps the
-    rule above."""
+    its own `escalate_private` tick that decides. Off until the owner ticks it (2026-12-24): a bot
+    that stops answering in the middle of a sale costs the shop the order."""
     if not _is_private(meta or {}):
         return False
-    settings = cfg or {}
-    choice = settings.get('escalate_private')
-    if choice is None:
-        return settings.get('reply_when') == 'auto'
-    return choice is True
+    return (cfg or {}).get('escalate_private') is True
