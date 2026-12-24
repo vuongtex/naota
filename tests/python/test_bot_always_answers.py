@@ -13,7 +13,7 @@ try:
 except Exception:
     pass
 
-import bot_always_answers as always, chatbot_runtime, chatbot_store  # noqa: E402
+import bot_always_answers as always, chatbot_runtime, chatbot_store, config  # noqa: E402
 
 fails = []
 
@@ -119,7 +119,7 @@ check('personal Zalo never gets the holding line', (text, rang) == ('', 1), text
 check('groups keep their own rules', not always.is_private({'chat_type': 'group'}))
 
 # A server folder in an answer costs that line, not the whole answer.
-secret = f'Ảnh ở {BRAIN}{os.sep}menu.png'
+secret = f'Ảnh ở {config.STATE_DIR}{os.sep}menu.png'
 text, _ = ask(bot, f'{ANSWER}\n{secret}', 'k')
 check('a line naming a server folder is dropped, the rest is sent', text == ANSWER, text)
 text, _ = ask(bot, secret, 'l')
