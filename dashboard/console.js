@@ -134,7 +134,7 @@
 				return t('nav.group.nang_luc');
 			},
 			icon: GICON.nang_luc,
-			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser'],
+			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser', 'terminal'],
 		},
 		{
 			id: 'viec',
@@ -150,7 +150,7 @@
 				return t('nav.group.ket_noi');
 			},
 			icon: GICON.ket_noi,
-			ids: ['mcp', 'packs', 'channels'],
+			ids: ['mcp', 'packs', 'channels', 'plugins', 'webhooks'],
 		},
 		// The pages a beginner rarely opens: they sit in the account menu (RAIL_MENU_ADV below).
 		{
@@ -159,7 +159,7 @@
 				return t('nav.group.nang_cao');
 			},
 			icon: GICON.nang_cao,
-			ids: ['terminal', 'plugins', 'webhooks', 'logins', 'share'],
+			ids: ['logins', 'share'],
 		},
 		{
 			id: 'he_thong',
@@ -199,15 +199,19 @@
 		{ ids: ['home', 'chat', 'tasks', 'office'] },
 		{
 			lbl: 'nav.group.nang_luc',
-			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser'],
+			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser', 'terminal'],
 		},
 		{ lbl: 'nav.sec.kien_thuc', ids: ['learn', 'files'] },
-		{ lbl: 'nav.group.ket_noi', ids: ['mcp', 'channels', 'packs'] },
+		{
+			lbl: 'nav.group.ket_noi',
+			ids: ['mcp', 'channels', 'packs', 'plugins', 'webhooks'],
+		},
 		// Account sits under Settings again, as in 1.2.1; the foot box is only "Advanced" now.
 		{ lbl: 'nav.group.he_thong', ids: ['models', 'settings', 'account'] },
 	];
 	const RAIL_MENU = [];
-	const RAIL_MENU_ADV = ['terminal', 'plugins', 'webhooks', 'logins', 'share'];
+	// Terminal, Plugins and Integrations left Advanced for the column itself (owner 25/12/2026).
+	const RAIL_MENU_ADV = ['logins', 'share'];
 	// Reached from the Update button by the version at the foot, so it sits in no list (owner 03/11/2026:
 	// one place per item).
 	const RAIL_FOOT = ['logs'];

@@ -76,7 +76,7 @@ A plugin that is not running has a greyed card. If it hit an error, the reason i
 
 ### Step 1: see which plugins are running
 
-Go to **Advanced > Plugins** and look at the status on the right of each card. Only cards showing **● running** really give tools to the engine. A greyed card cannot be used at the moment.
+Go to **Connections > Plugins** and look at the status on the right of each card. Only cards showing **● running** really give tools to the engine. A greyed card cannot be used at the moment.
 
 ### Step 2: switch a plugin on or off
 

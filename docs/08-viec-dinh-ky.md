@@ -200,7 +200,7 @@ Naota dùng công cụ `naota_schedule` (một plugin đi kèm app) để tự c
 
 Nhắc hẹn chạy theo giờ. Webhook chạy theo **sự kiện**: khách vừa điền form trên landing page, vừa thanh toán, hay một app khác vừa có dữ liệu mới, thì Naota vào việc ngay, không phải đợi tới lịch kế tiếp.
 
-**Tạo webhook.** Webhook có trang riêng: ở thanh bên trái, mở nhóm **Nâng cao**, bấm **Tích hợp**, rồi bấm **+ Tạo webhook**. Đặt tên, chọn brain, rồi chọn cho nó chạy gì:
+**Tạo webhook.** Webhook có trang riêng: ở thanh bên trái, trong nhóm **Kết nối**, bấm **Tích hợp**, rồi bấm **+ Tạo webhook**. Đặt tên, chọn brain, rồi chọn cho nó chạy gì:
 
 - **Một quy trình**: chọn một quy trình có sẵn trong brain. Dữ liệu của sự kiện thành đầu vào của quy trình.
 - **Một việc viết tay**: viết ra việc cần làm, ví dụ "Gọi lại cho khách trong 5 phút, ghi vào sổ khách hàng".

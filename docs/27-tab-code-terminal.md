@@ -18,7 +18,7 @@ Muốn viết code thì không cần trang riêng: gắn một thư mục vào k
 ## Mở ở đâu
 
 1. Mở dashboard Naota (mặc định cổng 7777).
-2. Ở thanh điều hướng bên trái, mở nhóm **Nâng cao**, bấm **Terminal**.
+2. Ở thanh điều hướng bên trái, trong nhóm **Đội ngũ**, bấm **Terminal**.
 3. Terminal tự mở và tự kết nối. Bấm vào khung đen rồi gõ như terminal bình thường.
 
 Shell mở sẵn ở **thư mục HOME của user đang chạy Naota**, giống một terminal thường của máy. Như vậy hợp nhất với việc chính của trang này là cài và đăng nhập các CLI (`agy`, `codex login`...). Cần vào brain thì gõ `cd "$NAOTA_BRAIN"`. Biến này luôn trỏ tới gốc của brain đang chọn.

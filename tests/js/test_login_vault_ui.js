@@ -206,7 +206,7 @@ check(
 const cons = D('console.js');
 check(
   'sidebar: the Advanced group has logins',
-  /ids: \[['"]terminal['"], ['"]plugins['"], ['"]webhooks['"], ['"]logins['"], ['"]share['"]\]/.test(
+  /ids: \[['"]logins['"], ['"]share['"]\]/.test(
     cons,
   ),
 );

@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.185.0] - 2026-12-25
+### Improved
+- **The command line, Plugins and Integrations are right on the left menu**, no longer inside Advanced. The command line sits next to the web browser; Plugins and Integrations are under Connections. Everything else stays where it was.
+
 ## [1.184.0] - 2026-12-24
 ### Improved
 - **Vietnamese button and page names are back to what they were before 22 December.** The English screens do not change.

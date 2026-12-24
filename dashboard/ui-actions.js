@@ -53,7 +53,7 @@
 
 	// Tên cũ vẫn còn trong lệnh đã lưu hay trong trí nhớ model.
 	const OLD_PAGE_IDS = { kanban: 'tasks', selfimprove: 'tasks' };
-	const OLD_GROUP_IDS = { code: 'nang_cao' };
+	const OLD_GROUP_IDS = { code: 'nang_luc' };
 
 	// Hàm rào dịch. Dưới node không có biến `window` (đọc thẳng là ReferenceError) nên phải hỏi
 	// bằng typeof; khi đó tra vi.json để câu lỗi gửi về model vẫn là chữ thật, không phải mã khoá.

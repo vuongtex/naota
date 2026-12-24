@@ -265,15 +265,15 @@ Lần đầu mở NAOTA, một trình hướng dẫn ngắn dẫn bạn qua bố
 
 ## Đi lại trong app
 
-Các trang chia thành **6 nhóm** ở phía bên trái màn hình. Mấy trang ít dùng (Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ) nằm trong mục **Nâng cao** ở menu tài khoản dưới đáy. Trang nào cũng có hướng dẫn trong [docs/](../../README.md).
+Các trang chia thành **6 nhóm** ở phía bên trái màn hình. Mấy trang ít dùng (Phiên đăng nhập, Link chia sẻ) nằm trong mục **Nâng cao** ở menu tài khoản dưới đáy. Trang nào cũng có hướng dẫn trong [docs/](../../README.md).
 
 | Nhóm | Các trang | Đọc thêm |
 |---|---|---|
 | **Bộ não** | Bản đồ bộ não, Nói chuyện, Tài liệu, Ghi nhớ | [Trò chuyện và giọng nói](../../02-tro-chuyen-va-giong-noi.md) · [Đồ thị tri thức](../../03-do-thi-tri-thuc.md) · [Phiên hội thoại](../../04-phien-hoi-thoai.md) · [Quản lý tệp tin](../../05-quan-ly-tep-tin.md) · [Tự học](../../22-tu-hoc.md) |
-| **Đội ngũ** | Trợ lý, Nhóm, Chatbot, Kỹ năng, Trình duyệt | [Agents và Workflows](../../07-agents-va-workflows.md) · [Chatbot](../../25-chatbot.md) · [Hội thoại khách](../../28-hoi-thoai-khach.md) · [Skills](../../06-skills.md) · [Trình duyệt](../../38-trinh-duyet.md) |
+| **Đội ngũ** | Trợ lý, Nhóm, Chatbot, Kỹ năng, Trình duyệt, Terminal | [Agents và Workflows](../../07-agents-va-workflows.md) · [Chatbot](../../25-chatbot.md) · [Hội thoại khách](../../28-hoi-thoai-khach.md) · [Skills](../../06-skills.md) · [Trình duyệt](../../38-trinh-duyet.md) · [Terminal](../../27-tab-code-terminal.md) |
 | **Công việc** | Việc cần làm, Văn phòng | [Việc (Kanban)](../../21-viec-kanban.md) · [Việc định kỳ và nhắc hẹn](../../08-viec-dinh-ky.md) |
-| **Kết nối** | Kết nối dữ liệu, Chợ ứng dụng, Kênh của tôi | [Kết nối và số liệu](../../09-mcp-va-so-lieu.md) · [Telegram](../../11-telegram.md) · [Zalo](../../12-zalo.md) |
-| **Nâng cao** | Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ | [Terminal](../../27-tab-code-terminal.md) · [Plugins](../../20-plugins.md) · [Kho đăng nhập](../../33-kho-dang-nhap.md) |
+| **Kết nối** | Kết nối dữ liệu, Chợ ứng dụng, Kênh của tôi, Plugin, Tích hợp | [Kết nối và số liệu](../../09-mcp-va-so-lieu.md) · [Telegram](../../11-telegram.md) · [Zalo](../../12-zalo.md) · [Plugins](../../20-plugins.md) |
+| **Nâng cao** | Phiên đăng nhập, Link chia sẻ | [Kho đăng nhập](../../33-kho-dang-nhap.md) |
 | **Hệ thống** | Chọn Models, Cài đặt, Tài khoản của bạn | [Models và engine](../../10-models-va-engine.md) · [Bắt đầu và thiết lập](../../01-bat-dau-thiet-lap.md) · [Bảo mật và tài khoản](../../14-bao-mat-tai-khoan.md) · [Mức dùng](../../23-muc-dung-token.md) · [Naota CLI](../../24-cli-terminal.md) |
 
 Nên xem thêm: [Second Brain: bộ nhớ, Wiki và INGEST](../../13-second-brain-bo-nho-wiki.md) · [Sao lưu lên GitHub](../../18-sao-luu-github.md) · [Task và Dataview trong ghi chú](../../19-task-va-dataview.md) · [Thương hiệu và tên miền riêng](../../15-thuong-hieu-ten-mien.md) · [Khắc phục sự cố](../../17-khac-phuc-su-co.md)

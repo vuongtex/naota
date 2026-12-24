@@ -33,13 +33,7 @@ vm.runInContext(
 // no list carries it; the footer menu holds the advanced pages.
 assert.deepEqual(idsOf(railSandbox.groups.at(-1).items), ['models', 'settings', 'account']);
 assert.deepEqual(idsOf(railSandbox.menu.main), []);
-assert.deepEqual(idsOf(railSandbox.menu.adv), [
-  'terminal',
-  'plugins',
-  'webhooks',
-  'logins',
-  'share',
-]);
+assert.deepEqual(idsOf(railSandbox.menu.adv), ['logins', 'share']);
 
 const railIds = railSandbox.groups.flatMap((group) => group.items).map((item) => item.id);
 assert.ok(
@@ -47,9 +41,12 @@ assert.ok(
   'retired page ids must not come back through the fallback for ungrouped items',
 );
 assert.ok(
-  !railIds.some((id) => ['logs', 'terminal'].includes(id)),
+  !railIds.some((id) => ['logs', 'logins', 'share'].includes(id)),
   'pages in the footer menu must not also appear on the sidebar',
 );
+
+for (const id of ['terminal', 'plugins', 'webhooks'])
+  assert.ok(railIds.includes(id), id + ' sits on the sidebar itself');
 
 // Part 2: navigateTo with old ids and with Settings tabs.
 const navState = { active: 'home', settingsTab: 'general' };

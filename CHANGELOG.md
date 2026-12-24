@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.185.0] - 2026-12-25
+### Cải thiện
+- **Terminal, Plugin và Tích hợp nằm ngay trên menu bên trái**, không phải mở Nâng cao nữa. Terminal đứng cạnh Trình duyệt, Plugin và Tích hợp nằm trong nhóm Kết nối. Các mục khác giữ nguyên chỗ.
+
 ## [1.184.0] - 2026-12-24
 ### Cải thiện
 - **Tên nút và tên trang trở lại như trước ngày 22/12.** Nói chuyện về lại **Trò chuyện**, Lướt web về **Trình duyệt**, Tuỳ chỉnh về **Cài đặt**, Con số về **Thống kê**, Trễ hạn về **Quá hạn**, Có gì mới về **Cập nhật**. Các nút và câu ngắn khác cũng vậy.

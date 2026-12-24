@@ -361,7 +361,7 @@ Chỉ chủ (hoặc việc nền chủ đã lên lịch) mới giao được. Bo
 ## Đọc thêm
 
 - [Skills](06-skills.md): tạo, bật tắt và gán kỹ năng cho agent.
-- [Plugins](20-plugins.md): mục trong phần Nâng cao, dành cho tool chạy code thật.
+- [Plugins](20-plugins.md): mục trong nhóm Kết nối, dành cho tool chạy code thật.
 - [Models & engine](10-models-va-engine.md): chọn model chính, model phụ và nhà cung cấp.
 - [Việc / Kanban](21-viec-kanban.md): nơi workflow chạy nền tự động theo việc.
 - [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md): phân biệt bộ nhớ riêng của agent với bộ nhớ chung của Naota.

@@ -84,12 +84,12 @@ check('ui_targets.py PAGES equals RAIL_ITEMS', sameList(railPages, serverPages))
 // Nhóm trên thanh bên: mở một NHÓM là việc khác với mở một TRANG.
 check('open_group on a real group is allowed', judge('open_group', 'nang_luc').ok);
 check('open_group on an unknown group is blocked', !judge('open_group', 'admin').ok);
-// Nhóm Code đã rời thanh bên (Terminal chuyển sang Nâng cao), nên "code" cũ dẫn tới nang_cao.
+// Nhóm Code đã rời thanh bên (Terminal đứng cạnh Trình duyệt), nên "code" cũ dẫn tới nang_luc.
 const legacyCodeGroup = judge('open_group', 'code');
 check(
-  "open_group 'code' (a removed group) opens Advanced",
+  "open_group 'code' (a removed group) opens the group holding Terminal",
   legacyCodeGroup.ok &&
-    legacyCodeGroup.target === 'nang_cao' &&
+    legacyCodeGroup.target === 'nang_luc' &&
     UiActions.GROUPS.indexOf('code') < 0,
 );
 check(

@@ -114,7 +114,7 @@ Không tìm thấy bản cài thì nó nói thẳng: **`naota up` không có má
 
 ## Quản lý token
 
-Vào **Tích hợp > Token API để dùng CLI** trong dashboard (mục Nâng cao). Danh sách hiện tên, 12 ký tự đầu, phạm vi và **lần dùng cuối**. Thấy một token bạn không nhớ mà vẫn được dùng đều đặn thì đó là dấu hiệu nên thu hồi ngay.
+Vào **Tích hợp > Token API để dùng CLI** trong dashboard (nhóm Kết nối). Danh sách hiện tên, 12 ký tự đầu, phạm vi và **lần dùng cuối**. Thấy một token bạn không nhớ mà vẫn được dùng đều đặn thì đó là dấu hiệu nên thu hồi ngay.
 
 Bấm **Thu hồi** là token mất hiệu lực tức thì, máy nào đang dùng nó mất kết nối ngay, và không hoàn tác được.
 
