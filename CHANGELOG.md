@@ -7,10 +7,8 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.185.0] - 2026-12-25
-### Thêm mới
-- **Tự sắp xếp menu bên trái.** Bấm **Sắp xếp menu** ở cuối thanh bên: kéo để đổi chỗ, bấm hình con mắt để ẩn mục ít dùng vào Nâng cao hoặc hiện lại. Máy tính và điện thoại dùng chung một kiểu xếp. Muốn như ban đầu thì bấm **Về mặc định**.
 ### Cải thiện
-- **Menu xếp lại theo mức hay dùng.** Chatbot lên trên cùng, cạnh Trò chuyện và Việc cần làm. Plugin và Tích hợp nằm trong nhóm Kết nối. Terminal và Trình duyệt vào nhóm mới **Công cụ**. Không mục nào bị bỏ.
+- **Terminal, Plugin và Tích hợp nằm ngay trên menu bên trái**, không phải mở Nâng cao nữa. Terminal đứng cạnh Trình duyệt, Plugin và Tích hợp nằm trong nhóm Kết nối. Các mục khác giữ nguyên chỗ.
 
 ## [1.184.0] - 2026-12-24
 ### Cải thiện

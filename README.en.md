@@ -270,17 +270,16 @@ The first time you open NAOTA, a short setup guide walks you through four steps,
 
 ## Finding your way around
 
-The pages you open most sit at the top of the left side, and **6 groups** follow below. The less common ones (Saved logins, Shared links) wait under **Advanced** at the end. To set it up your way, press **Arrange menu** at the bottom: drag to move a page, press the eye to hide or show it. Each page has a guide in [docs/en/](docs/en/README.md).
+The pages fall into **6 groups** on the left side of the screen. The less common ones (Saved logins, Shared links) wait under **Advanced** in the account menu at the bottom. Each page has a guide in [docs/en/](docs/en/README.md).
 
 | Group | Pages in it | Read more |
 |---|---|---|
-| Daily (at the top) | Brain map, Chat, Chatbots, Tasks | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
-| **Your team** | Assistants, Team chats, Know-how, Office | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Skills](docs/en/06-skills.md) |
-| **Knowledge** | Documents, Memory | [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
-| **Connections** | Connections, My channels, Naota Store, Plugins, Integrations | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) · [Plugins](docs/en/20-plugins.md) |
-| **Tools** | Web browser, Command line | [Browser](docs/en/38-browser.md) · [Terminal](docs/en/27-code-terminal.md) |
-| **Setup** | Models, Preferences, My account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [NAOTA CLI](docs/en/24-cli.md) |
+| **Your brain** | Brain map, Chat, Documents, Memory | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
+| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser, Command line | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) · [Terminal](docs/en/27-code-terminal.md) |
+| **Jobs** | Tasks, Office | [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
+| **Connections** | Connections, Naota Store, My channels, Plugins, Integrations | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) · [Plugins](docs/en/20-plugins.md) |
 | **Advanced** | Saved logins, Shared links | [Login vault](docs/en/33-login-vault.md) |
+| **Setup** | Models, Preferences, My account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [NAOTA CLI](docs/en/24-cli.md) |
 
 Also worth a look: [Second Brain: memory, Wiki and INGEST](docs/en/13-second-brain.md) · [GitHub backup](docs/en/18-github-backup.md) · [Tasks and Dataview in notes](docs/en/19-tasks-and-dataview.md) · [Branding and your own domain](docs/en/15-branding-and-domains.md) · [Troubleshooting](docs/en/17-troubleshooting.md)
 

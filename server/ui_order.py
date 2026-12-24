@@ -1,6 +1,5 @@
 """Owner-chosen order for lists that have no table of their own: the tags on the Partners page and
-on the Teams page, and the left menu ("rail": page ids, with "@section" opening each section; its
-meaning lives in railPlan, dashboard/console.js).
+on the Teams page.
 
 Projects and pinned chats store their order in the session store (sort_order, pin_order). Tags,
 though, live inside each agent file and each team row, so their order is kept as a list of tag KEYS
@@ -9,7 +8,7 @@ device opening this Naota sees one order. Tags missing from the list follow the 
 name."""
 
 SETTINGS_KEY: str = 'ui_order'
-SCOPES: tuple[str, ...] = ('tags_agents', 'tags_teams', 'rail')
+SCOPES: tuple[str, ...] = ('tags_agents', 'tags_teams')
 MAX_ITEMS: int = 500
 MAX_KEY: int = 120
 

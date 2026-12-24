@@ -5,10 +5,8 @@
 NAOTA release history. Newest first.
 
 ## [1.185.0] - 2026-12-25
-### Added
-- **Arrange the left menu your way.** Press **Arrange menu** at the bottom of the sidebar: drag to move a page, press the eye to tuck a page you rarely use into Advanced or bring it back. Your computer and phone share one layout. **Back to default** restores the original.
 ### Improved
-- **The menu now follows how often pages are used.** Chatbots moved to the top, next to Chat and Tasks. Plugins and Integrations sit under Connections. The command line and web browser are in a new **Tools** group. No page was removed.
+- **The command line, Plugins and Integrations are right on the left menu**, no longer inside Advanced. The command line sits next to the web browser; Plugins and Integrations are under Connections. Everything else stays where it was.
 
 ## [1.184.0] - 2026-12-24
 ### Improved

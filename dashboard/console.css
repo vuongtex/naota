@@ -724,9 +724,6 @@ button.xep-mi:hover, button.xep-mi:focus-visible { background: var(--bg3); }
 .rail-adv-items { display: flex; flex-direction: column; gap: 1px; padding-left: 12px; }
 .rail.collapsed .rail-adv-chev { display: none; }
 .rail.collapsed .rail-adv-items { padding-left: 0; }
-/* Arrange menu: pinned at the foot, left of the collapse button, so it never scrolls out of sight. */
-.cot-chan .rail-xep { flex: 1 1 0; width: auto; min-width: 0; padding: 5px 10px; color: var(--text2); }
-.rail.collapsed .cot-chan .rail-xep { flex: 0 0 auto; width: 100%; }
 .cot-chan {
   /* Collapse button, then Give a star (star-nudge.js). */
   font-family: var(--font);
@@ -6432,13 +6429,6 @@ button.tm-quote-src:hover, button.tm-quote-src:focus-visible {
 .xepl-hinh { display: inline-flex; flex: none; color: var(--text2); }
 .xepl-hinh svg { width: 16px; height: 16px; }
 .xepl-loi { padding: 6px 16px 0; font-size: 16px; color: var(--red, var(--c-red-mid)); }
-/* The left menu in the same box: section names, hidden rows, the eye and the default button. */
-.xepl-hop .chonnao-hang.xepl-nhom {
-  min-height: 0; padding: 12px 8px 4px; font-size: 16px; font-weight: 600; color: var(--text2);
-  background: none; cursor: default; }
-.xepl-an :is(.xepl-hinh, .chonnao-nhan2) { opacity: 0.55; }
-.xepl-goc { margin-right: auto; }
-.xepl-chan { flex-wrap: wrap; }
 .xepl-chan { display: flex; gap: var(--gap-md); justify-content: flex-end; padding: 12px 16px 16px; }
 .benphien-nhom { display: flex; align-items: center; }
 .benphien-reorder {

@@ -107,7 +107,7 @@
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
   <link rel="stylesheet" href="/static/style.css?v=217">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
-  <link rel="stylesheet" href="/static/console.css?v=201">
+  <link rel="stylesheet" href="/static/console.css?v=200">
 
   <!-- Đặt tông sáng/tối đã lưu TRƯỚC khi vẽ, để trang không loé tối rồi mới sáng. Chưa chọn gì là sáng.
        "dim" là tông cũ đã bỏ, tính như tối (theme.js ghi lại sau). "auto" (chỉ khi người dùng tự chọn)
@@ -760,11 +760,6 @@
     </div>
     <!-- Chân thanh: nút thu/mở (star-nudge.js gắn nút Tặng sao vào đây). -->
     <div class="cot-chan">
-      <!-- "Sắp xếp menu": ẩn, hiện, đổi chỗ từng mục (railArrange trong console.js, hộp reorder-dialog.js). -->
-      <button class="cot-muc rail-xep" @click="$store.nav.arrange()" :title="($store.nav.i18nTick, t('rail.arrange'))">
-        <span class="cot-hinh"><i data-ic="arrow-up-down"></i></span>
-        <span class="cot-nhan2" data-i18n="rail.arrange">Sắp xếp menu</span>
-      </button>
       <button class="cot-thu-nut" @click="$store.nav.toggleCollapsed()" :title="($store.nav.i18nTick, $store.nav.collapsed ? t('rail.expand') : t('rail.collapse'))" x-html="$store.nav.collapseIcon"></button>
     </div>
   </nav>
@@ -1188,7 +1183,7 @@
   <script src="/static/brain-picker.js?v=8"></script>
   <!-- Hộp Sắp xếp (kéo hoặc mũi tên) và hộp sửa chữ ngắn: trước sessions-ui.js và teams.js, hai file mở chúng
        thay cho prompt(). -->
-  <script src="/static/reorder-dialog.js?v=4"></script>
+  <script src="/static/reorder-dialog.js?v=3"></script>
   <script src="/static/text-edit-dialog.js?v=2"></script>
   <script src="/static/sessions-ui.js?v=46"></script>
   <script src="/static/agent-picker.js?v=1"></script>
