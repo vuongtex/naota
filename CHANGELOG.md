@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.182.0] - 2026-12-24
+### Sửa lỗi
+- **Bot đang tắt mà khách vẫn nhắn thì chuông báo ngay.** Trước đây lỡ tắt bot Messenger hay Instagram thì tin khách trôi qua mà không ai biết. Giờ Naota reo chuông ở tin đầu tiên, và nhắc lại sau mỗi 12 giờ nếu bot vẫn tắt. Bot tắt thì vẫn không trả lời khách.
+
 ## [1.181.0] - 2026-12-24
 ### Thêm mới
 - **Bot không nói "còn hàng" khi POS vừa báo hết.** Trang Chatbot có ô mới **Kiểm tồn kho trước khi gửi** trên từng bot. Bật lên thì khi bot tra POS thấy món còn 0 mà câu trả lời vẫn nói "còn hàng", "có sẵn" hay "còn size M", câu đó không tới khách: nó nằm thành bản nháp trong Hộp thư, chuông báo tên món.
