@@ -76,6 +76,19 @@ text, rang = ask(bot, f'{ANSWER} [BAO_CHU] HỎI TÈO: có chương trình Noel 
 check('answer, then marker and note: only the answer goes out', text == ANSWER, text)
 check('the note reaches the owner', rang == 1 and 'Noel' in bell[-1], bell[-1:])
 
+ORDER = 'Dạ em ghi lại mẫu 5576 màu đỏ cho chị rồi ạ\nChị xem thêm mẫu 1038 giúp em nha'
+text, rang = ask(bot, f'[BAO_CHU] {ORDER}', 'b2')
+check('marker first, then words to the customer: they go out whole', text == ORDER, text)
+check('...and the owner is told', rang == 1 and '5576' in bell[-1], bell[-1:])
+MENU = 'Dạ bên mình có 2 cơ sở ạ.\n![Menu](attachments/menu.png)'
+check('pictures after the marker go out too', always.for_customer(f'[BAO_CHU]\n{MENU}') == MENU)
+check(
+    'a note after those words stays with the owner',
+    always.for_customer(f'[BAO_CHU] {ANSWER}\nĐẶT BÀN: 5 người, SĐT 09') == ANSWER,
+)
+check('a labelled note is never sent', always.for_customer('[BAO_CHU] KHIẾU NẠI: cơ sở 1, món nguội') == '')
+check('free words after the marker are a note', always.for_customer('[BAO_CHU] cần chủ quyết giá') == '')
+
 text, rang = ask(bot, '[BAO_CHU] HỎI TÈO: có nhận đặt bánh trước không?', 'c')
 check('note only: the customer gets the holding line', text == always.default_text(), text)
 check('...and the owner is told what is missing', rang == 1 and 'đặt bánh' in bell[-1], bell[-1:])
@@ -95,13 +108,15 @@ chatbot_store.update_bot(bot, {'holding_text': '  Chị đợi em\n xíu nha  '}
 text, _ = ask(bot, '[BAO_CHU] giá sỉ', 'g')
 check('the owner may reword the line', text == 'Chị đợi em xíu nha', text)
 chatbot_store.update_bot(bot, {'escalate_private': '1'})
-text, rang = ask(bot, f'{ANSWER} [BAO_CHU] hỏi chủ', 'h')
-check('ticked "keep quiet": nothing goes out, the owner is told', (text, rang) == ('', 1), text)
+text, rang = ask(bot, '[BAO_CHU] hỏi chủ giá sỉ', 'h')
+check('ticked "keep quiet", note only: nothing goes out, the owner is told', (text, rang) == ('', 1), text)
+text, rang = ask(bot, f'{ANSWER} [BAO_CHU] hỏi chủ', 'h2')
+check('ticked, with an answer written: the answer still goes out', (text, rang) == (ANSWER, 1), text)
 chatbot_store.update_bot(bot, {'escalate_private': '0'})
 
 text, rang = ask(bot, '[BAO_CHU] chuyện gia đình', 'i', channel='zalo_personal')
 check('personal Zalo never gets the holding line', (text, rang) == ('', 1), text)
-check('groups keep their own rules', not always.applies({}, {'chat_type': 'group'}))
+check('groups keep their own rules', not always.is_private({'chat_type': 'group'}))
 
 # A server folder in an answer costs that line, not the whole answer.
 secret = f'Ảnh ở {BRAIN}{os.sep}menu.png'

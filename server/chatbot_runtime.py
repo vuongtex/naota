@@ -3799,16 +3799,17 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             keep_turn_sends(cfg, meta, turn_sends)
             return result
 
-        # Silence is the owner's choice (`escalate_private`). Without it the customer gets what the Agent wrote,
-        # or a short "we are checking", and the owner still gets the note (bot_always_answers.py).
+        # The customer gets whatever the Agent wrote for them, and the owner the note. With only a note, the
+        # customer gets a short "we are checking" unless the owner chose silence (bot_always_answers.py).
         handed_over = None if failure else escalation_note(reply)
         if (
             not failure
             and (handed_over is not None or need_human is not None)
-            and bot_always_answers.applies(cfg, meta)
+            and bot_always_answers.is_private(meta)
         ):
             said = bot_always_answers.for_customer(reply)
-            if not said and not files_now() and not private_text:
+            may_hold = bot_always_answers.may_hold(cfg)
+            if not said and not files_now() and not private_text and may_hold:
                 said = bot_always_answers.holding_line(cfg, channel, chat_id)
             if said or files_now():
                 if need_human is None and bot_rules.is_on(cfg, 'call_owner'):
@@ -5044,12 +5045,12 @@ async def try_message(
         need_human = carried_need_human(answered)
     silent = not reply or IM_LANG.lower() in reply.lower()
     note = escalation_note(reply)
-    if (note is not None or (need_human is not None and silent)) and bot_always_answers.applies(
-        cfg, meta
+    if (note is not None or (need_human is not None and silent)) and bot_always_answers.is_private(
+        meta
     ):
-        said = bot_always_answers.for_customer(reply) or bot_always_answers.holding_line(
-            cfg, channel, meta.get('chat_id'), note=False
-        )
+        said = bot_always_answers.for_customer(reply)
+        if not said and bot_always_answers.may_hold(cfg):
+            said = bot_always_answers.holding_line(cfg, channel, meta.get('chat_id'), note=False)
         if said:
             out.update(
                 stage='answered',
