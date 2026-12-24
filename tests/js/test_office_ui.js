@@ -255,8 +255,8 @@ check(
   !missing.length,
 );
 check(
-  'Office sits on the rail after Tasks',
-  /ids: \[['"]home['"], ['"]chat['"], ['"]tasks['"], ['"]office['"]\]/.test(
+  'Office sits on the rail with the team',
+  /ids: \[['"]workspace['"], ['"]teams['"], ['"]skills['"], ['"]office['"]\]/.test(
     fs.readFileSync(path.join(__dirname, '../../dashboard/console.js'), 'utf8'),
   ),
 );

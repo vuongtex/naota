@@ -134,7 +134,7 @@
 				return t('nav.group.nang_luc');
 			},
 			icon: GICON.nang_luc,
-			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser'],
+			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser', 'terminal'],
 		},
 		{
 			id: 'viec',
@@ -150,7 +150,7 @@
 				return t('nav.group.ket_noi');
 			},
 			icon: GICON.ket_noi,
-			ids: ['mcp', 'packs', 'channels'],
+			ids: ['mcp', 'packs', 'channels', 'plugins', 'webhooks'],
 		},
 		// The pages a beginner rarely opens: they sit in the account menu (RAIL_MENU_ADV below).
 		{
@@ -159,7 +159,7 @@
 				return t('nav.group.nang_cao');
 			},
 			icon: GICON.nang_cao,
-			ids: ['terminal', 'plugins', 'webhooks', 'logins', 'share'],
+			ids: ['logins', 'share'],
 		},
 		{
 			id: 'he_thong',
@@ -195,19 +195,28 @@
 	// (open_group). Pages in RAIL_MENU sit in the account menu at the foot of the rail instead, the
 	// advanced ones under their own small label there.
 	// The brain map leads the column (owner 03/11/2026: the brain is what matters, top left).
+	// Order by how often a shop owner needs a page (owner 24/12/2026): the daily pages first, then
+	// the team, knowledge, connections and tools. `key` is what a saved layout calls the section.
 	const RAIL_SECTIONS = [
-		{ ids: ['home', 'chat', 'tasks', 'office'] },
+		{ key: 'top', ids: ['home', 'chat', 'conversations', 'tasks'] },
 		{
+			key: 'nang_luc',
 			lbl: 'nav.group.nang_luc',
-			ids: ['workspace', 'teams', 'conversations', 'skills', 'browser'],
+			ids: ['workspace', 'teams', 'skills', 'office'],
 		},
-		{ lbl: 'nav.sec.kien_thuc', ids: ['learn', 'files'] },
-		{ lbl: 'nav.group.ket_noi', ids: ['mcp', 'channels', 'packs'] },
+		{ key: 'kien_thuc', lbl: 'nav.sec.kien_thuc', ids: ['files', 'learn'] },
+		{
+			key: 'ket_noi',
+			lbl: 'nav.group.ket_noi',
+			ids: ['mcp', 'channels', 'packs', 'plugins', 'webhooks'],
+		},
+		{ key: 'cong_cu', lbl: 'nav.sec.cong_cu', ids: ['browser', 'terminal'] },
 		// Account sits under Settings again, as in 1.2.1; the foot box is only "Advanced" now.
-		{ lbl: 'nav.group.he_thong', ids: ['models', 'settings', 'account'] },
+		{ key: 'he_thong', lbl: 'nav.group.he_thong', ids: ['models', 'settings', 'account'] },
 	];
 	const RAIL_MENU = [];
-	const RAIL_MENU_ADV = ['terminal', 'plugins', 'webhooks', 'logins', 'share'];
+	const RAIL_MENU_ADV = ['logins', 'share'];
+	const RAIL_ADV_KEY = 'nang_cao';
 	// Reached from the Update button by the version at the foot, so it sits in no list (owner 03/11/2026:
 	// one place per item).
 	const RAIL_FOOT = ['logs'];
@@ -218,21 +227,84 @@
 				return RAIL_AN.has(key) ? null : RAIL_BY_ID[key];
 			})
 			.filter(Boolean);
+	// The owner's own layout ("Arrange menu", saved as ui_order scope "rail"): one flat list where
+	// '@key' opens a section and the page ids after it belong there. A page the owner hides is a page
+	// under '@nang_cao'. Empty = the layout above.
+	let _railSaved = [];
+	// {key: [page ids]} for every section plus Advanced. Unknown names are skipped, and a page the
+	// saved list has never heard of (added by a later version) shows up in its default section.
+	function railPlan(saved = _railSaved) {
+		const defaults = [...RAIL_SECTIONS, { key: RAIL_ADV_KEY, ids: RAIL_MENU_ADV }];
+		const plan = new Map(defaults.map((section) => [section.key, []]));
+		const movable = new Set(defaults.flatMap((section) => section.ids));
+		let current = 'top';
+		for (const token of saved || []) {
+			if (token[0] === '@') {
+				if (plan.has(token.slice(1))) current = token.slice(1);
+			} else if (movable.delete(token)) plan.get(current).push(token);
+		}
+		for (const section of defaults)
+			plan.get(section.key).push(...section.ids.filter((id) => movable.has(id)));
+		return plan;
+	}
+	const railAdvIds = () => railPlan().get(RAIL_ADV_KEY);
+	// The same plan as the flat list that is saved and that the Arrange box shows.
+	const railTokens = (saved) =>
+		[...railPlan(saved)].flatMap(([key, ids]) => (key === 'top' ? ids : [`@${key}`, ...ids]));
 	// Trả về [{label, items:[...]}], bỏ id không tồn tại. Mục nào chưa xếp chỗ → dồn vào khúc cuối.
 	function railGroups() {
-		const visited = new Set([...RAIL_MENU, ...RAIL_MENU_ADV, ...RAIL_FOOT]);
+		const plan = railPlan();
+		const visited = new Set([...RAIL_MENU, ...plan.get(RAIL_ADV_KEY), ...RAIL_FOOT]);
 		const clusters = RAIL_SECTIONS.map((section) => ({
 			get label() {
 				return section.lbl ? t(section.lbl) : '';
 			},
-			items: _railPick(section.ids, visited),
+			items: _railPick(plan.get(section.key), visited),
 		})).filter((section) => section.items.length);
 		const remaining = RAIL_ITEMS.filter((item) => !visited.has(item.id) && !RAIL_AN.has(item.id));
 		if (remaining.length) clusters[clusters.length - 1].items.push(...remaining);
 		return clusters;
 	}
 	function railMenu() {
-		return { main: _railPick(RAIL_MENU), adv: _railPick(RAIL_MENU_ADV) };
+		return { main: _railPick(RAIL_MENU), adv: _railPick(railAdvIds()) };
+	}
+	// The "Arrange menu" box. Section names are fixed rows: moving a page past one changes its
+	// section; the eye drops a page into Advanced or brings it back to its usual section.
+	function railArrange() {
+		const reorder = window.NaotaReorder;
+		if (!reorder) return;
+		const label = (key) =>
+			t(key === RAIL_ADV_KEY ? 'nav.group.nang_cao' : RAIL_SECTIONS.find((s) => s.key === key).lbl);
+		const toItems = (tokens) =>
+			tokens.map((token) =>
+				token[0] === '@'
+					? { id: token, label: label(token.slice(1)), fixed: true }
+					: { id: token, label: RAIL_BY_ID[token].railLabel, html: RAIL_BY_ID[token].icon },
+			);
+		const advAt = (items) => items.findIndex((item) => item.id === `@${RAIL_ADV_KEY}`);
+		reorder.open({
+			title: t('rail.arrange'),
+			hint: t('rail.arrange_hint'),
+			items: toItems(railTokens(_railSaved)),
+			toggle: {
+				isOff: (items, i) => i > advAt(items),
+				onLabel: t('rail.arrange_show'),
+				offLabel: t('rail.arrange_hide'),
+				apply(items, i) {
+					const item = items[i];
+					const rest = items.filter((_, at) => at !== i);
+					if (i < advAt(items)) return [...rest, item];
+					// Back to the end of its usual section; a page that starts out in Advanced goes on top.
+					const home = RAIL_SECTIONS.find((section) => section.ids.includes(item.id));
+					const from = home && home.key !== 'top' ? rest.findIndex((r) => r.id === `@${home.key}`) : -1;
+					const next = rest.findIndex((r, at) => at > from && r.fixed);
+					return [...rest.slice(0, next), item, ...rest.slice(next)];
+				},
+			},
+			reset: { label: t('rail.arrange_reset'), items: () => toItems(railTokens([])) },
+			// The untouched default is stored as "nothing", so later versions can still improve it.
+			save: (ids) => reorder.saveTags('rail', reorder.sameOrder(ids, railTokens([])) ? [] : ids),
+		});
 	}
 
 	const VIEW_META = Object.fromEntries(
@@ -14870,15 +14942,15 @@ ${sectionIcons}
 		else slot.parent.appendChild(slot.node);
 		_vaultSlot = null;
 	}
+	function _navStore() {
+		try {
+			return window.Alpine && window.Alpine.store('nav');
+		} catch {
+			return null;
+		}
+	}
 	if (typeof window !== 'undefined') {
 		window.NaotaVaultPanel = { borrow: takeVaultPanel, giveBack: _returnVaultPanel };
-		function _navStore() {
-			try {
-				return window.Alpine && window.Alpine.store('nav');
-			} catch {
-				return null;
-			}
-		}
 		window.NaotaNav = {
 			// For the mascot menu (pet-menu.js): the rail icon of a page, and whether this Naota has that page at all.
 			iconName(key) {
@@ -14900,7 +14972,7 @@ ${sectionIcons}
 				const navStore = _navStore();
 				if (!group || !navStore) return false;
 				if (navStore.collapsed) navStore.toggleCollapsed(); // đang thu gọn thì bung ra, không thì mục vẫn vô hình
-				const inMenu = [...RAIL_MENU, ...RAIL_MENU_ADV];
+				const inMenu = [...RAIL_MENU, ...railAdvIds()];
 				if ((group.ids || []).some((key) => inMenu.includes(key))) navStore.advOpen = true;
 				return true;
 			},
@@ -15050,8 +15122,30 @@ ${sectionIcons}
 		_pageLeave = _returnChatNodes; // rời tab → trả node về HUD trước khi khungtrangThan bị ghi đè
 	}
 
+	// The saved menu layout: this device's copy first so the rail does not jump, then the server's.
+	const RAIL_LAYOUT_KEY = 'naota_rail_layout';
+	function applyRailLayout(tokens) {
+		if (!Array.isArray(tokens)) return;
+		_railSaved = tokens.filter((token) => typeof token === 'string' && token);
+		try {
+			localStorage.setItem(RAIL_LAYOUT_KEY, JSON.stringify(_railSaved));
+		} catch {}
+		const navStore = _navStore();
+		if (navStore) navStore.i18nTick++;
+	}
+	try {
+		applyRailLayout(JSON.parse(localStorage.getItem(RAIL_LAYOUT_KEY) || '[]'));
+	} catch {}
+	window.addEventListener('naota:order-changed', (ev) => {
+		const orders = ev.detail && ev.detail.orders;
+		if (orders) applyRailLayout(orders.rail);
+	});
+	// The server may have answered before this file ran.
+	if (window.NaotaReorder) applyRailLayout(window.NaotaReorder.saved('rail'));
+
 	document.addEventListener('alpine:init', () => {
 		Alpine.store('nav', {
+			arrange: railArrange,
 			active: 'home',
 			items: RAIL_ITEMS,
 			updAvail: false, // máy chủ báo có bản mới (/version), vẽ chấm trên mục Cập nhật
@@ -15083,7 +15177,8 @@ ${sectionIcons}
 			},
 			// Trang đang mở là một trang Nâng cao: khi danh sách gập, dòng Nâng cao sáng lên thay cho nó.
 			get menuActive() {
-				return RAIL_MENU.includes(this.active) || RAIL_MENU_ADV.includes(this.active);
+				void this.i18nTick;
+				return RAIL_MENU.includes(this.active) || railAdvIds().includes(this.active);
 			},
 			// Xổ/gập Nâng cao. Xổ ra thì cuộn cột tới dòng cuối (Cộng đồng NAOTA), kẻo nó nằm khuất dưới hàng phiên bản.
 			toggleAdv(button) {
@@ -15105,7 +15200,7 @@ ${sectionIcons}
 			},
 			go(key) {
 				const item = RAIL_ITEMS.find((railItem) => railItem.id === key);
-				if (RAIL_MENU_ADV.includes(key)) this.advOpen = true; // mở trang Nâng cao từ chỗ khác: cho thấy nó nằm đâu
+				if (railAdvIds().includes(key)) this.advOpen = true; // mở trang Nâng cao từ chỗ khác: cho thấy nó nằm đâu
 				if (item && item.launch) {
 					item.launch();
 					recomputeGraph();

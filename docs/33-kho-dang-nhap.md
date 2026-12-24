@@ -8,7 +8,7 @@ Cách làm rất đơn giản. Bạn đăng nhập một lần. Naota cất lạ
 
 Trang này không bắt buộc. Không cất phiên nào thì Naota vẫn chạy bình thường.
 
-Trang nằm trong nhóm **Nâng cao**, ở menu tài khoản dưới chân thanh bên. Giao diện tiếng Anh gọi trang này là **Saved logins**.
+Trang nằm trong mục **Nâng cao**, cuối thanh bên trái. Giao diện tiếng Anh gọi trang này là **Saved logins**.
 
 ## Cất một phiên đăng nhập
 

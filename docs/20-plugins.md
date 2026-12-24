@@ -47,7 +47,7 @@ sẵn**. Việc bạn cần đã có MCP lo rồi thì đừng viết plugin.
 
 ## Tìm trang Plugins ở đâu
 
-Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở menu tài khoản ở chân thanh bên, phần **Nâng cao**, rồi bấm
+Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, tìm nhóm **Kết nối**, rồi bấm
 **Plugin**. Đầu trang có tiêu đề **Plugin** và dòng phụ "Công cụ và hook chạy ngay trong Naota, model AI nào cũng gọi được".
 
 Dưới tiêu đề có ba khối giới thiệu:
@@ -98,7 +98,7 @@ Plugin không chạy thì thẻ hiện mờ. Plugin bị lỗi thì lý do lỗi
 
 ### Bước 1: Xem plugin nào đang chạy
 
-Vào **Nâng cao > Plugin** và nhìn trạng thái ở bên phải mỗi thẻ. Chỉ thẻ ghi **● đang chạy** mới thật
+Vào **Kết nối > Plugin** và nhìn trạng thái ở bên phải mỗi thẻ. Chỉ thẻ ghi **● đang chạy** mới thật
 sự đưa tool tới engine. Thẻ mờ là lúc này không dùng được.
 
 ### Bước 2: Bật hay tắt một plugin

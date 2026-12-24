@@ -271,16 +271,17 @@ Na primeira vez que você abre o NAOTA, um guia curto leva você por quatro pass
 
 ## Como se localizar
 
-As páginas se dividem em **6 grupos** no lado esquerdo da tela. As menos usadas (Command line, Plugins, Integrations, Saved logins, Shared links) ficam em **Advanced**, no menu da conta, lá embaixo. Cada página tem um guia em [docs/en/](../../en/README.md).
+As páginas mais usadas ficam no topo, no lado esquerdo da tela; abaixo vêm **6 grupos**. As menos usadas (Saved logins, Shared links) ficam em **Advanced**, no fim. Para organizar do seu jeito, clique em **Arrange menu** lá embaixo: arraste para mudar a ordem e use o ícone de olho para esconder ou mostrar.
 
 | Grupo | Páginas | Para ler mais |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Chat e voz](../../en/02-chat-and-voice.md) · [Grafo de conhecimento](../../en/03-knowledge-graph.md) · [Sessões](../../en/04-sessions.md) · [Arquivos](../../en/05-file-manager.md) · [Autoaprendizado](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agentes e fluxos](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Conversas com clientes](../../en/28-customer-conversations.md) · [Habilidades](../../en/06-skills.md) · [Navegador](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tarefas](../../en/21-kanban-work.md) · [Tarefas recorrentes e lembretes](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Conexões e dados do negócio](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Cofre de logins](../../en/33-login-vault.md) |
+| Do dia a dia (no topo) | Brain map, Chat, Chatbots, Tasks | [Chat e voz](../../en/02-chat-and-voice.md) · [Grafo de conhecimento](../../en/03-knowledge-graph.md) · [Sessões](../../en/04-sessions.md) · [Chatbots](../../en/25-chatbots.md) · [Conversas com clientes](../../en/28-customer-conversations.md) · [Tarefas](../../en/21-kanban-work.md) · [Tarefas recorrentes e lembretes](../../en/08-recurring-jobs.md) |
+| **Your team** | Assistants, Team chats, Know-how, Office | [Agentes e fluxos](../../en/07-agents-and-workflows.md) · [Habilidades](../../en/06-skills.md) |
+| **Knowledge** | Documents, Memory | [Arquivos](../../en/05-file-manager.md) · [Autoaprendizado](../../en/22-self-learning.md) |
+| **Connections** | Connections, My channels, Naota Store, Plugins, Integrations | [Conexões e dados do negócio](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) · [Plugins](../../en/20-plugins.md) |
+| **Tools** | Web browser, Command line | [Navegador](../../en/38-browser.md) · [Terminal](../../en/27-code-terminal.md) |
 | **Setup** | Models, Preferences, My account | [Modelos e motores](../../en/10-models-and-engines.md) · [Primeiros passos](../../en/01-getting-started.md) · [Segurança e contas](../../en/14-security-and-accounts.md) · [Uso e custo](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Saved logins, Shared links | [Cofre de logins](../../en/33-login-vault.md) |
 
 Também vale ver: [Second Brain: memória, Wiki e INGEST](../../en/13-second-brain.md) · [Backup no GitHub](../../en/18-github-backup.md) · [Tarefas e Dataview nas notas](../../en/19-tasks-and-dataview.md) · [Marca e domínio próprio](../../en/15-branding-and-domains.md) · [Solução de problemas](../../en/17-troubleshooting.md)
 

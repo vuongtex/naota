@@ -4,8 +4,12 @@
    the up and down arrows, then Done), so all of these lists act the same:
      - chat panel projects (sessions-ui.js, POST /projects/order),
      - pinned chats (sessions-ui.js, POST /sessions/pin-order),
-     - Partners and Teams tags (workspace.js, teams.js, POST /ui/order).
+     - Partners and Teams tags (workspace.js, teams.js, POST /ui/order),
+     - the left menu (console.js, POST /ui/order scope "rail"), which also uses the optional parts below.
    NaotaReorder.open({title, hint, items: [{id, label, icon}], save(ids) -> Promise<"" | error text>}).
+   Optional: an item with `fixed` is a section name (no handle, arrows or eye; other rows pass over it),
+   `html` is a ready-made icon; toggle {isOff(items, i), apply(items, i) -> items, onLabel, offLabel}
+   adds an eye to each row; reset {label, items()} adds a button that fills in the default list.
    NaotaReorder.rank(scope, key) and sortTags(list, scope, keyOf, nameOf) look up the stored tag
    orders (GET /ui/order, read once and again after every save). Pure helpers are exported for node. */
 ((root) => {
@@ -57,6 +61,9 @@
 		return at < 0 ? null : at;
 	};
 
+	// The stored order of one scope, or undefined while the server has not answered yet.
+	const saved = (scope) => savedOrders[scope];
+
 	const sortTags = (list, scope, keyOf, nameOf) =>
 		sortBy(list, savedOrders[scope] || [], keyOf, nameOf);
 
@@ -64,6 +71,7 @@
 		moveItem,
 		sortBy,
 		sameOrder,
+		saved,
 		rank,
 		sortTags,
 		_setOrders: (value) => {
@@ -206,7 +214,11 @@
 			`<div class="mdon-dau"><div class="mdon-tde">${title}</div>` +
 			`<button class="mdon-x" type="button" data-ro-x="1" aria-label="${cancel}">×</button></div>`;
 		const foot =
-			`<div class="xepl-chan"><button type="button" class="kgian-nut" data-ro-x="1">${cancel}</button>` +
+			'<div class="xepl-chan">' +
+			(opts.reset
+				? `<button type="button" class="kgian-nut xepl-goc" data-ro-reset="1">${esc(opts.reset.label)}</button>`
+				: '') +
+			`<button type="button" class="kgian-nut" data-ro-x="1">${cancel}</button>` +
 			`<button type="button" class="kgian-nut primary" data-ro-done="1">${esc(t('reorder.done'))}</button></div>`;
 		return (
 			`<div class="mdon-hop xepl-hop" role="dialog" aria-modal="true" aria-label="${title}">` +
@@ -222,13 +234,25 @@
 		`<button type="button" class="chonnao-muiten" data-move="${step}" aria-label="${esc(t(labelKey))}"` +
 		`${disabled ? ' disabled' : ''}>${icon(iconName)}</button>`;
 
-	const rowHtml = (item, index, count) => {
-		const lead = item.icon ? `<span class="xepl-hinh">${icon(item.icon)}</span>` : '';
+	const eyeHtml = (toggle, off) => {
+		const text = esc(off ? toggle.onLabel : toggle.offLabel);
 		return (
-			`<div class="chonnao-hang chonnao-move" data-i="${index}">` +
+			`<button type="button" class="chonnao-muiten xepl-mat" data-toggle="1" title="${text}"` +
+			` aria-label="${text}">${icon(off ? 'eye-off' : 'eye')}</button>`
+		);
+	};
+
+	const rowHtml = (item, index, count, toggle, off) => {
+		if (item.fixed)
+			return `<div class="chonnao-hang xepl-nhom" data-i="${index}">${esc(item.label)}</div>`;
+		const mark = item.html || (item.icon ? icon(item.icon) : '');
+		const lead = mark ? `<span class="xepl-hinh">${mark}</span>` : '';
+		return (
+			`<div class="chonnao-hang chonnao-move${off ? ' xepl-an' : ''}" data-i="${index}">` +
 			`<span class="chonnao-cam" title="${esc(t('reorder.drag'))}">${icon('arrow-up-down')}</span>` +
 			lead +
 			`<span class="chonnao-ten"><span class="chonnao-nhan2">${esc(item.label)}</span></span>` +
+			(toggle ? eyeHtml(toggle, off) : '') +
 			arrowHtml(-1, 'reorder.up', 'arrow-up', index === 0) +
 			arrowHtml(1, 'reorder.down', 'arrow-down', index === count - 1) +
 			'</div>'
@@ -253,7 +277,12 @@
 		const doneBtn = overlay.querySelector('[data-ro-done]');
 
 		const render = () => {
-			list.innerHTML = items.map((item, i) => rowHtml(item, i, items.length)).join('');
+			const { toggle } = opts;
+			list.innerHTML = items
+				.map((item, i) =>
+					rowHtml(item, i, items.length, toggle, !!toggle && !item.fixed && toggle.isOff(items, i)),
+				)
+				.join('');
 		};
 		const showError = (text) => {
 			errorBox.textContent = text;
@@ -296,6 +325,21 @@
 
 		overlay.addEventListener('click', (e) => {
 			if (e.target === overlay || nearest(e.target, '[data-ro-x]')) return close();
+			if (busy) return;
+			const eye = nearest(e.target, '[data-toggle]');
+			if (eye) {
+				const { id } = items[+eye.closest('.chonnao-hang').dataset.i];
+				items = opts.toggle.apply(items, idsOf(items).indexOf(id));
+				render();
+				const row = list.querySelector(`.chonnao-hang[data-i="${idsOf(items).indexOf(id)}"]`);
+				row.scrollIntoView({ block: 'nearest' });
+				row.querySelector('[data-toggle]').focus({ preventScroll: true });
+				return;
+			}
+			if (nearest(e.target, '[data-ro-reset]')) {
+				items = opts.reset.items();
+				return render();
+			}
 			const arrow = nearest(e.target, '.chonnao-muiten');
 			if (arrow) nudge(arrow);
 			else if (nearest(e.target, '[data-ro-done]')) finish();

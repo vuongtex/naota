@@ -33,13 +33,8 @@ vm.runInContext(
 // no list carries it; the footer menu holds the advanced pages.
 assert.deepEqual(idsOf(railSandbox.groups.at(-1).items), ['models', 'settings', 'account']);
 assert.deepEqual(idsOf(railSandbox.menu.main), []);
-assert.deepEqual(idsOf(railSandbox.menu.adv), [
-  'terminal',
-  'plugins',
-  'webhooks',
-  'logins',
-  'share',
-]);
+assert.deepEqual(idsOf(railSandbox.menu.adv), ['logins', 'share']);
+assert.deepEqual(idsOf(railSandbox.groups[0].items), ['home', 'chat', 'conversations', 'tasks']);
 
 const railIds = railSandbox.groups.flatMap((group) => group.items).map((item) => item.id);
 assert.ok(
@@ -47,9 +42,54 @@ assert.ok(
   'retired page ids must not come back through the fallback for ungrouped items',
 );
 assert.ok(
-  !railIds.some((id) => ['logs', 'terminal'].includes(id)),
+  !railIds.some((id) => ['logs', 'logins', 'share'].includes(id)),
   'pages in the footer menu must not also appear on the sidebar',
 );
+
+// Part 1b: the owner's own layout (Arrange menu).
+const plan = (saved) => {
+  railSandbox.saved = saved;
+  // Through JSON, so the lists belong to this realm and deepEqual can compare them.
+  return Object.fromEntries(
+    JSON.parse(vm.runInContext('JSON.stringify([...railPlan(saved)])', railSandbox)),
+  );
+};
+const allPages = (layout) => Object.values(layout).flat().sort();
+const defaults = plan([]);
+assert.deepEqual(defaults.cong_cu, ['browser', 'terminal']);
+const mine = plan(['chat', 'home', 'terminal', '@ket_noi', 'mcp', '@gone', 'nope', 'chat', '@nang_cao', 'office']);
+assert.deepEqual(mine.top.slice(0, 3), ['chat', 'home', 'terminal']);
+assert.equal(mine.ket_noi[0], 'mcp');
+assert.deepEqual(mine.nang_cao, ['office', 'logins', 'share'], 'hidden pages live in Advanced');
+assert.ok(mine.top.includes('tasks'), 'a page the saved list lacks shows in its usual section');
+assert.deepEqual(allPages(mine), allPages(defaults), 'no page is ever lost or doubled');
+railSandbox.saved = [];
+const tokens = JSON.parse(vm.runInContext('JSON.stringify(railTokens(saved))', railSandbox));
+assert.deepEqual(plan(tokens), defaults, 'the saved form reads back to the same layout');
+
+// The box itself: hide with the eye, bring back, and reset.
+let box = null;
+railSandbox.window = {
+  NaotaReorder: {
+    open: (o) => (box = o),
+    saveTags: (scope, ids) => [scope, [...ids]],
+    sameOrder: (a, b) => a.join() === b.join(),
+  },
+};
+vm.runInContext('railArrange()', railSandbox);
+const at = (items, id) => items.findIndex((item) => item.id === id);
+const hidden = box.toggle.apply(box.items, at(box.items, 'terminal'));
+assert.ok(box.toggle.isOff(hidden, at(hidden, 'terminal')));
+const back = box.toggle.apply(hidden, at(hidden, 'terminal'));
+assert.deepEqual(idsOf(back), idsOf(box.items), 'hide then show puts the page back');
+const shown = box.toggle.apply(box.items, at(box.items, 'share'));
+assert.ok(!box.toggle.isOff(shown, at(shown, 'share')));
+assert.equal(at(shown, 'share'), 4, 'a page that starts in Advanced comes out at the end of the top part');
+const homeHidden = box.toggle.apply(box.items, 0);
+assert.equal(at(box.toggle.apply(homeHidden, at(homeHidden, 'home')), 'home'), 3);
+assert.deepEqual(box.save(idsOf(box.items)), ['rail', []], 'the default layout is stored as empty');
+assert.equal(box.save(idsOf(hidden))[1].at(-1), 'terminal');
+assert.deepEqual(idsOf(box.reset.items()), idsOf(box.items));
 
 // Part 2: navigateTo with old ids and with Settings tabs.
 const navState = { active: 'home', settingsTab: 'general' };

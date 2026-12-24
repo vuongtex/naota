@@ -220,7 +220,7 @@ Lớp này chỉ bắt bot TỰ KHAI tên. Bot giả làm Chrome thì vẫn ch�
 
 ## Token API: cửa cho CLI và script
 
-Cookie đăng nhập chỉ hợp với trình duyệt. Muốn [Naota CLI](24-cli-terminal.md) hay một script gọi được Naota thì cần một loại chìa khác: **token API**, tạo ở **Tích hợp > Token API để dùng CLI** (mục Nâng cao trong menu tài khoản ở chân thanh bên trái, chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota).
+Cookie đăng nhập chỉ hợp với trình duyệt. Muốn [Naota CLI](24-cli-terminal.md) hay một script gọi được Naota thì cần một loại chìa khác: **token API**, tạo ở **Tích hợp > Token API để dùng CLI** (nhóm Kết nối ở thanh bên trái, chung trang với webhook, vì cả hai đều là cửa để chương trình khác gọi vào Naota).
 
 Điều quan trọng nhất: **không có token nào sẵn**. Chưa tự bấm tạo thì không có token nào, và ngoài trình duyệt không còn cửa nào vào. Mở thêm một cửa ra Internet phải là việc bạn làm có chủ ý.
 

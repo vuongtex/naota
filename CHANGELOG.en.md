@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.185.0] - 2026-12-25
+### Added
+- **Arrange the left menu your way.** Press **Arrange menu** at the bottom of the sidebar: drag to move a page, press the eye to tuck a page you rarely use into Advanced or bring it back. Your computer and phone share one layout. **Back to default** restores the original.
+### Improved
+- **The menu now follows how often pages are used.** Chatbots moved to the top, next to Chat and Tasks. Plugins and Integrations sit under Connections. The command line and web browser are in a new **Tools** group. No page was removed.
+
 ## [1.184.0] - 2026-12-24
 ### Improved
 - **Vietnamese button and page names are back to what they were before 22 December.** The English screens do not change.
