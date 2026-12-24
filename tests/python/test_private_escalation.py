@@ -2,15 +2,15 @@
 
 Run with: python tests/run.py private_escalation   (offline, the engine is faked)
 
-The ask: in "Tự đánh giá" mode (reply_when=auto) only group messages were judged, so a private chat
-always got an answer, guessed or not. Now a private chat in that mode can end a third way besides
-replying or [IM_LANG]: the Agent answers [BAO_CHU] with a short note, the customer gets nothing,
+The owner may tick "keep quiet and tell me" (`escalate_private`, off by default since 1.183.0, see
+test_bot_always_answers). A private chat of such a bot can end a third way besides replying or
+[IM_LANG]: the Agent answers [BAO_CHU] with a short note, the customer gets nothing,
 and the owner hears about it through the Naota bell. What is pinned down:
-  1. the 1-1 paragraph is added to the prompt only on a private turn in auto mode;
+  1. the 1-1 paragraph is added to the prompt only on a private turn of a ticked bot;
   2. a [BAO_CHU] answer sends nothing, rings the bell with the customer's text and the note, and
      is logged as `bot_bao_chu`;
   3. repeating it in the same chat inside the gap is logged without ringing; a different chat rings;
-  4. the marker never reaches a customer, even from a turn that was not given the paragraph;
+  4. the marker never reaches a customer, even from a bot that was not ticked;
   5. "Reply for me" and "Try bot" read the marker as silence, and Try says it would alert the owner.
 """
 
@@ -74,6 +74,7 @@ bot_id, create_error = chatbot_store.create_bot(
         'brain': 'b',
         'muc_quyen': 'suggest',
         'reply_when': 'auto',
+        'escalate_private': '1',
         'groups': [],
     }
 )
@@ -99,8 +100,8 @@ def customer_says(text, meta=None, reply=None):
     return asyncio.run(answer(text, meta or telegram_meta()))
 
 
-def set_mode(reply_when):
-    chatbot_store.update_bot(bot_id, {'reply_when': reply_when})
+def set_quiet(on):
+    chatbot_store.update_bot(bot_id, {'escalate_private': '1' if on else '0'})
 
 
 def last_prompt_has_marker():
@@ -126,16 +127,16 @@ def helper_functions():
     )
     allowed = chatbot_tu_dong.private_escalation
     check(
-        'private_escalation: yes for a private chat in auto mode',
-        allowed({'reply_when': 'auto'}, {'chat_type': 'private'}),
+        'private_escalation: yes for a private chat of a ticked bot',
+        allowed({'escalate_private': True}, {'chat_type': 'private'}),
     )
     check(
-        'private_escalation: no in mention mode',
-        not allowed({'reply_when': 'mention'}, {'chat_type': 'private'}),
+        'private_escalation: no until ticked, auto mode included',
+        not allowed({'reply_when': 'auto'}, {'chat_type': 'private'}),
     )
     check(
         'private_escalation: no inside a group',
-        not allowed({'reply_when': 'auto'}, {'chat_type': 'group'}),
+        not allowed({'escalate_private': True}, {'chat_type': 'group'}),
     )
     check(
         'the judge prompts drop the marker from chat text',
@@ -150,15 +151,15 @@ def paragraph_only_on_private_auto():
         (result or {}).get('text') == 'Dạ còn hàng ạ',
         result,
     )
-    check('a private auto turn gets the escalation paragraph', last_prompt_has_marker())
+    check('a private turn of a ticked bot gets the escalation paragraph', last_prompt_has_marker())
     check('an ordinary answer rings no bell', bell == [], bell)
-    set_mode('mention')
+    set_quiet(False)
     customer_says('Chai 500ml còn không em?')
     check(
-        'mention mode leaves the paragraph out',
+        'an unticked bot leaves the paragraph out',
         engine_calls and '[BAO_CHU]' not in engine_calls[-1]['prompt'],
     )
-    set_mode('auto')
+    set_quiet(True)
 
 
 def escalation_reaches_owner_only():
@@ -206,17 +207,17 @@ def bell_gap_per_chat():
 
 
 def marker_never_leaks():
-    set_mode('mention')
+    set_quiet(False)
     result = customer_says(
         'Câu gì đó', telegram_meta(chat='u3', name='Khách 3'), reply='Dạ để em hỏi lại [BAO_CHU]'
     )
     check(
-        'a marker from a turn without the paragraph still sends nothing',
-        (result or {}).get('text') == '',
+        'an unticked bot sends what was written for the customer, without the marker',
+        (result or {}).get('text') == 'Dạ để em hỏi lại',
         result,
     )
     check('...and the owner is still told', len(bell) == 3 and 'Khách 3' in bell[-1], bell)
-    set_mode('auto')
+    set_quiet(True)
 
 
 def try_bot():

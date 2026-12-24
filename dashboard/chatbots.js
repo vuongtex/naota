@@ -1266,11 +1266,8 @@
 		// "Automate everything" is not stored as such: it is audience=all plus reply_when=auto picked
 		// in one go, so a bot saved that way shows that card again.
 		const card = audience === 'all' && replyWhen === 'auto' ? 'auto' : audience;
-		// "Hard private question: stay quiet and tell me". A bot that never saved the tick shows what it
-		// does today: on in "auto", off otherwise.
-		let escalate = false;
-		if (bot)
-			escalate = bot.escalate_private != null ? !!bot.escalate_private : bot.reply_when === 'auto';
+		// "Hard private question: stay quiet and tell me". Off until the owner ticks it.
+		const escalate = !!(bot && bot.escalate_private);
 		return { audience, level: (bot && bot.muc_quyen) || 'suggest', replyWhen, card, escalate };
 	}
 
@@ -1459,6 +1456,12 @@
 			) +
 			replyDelayRow(bot) +
 			tickRow('cbEscPrivate', choices.escalate, 'cb.esc_private', 'cb.hint_esc_private') +
+			// What the customer reads while the shop checks; used only when the tick above is off.
+			'<div id="cbHoldBox">' +
+			`<label for="cbHoldText">${escHtml(window.t('cb.hold_text'))}${infoToggle()}</label>` +
+			infoPanel(escHtml(window.t('cb.hint_hold_text'))) +
+			`<textarea id="cbHoldText" rows="2" maxlength="300" placeholder="${escHtml(window.t('cb.ph_hold_text'))}">${escHtml((bot && bot.holding_text) || '')}</textarea>` +
+			'</div>' +
 			// Out of quota: answer with the next model in the Models order.
 			tickRow(
 				'cbQuotaFallback',
@@ -2487,7 +2490,6 @@
 		const chatPicker = createChatPicker(form);
 		const exceptions = createExceptionEditor(form);
 		const staff = createStaffPicker(form);
-		let escalateTouched = false;
 
 		// The group speaking mode, its hint, and what depends on it.
 		function drawReplyMode() {
@@ -2508,9 +2510,10 @@
 			box.querySelector('#cbRwTg').style.display = onTelegram && mode !== 'mention' ? '' : 'none';
 			const policyNote = box.querySelector('#cbRpBox');
 			if (policyNote) policyNote.style.display = mode === 'auto' ? '' : 'none';
-			// Picking automate-all turns private escalation on, until the owner touches that tick.
+			// The "we are checking" line is used only while the bot may not keep quiet.
 			const escalate = box.querySelector('#cbEscPrivate');
-			if (escalate && !escalateTouched && automateAll) escalate.checked = true;
+			const holdBox = box.querySelector('#cbHoldBox');
+			if (holdBox) holdBox.style.display = escalate && escalate.checked ? 'none' : '';
 			// The bell gap matters only when the bot may hand a message to the owner.
 			const bellBox = box.querySelector('#cbBellBox');
 			const mayEscalate =
@@ -2522,10 +2525,7 @@
 		});
 		const escalateTick = box.querySelector('#cbEscPrivate');
 		if (escalateTick) {
-			escalateTick.addEventListener('change', () => {
-				escalateTouched = true;
-				drawReplyMode();
-			});
+			escalateTick.addEventListener('change', drawReplyMode);
 		}
 
 		function setCardText(value, titleKey, descKey) {
@@ -2826,6 +2826,7 @@
 			nhan_ket_ban: flag(personalZalo && tickOf('#cbNhanKetBan')),
 			group_typing: tickOf('#cbGroupTyping') === false ? '0' : '1',
 			escalate_private: flag(tickOf('#cbEscPrivate')),
+			holding_text: field('#cbHoldText'),
 			quota_fallback: flag(tickOf('#cbQuotaFallback')),
 			auto_order_draft: flag(tickOf('#cbAutoOrderDraft')),
 			price_check: flag(tickOf('#cbPriceCheck')),

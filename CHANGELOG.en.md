@@ -4,6 +4,13 @@
 
 NAOTA release history. Newest first.
 
+## [1.183.0] - 2026-12-24
+### Fixed
+- **The bot no longer goes quiet in the middle of a sale.** When a finished answer, pictures included, also carried an "ask the owner" mark, Naota held all of it and the customer got nothing. The customer now always gets the answer, and the note still reaches your bell.
+- **With no answer yet, the bot sends a short holding line**, such as "Let me check and get right back to you", and tells you. Reword it on the **Chatbot** page, edit the bot, box **What the bot says while it checks with the shop**.
+- **"Keep quiet and only alert me" is now off by default**, also for bots that automate everything. Turn it on per bot if you want it.
+- An answer that happens to name a server folder loses only that line; the rest still reaches the customer.
+
 ## [1.182.0] - 2026-12-24
 ### Fixed
 - **The bell rings when customers write while the bot is off.** Switching off a Messenger or Instagram bot by mistake used to let customer messages pass with nobody knowing. Naota now rings at the first message, and again every 12 hours while the bot stays off. A bot that is off still answers nobody.
