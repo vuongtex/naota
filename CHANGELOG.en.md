@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.182.0] - 2026-12-24
+### Fixed
+- **The bell rings when customers write while the bot is off.** Switching off a Messenger or Instagram bot by mistake used to let customer messages pass with nobody knowing. Naota now rings at the first message, and again every 12 hours while the bot stays off. A bot that is off still answers nobody.
+
 ## [1.181.0] - 2026-12-24
 ### Added
 - **The bot no longer says "in stock" when the POS has just shown none left.** Each bot on the Chatbot page has a new **Check stock before sending** box. When it is on and the bot looks up the POS, sees an item with 0 left, yet the reply still says it is in stock, available or "size M is left", the reply does not reach the customer: it waits as a draft in the Inbox and the bell names the item.
