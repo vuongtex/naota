@@ -120,7 +120,7 @@ Bộ não nào cũng dùng được các kết nối, đọc ghi brain, chạy k
 
 ![Đồ thị tri thức lớn dần: ghi chú và liên kết lần lượt hiện ra, Second Brain đi từ vài ghi chú lên hơn một nghìn](../../assets/diagrams/second-brain-grows.svg)
 
-**Nói chuyện với nó**
+**Trò chuyện với nó**
 
 - Bạn nói, nó đáp bằng giọng, rảnh cả hai tay. Edge TTS miễn phí và bật sẵn; giọng OpenAI và ElevenLabs cũng dùng được.
 - Cuộc trò chuyện được lưu, mở lại được, tìm được theo từng chữ. Cuộc dài thì được tóm lại chứ không bị cắt.
@@ -265,16 +265,16 @@ Lần đầu mở NAOTA, một trình hướng dẫn ngắn dẫn bạn qua bố
 
 ## Đi lại trong app
 
-Các trang chia thành **6 nhóm** ở phía bên trái màn hình. Mấy trang ít dùng (Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link gửi người khác) nằm trong mục **Nâng cao** ở menu tài khoản dưới đáy. Trang nào cũng có hướng dẫn trong [docs/](../../README.md).
+Các trang chia thành **6 nhóm** ở phía bên trái màn hình. Mấy trang ít dùng (Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ) nằm trong mục **Nâng cao** ở menu tài khoản dưới đáy. Trang nào cũng có hướng dẫn trong [docs/](../../README.md).
 
 | Nhóm | Các trang | Đọc thêm |
 |---|---|---|
-| **Bộ não của bạn** | Bản đồ bộ não, Nói chuyện, Tài liệu, Ghi nhớ | [Trò chuyện và giọng nói](../../02-tro-chuyen-va-giong-noi.md) · [Đồ thị tri thức](../../03-do-thi-tri-thuc.md) · [Phiên hội thoại](../../04-phien-hoi-thoai.md) · [Quản lý tệp tin](../../05-quan-ly-tep-tin.md) · [Tự học](../../22-tu-hoc.md) |
-| **Đội ngũ** | Trợ lý, Nhóm, Chatbot, Kỹ năng, Lướt web | [Agents và Workflows](../../07-agents-va-workflows.md) · [Chatbot](../../25-chatbot.md) · [Hội thoại khách](../../28-hoi-thoai-khach.md) · [Skills](../../06-skills.md) · [Trình duyệt](../../38-trinh-duyet.md) |
+| **Bộ não** | Bản đồ bộ não, Nói chuyện, Tài liệu, Ghi nhớ | [Trò chuyện và giọng nói](../../02-tro-chuyen-va-giong-noi.md) · [Đồ thị tri thức](../../03-do-thi-tri-thuc.md) · [Phiên hội thoại](../../04-phien-hoi-thoai.md) · [Quản lý tệp tin](../../05-quan-ly-tep-tin.md) · [Tự học](../../22-tu-hoc.md) |
+| **Đội ngũ** | Trợ lý, Nhóm, Chatbot, Kỹ năng, Trình duyệt | [Agents và Workflows](../../07-agents-va-workflows.md) · [Chatbot](../../25-chatbot.md) · [Hội thoại khách](../../28-hoi-thoai-khach.md) · [Skills](../../06-skills.md) · [Trình duyệt](../../38-trinh-duyet.md) |
 | **Công việc** | Việc cần làm, Văn phòng | [Việc (Kanban)](../../21-viec-kanban.md) · [Việc định kỳ và nhắc hẹn](../../08-viec-dinh-ky.md) |
-| **Các kết nối** | Kết nối dữ liệu, Chợ ứng dụng, Kênh của tôi | [Kết nối và số liệu](../../09-mcp-va-so-lieu.md) · [Telegram](../../11-telegram.md) · [Zalo](../../12-zalo.md) |
-| **Nâng cao** | Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link gửi người khác | [Terminal](../../27-tab-code-terminal.md) · [Plugins](../../20-plugins.md) · [Kho đăng nhập](../../33-kho-dang-nhap.md) |
-| **Cấu hình** | Chọn Models, Tuỳ chỉnh, Tài khoản của bạn | [Models và engine](../../10-models-va-engine.md) · [Bắt đầu và thiết lập](../../01-bat-dau-thiet-lap.md) · [Bảo mật và tài khoản](../../14-bao-mat-tai-khoan.md) · [Mức dùng](../../23-muc-dung-token.md) · [Naota CLI](../../24-cli-terminal.md) |
+| **Kết nối** | Kết nối dữ liệu, Chợ ứng dụng, Kênh của tôi | [Kết nối và số liệu](../../09-mcp-va-so-lieu.md) · [Telegram](../../11-telegram.md) · [Zalo](../../12-zalo.md) |
+| **Nâng cao** | Dòng lệnh, Plugin, Tích hợp, Phiên đăng nhập, Link chia sẻ | [Terminal](../../27-tab-code-terminal.md) · [Plugins](../../20-plugins.md) · [Kho đăng nhập](../../33-kho-dang-nhap.md) |
+| **Hệ thống** | Chọn Models, Cài đặt, Tài khoản của bạn | [Models và engine](../../10-models-va-engine.md) · [Bắt đầu và thiết lập](../../01-bat-dau-thiet-lap.md) · [Bảo mật và tài khoản](../../14-bao-mat-tai-khoan.md) · [Mức dùng](../../23-muc-dung-token.md) · [Naota CLI](../../24-cli-terminal.md) |
 
 Nên xem thêm: [Second Brain: bộ nhớ, Wiki và INGEST](../../13-second-brain-bo-nho-wiki.md) · [Sao lưu lên GitHub](../../18-sao-luu-github.md) · [Task và Dataview trong ghi chú](../../19-task-va-dataview.md) · [Thương hiệu và tên miền riêng](../../15-thuong-hieu-ten-mien.md) · [Khắc phục sự cố](../../17-khac-phuc-su-co.md)
 
@@ -315,7 +315,7 @@ Thấy lỗ hổng bảo mật? Hãy làm theo [SECURITY.md](../../../SECURITY.m
 
 ## Cập nhật
 
-Trong app, bấm số phiên bản ở đáy cột bên trái để mở **Có gì mới**, rồi bấm **Cập nhật luôn**. Có thanh tiến trình, và quay về bản cũ được nếu bản mới có vấn đề. Trên VPS: `cd naota && ./update.sh` kéo image mới về rồi khởi động lại. Dữ liệu trong volume vẫn giữ nguyên.
+Trong app, bấm số phiên bản ở đáy cột bên trái để mở **Cập nhật**, rồi bấm **Cập nhật ngay**. Có thanh tiến trình, và quay về bản cũ được nếu bản mới có vấn đề. Trên VPS: `cd naota && ./update.sh` kéo image mới về rồi khởi động lại. Dữ liệu trong volume vẫn giữ nguyên.
 
 ## Khi có trục trặc
 
@@ -348,7 +348,7 @@ naota/
 
 | Phần | Ngôn ngữ |
 |---|---|
-| **Câu trả lời của Naota** | Mọi ngôn ngữ. Bạn viết tiếng gì nó đáp tiếng đó, hoặc theo tiếng bạn đặt trong Tuỳ chỉnh |
+| **Câu trả lời của Naota** | Mọi ngôn ngữ. Bạn viết tiếng gì nó đáp tiếng đó, hoặc theo tiếng bạn đặt trong Cài đặt |
 | **Màn hình và thông báo của server** | 🇬🇧 English · 🇻🇳 Tiếng Việt, mỗi thiết bị một lựa chọn cho tới khi bạn chọn |
 | **Danh sách kết nối, plugin, file mẫu của brain mới** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Trang này và trang bắt đầu nhanh** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

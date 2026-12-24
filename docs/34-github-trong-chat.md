@@ -8,19 +8,19 @@ Bạn gắn một repo GitHub vào cuộc trò chuyện, giao việc bằng lờ
 
 Mở trang **Kết nối dữ liệu**. Thẻ **GitHub** luôn đứng đầu danh sách. Nó có sẵn trong Naota, không phải cài gói nào.
 
-**Phải có git trước.** Naota tải repo về bằng git, nên khi bấm **Nối**, Naota xem máy đã có git chưa. Chưa có thì Naota tự cài rồi mới mở bước đăng nhập, thường mất 1 đến 3 phút:
+**Phải có git trước.** Naota tải repo về bằng git, nên khi bấm **Kết nối**, Naota xem máy đã có git chưa. Chưa có thì Naota tự cài rồi mới mở bước đăng nhập, thường mất 1 đến 3 phút:
 
 - **Windows:** dùng winget. Không có winget thì dùng bộ cài chính thức của Git for Windows. Cả hai đều cài cho riêng người dùng đang đăng nhập, không cần quyền quản trị.
-- **Mac:** dùng Homebrew nếu máy có. Không có thì Apple mở hộp thoại cài công cụ cho lập trình viên: bấm **Cài đặt**, xong là Naota tự đi tiếp.
+- **Mac:** dùng Homebrew nếu máy có. Không có thì Apple mở hộp thoại cài công cụ cho lập trình viên: bấm **Cấu hình**, xong là Naota tự đi tiếp.
 - **Linux/VPS:** dùng trình quản lý gói (apt, dnf, yum, apk, pacman, zypper), khi Naota chạy bằng root hoặc có sudo không cần mật khẩu. Docker image chính thức đã có sẵn git.
 
-Không cài được thì hộp thoại hiện đúng lệnh để cài tay, kèm nút **Làm lại** và nút **Bỏ qua, cứ kết nối**. Bạn cài git bằng tay trong lúc Naota đang chạy thì Naota nhận ra ngay, không phải khởi động lại. Thẻ đã nối mà máy thiếu git thì có riêng nút **Cài git**.
+Không cài được thì hộp thoại hiện đúng lệnh để cài tay, kèm nút **Thử lại** và nút **Bỏ qua, kết nối luôn**. Bạn cài git bằng tay trong lúc Naota đang chạy thì Naota nhận ra ngay, không phải khởi động lại. Thẻ đã nối mà máy thiếu git thì có riêng nút **Cài git**.
 
 Sau đó tạo token:
 
 1. Trên github.com, vào **Settings → Developer settings → Personal access tokens → Fine-grained tokens → Generate new token**.
 2. Chọn các repo cho Naota làm. Bật quyền **Contents**, **Pull requests**, **Workflows**, **Actions** ở mức Read and write; **Checks**, **Commit statuses**, **Metadata** ở mức Read. Actions cần Read and write để Naota đọc log khi CI đỏ và chạy lại job khi bạn bảo. Chỉ có Read thì Naota vẫn đọc được log nhưng không chạy lại được.
-3. Dán token vào thẻ GitHub, bấm **Nối**.
+3. Dán token vào thẻ GitHub, bấm **Kết nối**.
 
 Bạn đã bật [sao lưu brain lên GitHub](18-sao-luu-github.md)? Bấm **Dùng token sao lưu bộ não** để dùng chung token đó, Naota kiểm quyền trước. Token kiểu cũ dạng `ghp_...` thì cần quyền `repo` và `workflow`.
 
@@ -44,15 +44,15 @@ Naota tự làm các việc sau, không cần bạn nhắc:
 4. **CI đỏ thì sửa.** Naota mở lượt sửa ngay trong cuộc trò chuyện đó, kèm log. Tối đa **3 vòng**, quá thì báo bị kẹt kèm lý do. Nếu nhánh chính cũng đỏ thì Naota báo đó không phải lỗi của việc này, và không sửa lan sang.
    - **Job không chạy, hoặc máy chạy CI bị lỗi:** Naota tự chạy lại một lần. Job đỏ mà GitHub không có log (repo private hết phút Actions, chạm hạn mức chi tiêu) cũng tính vào trường hợp này. Lượt sửa ghi rõ vì sao không có log, để model không đoán bừa lỗi trong code.
    - **Muốn chạy lại thêm:** nhắn "chạy lại CI". Naota chạy lại các job đỏ của PR rồi theo dõi tiếp. Token cần quyền Actions ở mức Read and write.
-5. **Duyệt chéo** (bạn quyết, mặc định tắt). Một model đọc phần thay đổi và chỉ nêu lỗi có đường gây hỏng cụ thể. Naota không tự review nữa, trừ khi bạn bảo.
-   - **Bật cho một repo:** ở thẻ GitHub, bấm dấu ba chấm của repo, chọn **Duyệt chéo**, bật **Review rồi mới merge**. Từ đó mỗi commit có CI xanh đều được review trước khi merge.
-   - **Review một PR bất cứ lúc nào:** bấm biểu tượng GitHub cạnh cuộc trò chuyện, chọn model rồi bấm **Duyệt luôn**. Hoặc nhắn "review PR này", "review bằng DeepSeek". PR chưa merge cho tới khi review xong.
-   - **Model duyệt:** mặc định là **chính model đang chat**, không cần khác hãng. Muốn model khác thì chọn ở ô **Model duyệt** (theo từng repo, hoặc mỗi lần bấm Duyệt luôn). Model đó chạy đúng model và mức suy nghĩ bạn đã chọn trên thẻ của nó ở trang Models.
-   - **Có phát hiện:** Naota dừng, không merge, hiện danh sách lỗi kèm hai nút **Sửa giúp các lỗi này** (giao cho model đã viết code kiểm lại và sửa) và **Bỏ duyệt, gộp luôn**. Nhắn trong chat cũng được. Đẩy commit mới thì các phát hiện cũ không còn giữ PR lại.
+5. **Review chéo** (bạn quyết, mặc định tắt). Một model đọc phần thay đổi và chỉ nêu lỗi có đường gây hỏng cụ thể. Naota không tự review nữa, trừ khi bạn bảo.
+   - **Bật cho một repo:** ở thẻ GitHub, bấm dấu ba chấm của repo, chọn **Review chéo**, bật **Review trước khi merge**. Từ đó mỗi commit có CI xanh đều được review trước khi merge.
+   - **Review một PR bất cứ lúc nào:** bấm biểu tượng GitHub cạnh cuộc trò chuyện, chọn model rồi bấm **Review ngay**. Hoặc nhắn "review PR này", "review bằng DeepSeek". PR chưa merge cho tới khi review xong.
+   - **Model duyệt:** mặc định là **chính model đang chat**, không cần khác hãng. Muốn model khác thì chọn ở ô **Model review** (theo từng repo, hoặc mỗi lần bấm Duyệt luôn). Model đó chạy đúng model và mức suy nghĩ bạn đã chọn trên thẻ của nó ở trang Models.
+   - **Có phát hiện:** Naota dừng, không merge, hiện danh sách lỗi kèm hai nút **Sửa các lỗi này** (giao cho model đã viết code kiểm lại và sửa) và **Bỏ qua, merge**. Nhắn trong chat cũng được. Đẩy commit mới thì các phát hiện cũ không còn giữ PR lại.
    - **Không review được:** gói ChatGPT, Grok Build và Antigravity chạy qua CLI vẫn còn công cụ đọc ghi file, nên không được dùng để đọc phần thay đổi. Đang chat bằng một trong ba gói đó thì Naota dùng thẻ kế tiếp trên trang Models (Claude, hoặc một nhà dùng API key). Model review bị lỗi thì khung chat báo rõ model và lý do, rồi bỏ qua lần đó.
 6. **Merge.** CI xanh thì Naota **tự merge** theo kiểu merge mà repo cho phép. Không tự merge khi: công tắc của repo đang tắt, có thay đổi "ăn gian" cần người xem, repo không có CI, hoặc repo còn đòi người duyệt.
 
-Lệnh kiểm tra của từng repo sửa được ở thẻ GitHub trên trang Kết nối dữ liệu, nút **Lệnh kiểm**. Công tắc **Tự merge ngay khi CI xanh** cũng ở đó, mặc định bật. **Duyệt chéo** nằm trong dấu ba chấm của repo, mặc định tắt.
+Lệnh kiểm tra của từng repo sửa được ở thẻ GitHub trên trang Kết nối dữ liệu, nút **Lệnh kiểm tra**. Công tắc **Tự merge khi CI xanh** cũng ở đó, mặc định bật. **Review chéo** nằm trong dấu ba chấm của repo, mặc định tắt.
 
 ## Bốn biểu tượng cạnh cuộc trò chuyện
 
@@ -61,7 +61,7 @@ Lệnh kiểm tra của từng repo sửa được ở thẻ GitHub trên trang 
 - **Biểu tượng hợp nhất, màu tím:** đã merge. Có thêm dấu cảnh báo nếu kiểm tra sau merge bị đỏ.
 - **Tam giác cảnh báo:** cần xử lý lại, do xung đột, merge hỏng hoặc bị kẹt.
 
-Bấm vào biểu tượng để mở bảng chi tiết: nhánh, link PR, từng kiểm tra CI, lý do kẹt, thay đổi cần người xem, việc kế tiếp đang chờ, và nút **Gộp** khi PR đã sẵn sàng.
+Bấm vào biểu tượng để mở bảng chi tiết: nhánh, link PR, từng kiểm tra CI, lý do kẹt, thay đổi cần người xem, việc kế tiếp đang chờ, và nút **Merge** khi PR đã sẵn sàng.
 
 ## Việc kế tiếp
 

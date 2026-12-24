@@ -6,6 +6,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.184.0] - 2026-12-24
+### Cải thiện
+- **Tên nút và tên trang trở lại như trước ngày 22/12.** Nói chuyện về lại **Trò chuyện**, Lướt web về **Trình duyệt**, Tuỳ chỉnh về **Cài đặt**, Con số về **Thống kê**, Trễ hạn về **Quá hạn**, Có gì mới về **Cập nhật**. Các nút và câu ngắn khác cũng vậy.
+- Sách hướng dẫn và các câu báo gọi đúng tên nút trên màn hình. Cách Naota chạy không đổi.
+
 ## [1.183.0] - 2026-12-24
 ### Sửa lỗi
 - **Bot không còn tự dưng im khi đang chốt đơn.** Trước đây bot viết xong câu trả lời, kèm ảnh, mà có dấu "báo chủ" thì Naota giữ lại hết, khách không nhận được gì. Giờ câu cho khách luôn được gửi, phần nhắn cho chủ vẫn vào chuông.

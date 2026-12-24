@@ -11,7 +11,7 @@ So sánh nhanh hai kênh:
 - **Cách nối**: Discord dùng Gateway, Lark dùng kết nối dài. Cả hai đều do Naota tự mở kết nối, nên **không cần tên miền**.
 - **Cần chuẩn bị**: Discord cần một bot token. Lark cần App ID và App Secret của một app tự dùng.
 - **Trong nhóm**: Discord trả lời khi bot được @nhắc hoặc khi bạn reply tin của bot. Lark trả lời khi bot được @nhắc.
-- **File**: cả hai gửi và nhận được ảnh lẫn tài liệu. Discord gửi đi tối đa 10 MB.
+- **Tệp**: cả hai gửi và nhận được ảnh lẫn tài liệu. Discord gửi đi tối đa 10 MB.
 - **Tin thoại**: cả hai đều chép thành chữ, miễn có một bộ nghe (gói ChatGPT, key Groq/OpenAI/Gemini, hoặc bộ nghe offline).
 - **Lệnh**: Discord dùng `!stop`, `!new`... vì dấu `/` để dành cho lệnh riêng của Discord. Lark nhận cả `/stop` lẫn `!stop`.
 
@@ -31,8 +31,8 @@ Không phải bật **Message Content Intent** hay intent đặc quyền nào. N
 
 ### Bước 2: Nối với Naota
 
-1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Token của bot** rồi bấm **Lưu rồi bật kênh**.
-2. Nhãn cạnh tên kênh đổi thành **Đang làm việc**.
+1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Bot token** rồi bấm **Lưu và bật kênh**.
+2. Nhãn cạnh tên kênh đổi thành **Đang chạy**.
 3. Trên Discord, nhắn riêng cho bot một câu (bạn phải chung ít nhất một server với bot). Bot gửi lại một mã ghép nối, và tab Discord hiện tên bạn kèm đúng mã đó. Bấm **Đồng ý**.
 4. Bấm **Gửi thử** để chắc chiều từ Naota gửi đi cũng chạy.
 
@@ -49,7 +49,7 @@ Trong một kênh của server, gõ `@Naota câu hỏi`. Naota trả lời ngay 
 
 ## Lark / Feishu
 
-Lark (open.larksuite.com) và Feishu (open.feishu.cn) là hai nền tảng riêng: app tạo ở bên này không có ở bên kia. Doanh nghiệp ngoài Trung Quốc đại lục hầu như đều dùng **Lark**, nên ô **Bản Lark** chọn sẵn Lark.
+Lark (open.larksuite.com) và Feishu (open.feishu.cn) là hai nền tảng riêng: app tạo ở bên này không có ở bên kia. Doanh nghiệp ngoài Trung Quốc đại lục hầu như đều dùng **Lark**, nên ô **Nền tảng** chọn sẵn Lark.
 
 ### Bước 1: Tạo app (làm một lần, mất khoảng 5 phút)
 
@@ -62,7 +62,7 @@ Lark (open.larksuite.com) và Feishu (open.feishu.cn) là hai nền tảng riên
 
 Làm đúng thứ tự: trang quản lý của Lark chỉ cho lưu chế độ "kết nối dài" khi đang có một kết nối mở sẵn, vì vậy phải bật Naota trước.
 
-1. Ở trang **Kênh của tôi**, mở tab **Lark**. Chọn **Bản Lark** (Lark hoặc Feishu), dán **App ID** và **App Secret**, bấm **Lưu rồi bật kênh**. Nhãn đổi thành **Đang làm việc**.
+1. Ở trang **Kênh của tôi**, mở tab **Lark**. Chọn **Nền tảng** (Lark hoặc Feishu), dán **App ID** và **App Secret**, bấm **Lưu và bật kênh**. Nhãn đổi thành **Đang chạy**.
 2. Quay về trang quản lý app, mở mục **Events & Callbacks**. Ở phần cách nhận sự kiện, chọn **Receive events through persistent connection** (nhận qua kết nối dài) rồi lưu. Bấm **Add Events** và thêm sự kiện **Message received** (`im.message.receive_v1`).
 3. Ở mục **Version Management & Release**, tạo một phiên bản rồi phát hành. Công ty có quản trị viên thì cần người đó duyệt.
 4. Trong Lark, tìm bot theo tên và nhắn riêng một câu. Bot gửi mã ghép nối, tab Lark hiện bạn kèm mã đó, bấm **Đồng ý**.
@@ -77,7 +77,7 @@ Một bot ở trang **Chatbot** có thể tiếp khách trên Lark hoặc Feishu
 2. Ngoài các quyền ở Bước 1, nên cấp thêm:
    - đọc **mọi tin trong nhóm**, không chỉ tin gọi tên bot, nếu muốn bot tự theo dõi nhóm;
    - đọc **thông tin người dùng** (contact) và **thông tin nhóm** (`im:chat`), để Hộp thư hiện tên khách, tên nhóm thay cho mã `ou_...`. Thiếu hai quyền này bot vẫn chạy, chỉ là hiện mã.
-3. Ở trang **Chatbot**, vào **Các kênh**, thêm tài khoản kênh **Lark**. Dán **App ID** và **App Secret**, giữa hai cái là một dấu cách: `cli_... SECRET`. Naota tự nhận ra app thuộc Lark hay Feishu. Muốn chỉ rõ thì thêm chữ `feishu` (hoặc `lark`) ở cuối.
+3. Ở trang **Chatbot**, vào **Kênh**, thêm tài khoản kênh **Lark**. Dán **App ID** và **App Secret**, giữa hai cái là một dấu cách: `cli_... SECRET`. Naota tự nhận ra app thuộc Lark hay Feishu. Muốn chỉ rõ thì thêm chữ `feishu` (hoặc `lark`) ở cuối.
 4. Tạo bot ngay trên trang đó, gắn tài khoản vừa thêm, rồi bật bot. Sau đó làm Bước 2 ở trên trong trang quản lý app: chọn kết nối dài, thêm sự kiện `im.message.receive_v1`, phát hành phiên bản.
 
 ### Khi Lark gặp trục trặc

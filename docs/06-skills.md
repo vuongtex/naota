@@ -30,7 +30,7 @@ Bản gốc của skill là `skills/<slug>/SKILL.md`. Dashboard hiện bản nà
 
 Cách viết đúng: câu đầu nói skill **làm được gì**, các câu sau nói **khi nào dùng**, bằng chính những chữ bạn hay dùng khi nhờ việc đó. Ví dụ dài và danh sách tình huống thì đưa xuống mục `## Khi nào dùng` trong **phần thân** của `SKILL.md`. Naota cũng đọc mục đó khi tìm skill.
 
-Luật này áp cho cả biểu mẫu trên dashboard lẫn skill do trang **Tự học** đề xuất. Skill phạm luật bị chặn và ghi vào danh sách bỏ qua.
+Luật này áp cho cả biểu mẫu trên dashboard lẫn skill do trang **Tự động** đề xuất. Skill phạm luật bị chặn và ghi vào danh sách bỏ qua.
 
 ## Naota chọn skill ra sao
 
@@ -84,7 +84,7 @@ Bản gốc của các skill này nằm trong thư mục cài đặt của app, 
 
 **Skill của bạn** là skill tạo bằng nút + Skill, qua chat, nhập từ gói `.zip`, hoặc do trang Tự học đề xuất. Đây là dữ liệu của brain: đổi brain thì bộ skill đổi theo, cập nhật app không đụng tới.
 
-Bạn vẫn **Chỉnh** được skill hệ thống. Lúc đó bản trong brain thành bản riêng của bạn: Naota giữ đúng phần bạn sửa và thôi tự cập nhật đè lên. Muốn quay về bản chuẩn (có tự cập nhật), dùng trang Tài liệu xoá thư mục skill đó trong `skills/` của brain rồi khởi động lại. Bản hệ thống mới nhất sẽ được cài lại sạch.
+Bạn vẫn **Sửa** được skill hệ thống. Lúc đó bản trong brain thành bản riêng của bạn: Naota giữ đúng phần bạn sửa và thôi tự cập nhật đè lên. Muốn quay về bản chuẩn (có tự cập nhật), dùng trang Tài liệu xoá thư mục skill đó trong `skills/` của brain rồi khởi động lại. Bản hệ thống mới nhất sẽ được cài lại sạch.
 
 ## Skill khác Plugin ở đâu
 
@@ -97,11 +97,11 @@ Chọn thế nào: cần **hướng dẫn** làm việc bằng công cụ có s�
 
 ## Tìm trang Skills
 
-Mở dashboard (mặc định ở cổng 7777). Ở thanh điều hướng bên trái, ở nhóm **Đội ngũ** bấm **Kỹ năng**. Nhóm này có 5 mục: Trợ lý, Nhóm, Chatbot, Kỹ năng, Lướt web.
+Mở dashboard (mặc định ở cổng 7777). Ở thanh điều hướng bên trái, ở nhóm **Đội ngũ** bấm **Kỹ năng**. Nhóm này có 5 mục: Trợ lý, Nhóm, Chatbot, Kỹ năng, Trình duyệt.
 
 Đầu trang là tiêu đề **Kỹ năng** kèm dòng trạng thái, ví dụ "5 kỹ năng · 3 cái đang bật". Con số cho biết tổng số skill và bao nhiêu skill đang bật, và nhắc nguồn skill là thư mục `skills/` của brain hiện tại.
 
-Bên phải tiêu đề có hai nút: **Đưa gói vào** (đưa gói skill từ ngoài vào) và **Tạo kỹ năng** (tạo skill mới).
+Bên phải tiêu đề có hai nút: **Nhập gói** (đưa gói skill từ ngoài vào) và **Kỹ năng mới** (tạo skill mới).
 
 Brain chưa có skill nào thì trang hiện dòng "Bộ não này chưa có kỹ năng nào. Bấm + Skill để làm một cái, nó tự vào skills/ và tự được xếp nhóm.".
 
@@ -109,17 +109,17 @@ Brain chưa có skill nào thì trang hiện dòng "Bộ não này chưa có k�
 
 Khi đã có skill, màn hình chia hai phần:
 
-- **Cột nhóm bên trái**: đứng đầu là **Xem hết**, sau đó là từng nhóm theo thứ tự chữ cái, mỗi dòng có số skill của nhóm. Bấm một nhóm để chỉ xem skill của nhóm đó.
-- **Danh sách skill bên phải**: phía trên có tên nhóm đang xem, số skill đang hiện, và ô **Tìm theo tên, mô tả hay nhóm…**. Bên dưới là các thẻ skill.
+- **Cột nhóm bên trái**: đứng đầu là **Tất cả**, sau đó là từng nhóm theo thứ tự chữ cái, mỗi dòng có số skill của nhóm. Bấm một nhóm để chỉ xem skill của nhóm đó.
+- **Danh sách skill bên phải**: phía trên có tên nhóm đang xem, số skill đang hiện, và ô **Tìm theo tên, mô tả hoặc nhóm…**. Bên dưới là các thẻ skill.
 
 Mỗi thẻ có:
 
 1. Ô đánh dấu bật tắt ở đầu thẻ.
-2. Tên skill (kèm biểu tượng 🧩). Skill hệ thống có thêm huy hiệu **Có sẵn**.
+2. Tên skill (kèm biểu tượng 🧩). Skill hệ thống có thêm huy hiệu **Hệ thống**.
 3. Dòng mô tả (`description`).
 4. Dòng cuối: 📂 tên nhóm · slug. Skill lấy từ thư mục `.agents` có thêm ghi chú ".agents". Cuối dòng này còn có thông tin mức dùng (xem ngay dưới).
 
-Skill đang tắt thì hiện mờ. Rê chuột vào thẻ thì các nút hiện ở góc phải: **Chỉnh**, **Tải về .zip**, **Bỏ đi**. Skill **hệ thống** chỉ có nút **Chỉnh**, không xuất, không xoá. Trên màn hình hẹp hơn 860px, các nút luôn hiện sẵn ở đáy thẻ, vì điện thoại không rê chuột được.
+Skill đang tắt thì hiện mờ. Rê chuột vào thẻ thì các nút hiện ở góc phải: **Sửa**, **Xuất .zip**, **Bỏ đi**. Skill **hệ thống** chỉ có nút **Sửa**, không xuất, không xoá. Trên màn hình hẹp hơn 860px, các nút luôn hiện sẵn ở đáy thẻ, vì điện thoại không rê chuột được.
 
 ### Nhãn "đã chạy N lần" và "chưa thấy dùng"
 
@@ -134,7 +134,7 @@ Số liệu này lưu ở `Naota/skill-usage.json` trong brain, tách khỏi `SK
 
 ## Tìm skill
 
-Gõ vào ô **Tìm theo tên, mô tả hay nhóm…** ở đầu danh sách. Naota lọc ngay khi bạn gõ, so từ khoá với tên, mô tả và slug. Ô tìm chồng lên bộ lọc nhóm: đang ở một nhóm thì chỉ tìm trong nhóm đó. Muốn tìm hết thì bấm **Xem hết** trước.
+Gõ vào ô **Tìm theo tên, mô tả hoặc nhóm…** ở đầu danh sách. Naota lọc ngay khi bạn gõ, so từ khoá với tên, mô tả và slug. Ô tìm chồng lên bộ lọc nhóm: đang ở một nhóm thì chỉ tìm trong nhóm đó. Muốn tìm hết thì bấm **Tất cả** trước.
 
 ## Bật và tắt từng skill
 
@@ -150,19 +150,19 @@ Bật tắt không xoá nội dung. Bạn tắt tạm rồi bật lại lúc nà
 
 ## Thêm skill mới
 
-1. Ở trang **Kỹ năng**, bấm **Tạo kỹ năng**.
+1. Ở trang **Kỹ năng**, bấm **Kỹ năng mới**.
 2. Điền biểu mẫu:
-   - **Tên của skill**: tên dễ nhớ, ví dụ "Viết email bán hàng".
-   - **Theo nhóm**: gõ tên nhóm, ví dụ "Marketing". Ô này gợi ý sẵn các nhóm bạn đã dùng để chọn cho thống nhất. Đừng để trống (sẽ vào "Chung").
+   - **Tên skill**: tên dễ nhớ, ví dụ "Viết email bán hàng".
+   - **Nhóm**: gõ tên nhóm, ví dụ "Marketing". Ô này gợi ý sẵn các nhóm bạn đã dùng để chọn cho thống nhất. Đừng để trống (sẽ vào "Chung").
    - **Giới thiệu**: một câu nói thẳng skill làm được gì, **tối đa 1.024 ký tự**, không mở đầu bằng "Kích hoạt khi..." (xem mục luật viết `description` ở trên). Viết sai luật thì máy chủ từ chối và skill không được lưu.
-   - **Phần hướng dẫn**: hướng dẫn chi tiết cho AI khi skill chạy: các bước, khung mẫu, quy tắc. Đây là chỗ đặt mục `## Khi nào dùng` với đủ ví dụ trigger. Để trống thì Naota tự tạo nội dung tối thiểu từ tên và mô tả.
+   - **Nội dung hướng dẫn**: hướng dẫn chi tiết cho AI khi skill chạy: các bước, khung mẫu, quy tắc. Đây là chỗ đặt mục `## Khi nào dùng` với đủ ví dụ trigger. Để trống thì Naota tự tạo nội dung tối thiểu từ tên và mô tả.
 3. Bấm **Lưu lại**. Muốn bỏ thì bấm **Thôi**.
 
 Lúc lưu, Naota tự tạo **slug** từ tên: chuyển về chữ thường, bỏ dấu tiếng Việt, đổi khoảng trắng thành gạch nối (ví dụ "Viết email" thành `viet-email`). Slug ASCII không dấu giúp mọi engine nạp skill ổn định hơn. Thư mục `skills/<slug>/SKILL.md` được tạo tự động, bạn không cần tự tạo file.
 
 ## Sửa skill
 
-1. Rê chuột vào thẻ, bấm **Chỉnh**.
+1. Rê chuột vào thẻ, bấm **Sửa**.
 2. Biểu mẫu mở ra với nội dung hiện tại (tên, nhóm, mô tả, nội dung SKILL.md).
 3. Đổi phần cần đổi.
 4. Bấm **Lưu lại**.
@@ -173,7 +173,7 @@ Sửa một skill đang **tắt** thì lưu xong nó vẫn tắt, Naota không t
 
 ## Đổi nhóm của skill
 
-Cách đơn giản nhất: bấm **Chỉnh**, đổi ô **Theo nhóm**, rồi **Lưu lại**. Nhóm chỉ là nhãn phân loại trong frontmatter. Đổi nhóm không ảnh hưởng chuyện skill có được nạp hay không, chỉ đổi chỗ skill hiện trong cột nhóm.
+Cách đơn giản nhất: bấm **Sửa**, đổi ô **Nhóm**, rồi **Lưu lại**. Nhóm chỉ là nhãn phân loại trong frontmatter. Đổi nhóm không ảnh hưởng chuyện skill có được nạp hay không, chỉ đổi chỗ skill hiện trong cột nhóm.
 
 ## Xoá skill
 
@@ -185,8 +185,8 @@ Xoá là xoá hẳn: cả thư mục skill bị xoá khỏi ổ đĩa, không v�
 
 ## Xuất và nhập skill
 
-- **Tải về .zip** (trên từng thẻ): tải về một gói `.zip` chứa skill đó để gửi người khác. Skill **Có sẵn** không có nút này vì brain nào cũng có sẵn.
-- **Đưa gói vào** (đầu trang, cạnh nút Tạo kỹ năng): chọn file để đưa vào brain đang chọn. Nhận gói `.zip` của Naota, file `.md` lẻ, hoặc gói `.skill` của Claude (Naota tự tìm `SKILL.md` trong gói và đặt đúng thư mục). Trước khi nhập Naota hỏi: "Nếu agent, skill hay workflow sắp nhập có TÊN GIỐNG cái bạn đang có, bạn có muốn dùng bản mới THAY cho bản cũ không?". Bấm OK để dùng bản mới, bấm Huỷ để giữ bản cũ và chỉ nhập cái chưa có. Xong thì Naota liệt kê đã nhập gì, bỏ qua gì.
+- **Xuất .zip** (trên từng thẻ): tải về một gói `.zip` chứa skill đó để gửi người khác. Skill **Hệ thống** không có nút này vì brain nào cũng có sẵn.
+- **Nhập gói** (đầu trang, cạnh nút Tạo kỹ năng): chọn file để đưa vào brain đang chọn. Nhận gói `.zip` của Naota, file `.md` lẻ, hoặc gói `.skill` của Claude (Naota tự tìm `SKILL.md` trong gói và đặt đúng thư mục). Trước khi nhập Naota hỏi: "Nếu agent, skill hay workflow sắp nhập có TÊN GIỐNG cái bạn đang có, bạn có muốn dùng bản mới THAY cho bản cũ không?". Bấm OK để dùng bản mới, bấm Huỷ để giữ bản cũ và chỉ nhập cái chưa có. Xong thì Naota liệt kê đã nhập gì, bỏ qua gì.
 
 Lưu ý: nội dung skill là hướng dẫn để AI làm theo, nên chỉ nhập gói từ nguồn bạn tin. Cách đóng gói kèm phụ thuộc xem ở [Agents & Workflows](07-agents-va-workflows.md).
 
@@ -194,7 +194,7 @@ Lưu ý: nội dung skill là hướng dẫn để AI làm theo, nên chỉ nh�
 
 Tab đầu tiên của **Naota Store** là **Nên dùng**. Skill ở đây được chép **nguyên văn** từ repo GitHub của chính tác giả, ví dụ bộ skill chính chủ của Remotion, hay Lemo-Opuscar để dựng phim ngắn bằng code. Không dịch, không sửa, đọc đúng như tác giả viết.
 
-- Mỗi thẻ có dòng **Theo bản mới của tác giả**, dẫn tới repo GitHub kèm ngày lấy bản mới nhất.
+- Mỗi thẻ có dòng **Cập nhật từ tác giả**, dẫn tới repo GitHub kèm ngày lấy bản mới nhất.
 - Mỗi ngày kho so lại với repo gốc. Tác giả sửa skill thì gói lên bản mới, Naota báo trong chuông, bạn bấm **Cập nhật** (vẫn qua màn hình xác nhận như mọi lần).
 - Skill bạn đã tự sửa thì được giữ nguyên khi cập nhật, không bị ghi đè.
 - Skill có kèm tệp riêng (`scripts/`, `references/`...) thì khi nạp, Naota cho model biết thư mục của skill để nó tìm đúng các tệp đó.
@@ -211,11 +211,11 @@ Khi tạo skill mới, Naota được dặn tự xếp vào đúng nhóm. Nó đ
 
 ## Tra nhanh nút và trạng thái
 
-- **Đưa gói vào**: đưa gói `.zip`, `.md` hay `.skill` vào brain đang chọn.
-- **Tạo kỹ năng**: mở biểu mẫu tạo skill mới.
+- **Nhập gói**: đưa gói `.zip`, `.md` hay `.skill` vào brain đang chọn.
+- **Kỹ năng mới**: mở biểu mẫu tạo skill mới.
 - **Ô đánh dấu đầu thẻ**: có tick là bật, bỏ tick là tắt (chuyển vào hoặc ra `.disabled`).
-- **Chỉnh**: mở biểu mẫu sửa skill.
-- **Tải về .zip**: tải skill về thành gói `.zip` để chia sẻ (skill hệ thống không có).
+- **Sửa**: mở biểu mẫu sửa skill.
+- **Xuất .zip**: tải skill về thành gói `.zip` để chia sẻ (skill hệ thống không có).
 - **Bỏ đi**: xoá hẳn thư mục skill, có hỏi lại (skill hệ thống không có).
 - **Lưu lại**: lưu skill, tạo mới hoặc ghi đè.
 - **Thôi**: đóng biểu mẫu, không lưu.
@@ -233,20 +233,20 @@ Khi tạo skill mới, Naota được dặn tự xếp vào đúng nhóm. Nó đ
 - Ví dụ dài và danh sách tình huống để ở mục `## Khi nào dùng` trong phần thân: Naota đọc cả mục đó khi tìm skill.
 - Mỗi skill nên làm một việc rõ ràng. Việc rộng quá thì dễ bị chọn nhầm. Hãy chia thành nhiều skill và để chung một nhóm cho dễ quản lý.
 - Bật bao nhiêu skill cũng được: router nêu tên mọi skill, và mỗi lượt chỉ vài skill khớp nhất được gắn kèm mô tả đầy đủ.
-- Dùng tên nhóm thống nhất. Khi gõ ô **Theo nhóm**, ưu tiên chọn từ gợi ý thay vì tự đặt tên mới, để cột nhóm không bị vụn.
+- Dùng tên nhóm thống nhất. Khi gõ ô **Nhóm**, ưu tiên chọn từ gợi ý thay vì tự đặt tên mới, để cột nhóm không bị vụn.
 - Muốn thử một skill mà chưa chắc, cứ tạo rồi **tắt** khi không dùng, đừng xoá rồi tạo lại.
 - Muốn chắc một skill được dùng cho đúng việc thì gọi tay bằng `/slug`, đừng chờ Naota tự chọn.
 
 ## Khi gặp trục trặc
 
-- **Bấm Lưu lại mà skill không hiện trong danh sách**: gần như chắc chắn `description` phạm luật (dài quá 1.024 ký tự, hoặc mở đầu bằng "Kích hoạt khi..."). Máy chủ không cho lưu, và trang chỉ quay về danh sách chứ không báo lỗi. Bấm **Tạo kỹ năng** lại, rút mô tả xuống dưới 1.024 ký tự, bỏ câu mở đầu sáo, rồi lưu.
+- **Bấm Lưu lại mà skill không hiện trong danh sách**: gần như chắc chắn `description` phạm luật (dài quá 1.024 ký tự, hoặc mở đầu bằng "Kích hoạt khi..."). Máy chủ không cho lưu, và trang chỉ quay về danh sách chứ không báo lỗi. Bấm **Kỹ năng mới** lại, rút mô tả xuống dưới 1.024 ký tự, bỏ câu mở đầu sáo, rồi lưu.
 - **Tạo skill rồi mà Naota không tự dùng**: kiểm ba điều theo thứ tự. Một, skill có đang **bật** không (thẻ không mờ, ô đánh dấu có tick). Hai, `description` có nói đúng năng lực không. Ba, có skill khác gần giống không. Nếu có, tắt bớt cái không dùng, hoặc gọi tay bằng `/slug`.
 - **Danh sách trống dù đã tạo skill**: xem có đang ở đúng brain không. Nguồn skill là `skills/` của brain đang chọn, đổi brain thì danh sách đổi theo.
 - **Bật tắt báo lỗi "Chưa bật tắt được"**: thường do không có quyền ghi thư mục, hoặc thư mục đang bị khoá. Xem thêm [Khắc phục sự cố & FAQ](17-khac-phuc-su-co.md).
 - **Skill ghi "chưa thấy dùng" dù bạn biết nó có chạy**: bình thường thôi. Naota chỉ đếm lần nạp qua tool `naota_use_skill`, còn Claude Code nạp trực tiếp thì không qua bộ đếm. Đừng xoá skill chỉ vì nhãn này.
 - **Thẻ skill không có nút Bỏ đi**: đó là skill hệ thống. Muốn ngừng dùng thì tắt.
 - **Lỡ tay Xoá**: xoá là mất hẳn, dashboard không khôi phục được. Lần sau chỉ muốn ngừng dùng tạm thì hãy tắt.
-- **Skill rơi vào nhóm "Chung"**: do để trống ô Theo nhóm khi lưu. Bấm **Chỉnh** và điền tên nhóm.
+- **Skill rơi vào nhóm "Chung"**: do để trống ô Theo nhóm khi lưu. Bấm **Sửa** và điền tên nhóm.
 
 ## Đọc thêm
 

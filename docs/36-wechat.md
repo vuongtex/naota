@@ -16,10 +16,10 @@ Chatbot là để KHÁCH nhắn vào, nên chỉ Official Account hợp với vi
 Những điều cần biết về Official Account:
 
 - **Cách nối**: webhook, tức WeChat gọi vào Naota. Vì vậy **cần địa chỉ công khai** ở cổng 443 (https) hoặc 80.
-- **Nhóm**: không có, chỉ chat riêng với tài khoản.
-- **File**: nhận được chữ, ảnh, tin thoại, vị trí, link. Gửi được chữ và ảnh JPG/PNG/GIF (tối đa 10MB). Không gửi được tài liệu.
+- **Team**: không có, chỉ chat riêng với tài khoản.
+- **Tệp**: nhận được chữ, ảnh, tin thoại, vị trí, link. Gửi được chữ và ảnh JPG/PNG/GIF (tối đa 10MB). Không gửi được tài liệu.
 - **Tin thoại**: chép thành chữ. Dùng bản nhận dạng của WeChat nếu có, không thì cần key Groq ở trang Models.
-- **Trả lời**: bằng "tin chăm sóc khách hàng", và chỉ trong 48 giờ sau tin cuối của khách.
+- **Nói**: bằng "tin chăm sóc khách hàng", và chỉ trong 48 giờ sau tin cuối của khách.
 - **Định dạng**: chữ thường, mỗi tin tối đa 2048 byte. Naota tự bỏ ký hiệu Markdown và tự chia tin dài.
 - **Tên khách**: WeChat không còn cho đọc tên, nên khách hiện bằng mã OpenID.
 
@@ -31,7 +31,7 @@ Những điều cần biết về Official Account:
 
 ## Bước 2: Lấy địa chỉ và Token từ Naota
 
-1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Các bot**, bấm **Nối thêm kênh**, chọn **WeChat**.
+1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Bot**, bấm **Nối thêm kênh**, chọn **WeChat**.
 2. Form hiện hai dòng: **Địa chỉ nhận webhook** (dạng `https://<tên miền>/wechat/webhook`) và **Mã để xác minh**. Mã này chính là ô **Token** bên WeChat. Naota tạo nó một lần cho cả máy, và dùng nó để kiểm chữ ký của từng tin.
 
 ## Bước 3: Cài đặt bên WeChat
@@ -52,8 +52,8 @@ Tài khoản thử nghiệm không có ô EncodingAESKey. Chỉ điền URL và 
 ## Bước 4: Thêm tài khoản WeChat trong Naota
 
 1. Ở ô Token của form **Nối thêm kênh**, **WeChat**, dán `<AppID> <AppSecret> <EncodingAESKey>`, ngăn nhau bằng dấu cách. Thứ tự nào cũng được, Naota nhận ra từng cái theo hình dạng. Chạy Chế độ văn bản thường thì bỏ EncodingAESKey.
-2. Bấm **Thử xem**. Naota xin thử một access token. Qua được là AppID, AppSecret đúng và IP đã có trong whitelist.
-3. Bấm **Lưu lại**, rồi vào **Chatbot**, **Các bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
+2. Bấm **Kiểm tra**. Naota xin thử một access token. Qua được là AppID, AppSecret đúng và IP đã có trong whitelist.
+3. Bấm **Lưu lại**, rồi vào **Chatbot**, **Bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
 
 ## Vì sao nên dùng Chế độ an toàn
 

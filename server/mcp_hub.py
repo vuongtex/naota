@@ -1318,7 +1318,7 @@ def _rel_trong_goc(p, vault_root, workspace_root) -> 'Path | None':
 
 _PROTECTED_WRITE_TAIL = (
     "'. Thư mục plugins/, Naota/ (loop, script, .naota), .git, .claude và cấu hình engine là "
-    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Được làm hết mới ghi được. '
+    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Toàn quyền mới ghi được. '
     'Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ drafts/) hoặc '
     'đưa nội dung vào câu trả lời để chủ tự xem.'
 )
@@ -1342,7 +1342,7 @@ def _ghi_vung_bao_ve(p, vault_root, workspace_root, mode: str, for_bot: bool = F
     if for_bot:
         who = 'chatbot trả lời khách'
     else:
-        who = "việc chạy ở mức '%s' (dưới mức Được làm hết)" % mode
+        who = "việc chạy ở mức '%s' (dưới mức Toàn quyền)" % mode
     shown = p if relative is None else relative
     return f"ERROR: {who} không được ghi vào '{shown}" + _PROTECTED_WRITE_TAIL
 
@@ -1379,7 +1379,7 @@ _READONLY_WRITE_REFUSAL = (
     "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ gợi ý' (suggest). Đây là GIỚI HẠN "
     'QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải lỗi sandbox, không phải thiếu '
     'quyền hệ điều hành - đừng báo cáo sai nguyên nhân. Muốn ghi thật: mở trang Việc, nâng mức '
-    "của việc này lên 'Viết nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
+    "của việc này lên 'Ghi nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
     'TRỌN nội dung file vào câu trả lời để người dùng tự lưu.'
 )
 _LOOKS_LIKE_NUMBERED_READ = (
@@ -2447,7 +2447,7 @@ def _where_to_raise(info) -> str:
     that runs below what its connection allows."""
     if info.get('by_job'):
         return 'nâng mức của việc nền hay bot đang chạy (kết nối đã cho phép cao hơn)'
-    return "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Sửa quyền'"
+    return "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Đổi quyền'"
 
 
 def _hidden_hint(hidden, only_ns=None) -> str:

@@ -21,7 +21,7 @@ Dùng cả ba cùng lúc cũng được, chúng không ảnh hưởng nhau.
 ## Lấy token cho bot
 
 1. Mở app Zalo, tìm Official Account **Zalo Bot Manager**.
-2. Trong khung chat với nó, chọn **Tạo bot**.
+2. Trong khung chat với nó, chọn **Bot mới**.
 3. Đặt tên bot. Tên **phải bắt đầu bằng chữ "Bot"**, ví dụ "Bot Naota Của Tôi".
 4. Zalo gửi token cho bạn qua tin nhắn, có dạng `123456789:abc-xyz`.
 
@@ -29,13 +29,13 @@ Token này **không hết hạn** cho tới khi bạn tự đặt lại trong Za
 
 ## Bật kênh
 
-1. Mở dashboard, vào nhóm **Các kết nối**, chọn **Kênh của tôi**.
+1. Mở dashboard, vào nhóm **Kết nối**, chọn **Kênh của tôi**.
 2. Kéo xuống thẻ **Zalo**.
 3. Tick **Bật bot Zalo**, dán token vào ô Token của bot.
-4. **Để trống ô "Các ID được dùng".** Bấm **Lưu rồi bật kênh**.
+4. **Để trống ô "Các ID được dùng".** Bấm **Lưu và bật kênh**.
 5. Mở Zalo trên điện thoại, tìm đúng bot vừa tạo, nhắn cho nó một câu bất kỳ.
 6. Bot trả lời kèm một **mã ghép nối** 4 chữ số.
-7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Người đang đợi bạn duyệt**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Đồng ý**.
+7. Quay lại thẻ Zalo trên dashboard. Sẽ có khối **Đang chờ bạn cho phép**, ghi tên Zalo của bạn và đúng mã đó. Bấm **Đồng ý**.
 8. Nhắn lại cho bot. Lần này Naota trả lời thật.
 
 ### Vì sao phải đi đường vòng như thế
@@ -110,7 +110,7 @@ Bấm **Gửi thử** để gửi một tin thử tới mọi ID đã cho phép.
 
 **Dán token xong thì báo "Token không hợp lệ (Zalo từ chối)".** Xem có phải bạn dán nhầm token Telegram không. Hai kênh dùng hai token khác nhau hoàn toàn.
 
-**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Người đang đợi bạn duyệt**: rất có thể bạn chưa bấm Đồng ý cho chính mình.
+**Nhắn cho bot mà không thấy gì.** Xem dòng trạng thái dưới thẻ Zalo. Nếu đã là "Bot đang nhận tin" mà bot vẫn im, xem khối **Đang chờ bạn cho phép**: rất có thể bạn chưa bấm Đồng ý cho chính mình.
 
 **Bot cứ trả lời một câu xin mã ghép nối.** Đúng là bạn chưa được cho phép. Vào dashboard bấm Đồng ý rồi nhắn lại.
 

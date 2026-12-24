@@ -571,8 +571,8 @@ check(
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 en_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'en.json').read_text(encoding='utf-8'))
 check(
-    'tab gọi là Model trên máy',
-    vi_strings.get('models.tab_local') == 'Model trên máy',
+    'tab gọi là Local Model',
+    vi_strings.get('models.tab_local') == 'Local Model',
     vi_strings.get('models.tab_local'),
 )
 check(

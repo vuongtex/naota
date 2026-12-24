@@ -38,7 +38,7 @@ _PLAIN_DASH = str.maketrans({'\u2014': '-', '\u2013': '-'})
 _KNOWN_CAUSES = (
     (
         'cannot be used with root/sudo',
-        'Claude Code từ chối chạy vì Naota đang chạy bằng tài khoản root: ở mức Được làm hết nó không cho '
+        'Claude Code từ chối chạy vì Naota đang chạy bằng tài khoản root: ở mức Toàn quyền nó không cho '
         'bỏ qua bước hỏi quyền dưới root. Chạy Naota bằng một tài khoản thường; hoặc nếu máy này dành '
         'riêng cho Naota (VPS, container) thì thêm dòng IS_SANDBOX=1 vào file .env của Naota rồi khởi '
         'động lại.',

@@ -10,9 +10,9 @@ Có ba kiểu báo:
 
 | Kiểu báo | Naota báo khi nào |
 |---|---|
-| **Trang có gì khác** | Trang có dòng mới, có dòng bị đổi số (giá, tồn kho), hoặc có dòng bị xoá |
-| **Có cụm chữ cần tìm** | Một cụm chữ như "Còn hàng" hiện ra. Chỉ báo một lần lúc nó mới hiện, nó còn nằm đó thì không báo lại |
-| **Giá xuống dưới mức** | Trang có giá thấp hơn mức bạn đặt. Ví dụ ngưỡng "1 triệu" thì báo khi thấy giá dưới 1.000.000đ |
+| **Trang thay đổi** | Trang có dòng mới, có dòng bị đổi số (giá, tồn kho), hoặc có dòng bị xoá |
+| **Xuất hiện cụm chữ** | Một cụm chữ như "Còn hàng" hiện ra. Chỉ báo một lần lúc nó mới hiện, nó còn nằm đó thì không báo lại |
+| **Có giá dưới ngưỡng** | Trang có giá thấp hơn mức bạn đặt. Ví dụ ngưỡng "1 triệu" thì báo khi thấy giá dưới 1.000.000đ |
 
 ## Nhờ Naota trong chat
 
@@ -23,10 +23,10 @@ Cứ nói bình thường, kèm link trang. Ví dụ: "canh giúp anh trang này
 Ngoài cách nhờ trong chat, bạn tạo được mục theo dõi ngay trên trang này. Ở mục **Việc lặp** của tab **Việc của Naota**, bấm nút **Theo dõi trang web**. Một hộp hiện ra: dán địa chỉ trang, chọn kiểu báo, đặt tên và số phút giữa hai lượt canh (từ 5 phút tới 7 ngày, mặc định 60 phút). Trang cần đăng nhập thì chọn tài khoản ở ô **Đăng nhập (khi trang cần)**; ô này chỉ hiện khi [Kho đăng nhập](33-kho-dang-nhap.md) có tài khoản cho Naota dùng. Bấm **Bắt đầu theo dõi** là xong. Chưa tới 30 giây sau khi tạo là lượt canh đầu tiên chạy.
 
 1. Mở nhóm **Công việc** → **Việc cần làm**, tab **Việc của Naota**, mục **Việc lặp**.
-2. Mỗi mục theo dõi là một dòng, bấm vào tên sẽ thấy **Kiểu** là **Canh trang web**.
-3. Trên dòng đó có **Chạy ngay** để canh liền không đợi tới giờ, **Tạm dừng** / **Cho chạy tiếp**, và **Xoá**.
+2. Mỗi mục theo dõi là một dòng, bấm vào tên sẽ thấy **Loại** là **Theo dõi trang**.
+3. Trên dòng đó có **Chạy** để canh liền không đợi tới giờ, **Tạm dừng** / **Bật lại**, và **Xoá**.
 
-Lượt canh nào lỗi liên tục thì mục đó hiện thêm ở mục **Chạy bị lỗi**, kèm lý do.
+Lượt canh nào lỗi liên tục thì mục đó hiện thêm ở mục **Chạy lỗi**, kèm lý do.
 
 ## Các kiểu viết giá Naota hiểu
 
@@ -43,7 +43,7 @@ Ngưỡng bạn viết kiểu nào cũng được. Có một điều cần nhớ
 
 ## Khi trang không tải được
 
-Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Cho chạy tiếp**.
+Naota chờ lâu dần giữa các lần thử lại: 2, 4, 8, 16 phút, nhiều nhất 60 phút. Hỏng **5 lần liên tiếp** thì Naota tự tạm dừng mục đó và báo bạn **một lần duy nhất**. Khi trang chạy lại, bạn bấm **Bật lại**.
 
 ## Nhờ AI tóm tắt (không bắt buộc)
 
@@ -52,7 +52,7 @@ Nếu tick **Cho AI kể ngắn trang đã đổi gì**, mỗi khi trang đổi 
 ## Những gì Naota chưa làm được
 
 - Naota thấy chữ của trang giống như lúc trình duyệt vừa tải về. Phần chỉ hiện ra sau khi chạy JavaScript (ở một số sàn, hay trang phải đăng nhập) thì Naota không thấy. Gặp trường hợp này, hãy dùng loop có công cụ trình duyệt.
-- Trang có đồng hồ, mã chống bot, hay quảng cáo đổi liên tục thì có thể báo "thay đổi" khá dày. Nên chuyển sang kiểu **Có cụm chữ cần tìm** hoặc **Giá xuống dưới mức**.
+- Trang có đồng hồ, mã chống bot, hay quảng cáo đổi liên tục thì có thể báo "thay đổi" khá dày. Nên chuyển sang kiểu **Xuất hiện cụm chữ** hoặc **Có giá dưới ngưỡng**.
 - Chỉ canh được trang công khai, chạy ở cổng 80 hoặc 443. Địa chỉ dẫn vào mạng nội bộ (máy chủ của bạn, router, máy ảo trên đám mây) đều bị chặn. Trang công khai mà chuyển hướng vào những chỗ đó cũng bị chặn.
 - Tin báo về khung chat web và hòm thư. Muốn nhận trên điện thoại thì nối Telegram hoặc Zalo, xem [Telegram](11-telegram.md).
 

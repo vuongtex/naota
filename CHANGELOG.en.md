@@ -4,6 +4,11 @@
 
 NAOTA release history. Newest first.
 
+## [1.184.0] - 2026-12-24
+### Improved
+- **Vietnamese button and page names are back to what they were before 22 December.** The English screens do not change.
+- The Vietnamese guides and messages use the same names as the screen. Nothing changes in how Naota works.
+
 ## [1.183.0] - 2026-12-24
 ### Fixed
 - **The bot no longer goes quiet in the middle of a sale.** When a finished answer, pictures included, also carried an "ask the owner" mark, Naota held all of it and the customer got nothing. The customer now always gets the answer, and the note still reaches your bell.

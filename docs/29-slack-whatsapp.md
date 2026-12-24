@@ -59,7 +59,7 @@ Làm một lần, mất chừng 3 phút.
 
 ### Bước 2a. Kênh điều khiển: bạn nhắn với Naota
 
-1. Mở trang **Kênh của tôi**, chọn tab **Slack**. Dán bot token và app token, bấm **Lưu rồi bật kênh**.
+1. Mở trang **Kênh của tôi**, chọn tab **Slack**. Dán bot token và app token, bấm **Lưu và bật kênh**.
 2. Mở Slack, tìm app trong mục **Apps** và nhắn một câu bất kỳ. Tên bạn hiện trên thẻ, kèm một mã 4 số. So mã cho khớp rồi bấm **Đồng ý**. Danh sách ban đầu để trống là có chủ ý: không ai đụng được vào brain của bạn cho tới khi bạn cho phép.
 3. Từ giờ, bạn nhắn riêng cho bot, hoặc gọi `@Naota` trong một kênh đã mời bot vào (`/invite @Naota`). Bot trả lời trong thread.
 
@@ -68,7 +68,7 @@ Trên Slack, lệnh cho bot bắt đầu bằng `!` chứ không phải `/`, vì
 ### Bước 2b. Bot khách hàng
 
 1. Tạo một app Slack **khác** (làm lại Bước 1, đặt tên khác). Như vậy khách không bao giờ chạm được tới kênh điều khiển của bạn.
-2. Mở trang **Chatbot** → **Các kênh**, thêm tài khoản kênh **Slack**. Dán cả hai token, **cách nhau một dấu cách**: `xoxb-... xapp-...`.
+2. Mở trang **Chatbot** → **Kênh**, thêm tài khoản kênh **Slack**. Dán cả hai token, **cách nhau một dấu cách**: `xoxb-... xapp-...`.
 3. Tạo bot ngay trên trang đó rồi gắn tài khoản vừa thêm vào bot.
 
 ---
@@ -94,14 +94,14 @@ Làm một lần.
 
 ### Bước 2a. Kênh điều khiển
 
-1. Mở trang **Kênh của tôi**, chọn tab **WhatsApp**. Điền Phone number ID, Access token và App secret, rồi bấm **Lưu rồi bật kênh**.
+1. Mở trang **Kênh của tôi**, chọn tab **WhatsApp**. Điền Phone number ID, Access token và App secret, rồi bấm **Lưu và bật kênh**.
 2. Thẻ sẽ hiện **Callback URL** và **Verify token**. Sang trang Meta, vào **WhatsApp → Configuration → Webhook → Edit**, dán cả hai, bấm **Verify and save**, rồi đăng ký trường **messages**.
-3. Dùng WhatsApp của bạn nhắn cho số doanh nghiệp. Tên bạn hiện trên thẻ, kèm mã. Bấm **Cho phép**.
+3. Dùng WhatsApp của bạn nhắn cho số doanh nghiệp. Tên bạn hiện trên thẻ, kèm mã. Bấm **Cấp quyền**.
 
 ### Bước 2b. Bot khách hàng
 
 1. Dùng một số khác. Mỗi số chỉ thuộc về một bot.
-2. Mở trang **Chatbot** → **Các kênh**, thêm tài khoản kênh **WhatsApp**. Dán ba giá trị, **cách nhau dấu cách**: `<phone number id> <access token> <app secret>`.
+2. Mở trang **Chatbot** → **Kênh**, thêm tài khoản kênh **WhatsApp**. Dán ba giá trị, **cách nhau dấu cách**: `<phone number id> <access token> <app secret>`.
 3. Webhook dùng chung Callback URL và Verify token của trang Kênh Admin. Một địa chỉ phục vụ được mọi số. Naota tự chia tin theo số mà khách nhắn tới.
 
 ### Luật 24 giờ của WhatsApp

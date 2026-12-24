@@ -184,14 +184,14 @@ check('... in English either', 'no direct send tool' not in english)
 _ok, why = mc.allowed(mc.get('gmail'), 'safe', 'full', 'send_message', {})
 check('refused at Drafts', not _ok, why)
 check('the refusal names the page, the button and the level',
-      all(word in why for word in ('Kết nối dữ liệu', 'Sửa quyền', 'Được làm hết')), why)  # fmt: skip
+      all(word in why for word in ('Kết nối dữ liệu', 'Đổi quyền', 'Toàn quyền')), why)  # fmt: skip
 _ok, why = mc.allowed(None, 'readonly', 'full', 'get_events', {})
-check('an undeclared tool asks for Drafts, not more', not _ok and 'Viết nháp' in why and 'Được làm hết' not in why, why)
+check('an undeclared tool asks for Drafts, not more', not _ok and 'Ghi nháp' in why and 'Toàn quyền' not in why, why)
 _ok, why = mc.allowed(mc.get('gmail'), 'full', 'auto', 'send_message', {})
-check('a limited job is told to look at the job', not _ok and 'việc nền' in why and 'Sửa quyền' not in why, why)
+check('a limited job is told to look at the job', not _ok and 'việc nền' in why and 'Đổi quyền' not in why, why)
 
 _ok, why = mc.allowed(None, 'readonly', 'suggest', 'get_events', {})
-check('both the connection and the job are named at once', 'Sửa quyền' in why and 'bot đang chạy' in why, why)
+check('both the connection and the job are named at once', 'Đổi quyền' in why and 'bot đang chạy' in why, why)
 
 # --- 6. through the hub ---
 sent = []
@@ -239,7 +239,7 @@ hints = {row['tool']: row['hints'] for row in box.routes.values()}
 check('the server hints travel with the tool', hints == {'tidy_up': {'destructiveHint': True}, 'plain': {}}, hints)
 
 specs = [{'fn': 'x__a'}, {'fn': 'x__b'}]
-for perm, mode, word in (('readonly', 'full', 'Sửa quyền'), ('full', 'suggest', 'việc nền')):
+for perm, mode, word in (('readonly', 'full', 'Đổi quyền'), ('full', 'suggest', 'việc nền')):
     conn = {'id': 'c1', 'label': 'x', 'perm': perm, 'connector_id': 'custom', 'namespace': 'x'}
     routes = {'x__a': {'conn': conn, 'tool': 'get_events'}, 'x__b': {'conn': conn, 'tool': 'list_things'}}
     shown, _route, hidden = mcp_hub._mcp_tools_for_mode(specs, routes, mode, False)
