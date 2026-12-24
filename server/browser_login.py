@@ -258,7 +258,7 @@ async def find() -> Browser:
         )
     raise BrowserError(
         _say(
-            'Chưa có kết nối trình duyệt (Playwright). Chủ thêm kết nối Playwright ở trang Kết nối rồi thử lại.',
+            'Chưa có kết nối trình duyệt (Playwright). Chủ thêm kết nối Playwright ở trang Kết nối dữ liệu rồi thử lại.',
             'There is no browser connection (Playwright). The owner adds the Playwright connection on the '
             'Connections page, then tries again.',
         ),
@@ -406,7 +406,7 @@ async def open_signed_in(url: str, login: str = '') -> dict:
     gives ok False with error, plus login and signed_out when they apply."""
     store = login_vault.current()
     if store is None:
-        return _failure(_say('Trang Cookies chưa sẵn sàng', 'The Cookies page is not ready'))
+        return _failure(_say('Trang Phiên đăng nhập chưa sẵn sàng', 'The Saved logins page is not ready'))
     address = str(url or '').strip()
     if not address.lower().startswith(('http://', 'https://')):
         return _failure(

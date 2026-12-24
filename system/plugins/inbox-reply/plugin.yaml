@@ -12,7 +12,7 @@ hooks: []
 description: >-
   Tra ra cuộc chat của một khách trên trang Hội thoại, rồi gửi vào đó câu trả lời, hoặc một ảnh,
   một file lấy trong brain. Tin nhắn đi qua đúng kênh khách đang dùng (Messenger, Instagram,
-  Telegram, Zalo...), giống hệt khi chủ tự gõ ở Hộp thư.
+  Telegram, Zalo...), giống hệt khi chủ tự gõ ở Hội thoại.
 description_en: >-
   Finds a customer's chat in the inbox and posts a reply into it, or a picture or file taken from
   the brain. It travels over whatever channel that customer is on (Messenger, Instagram, Telegram,

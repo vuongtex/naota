@@ -17,7 +17,7 @@ behaviour pinned here:
   5. The card prints the date and offers Reconnect when the end is near (checked in the source).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio, json, os, re, tempfile, time
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-oauth-expiry-')
@@ -133,6 +133,11 @@ check(
 check('far away: no notice', not bell.items)
 check('far away: no extend attempt', 'meta_far' not in extends)
 
+
+def says_reconnect(text):
+    return any(ui_label('cs.cn_reconnect', lang) in text for lang in ('vi', 'en'))
+
+
 soon = review('meta_soon', 'Shop Page')
 check('within 7 days: the card says soon', soon.get('expires_soon') is True, soon)
 check('within 7 days: Meta is tried once to extend', extends.count('meta_soon') == 1, extends)
@@ -141,7 +146,7 @@ notice = bell.items[0] if bell.items else {}
 notice_text = notice.get('text', '')
 check(
     'the notice names the account and says reconnect',
-    'Shop Page' in notice_text and ('Kết nối lại' in notice_text or 'Reconnect' in notice_text),
+    'Shop Page' in notice_text and says_reconnect(notice_text),
 )
 check(
     'the notice is deduplicated per connection and end date',
@@ -251,7 +256,7 @@ check(
 close_note = oauth_expiry.card_note(NOW + 2.5 * DAY, True, NOW)
 check(
     'a close end date says how many days and to reconnect',
-    '3' in close_note and ('Reconnect' in close_note or 'Kết nối lại' in close_note),
+    '3' in close_note and says_reconnect(close_note),
 )
 
 print()

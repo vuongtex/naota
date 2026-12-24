@@ -891,7 +891,7 @@ def _frame_horizon(asked: dict, held: dict, user_text: str, source_ref: str, not
                 'Đổi hay bỏ hạn chót người dùng đã nêu ("'
                 + str(held.get('quote') or '')
                 + '") không làm qua bản cập nhật được; hạn cũ vẫn giữ. '
-                'Người dùng bỏ được bằng nút Bỏ trên thẻ mục tiêu.'
+                'Người dùng bỏ được bằng nút Gỡ trên thẻ mục tiêu.'
             )
     return chosen
 
@@ -927,7 +927,7 @@ def _frame_targets(raw_items, held_items, user_text: str, source_ref: str, assum
         if notes is not None:
             notes.append(
                 f'Bỏ chỉ tiêu người dùng đã nêu "{item.get("text")}" không làm qua bản cập nhật được; '
-                'chỉ tiêu vẫn giữ. Người dùng bỏ được bằng nút Bỏ trên thẻ mục tiêu.'
+                'chỉ tiêu vẫn giữ. Người dùng bỏ được bằng nút Gỡ trên thẻ mục tiêu.'
             )
     return kept
 
@@ -5224,8 +5224,8 @@ _REVIEW_BLOCK_WHY = {
 }
 
 _ENGINE_FIX_VI = (
-    'bộ não chạy việc nền đang chọn chưa làm được việc Auto. Vào trang Mô hình, đổi bộ não việc nền sang '
-    'Claude Code, ChatGPT (Codex) hoặc một bộ não API, rồi bấm Thử lại trên thẻ việc. '
+    'bộ não chạy việc nền đang chọn chưa làm được việc Auto. Vào trang Chọn Models, đổi bộ não việc nền sang '
+    'Claude Code, ChatGPT (Codex) hoặc một bộ não API, rồi bấm Làm lại trên thẻ việc. '
     'Chưa gỡ thì Naota tự đóng việc này sau 3 ngày'
 )
 _ENGINE_FIX_EN = (
@@ -5622,7 +5622,7 @@ def _approve_scope(store, owner, goal_id: str, body: dict, brain_root: str) -> d
 
 
 _ENGINE_STILL_BLOCKED = (
-    'Bộ não việc nền vẫn chưa chạy được việc Auto. Ở trang Mô hình, đổi bộ não việc nền sang '
+    'Bộ não việc nền vẫn chưa chạy được việc Auto. Ở trang Chọn Models, đổi bộ não việc nền sang '
     'Claude Code, ChatGPT (Codex) hoặc một bộ não API rồi thử lại.',
     'The background engine still cannot run Auto work. On the Models page, switch the background engine to '
     'Claude Code, ChatGPT (Codex) or an API engine, then retry.',
@@ -6936,7 +6936,7 @@ def _method_changed_text(goal: GoalRecord, data: dict, title: str) -> str:
     return _t(
         f'Naota đã thử cách làm "{to_vi}" cho {title} khi bế tắc. Kết quả thử: {cases_vi}. '
         f'Cách này chỉ áp dụng cho cách hiểu hiện tại. {redo_vi} Tổng {calls} lượt gọi model. '
-        'Muốn bỏ thì bấm Quay lại cách cũ trên thẻ.',
+        'Muốn bỏ thì bấm Về lại cách cũ trên thẻ.',
         f'Naota tried the method "{to_en}" for {title} after it got stuck. Trial: {cases_en}. '
         f'It applies only to the current understanding. {redo_en} {calls} model calls in total. '
         'Use Revert method on the card to undo.',

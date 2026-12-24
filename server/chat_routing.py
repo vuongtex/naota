@@ -734,7 +734,7 @@ def _signin_lost_message(provider, raw=''):
     vi_detail = f' (Chi tiết: {detail})' if detail else ''
     en_detail = f' (Details: {detail})' if detail else ''
     return localefmt.chu(
-        f'⚠ {name} mất đăng nhập nên lượt này chưa chạy. Vào trang Models đăng nhập lại '
+        f'⚠ {name} mất đăng nhập nên lượt này chưa chạy. Vào trang Chọn Models đăng nhập lại '
         f'{name}, hoặc chọn model khác.{vi_detail}',
         f'⚠ {name} lost its sign-in, so this turn did not run. Sign in to {name} again on the '
         f'Models page, or pick another model.{en_detail}')
@@ -762,7 +762,7 @@ def _claude_login_to_token(account=None, now=None):
         inbox.add(localefmt.chu(
             'Phiên đăng nhập claude.ai của Claude Code trên máy này đã hết, Naota chuyển sang '
             'token dài hạn nên bot và việc nền vẫn chạy. Riêng các kết nối thêm trên claude.ai '
-            '(Gmail, Lịch, Drive...) tạm tắt. Muốn dùng lại, vào trang Models, thẻ Claude Code, '
+            '(Gmail, Lịch, Drive...) tạm tắt. Muốn dùng lại, vào trang Chọn Models, thẻ Claude Code, '
             'bấm Bật kết nối claude.ai.',
             "Claude Code's claude.ai sign-in on this machine has ended. Naota switched to the "
             'long-lived token, so bots and background work keep running. Only the connectors '
@@ -814,7 +814,7 @@ def _note_signin_lost(provider, account=None, now=None, text=''):
         stamp = time.strftime('%Y-%m-%d', time.localtime(now))
         inbox.add(localefmt.chu(
             f'{name} mất đăng nhập. Naota đang chạy bằng model khác đã kết nối (nếu có). '
-            f'Vào trang Models đăng nhập lại {name} để dùng lại model này.',
+            f'Vào trang Chọn Models đăng nhập lại {name} để dùng lại model này.',
             f'{name} lost its sign-in. Naota is running on another connected model (if there is '
             f'one). Sign in to {name} again on the Models page to use this model again.'),
             dedup=f'signed-out:{card}:{stamp}', kind='system')

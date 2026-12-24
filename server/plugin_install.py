@@ -123,7 +123,7 @@ def _reserved_slug_error(slug: str) -> dict:
     if slug in _pack_slugs():
         return _name_taken(
             slug,
-            'một plugin đến từ gói trong Naota Store',
+            'một plugin đến từ gói trong Chợ ứng dụng',
             'a plugin from a Naota Store pack',
             'pack',
         )
@@ -432,7 +432,7 @@ def install(staging_id: str, consent_sha256: str, *, replace: bool = False) -> d
             'commit',
             f"Đã có plugin '{slug}'. Bật 'Thay bản đang có' để thay nó.",
             f"A plugin named '{slug}' is already installed. "
-            "Turn on 'Replace the installed version' to replace it.",
+            "Turn on 'Overwrite the current version' to replace it.",
             code='exists',
         )
 

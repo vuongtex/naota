@@ -27,13 +27,13 @@ def _notice_body(streak: int, error: str) -> str:
         f'Đồng bộ brain với GitHub đã lỗi {streak} lần liên tiếp, '
         'bản sao lưu đang không được cập nhật. '
         f'Lỗi gần nhất: {error}\n'
-        'Mở trang Tự học, khung Đồng bộ brain với GitHub, để xem và bấm Đồng bộ ngay.'
+        'Mở trang Ghi nhớ, khung Đồng bộ NAOTA với GitHub, để xem và bấm Đồng bộ luôn.'
     )
     english = (
         f'Syncing brains with GitHub failed {streak} times in a row, '
         'so the backup is not being updated. '
         f'Last error: {error}\n'
-        'Open the Self-learning page, Sync brains with GitHub box, to check and click Sync now.'
+        'Open the Memory page, Sync NAOTA with GitHub box, to check and click Sync now.'
     )
     return localefmt.chu(vietnamese, english)
 

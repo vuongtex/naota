@@ -447,7 +447,7 @@ check('dò không ra thì nói thẳng và đưa lệnh tự tìm', 'ol.dk_khong
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check(
     'câu hướng dẫn nói là đã điền sẵn, không bắt người dùng tự tìm địa chỉ',
-    'điền sẵn' in vi_strings.get('ol.dk_b4', ''),
+    'đã ghi địa chỉ' in vi_strings.get('ol.dk_b4', ''),
     vi_strings.get('ol.dk_b4'),
 )
 check(

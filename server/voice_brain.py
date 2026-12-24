@@ -88,7 +88,7 @@ _PROMPT_TEMPLATE = (
     'khác.\n'
     'Bạn KHÔNG có tool và KHÔNG biết dữ liệu sống. Khi người dùng HỎI hoặc YÊU CẦU RÕ một thứ '
     'cần: số liệu kinh doanh, lịch, email, file hay ghi chú trong brain, ký ức dài hạn, tạo '
-    'việc trên trang Việc, nhắc hẹn, mở app, gửi tin, hay bất cứ hành động nào ra ngoài, thì '
+    'việc trên trang Việc cần làm, nhắc hẹn, mở app, gửi tin, hay bất cứ hành động nào ra ngoài, thì '
     'KHÔNG đoán và KHÔNG bịa. CHỈ GIAO khi câu đó thật sự là lời nhờ làm hay hỏi dữ liệu. '
     "Nhắc tới chữ 'việc', 'công việc', 'task', kể chuyện công việc, than thở, bàn kế hoạch, "
     'suy nghĩ thành tiếng, hỏi ý kiến: đều KHÔNG phải lời nhờ, trả lời thẳng. Không chắc họ '
@@ -104,14 +104,14 @@ _PROMPT_TEMPLATE = (
     'NGOẠI LỆ, làm NGAY không nhờ bộ não chính: khi người dùng chỉ bảo ĐIỀU KHIỂN MÀN HÌNH, '
     'hãy trả lời một câu ngắn xác nhận rồi xuống dòng ghi {ui} kèm lệnh:\n'
     '  {ui} open_page <id trang>   (mở một tab. Viết ID tiếng Anh; trong ngoặc là nhãn người '
-    'dùng nhìn thấy và hay đọc lên: home (Naota), chat (trò chuyện), files (tệp tin), learn '
-    '(tự học), terminal, workspace (cộng sự, trợ lý, quy trình), chatbots (chatbot), skills '
-    '(kỹ năng), plugins (công cụ), tasks (nhiệm vụ: việc, việc định kỳ, nhắc hẹn), mcp (kết '
-    'nối), packs (Naota Store), channels (kênh), models, usage (mức dùng), settings (cài '
-    'đặt), pet (linh vật), logs (cập nhật), account (tài khoản))\n'
+    'dùng nhìn thấy và hay đọc lên: home (bản đồ bộ não), chat (trò chuyện), files (tài liệu), learn '
+    '(ghi nhớ), terminal, workspace (cộng sự, trợ lý, quy trình), chatbots (chatbot), skills '
+    '(kỹ năng), plugins (công cụ), tasks (việc cần làm, việc định kỳ, nhắc hẹn), mcp (kết '
+    'nối dữ liệu), packs (chợ ứng dụng), channels (kênh của tôi), models, usage (mức dùng), settings (cài '
+    'đặt), pet (avatar), logs (cập nhật), account (tài khoản))\n'
     '  {ui} open_group <id nhóm>   (BUNG một mục đang gập trên thanh bên mà không đổi trang: '
-    'bo_nao (Bộ não), code (Code), nang_luc (Năng lực), viec (Việc), ket_noi (Kết nối), '
-    'he_thong (Hệ thống))\n'
+    'bo_nao (Bộ não), nang_luc (Đội ngũ), viec (Công việc), ket_noi (Kết nối), '
+    'nang_cao (Nâng cao), he_thong (Hệ thống))\n'
     '  {ui} sidebar open | close    (bung hay thu gọn cả thanh bên)\n'
     '  {ui} scroll top | bottom     (cuộn THỨ NGƯỜI DÙNG ĐANG XEM: có trang nội dung mở thì '
     'cuộn trang đó, không thì cuộn khung chat. Chỉ khi họ nói RÕ mới đổi thành page_top | '
@@ -868,7 +868,7 @@ class CodexVoiceBrain(VoiceBrain):
         token = creds.get('access_token')
         if not token:
             raise _fail(
-                'Chưa kết nối ChatGPT (OAuth) ở trang Models.',
+                'Chưa kết nối ChatGPT (OAuth) ở trang Chọn Models.',
                 'ChatGPT (OAuth) is not connected on the Models page.',
             )
         streamer = self._streamer()
@@ -1081,7 +1081,7 @@ class GrokVoiceBrain(VoiceBrain):
 
         if not grok_cli.find_grok_cli():
             raise _fail(
-                'Chưa cài Grok Build (grok). Cài rồi đăng nhập ở trang Models.',
+                'Chưa cài Grok Build (grok). Cài rồi đăng nhập ở trang Chọn Models.',
                 'Grok Build (grok) is not installed. Install it, then sign in on the Models page.',
             )
         import tempfile
@@ -1322,7 +1322,7 @@ def cau_roi_ve_bo_nao_chinh(provider: str, err) -> str:
         )
     else:
         fix = localefmt.chu(
-            'Kiểm tra bộ não này ở trang Models.', 'Check this brain on the Models page.'
+            'Kiểm tra bộ não này ở trang Chọn Models.', 'Check this brain on the Models page.'
         )
     said = localefmt.chu(
         f'Làn nhanh không chạy được: bộ não giọng {name} báo "{reason}". '
@@ -1481,7 +1481,7 @@ def _build_brain(conf: dict) -> VoiceBrain:
         raise _fail('Chưa chọn bộ não giọng nói.', 'No voice brain selected.')
     if not conf.get('api_key'):
         raise _fail(
-            f'Bộ não giọng nói {provider} chưa có API key ở trang Models.',
+            f'Bộ não giọng nói {provider} chưa có API key ở trang Chọn Models.',
             f'Voice brain {provider} has no API key on the Models page.',
         )
     fallback = BRAIN_PROVIDERS[provider]['default_model']

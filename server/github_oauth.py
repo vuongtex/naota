@@ -120,13 +120,13 @@ def _send_form(path: str, form: Dict[str, str]) -> Dict[str, Any]:
 _KNOWN_ERRORS = (
     (
         'access_denied',
-        'Bạn đã bấm từ chối trên GitHub. Bấm Đăng nhập lần nữa nếu muốn kết nối.',
-        'You pressed Cancel on GitHub. Press Sign in again to connect.',
+        'Bạn đã bấm từ chối trên GitHub. Bấm Đăng nhập qua GitHub lần nữa nếu muốn kết nối.',
+        'You pressed Cancel on GitHub. Press Sign in with GitHub again to connect.',
     ),
     (
         'expired_token',
-        'Mã đã hết hạn. Bấm Đăng nhập lần nữa để lấy mã mới.',
-        'The code expired. Press Sign in again for a new one.',
+        'Mã đã hết hạn. Bấm Đăng nhập qua GitHub lần nữa để lấy mã mới.',
+        'The code expired. Press Sign in with GitHub again for a new one.',
     ),
     (
         'device_flow_disabled',
@@ -158,7 +158,7 @@ def start() -> Dict[str, Any]:
     if not available():
         raise OAuthError(
             _say(
-                'Bản này chưa bật Đăng nhập bằng GitHub. Kết nối bằng token ở ngay bên dưới.',
+                'Bản này chưa bật Đăng nhập qua GitHub. Kết nối bằng token ở ngay bên dưới.',
                 'Sign in with GitHub is not set up on this install. Connect with a token below.',
             )
         )

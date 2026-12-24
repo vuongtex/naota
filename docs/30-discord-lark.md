@@ -31,8 +31,8 @@ Không phải bật **Message Content Intent** hay intent đặc quyền nào. N
 
 ### Bước 2: Nối với Naota
 
-1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Token của bot** rồi bấm **Lưu rồi bật kênh**.
-2. Nhãn cạnh tên kênh đổi thành **Đang làm việc**.
+1. Ở trang **Kênh của tôi**, mở tab **Discord**, dán token vào ô **Token của bot** rồi bấm **Lưu và bật kênh**.
+2. Nhãn cạnh tên kênh đổi thành **Đang chạy**.
 3. Trên Discord, nhắn riêng cho bot một câu (bạn phải chung ít nhất một server với bot). Bot gửi lại một mã ghép nối, và tab Discord hiện tên bạn kèm đúng mã đó. Bấm **Đồng ý**.
 4. Bấm **Gửi thử** để chắc chiều từ Naota gửi đi cũng chạy.
 
@@ -40,7 +40,7 @@ Trong một kênh của server, gõ `@Naota câu hỏi`. Naota trả lời ngay 
 
 ### Khi Discord gặp trục trặc
 
-- **"Discord từ chối bot token"**: token sai, hoặc bạn đã bấm Reset Token sau khi chép. Reset lại, dán token mới rồi Lưu.
+- **"Discord từ chối bot token"**: token sai, hoặc bạn đã bấm Reset Token sau khi chép. Reset lại, dán token mới rồi bấm **Lưu lại**.
 - **"Bot đang xin một intent chưa được bật"**: bản Naota này không gặp lỗi đó. Nếu thấy thì bạn đang chạy bản cũ.
 - **Gửi thử báo không mở được tin nhắn riêng**: người được cho phép phải chung một server với bot, và không chặn tin nhắn riêng từ thành viên server.
 - **Bot không lên tiếng trong kênh**: vai trò của bot thiếu quyền **View Channels** hay **Send Messages** ở kênh đó. Kiểm tra trong phần cài đặt quyền của kênh.
@@ -62,7 +62,7 @@ Lark (open.larksuite.com) và Feishu (open.feishu.cn) là hai nền tảng riên
 
 Làm đúng thứ tự: trang quản lý của Lark chỉ cho lưu chế độ "kết nối dài" khi đang có một kết nối mở sẵn, vì vậy phải bật Naota trước.
 
-1. Ở trang **Kênh của tôi**, mở tab **Lark**. Chọn **Bản Lark** (Lark hoặc Feishu), dán **App ID** và **App Secret**, bấm **Lưu rồi bật kênh**. Nhãn đổi thành **Đang làm việc**.
+1. Ở trang **Kênh của tôi**, mở tab **Lark**. Chọn **Bản Lark** (Lark hoặc Feishu), dán **App ID** và **App Secret**, bấm **Lưu và bật kênh**. Nhãn đổi thành **Đang chạy**.
 2. Quay về trang quản lý app, mở mục **Events & Callbacks**. Ở phần cách nhận sự kiện, chọn **Receive events through persistent connection** (nhận qua kết nối dài) rồi lưu. Bấm **Add Events** và thêm sự kiện **Message received** (`im.message.receive_v1`).
 3. Ở mục **Version Management & Release**, tạo một phiên bản rồi phát hành. Công ty có quản trị viên thì cần người đó duyệt.
 4. Trong Lark, tìm bot theo tên và nhắn riêng một câu. Bot gửi mã ghép nối, tab Lark hiện bạn kèm mã đó, bấm **Đồng ý**.
@@ -71,18 +71,18 @@ Muốn dùng trong nhóm thì thêm bot vào nhóm rồi gõ `@Naota câu hỏi`
 
 ### Bot khách hàng trên Lark
 
-Một bot ở trang **Chatbot** có thể tiếp khách trên Lark hoặc Feishu. Mọi cuộc chat đổ về **Hộp thư** chung, và bạn tiếp quản được khi cần người thật.
+Một bot ở trang **Chatbot** có thể tiếp khách trên Lark hoặc Feishu. Mọi cuộc chat đổ về tab **Hội thoại** chung, và bạn tiếp quản được khi cần người thật.
 
 1. Tạo một app **riêng** cho bot (làm lại Bước 1 với tên khác). Đừng dùng chung app với kênh admin: Lark chia tin ngẫu nhiên giữa các kết nối của cùng một app, và Naota cũng không nhận app đó.
 2. Ngoài các quyền ở Bước 1, nên cấp thêm:
    - đọc **mọi tin trong nhóm**, không chỉ tin gọi tên bot, nếu muốn bot tự theo dõi nhóm;
-   - đọc **thông tin người dùng** (contact) và **thông tin nhóm** (`im:chat`), để Hộp thư hiện tên khách, tên nhóm thay cho mã `ou_...`. Thiếu hai quyền này bot vẫn chạy, chỉ là hiện mã.
-3. Ở trang **Chatbot**, vào **Các kênh**, thêm tài khoản kênh **Lark**. Dán **App ID** và **App Secret**, giữa hai cái là một dấu cách: `cli_... SECRET`. Naota tự nhận ra app thuộc Lark hay Feishu. Muốn chỉ rõ thì thêm chữ `feishu` (hoặc `lark`) ở cuối.
+   - đọc **thông tin người dùng** (contact) và **thông tin nhóm** (`im:chat`), để tab Hội thoại hiện tên khách, tên nhóm thay cho mã `ou_...`. Thiếu hai quyền này bot vẫn chạy, chỉ là hiện mã.
+3. Ở trang **Chatbot**, vào **Kênh**, thêm tài khoản kênh **Lark**. Dán **App ID** và **App Secret**, giữa hai cái là một dấu cách: `cli_... SECRET`. Naota tự nhận ra app thuộc Lark hay Feishu. Muốn chỉ rõ thì thêm chữ `feishu` (hoặc `lark`) ở cuối.
 4. Tạo bot ngay trên trang đó, gắn tài khoản vừa thêm, rồi bật bot. Sau đó làm Bước 2 ở trên trong trang quản lý app: chọn kết nối dài, thêm sự kiện `im.message.receive_v1`, phát hành phiên bản.
 
 ### Khi Lark gặp trục trặc
 
 - **"Lark từ chối App ID / App Secret"**: chép thiếu ký tự, hoặc chọn sai nền tảng (app Lark mà ô Bản Lark để Feishu, hay ngược lại).
-- **Báo Đang làm việc mà nhắn không có trả lời**: chưa thêm sự kiện `im.message.receive_v1`, chưa chọn nhận sự kiện qua kết nối dài, hoặc chưa phát hành phiên bản mới sau khi đổi quyền. Lần nào đổi quyền cũng phải phát hành lại.
+- **Báo Đang chạy mà nhắn không có trả lời**: chưa thêm sự kiện `im.message.receive_v1`, chưa chọn nhận sự kiện qua kết nối dài, hoặc chưa phát hành phiên bản mới sau khi đổi quyền. Lần nào đổi quyền cũng phải phát hành lại.
 - **"Lark từ chối kết nối ... too many connections"**: app đó đang được một máy Naota khác kết nối. Mỗi app chỉ nên gắn với một Naota.
 - **Gửi thử báo "người này chưa thấy được bot"**: phạm vi phát hành của app chưa có người đó. Sửa phần phạm vi người dùng lúc phát hành.

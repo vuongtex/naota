@@ -247,7 +247,12 @@ async function partLifecycle() {
   Lenh.tamDungVi('s1');
   check(
     'nút Dừng chỉ tạm dừng mục tiêu, không xoá',
-    goal.state === 'paused' && Goals.theoSid('s1') === goal && /tạm dừng/i.test(latestNote()),
+    goal.state === 'paused' &&
+      Goals.theoSid('s1') === goal &&
+      wording('lenh.goal_paused').test(latestNote()) &&
+      // Câu báo phải nói mục tiêu còn đó và bấm đâu để chạy tiếp, không được đọc như đã xoá.
+      /(tạm dừng|đang nghỉ)[^]*Làm tiếp/i.test(latestNote()) &&
+      !/xoá/i.test(latestNote()),
   );
   check(
     'tạm dừng rồi thì không còn tính là đang chạy (gõ chữ không bị coi là chen ngang)',
@@ -345,7 +350,8 @@ async function partLifecycle() {
     'đã hết số vòng sau khi tải lại: dừng và báo, không gửi vòng 6',
     chat.sent.length === sentAtCap &&
       Goals.theoSid('s1') === null &&
-      /Dừng sau 5 vòng/.test(latestNote()),
+      wording('lenh.goal_max', { n: 5 }).test(latestNote()) &&
+      /5 vòng/.test(latestNote()),
   );
 
   await Lenh.chay('goal', 'clear');

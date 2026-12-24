@@ -127,13 +127,13 @@ hand. That is why **you must set `DOMAIN_NAME` yourself**:
 > **A working link straight after install:** on a VPS with no Traefik (plain Ubuntu 26) you can
 > leave `DOMAIN_NAME` empty. The gateway reads the VPS name (`srvXXXX.hstgr.cloud`) and requests
 > HTTPS for both `naota.srvXXXX.hstgr.cloud` and `srvXXXX.hstgr.cloud`. Whichever name points at
-> the machine gets a certificate. **Settings → Domain** tells you whether the link is live yet or
+> the machine gets a certificate. **Settings → General → Domain & SSL** tells you whether the link is live yet or
 > still waiting for its certificate. **Open** goes to `http://<ip>:7777`, and the page jumps to the
 > HTTPS link once that link works and answers as this same Naota. Add `?stay=1` to the IP link if
 > you want to stay on it. Apps from Hostinger's Catalog (for instance
 > `omniroute-xxxx.srv....hstgr.cloud`) learn the VPS name when they are installed. A "Compose from
 > URL" deploy does not, so its Open button cannot know that link. On the Ubuntu 24 template, which
-> has Traefik, set `DOMAIN_NAME` once: open Naota by IP and **Settings → Domain** shows the exact
+> has Traefik, set `DOMAIN_NAME` once: open Naota by IP and **Settings → General → Domain & SSL** shows the exact
 > line to copy.
 >
 > **Hostinger VPS on Ubuntu 26, or any plain OS without Traefik:** paste the SAME link, nothing
@@ -146,13 +146,13 @@ hand. That is why **you must set `DOMAIN_NAME` yourself**:
 > record to that IP). The `naota-gateway` log explains what it is doing.
 >
 > **Traefik plays no part in updates.** Traefik or Caddy only serve HTTPS for the domain. Updates
-> come from the bundled `naota-watchtower` container, so the **⬆ Update now** button behaves the
+> come from the bundled `naota-watchtower` container, so the **Update now** button behaves the
 > same on Ubuntu 24 and 26.
 
 > If you skip `DOMAIN_NAME`, the deploy still works: Naota runs on `:7777` without HTTPS for now,
 > and **Open** leads to `http://<vps-ip>:7777` rather than `localhost`. (Open follows the domain in
 > the Traefik label, which used to read `localhost`.) Not sure of the VPS hostname? Open Naota by IP
-> and go to **Settings → Domain**: Naota looks it up and shows the line
+> and go to **Settings → General → Domain & SSL**: Naota looks it up and shows the line
 > `DOMAIN_NAME=naota.srvXXXX.hstgr.cloud` with a copy button. No Environment box on your screen?
 > Click **Manage → edit the .yaml** and set the two label lines to `- traefik.enable=true` and
 > `- traefik.http.routers.naota.rule=Host(\`naota.srv1234567.hstgr.cloud\`)`.
@@ -171,8 +171,8 @@ There is no `DOMAIN` to pass at startup any more. Turn Caddy on once, then enter
 interface.
 1. Turn on Caddy (On-Demand TLS): `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`
    *(this needs Docker Compose v2.23.1 or newer; check with `docker compose version`)*
-2. Open `http://<vps-ip>:7777` → **Settings → Voice, branding and access → Domain and SSL**, type
-   `naota.yourname.com` and press **Save and check**.
+2. Open `http://<vps-ip>:7777` → **Settings → General → Domain & SSL**, type
+   `naota.yourname.com` and press **Save & check**.
 3. The wizard shows the DNS record to create (A: `naota.yourname.com → <vps-ip>`) with a copy
    button. Add it at your DNS host and wait for it to spread.
 4. Open `https://naota.yourname.com`. On that first visit Caddy **gets the certificate and keeps
@@ -351,8 +351,8 @@ The full list, with an explanation for each variable, is in [docs/16-cau-hinh-en
 
 ## 🔄 Updating to new code
 
-> **Easiest, from inside the app:** open **Updates** in the left rail. The **NAOTA** panel shows
-> the version you run and asks GitHub whether a newer one exists. If it does, press **⬆ Update
+> **Easiest, from inside the app:** press **Updates** at the foot of the left rail to open the **Changelog** page. The **NAOTA** panel shows
+> the version you run and asks GitHub whether a newer one exists. If it does, press **Update
 > now**: the app pulls the new version and restarts in about 20 to 40 seconds, no terminal needed.
 > - **Docker or VPS:** the button works through the **watchtower** service, which is **included by
 >   default** in both `docker-compose.yml` and `docker-compose.hostinger.yml`, so a fresh install
@@ -378,7 +378,7 @@ The full list, with an explanation for each variable, is in [docs/16-cau-hinh-en
 >   (such as `naota-cwi:pc-1.0.0`, with no `ghcr.io/...` in front): that is a home-built image. It
 >   often happens when an AI moved Naota from a computer to a VPS with `docker save` and
 >   `docker load`. No registry holds it, so pulling or redeploying brings back the same old version
->   (the Updates page warns about this). Switch to the official image ONCE. Your data is safe,
+>   (the Changelog page warns about this). Switch to the official image ONCE. Your data is safe,
 >   because it lives in the mounted folders:
 >   ```bash
 >   # Go to the folder that holds the compose file

@@ -231,7 +231,7 @@ def event_prompt(
     if len(data) > PAYLOAD_PROMPT_CHARS:
         data = data[:PAYLOAD_PROMPT_CHARS] + (
             f'\n... (đã cắt: dữ liệu dài {len(payload)} ký tự, đây là '
-            f'{PAYLOAD_PROMPT_CHARS} ký tự đầu; bản đầy đủ ở trang Sự kiện)'
+            f'{PAYLOAD_PROMPT_CHARS} ký tự đầu; bản đầy đủ ở tab Sự kiện của webhook)'
         )
     # in the owner's time zone; the server itself runs on UTC
     stamp = localefmt.format_ts(received_at, '%Y-%m-%d %H:%M')

@@ -1338,21 +1338,21 @@ def _with_tail(message: str) -> str:
 _KEYCHAIN_NOT_SAVED = (
     'Claude báo đăng nhập xong nhưng không lưu được phiên vào Keychain của Mac, nên máy vẫn chưa '
     'đăng nhập. Mở Terminal trên máy chạy Naota, gõ: claude auth login (nếu Keychain đang khoá thì '
-    'mở khoá trước: security unlock-keychain), xong bấm Kiểm tra lại.',
+    'mở khoá trước: security unlock-keychain), xong bấm Kiểm lại.',
     'Claude said the sign-in worked but could not save it to the Mac Keychain, so this machine is '
     'still signed out. Open Terminal on the machine running Naota and run: claude auth login (if the '
-    'Keychain is locked, unlock it first: security unlock-keychain), then click Check again.',
+    'Keychain is locked, unlock it first: security unlock-keychain), then click Look again.',
 )
 _LOGIN_NOT_SAVED = (
     'Claude báo đăng nhập xong nhưng không lưu được phiên đăng nhập, nên máy vẫn chưa đăng nhập. '
-    'Mở terminal trên máy chạy Naota, gõ: claude auth login, xong bấm Kiểm tra lại.',
+    'Mở terminal trên máy chạy Naota, gõ: claude auth login, xong bấm Kiểm lại.',
     'Claude said the sign-in worked but could not save it, so this machine is still signed out. '
-    'Open a terminal on the machine running Naota and run: claude auth login, then click Check '
+    'Open a terminal on the machine running Naota and run: claude auth login, then click Look '
     'again.',
 )
 _LOGIN_ENDED = (
     'Phiên đăng nhập này đã kết thúc. Bấm Đăng nhập Claude để lấy link mới.',
-    'This sign-in has ended. Click Sign in to Claude for a new link.',
+    'This sign-in has ended. Click Log in with Claude for a new link.',
 )
 
 
@@ -1501,8 +1501,8 @@ def auth_login_ui_code(code: str | None) -> dict[str, object]:
     proc = _LOGIN.get('proc')
     if not proc:
         message = localefmt.chu(
-            'Chưa bắt đầu đăng nhập (bấm Đăng nhập trước).',
-            'Sign-in has not started (click Sign in first).',
+            'Chưa bắt đầu đăng nhập (bấm Đăng nhập Claude trước).',
+            'Sign-in has not started (click Log in with Claude first).',
         )
         return {'ok': False, 'error': message}
     if proc.poll() is not None and not _LOGIN['done']:
@@ -1531,8 +1531,8 @@ def auth_login_ui_code(code: str | None) -> dict[str, object]:
             return {'ok': False, 'error': _with_tail(failed)}
         time.sleep(0.2)
     silent = localefmt.chu(
-        'Claude chưa trả lời sau 24 giây. Bấm Kiểm tra lại, hoặc lấy link mới.',
-        'Claude has not answered after 24 seconds. Click Check again, or get a new link.',
+        'Claude chưa trả lời sau 24 giây. Bấm Kiểm lại, hoặc lấy link mới.',
+        'Claude has not answered after 24 seconds. Click Look again, or get a new link.',
     )
     return {'ok': False, 'error': _LOGIN.get('error') or silent}
 

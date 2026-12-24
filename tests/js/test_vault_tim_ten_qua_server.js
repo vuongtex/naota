@@ -183,7 +183,7 @@ const fetchedUrls = (record) => record.filter((entry) => entry !== 'CRAWL');
   check('nothing found: no extra crawl', !empty.record.includes('CRAWL'), empty.record);
   check(
     'and says plainly that nothing was found',
-    /Không thấy note nào/.test(empty.box().innerHTML),
+    /Không (có|thấy) (ghi chú|note) nào[^<]*khongcogi/.test(empty.box().innerHTML),
     empty.box().innerHTML,
   );
 

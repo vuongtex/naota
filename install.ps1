@@ -397,14 +397,14 @@ function Clear-PortStep {
 # ---------------------------------------------------------------- summary
 function Show-Brains {
   Refresh-Path
-  Banner 'BO NAO SAN SANG (chon o trang Models)'
+  Banner 'BO NAO SAN SANG (chon o trang Chon Models)'
   $Brains | ForEach-Object {
     $label = $_.Short.PadRight(15)
     $found = Get-Command $_.Bin -ErrorAction SilentlyContinue
     if ($found) { Paint "  [x] $label  $($found.Source)" Green } else { Paint "  [ ] $label  chua cai" Yellow }
   }
   $notes = '',
-    '  Dang nhap tung bo nao NGAY TREN trang Models cua dashboard, khong can go lenh.',
+    '  Dang nhap tung bo nao NGAY TREN trang Chon Models cua dashboard, khong can go lenh.',
     '  Cai them CLI ve sau thi phai KHOI DONG LAI Naota (stop-naota.bat roi start-naota.vbs),',
     '  vi server dang chay chi biet PATH tu luc no bat.',
     ''

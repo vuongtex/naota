@@ -84,7 +84,9 @@ check(
 );
 check(
   'expiry: session cookies',
-  LV.expiryText(Object.assign({}, base, { expires_at: 0 }), NOW).includes('theo phiên'),
+  LV.expiryText(Object.assign({}, base, { expires_at: 0 }), NOW) === VI['lv.exp_session'] &&
+    /cookie phiên/i.test(VI['lv.exp_session']) &&
+    /session cookie/i.test(EN['lv.exp_session']),
 );
 
 check(

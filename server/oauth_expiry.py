@@ -83,11 +83,11 @@ def card_note(expires_at: float, soon: bool, now: float | None = None) -> str:
     if left > 0:
         count = _whole_days(left)
         return localefmt.chu(
-            f'Đăng nhập hết hạn sau {count} ngày ({day}), bấm Kết nối lại',
+            f'Đăng nhập hết hạn sau {count} ngày ({day}), bấm Nối lại',
             f'Sign-in expires in {count} days ({day}), click Reconnect',
         )
     return localefmt.chu(
-        f'Đăng nhập đã hết hạn ({day}), bấm Kết nối lại',
+        f'Đăng nhập đã hết hạn ({day}), bấm Nối lại',
         f'Sign-in expired ({day}), click Reconnect',
     )
 
@@ -96,7 +96,7 @@ def _expired_notice(name: str, day: str) -> tuple:
     heading = localefmt.chu(f'Đăng nhập {name} đã hết hạn', f'{name} sign-in has expired')
     text = localefmt.chu(
         f'Phiên đăng nhập của {name} đã hết hạn ngày {day}, các công cụ dùng kết nối này sẽ '
-        'báo lỗi. Mở trang Kết nối, bấm Kết nối lại trên thẻ này để đăng nhập lại.',
+        'báo lỗi. Mở trang Kết nối dữ liệu, bấm Nối lại trên thẻ này để đăng nhập lại.',
         f'The {name} sign-in expired on {day}, so the tools that use this connection will fail. '
         'Open the Connections page and click Reconnect on its card to sign in again.',
     )
@@ -107,7 +107,7 @@ def _expiring_notice(name: str, day: str, count: int) -> tuple:
     heading = localefmt.chu(f'Đăng nhập {name} sắp hết hạn', f'{name} sign-in expires soon')
     text = localefmt.chu(
         f'Phiên đăng nhập của {name} sẽ hết hạn sau {count} ngày ({day}) và Naota không tự gia '
-        'hạn được. Mở trang Kết nối, bấm Kết nối lại trên thẻ này trước ngày đó để không bị '
+        'hạn được. Mở trang Kết nối dữ liệu, bấm Nối lại trên thẻ này trước ngày đó để không bị '
         'gián đoạn.',
         f'The {name} sign-in expires in {count} days ({day}) and Naota cannot renew it on its '
         'own. Open the Connections page and click Reconnect on its card before then to avoid a '

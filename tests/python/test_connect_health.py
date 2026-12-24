@@ -1,6 +1,6 @@
 """connect_health: error classification, single checks, the sweep, snapshots and engine lamps."""
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 import asyncio
 import json
 import time
@@ -20,6 +20,9 @@ def run(coro):
     return asyncio.run(coro)
 
 
+RECONNECT = ui_label('cs.cn_reconnect')
+
+
 # classify_error: every branch, in the right priority order.
 
 
@@ -32,7 +35,7 @@ def test_auth_errors_point_to_reconnect():
     ):
         kind, msg = classify(err)
         assert kind == 'auth', err
-        assert 'Kết nối lại' in msg
+        assert f"bấm {RECONNECT}" in msg
 
 
 def test_spawn_errors_blame_the_host_machine():
@@ -160,7 +163,7 @@ def test_auth_failure_is_recorded_with_advice():
     pool = StubPool(raise_error=RuntimeError('HTTP 401 unauthorized'))
     record = fresh_check(make_connection(), pool)
     assert record['ok'] is False and record['kind'] == 'auth'
-    assert 'Kết nối lại' in record['message']
+    assert f"bấm {RECONNECT}" in record['message']
 
 
 def test_unfinished_oauth_is_red_without_dialling():

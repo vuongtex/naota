@@ -238,9 +238,9 @@ _LOOP_MODE_MAC_DINH = "full"
 _REMINDER_MODE_WORDS = dict(_LOOP_MODE_WORDS, suggest="chỉ đọc rồi báo lại")
 # Câu dặn model giải thích mức full cho người chưa từng mở form chọn mức.
 FULL_LEVEL_NOTE = (
-    " Nói rõ với user bằng lời thường: việc này ở mức Được làm hết, tới giờ sẽ tự sửa file, chạy "
+    " Nói rõ với user bằng lời thường: việc này ở mức Toàn quyền, tới giờ sẽ tự sửa file, chạy "
     "lệnh và thao tác ra ngoài (gửi tin, đăng bài, tạo đơn) mà không hỏi lại; muốn nhẹ hơn thì "
-    "nói để đổi sang mức Viết nháp (auto) hoặc Chỉ gợi ý (suggest)."
+    "nói để đổi sang mức Ghi nháp (auto) hoặc Đề xuất (suggest)."
 )
 
 
@@ -372,8 +372,8 @@ def _create_loop_file(
     note = FULL_LEVEL_NOTE if mode == "full" else ""
     return (
         f"Đã tạo việc lặp '{title}'{o_dau} (Naota/loops/{slug}.md), chạy mỗi {every} phút, mức "
-        f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào tab "
-        "Việc trong dashboard bấm Bật thì nó mới chạy."
+        f"quyền {mode} ({_LOOP_MODE_WORDS[mode]}). Đang TẮT (enabled: false): người dùng vào "
+        "trang Việc cần làm bấm Bật lại thì nó mới chạy."
     ) + _start_note(schedule) + note
 
 
@@ -968,7 +968,7 @@ def _reminder_row(r: dict) -> str:
         bits.append(f" (script {script})")
     bits.append(f", assistant {r.get('agent')}" if r.get("agent") else ", runs as Naota")
     if r.get("status") == "paused":
-        bits.append(", ĐANG TẠM NGHỈ (tới giờ không chạy cho tới khi bật lại ở trang Nhiệm vụ)")
+        bits.append(", ĐANG TẠM NGHỈ (tới giờ không chạy cho tới khi bật lại ở trang Việc cần làm)")
     skipped = int(r.get("missed_total") or 0)
     if skipped:
         # Lần bị bỏ vì lần trước tới trễ hay chạy quá lâu.
@@ -1040,7 +1040,7 @@ _DESCRIPTION = (
     "phẩm/UX/marketing. Trong các trường hợp đó phải trả lời hội thoại bình thường, không "
     "op=list/create/cancel. Tool TỰ CHỌN kho: lịch LẶP+BỀN ('120m'/'2h'/'mỗi X tiếng'/'90 "
     "phút') ghi file Naota/loops/<slug>.md (sửa được trong Obsidian, mặc định TẮT + "
-    "chỉ-gợi-ý, phải vào tab Việc bật tay); lịch giờ cố định lặp lại (cron 5 trường '0 7 * "
+    "chỉ-gợi-ý, phải vào trang Việc cần làm bật tay); lịch giờ cố định lặp lại (cron 5 trường '0 7 * "
     "* *', macro '@daily') hoặc một lần ('30 phút nữa', '8h30', '2026-07-20 09:00') vào "
     "kho nhắc hẹn có sẵn."
 )

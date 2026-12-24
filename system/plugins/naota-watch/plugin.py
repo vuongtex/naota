@@ -194,7 +194,7 @@ _ABOUT = (
     "(trang đổi) | contains (xuất hiện cụm chữ, cần value) | price_below (có giá dưới ngưỡng, "
     "value kiểu 1.500.000đ, 1,5 triệu, 250k, $20); interval_minutes (từ 5 tới 10080, mặc định "
     "60); title; chat_id lấy ở khối KÊNH HỘI THOẠI HIỆN TẠI; summarize=true để AI tóm tắt mỗi "
-    "lần trang đổi (tốn token, mặc định tắt); login = tên một đăng nhập ở trang Cookies khi "
+    "lần trang đổi (tốn token, mặc định tắt); login = tên một đăng nhập ở trang Phiên đăng nhập khi "
     "trang đòi đăng nhập. op=list: liệt kê. op=pause | resume | check_now | delete: cần id."
 )
 
@@ -214,7 +214,7 @@ _SCHEMA = {
         "summarize": {"type": "boolean"},
         "login": {
             "type": "string",
-            "description": "Tên hoặc mã một đăng nhập ở trang Cookies, khi trang đòi đăng nhập",
+            "description": "Tên hoặc mã một đăng nhập ở trang Phiên đăng nhập, khi trang đòi đăng nhập",
         },
         "id": {
             "type": "string",

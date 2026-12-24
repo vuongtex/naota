@@ -219,10 +219,10 @@ with contextlib.ExitStack() as restore:
     check(
         'UI cây file Naota có nút tải cạnh file và trong editor',
         row_menu_download
-        and (vi.get('common.download'), vi.get('cs.fm_zip_btn')) == ('Lưu về máy', 'Tải cả thư mục')
+        and (vi.get('common.download'), vi.get('cs.fm_zip_btn')) == ('Tải về', 'Tải thư mục')
         and "'cs.fm_dl_title'" in console_js
         and "mk('⤓ ' + esc(window.t('cs.fm_dl')), window.t('cs.fm_dl_title')" in console_js
-        and vi.get('cs.fm_dl') == 'Tải xuống'
+        and vi.get('cs.fm_dl') == 'Tải'
         and all(w in (vi.get('cs.fm_dl_title') or '') for w in ('Tải', 'máy')),
     )
     check(

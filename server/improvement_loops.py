@@ -211,8 +211,8 @@ def security_alert_text(ev: dict) -> str:
     if where:
         out.append(where)
     out.append(localefmt.chu(
-        'Không phải anh/chị? Mở Tài khoản > Bảo mật để đăng xuất thiết bị lạ và đổi mật khẩu.',
-        'Not you? Open Account > Security to sign out unknown devices and change the password.',
+        'Không phải anh/chị? Mở Tài khoản > An toàn để đăng xuất thiết bị lạ và đổi mật khẩu.',
+        'Not you? Open Account > Safety to sign out unknown devices and change the password.',
     ))
     return '\n'.join(out)
 

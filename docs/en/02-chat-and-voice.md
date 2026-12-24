@@ -19,7 +19,7 @@ Everything happens in one place:
 
 Answers come from **the engine you chose**, not from Claude unless you chose it: Claude Code, ChatGPT (Codex), OpenRouter, OpenAI API, Anthropic API or Google Gemini API. The small badge next to the CHAT label shows the engine and model that REALLY answered that turn. Every engine can use Naota's tools and data sources through the MCP Hub, not only Claude. More in [Models and engines](10-models-and-engines.md).
 
-While Naota is thinking, an activity chip shows at the bottom of the chat with three bouncing dots, a status line ("Naota is thinking...", "✓ Data received, analysing...", "✍ Writing the answer...") and a counter of seconds (the number only appears from the third second).
+While Naota is thinking, an activity chip shows at the bottom of the chat with three bouncing dots, a status line ("Naota is thinking...", "✓ Data is in, looking it over...", "✍ Writing the reply...") and a counter of seconds (the number only appears from the third second).
 
 ## Where to find it
 
@@ -31,19 +31,19 @@ In the left rail, click **Brain map** at the top. It is also the screen the dash
 
 | Area | Where | What is in it |
 |---|---|---|
-| VAULT | Left column | The folder tree of the chosen brain, a **Find note...** box, two search modes **By name** / **By text inside**, and three buttons: **＋** (new file), **📁** (new folder), **⟳** (refresh the tree) |
-| Knowledge graph and status | Middle | The network of notes, the status line (AT YOUR SERVICE, HEARING YOU...), and the **AGENTS** / **SKILLS** / **WORKFLOWS** counts at the bottom |
+| VAULT | Left column | The folder tree of the chosen brain, a **Find a note...** box, two search modes **Name** / **Content**, and three buttons: **＋** (new file), **📁** (new folder), **⟳** (refresh the tree) |
+| Knowledge graph and status | Middle | The network of notes, the status line (READY, LISTENING...), and the **AGENTS** / **SKILLS** / **WORKFLOWS** counts at the bottom |
 | CHAT | Right column | The chat history, the engine badge, and the **⛶** button that opens the Chat page |
 | Message box | Bottom | One rounded card: attachments, the text box, then a row with **＋**, the model chip, the Effort chip, the Fast mode bolt, the pinned folder chip (if there is one), the mic and the send button (which turns into a stop button while a turn is running) |
 
-The left column **no longer** shows a grid of business figure cards; it is the vault explorer, and clicking a note opens it for editing right there (see [File manager](05-file-manager.md)). Clicking the AGENTS / SKILLS / WORKFLOWS numbers takes you straight to the matching page in the **Your team** group.
+The left column **no longer** shows a grid of business figure cards; it is the vault explorer, and clicking a note opens it for editing right there (see [File manager](05-file-manager.md)). Clicking the AGENTS / SKILLS / WORKFLOWS numbers takes you straight to the matching page in the **Capabilities** group.
 
 ### The Chat page
 
 In the rail, **Chat** (near the top). This is a full-screen chat page without the globe or the vault tree:
 
 - The left column is the **conversation history** (open, search, rename and delete old sessions).
-- The top bar says **Chat with Naota**, with the engine badge on the right.
+- The top bar says **Chat**, with the engine badge on the right.
 - The chat area, attachment chips, model bar and message box are **the very same** parts used on the main screen, so messages, attachments waiting to be sent and the turn in progress all stay as they were.
 
 Use this page when you want the whole width for chatting. To see the globe and the folder tree again, go back to **Brain map**.
@@ -52,7 +52,7 @@ Use this page when you want the whole width for chatting. To see the globe and t
 
 ### Step 1: type a question
 
-1. Click the box at the bottom (the one that says "Talk to Naota, type here, or drag and drop a file...").
+1. Click the box at the bottom (the one that says "What can I do for you?").
 2. Type your question.
 3. Press **Enter** to send. For a new line inside the same message, press **Shift + Enter**.
 4. Or press the send button (the arrow) at the right end of the box.
@@ -63,12 +63,12 @@ Naota's answer appears in the CHAT column on the right, a few characters at a ti
 
 The mic button (the large microphone to the left of the send button) **calls Naota**, like a phone call:
 
-1. Press the mic button once. It turns red and becomes **End call**, and a **call bar** appears just above the chat: how the call is made (for example **ChatGPT Live**), what is happening (All ears, Naota is speaking, On it, Waiting), a call timer, a **Mute mic** button and an **End call** button.
+1. Press the mic button once. It turns red and becomes **Hang up**, and a **call bar** appears just above the chat: how the call is made (for example **ChatGPT Live**), what is happening (All ears, Naota is speaking, On it, Waiting), a call timer, a **Mute** button and an **Hang up** button.
 2. Talk normally. Both sides appear as ordinary chat bubbles, so tables, files and task results still show in full.
 3. To cut in while Naota is speaking, just talk; Naota stops reading to listen. The answer it was writing is still finished in the chat. Talking while Naota is answering does not stop it either: what you said is kept and answered as soon as the current answer is done. The call only ends when you hang up.
-4. To end the call, press **End call** (on the call bar or on the mic button itself), or press **Esc**.
+4. To end the call, press **Hang up** (on the call bar or on the mic button itself), or press **Esc**.
 
-Naota chooses how to make the call: **ChatGPT Live** when your ChatGPT plan is connected, then Live using an API key if you have one, and otherwise the **Simple** way (the browser listens, an Edge voice speaks). If ChatGPT Live cannot start, the call moves to Basic and says so in one line. The Space bar no longer opens the mic.
+Naota chooses how to make the call: **ChatGPT Live** when your ChatGPT plan is connected, then Live using an API key if you have one, and otherwise the **Basic** way (the browser listens, an Edge voice speaks). If ChatGPT Live cannot start, the call moves to Basic and says so in one line. The Space bar no longer opens the mic.
 
 The first time you use the mic, the browser asks for permission to use the microphone. Allow it. If you refuse, Naota cannot hear you and tells you the page needs microphone permission.
 
@@ -80,11 +80,11 @@ Cutting in only works while the **mic is open**. With the mic off, a noise in th
 
 During a call, Naota **speaks every answer**. The graph pulses with the voice.
 
-- Hanging up (the **End call** button, the mic button or **Esc**) makes it go quiet at once.
+- Hanging up (the **Hang up** button, the mic button or **Esc**) makes it go quiet at once.
 - When you type outside a call, Naota answers in writing only.
 - There is no separate speaker button or voice switch any more: the call decides whether Naota speaks.
 
-To change the voice, go to **Preferences → Speech**; see **Voice settings** below.
+To change the voice, go to **Settings → Voice**; see **Voice settings** below.
 
 ### Step 4: stop Naota in the middle of an answer
 
@@ -96,13 +96,13 @@ The stop button only stops **the session you are looking at**; other sessions ru
 
 ### Sending more while Naota is working
 
-You can keep typing and sending while Naota works, as in Claude Code or Codex. As soon as there is text in the box, the send button comes back next to the stop button (its tooltip says "Add this to the work in progress"); on a computer, Enter works too. The work in progress is **not stopped**:
+You can keep typing and sending while Naota works, as in Claude Code or Codex. As soon as there is text in the box, the send button comes back next to the stop button (its tooltip says "Add to the current job"); on a computer, Enter works too. The work in progress is **not stopped**:
 
 - With Claude Code and the API-key brains, Naota reads the new message at its **next step** (after the tool call it is making) and acts on it. A correction is applied straight away; a new task is taken on too, alongside the first where possible, and both are answered.
 - Codex (ChatGPT plan) also reads the new message during the turn, like pressing Enter in the Codex app: a message sent while Codex runs a command joins the next step, and one sent while Codex is writing its final answer makes it do one more round in the same turn to deal with it. To go back to the old way (the message waits for the next turn), set the environment variable `NAOTA_CODEX_STEER=0` and restart Naota.
 - With Grok Build and Antigravity CLI (which run in one go and take nothing in on the way), or when Naota is already writing its final answer, your message **runs as the next turn** as soon as the current work is done. Nothing is lost.
 
-A small line under your message says where it stands: "Naota will read this at its next step", "Naota has read this", "Naota gets to this as soon as the current job is done" or "Naota is working on this now". You can send several in a row; Naota reads them in order. To drop the current work completely, press stop as before.
+A small line under your message says where it stands: "Naota keeps going and picks this up at the next step", "Naota has read this", "Up next, once the current job is finished" or "Naota is working on this now". You can send several in a row; Naota reads them in order. To drop the current work completely, press stop as before.
 
 The same goes for Telegram, Discord, Slack, Lark, Messenger and Zalo. In the past, the bot answered "Still on the previous message, send /stop" and threw your message away. Now it answers with one short line, "↪ Got it, Naota reads this at the next step of the current work" or "📥 Got it, Naota handles this right after the current answer", and then works in the two ways above. /stop ends the current work and drops whatever was waiting. Bots that talk to customers (human mode) keep the old way: no reply line, and follow-up messages are joined into the next turn.
 
@@ -114,8 +114,8 @@ Three session commands come first:
 
 | Command | Name in the menu | What it does |
 |---|---|---|
-| `/new` | New conversation | Starts a new conversation |
-| `/reset` | Reset session | Clears the context and starts again |
+| `/new` | Fresh chat | Starts a new conversation |
+| `/reset` | Fresh session | Clears the context and starts again |
 | `/stop` | Stop | Stops the answer in progress |
 
 On the web version, `/new` and `/reset` both open a new conversation.
@@ -158,7 +158,7 @@ More about skills in [Skills](06-skills.md).
 | `/brain` | Lists the brains. Type `/brain name` to switch (if the name fits several brains, Naota asks you) |
 | `/retry` | Sends your last message again |
 | `/usage` | Tokens and cost Naota has counted today and in total, plus the OpenRouter balance when a key is set |
-| `/tasks` | Background tasks that are running, waiting for review, blocked or waiting in the queue. Warns you when "Auto-run" is off (tasks then just sit and wait) |
+| `/tasks` | Background tasks that are running, waiting for review, blocked or waiting in the queue. Warns you when "AI self-driving" is off (tasks then just sit and wait) |
 | `/compact` | Makes a long conversation shorter right now; see below |
 | `/plan the-task` | One read-only turn that suggests a plan and does nothing outside |
 | `/memory` | The list of the chosen brain's long-term memories, with entries you can click |
@@ -211,8 +211,8 @@ Telegram already had `/status`, `/model`, `/brain`, `/retry`, `/skills`, `/agent
 When Naota has to guess something and a wrong guess would cause trouble (which period, which shop, which channel), it asks you and adds a row of buttons under its answer:
 
 - One line with the question, sometimes with a short topic label in front.
-- At most **4 answer buttons**, plus a **"A different answer…"** button.
-- Pressing a button sends **exactly the text on that button** as your message. "A different answer…" sends nothing; it just puts the cursor in the box so you can write.
+- At most **4 answer buttons**, plus a **"Something else…"** button.
+- Pressing a button sends **exactly the text on that button** as your message. "Something else…" sends nothing; it just puts the cursor in the box so you can write.
 - Labels longer than 40 characters are shortened with "…"; whatever text the button shows is exactly what is sent, never anything else.
 
 Only the **newest** row of buttons can be pressed. Once you answer (by pressing or typing), every older row is frozen, and scrolling back to press one does nothing. Naota always writes the question in words as well, so you can type an answer without using the buttons.
@@ -225,7 +225,7 @@ You can add files or images to a message for Naota to read. There are three ways
 2. **Drag and drop** files from your computer onto the Naota window (a box shows where to drop them).
 3. **Paste** them with Ctrl + V.
 
-Pasting has one special rule: pasting an **image** attaches it as a file as usual. Pasted **text** of up to **12,000 characters and 150 lines** goes straight into the chat box, so you can read and change it before sending. Above either limit, a **Check the pasted text** box shows all of the text (you can scroll) with three buttons: **Paste right in**, **Send as .txt file** or **Cancel**. If you attach it, Naota still reads all of it, and the screen only shows a neat chip. This works in the main chat box and the team chat box; other boxes still take plain text.
+Pasting has one special rule: pasting an **image** attaches it as a file as usual. Pasted **text** of up to **12,000 characters and 150 lines** goes straight into the chat box, so you can read and change it before sending. Above either limit, a **Preview pasted text** box shows all of the text (you can scroll) with three buttons: **Paste right in**, **Attach .txt** or **Cancel**. If you attach it, Naota still reads all of it, and the screen only shows a neat chip. This works in the main chat box and the team chat box; other boxes still take plain text.
 
 Files show up as small chips above the message box. Wait until the chip says the upload is done, then type or say your request and send as usual. Press the ✕ on a chip to take that file out of the message.
 
@@ -236,7 +236,7 @@ What matters about how Naota treats files:
 
 ## The "open file" chip: the file you are editing joins the conversation
 
-There is a second kind of chip besides attachments: when you open a text file in the editor (see [File manager](05-file-manager.md)), Naota pins that file to the chat as an orange chip that says "open, click to keep editing".
+There is a second kind of chip besides attachments: when you open a text file in the editor (see [File manager](05-file-manager.md)), Naota pins that file to the chat as an orange chip that says "open - tap to carry on editing".
 
 It is different from an attachment chip in two ways: there is only **one** pinned chip (opening another file replaces it), and it **stays after you send**, because that file is part of the whole conversation, not something sent once. That is why you can say "clean up the overdue section" or "write me a closing paragraph" without naming the file, and Naota still knows which file you mean and writes straight into it.
 
@@ -246,11 +246,11 @@ The pinned chip is also **a way back**: press it and the file opens again in the
 
 It works the other way too: Naota can put images and files from the brain directly into an answer.
 
-- **Images**: Naota writes `![description](attachments/image-name.png)` and the dashboard shows the real image in the chat bubble. Click the image to open that exact file on the **Documents** page.
+- **Images**: Naota writes `![description](attachments/image-name.png)` and the dashboard shows the real image in the chat bubble. Click the image to open that exact file on the **Files** page.
 - **Other files** (pdf, docx, xlsx...): Naota writes a markdown link that opens the file on the Files page.
 - **Paths in backticks**, such as `Naota/loops/morning-report.md`, also become links that open the file.
 - **Wikilinks** `[[Note name]]` become links like on Wikipedia: click one and Naota finds that note in the vault and opens it.
-- Images that **can no longer be loaded** (cleared from the cache area, deleted by hand or renamed) show as a grey box saying **"Image expired"** instead of a broken icon. The brain's `attachments/` and `inbox/` folders are cache areas: they are cleared after 30 days or when they reach the 300MB limit.
+- Images that **can no longer be loaded** (cleared from the cache area, deleted by hand or renamed) show as a grey box saying **"The picture did not open"** instead of a broken icon. The brain's `attachments/` and `inbox/` folders are cache areas: they are cleared after 30 days or when they reach the 300MB limit.
 
 ### Artifact cards
 
@@ -263,12 +263,12 @@ Long or visual content does not fill up the chat; it is folded into a neat **art
 | Mermaid diagram | Diagram | A ```` ```mermaid ```` block |
 | Long source code | Code + the language name | A code block of 24 lines or 800 characters or more |
 
-The card also shows how many lines there are and a "click to view" hint, with an **Open ▸** button on the right. Clicking the card opens a panel on the right of the screen with:
+The card also shows how many lines there are and a "tap to open" hint, with a **View ▸** button on the right. Clicking the card opens a panel on the right of the screen with:
 
-- Two tabs, **Live view** and **Raw code** (long code only has the source tab).
+- Two tabs, **Preview** and **Source** (long code only has the source tab).
 - A **⧉** button to copy the source, a **⇩** button to download it as a file, and a **✕** button to close the panel.
 - **Esc** closes the panel too.
-- Diagrams and SVG pictures can be **zoomed and moved**: the mouse wheel or a two-finger pinch zooms, dragging with the mouse or one finger moves it, and a double tap zooms in or back to fit. The bottom corner has **-**, **+** and **Fit to view** buttons. A picture opened in the editor works the same way.
+- Diagrams and SVG pictures can be **zoomed and moved**: the mouse wheel or a two-finger pinch zooms, dragging with the mouse or one finger moves it, and a double tap zooms in or back to fit. The bottom corner has **-**, **+** and **Fit** buttons. A picture opened in the editor works the same way.
 
 Mermaid diagrams need a drawing library loaded from the Internet; with no connection, the panel says the library could not load and shows the source instead. ```` ```dataview ```` and ```` ```tasks ```` blocks do not become artifacts; they run and show as result tables; see [Tasks and Dataview in notes](19-tasks-and-dataview.md).
 
@@ -290,7 +290,7 @@ Things to know:
 
 - **You have to connect ChatGPT first.** Without it, the tool says plainly that ChatGPT (OAuth) is not connected and sends you to the **Models** page to sign in. See [Models and engines](10-models-and-engines.md).
 - Making an image is a `safe`-level action (it writes a file and uses quota), so background work running read-only will not make images by itself.
-- AI-made images always carry a mark showing where they came from (Content Credentials). The **Preferences → Look & brain → Mark pictures made by AI** card reads "Always kept" and has no button to strip the mark, because Vietnam's Law 134/2025 (articles 7 and 11) forbids removing it. See [Getting started](01-getting-started.md).
+- AI-made images always carry a mark showing where they came from (Content Credentials). The **Settings → Look & brain → AI image provenance** card reads "Always kept" and has no button to strip the mark, because Vietnam's Law 134/2025 (articles 7 and 11) forbids removing it. See [Getting started](01-getting-started.md).
 - Outside the chat you can call it directly with `POST /image/generate` and the fields `prompt`, `aspect_ratio`, `quality`, `brain`.
 
 ## Summarising YouTube videos
@@ -324,10 +324,10 @@ Move the mouse over a message (yours or Naota's) and a small row of buttons appe
 | Button | Tooltip | What it does |
 |---|---|---|
 | Time | The full date, for example "Wednesday, 29/07/2026 14:05" | Only shows the time |
-| ↺ | "Rewind to here" | Only on your messages. Asks first, then **deletes this message and everything after it** and puts the question back in the box so you can change or resend it; the conversation continues from there as if the deleted turns never happened |
-| ⧉ | "Copy the text" | Copies the whole message; the button shows "✓ Copied" for a moment |
-| Pin | "Pin to the contents list" | Only on Naota's answers. Pins the answer into the conversation's **contents** (the row of marks on the right, or the ≡ button on a phone): it sits in its place among your questions, with a pin instead of a number, and clicking it jumps there. Press again to unpin. A pinned answer always shows its buttons, with the pin in orange |
-| Speaker | "Read it out" | Only on Naota's answers. Reads that answer out loud, even outside a call. While it reads, the button becomes a square "Stop reading aloud"; press it to stop |
+| ↺ | "Rewind to here..." | Only on your messages. Asks first, then **deletes this message and everything after it** and puts the question back in the box so you can change or resend it; the conversation continues from there as if the deleted turns never happened |
+| ⧉ | "Copy content" | Copies the whole message; the button shows "✓ Copied" for a moment |
+| Pin | "Pin to contents" | Only on Naota's answers. Pins the answer into the conversation's **contents** (the row of marks on the right, or the ≡ button on a phone): it sits in its place among your questions, with a pin instead of a number, and clicking it jumps there. Press again to unpin. A pinned answer always shows its buttons, with the pin in orange |
+| Speaker | "Read aloud" | Only on Naota's answers. Reads that answer out loud, even outside a call. While it reads, the button becomes a square "Stop reading"; press it to stop |
 
 Good to know:
 
@@ -336,18 +336,18 @@ Good to know:
 - To ask the same question again without changes: rewind, then press send.
 - Messages that are only an image with no text have no ↺ button (there is no text to put back).
 - Messages saved before times were recorded simply show no time, rather than a made-up time.
-- **Long** messages of yours (more than 10 lines or 900 characters) are folded, with **Show more** / **Show less** buttons.
+- **Long** messages of yours (more than 10 lines or 900 characters) are folded, with **See more** / **See less** buttons.
 - Every code block has its own **⧉ Copy** button in the corner.
 - An answer that is still being written has no pin button yet: it appears as soon as the answer is saved. Pins are kept on the server, so another device shows them too; rewinding past an answer also removes its pin.
-- The small line under an answer now only shows the engine, the model and the context mode. The token count has moved out of the chat; it is on the **Usage stats** page.
-- If you have scrolled up to read something again while Naota is answering, the chat does NOT jump down; a **↓ New messages** button appears at the bottom for when you are ready.
+- The small line under an answer now only shows the engine, the model and the context mode. The token count has moved out of the chat; it is under **Settings → Usage**.
+- If you have scrolled up to read something again while Naota is answering, the chat does NOT jump down; a **↓ New reply** button appears at the bottom for when you are ready.
 
 ## Choosing a model, Effort and the engine badge
 
 The row under the text box has three controls next to each other:
 
-- **Model chip**: shows the short name of the provider and model in use. Clicking it opens a picker with a **Find model...** box and a list of providers, each opening into its models. Providers that are not set up show a 🔒 with the line "+ Add an API key on the Models page to unlock".
-- **Effort chip** (how hard it thinks): separate from the model chip because you change it more often. Clicking it opens a slider with six stops, **None / Low / Moderate / Deep / Very deep / Deepest**, with "Quicker" on the left, "Sharper" on the right and "Suggested" under Moderate. Drag it or use the arrow keys, Home and End. Antigravity models that have the level in their name (e.g. `-high`) lock the slider.
+- **Model chip**: shows the short name of the provider and model in use. Clicking it opens a picker with a **Find a model...** box and a list of providers, each opening into its models. Providers that are not set up show a 🔒 with the line "+ Unlock it with an API key from the Models page".
+- **Effort chip** (how hard it thinks): separate from the model chip because you change it more often. Clicking it opens a slider with six stops, **Off / Low / Medium / Deep / Extra / Ultra**, with "Faster" on the left, "Sharper" on the right and "Suggested" under Medium. Drag it or use the arrow keys, Home and End. Antigravity models that have the level in their name (e.g. `-high`) lock the slider.
 - **Fast mode bolt**: press it to switch it on and the bolt shows a moving orange wave; press again to switch it off. There is no on/off label; hover to see "Fast mode" and a note on the cost for the chosen brain. Brains or models that do not support it show a greyed bolt.
 
   | Brain | What Fast mode does | Notes |
@@ -367,9 +367,9 @@ On a phone, the model chip stays in the message card next to the Effort chip, as
 
 ### Pinning a working folder
 
-**Pin a folder to work in** in the **＋** menu lets a conversation work inside a folder, for example a code project. The list shows the folders in the brain with a search box; the last row, **Pick a different folder...**, chooses a folder outside the brain.
+**Pin working folder** in the **＋** menu lets a conversation work inside a folder, for example a code project. The list shows the folders in the brain with a search box; the last row, **Browse another folder...**, chooses a folder outside the brain.
 
-- Once it is pinned, a 📁 chip with the folder's name appears next to the bolt. Hover to see the full path; click it to change it or **Unpin it**.
+- Once it is pinned, a 📁 chip with the folder's name appears next to the bolt. Hover to see the full path; click it to change it or **Unpin**.
 - The pin is **for one conversation**: a new conversation starts in the brain as usual. Pinning in an empty chat takes the folder into the conversation from its first message.
 - CLI brains (Claude Code, ChatGPT via Codex, Grok Build, Antigravity) run commands right inside that folder. API brains read and write files through the brain's tools, so they work with folders **inside** the brain; a folder outside the brain only works with CLI brains.
 - The Coding page uses the same chip instead of its own folder button. The branch, worktree, restore point and permission chips stay on the Coding page.
@@ -390,18 +390,18 @@ Short questions still get a one-sentence answer. Layout is there to make things 
 
 Plain-text channels are stricter because they cannot show formatting: **Telegram** and **Zalo** have no markdown tables, and the **terminal** has no tables, inline images or markdown links. All three still use ordinary bullets. See [Telegram](11-telegram.md) and [CLI in the terminal](24-cli.md).
 
-> If Naota still answers in long blocks of text: most likely the brain's long-term memory still holds an old note such as "dislikes markdown tables, prefers short spoken prose" from when you used voice, and that memory is loaded into **every** turn. Open `memory/MEMORY.md` on the **Documents** page, find the line about how to answer, and delete it together with the matching file in `memory/facts/`. See [Second Brain, memory and wiki](13-second-brain.md).
+> If Naota still answers in long blocks of text: most likely the brain's long-term memory still holds an old note such as "dislikes markdown tables, prefers short spoken prose" from when you used voice, and that memory is loaded into **every** turn. Open `memory/MEMORY.md` on the **Files** page, find the line about how to answer, and delete it together with the matching file in `memory/facts/`. See [Second Brain, memory and wiki](13-second-brain.md).
 
 ## Voice settings
 
-Everything about the voice is in **Preferences → Speech**. The page is a single card, and every field saves itself as soon as you change it; there is no Save button.
+Everything about the voice is in **Settings → Voice**. The page is a single card, and every field saves itself as soon as you change it; there is no Save button.
 
 The card has two things:
 
-- **The "Using: ..." line**: how calls are made right now, **ChatGPT Live**, **Live (provider name)** with an API key, or **Simple**. On Simple it also says which brain gives the quick replies, for example Antigravity CLI on your Google plan.
+- **The line at the top**: how calls are made right now, **ChatGPT Live**, **Live (provider name)** with an API key, or **Basic**. On Basic it also says which brain gives the quick replies, for example Antigravity CLI on your Google plan.
 - **Naota's voice**: the list depends on how calls are made; see below.
 
-When Naota had to fall back to a lower way, the "Using" line says why and what to do, for example connect ChatGPT on the **Models** page, install Codex CLI, or update Codex CLI to 0.153 or later.
+When Naota had to fall back to a lower way, that line says why and what to do, for example connect ChatGPT on the **Models** page, install Codex CLI, or update Codex CLI to 0.153 or later.
 
 ### Naota's voice
 
@@ -409,23 +409,23 @@ Which voices you can choose depends on how calls are made:
 
 - **ChatGPT Live**: 9 voices, juniper (the default), maple, spruce, ember, vale, breeze, arbor, sol, cove. **▶ Hear it** has ChatGPT read one short sentence on your own ChatGPT plan. The first time for each voice takes a few seconds and counts as a very short call on the plan. The browser keeps the sentence, so hearing it again uses nothing. If ChatGPT is not connected, Naota tells you where to connect it.
 - **Live using an API key**: that provider's voices, with no preview button.
-- **Simple**: 7 free Edge voices, Emma (the default), Hoài My, Nam Minh, Ava, Andrew, Brian, William. With an OpenAI API key on the **Models** page you also get the 11 OpenAI voices (alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). At the end of the list is **Your ElevenLabs voice**. **▶ Hear it** reads a sample sentence.
+- **Basic**: 7 free Edge voices, Emma (the default), Hoài My, Nam Minh, Ava, Andrew, Brian, William. With an OpenAI API key on the **Models** page you also get the 11 OpenAI voices (alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). At the end of the list is **ElevenLabs voice**. **▶ Hear it** reads a sample sentence.
 
 Choosing a voice also chooses the provider (Edge, OpenAI or ElevenLabs). The Edge voice is also saved on the server, so a voice chosen on your laptop is used on your phone too, and for voice notes sent through Telegram and Zalo. How fast it speaks is still saved per device.
 
-**Male or female, and which voice speaks when.** Every voice in the list says Woman or Man, grouped into Women's voices and Men's voices. The top of the card tells you in words what you will hear: "The mic calls through ChatGPT Live, voice: Juniper · Female" and "Answers are read with: Hoài My · Female".
+**Male or female, and which voice speaks when.** Every voice in the list says Woman or Man, grouped into Female voices and Male voices. The top of the card tells you in words what you will hear: "Mic calls use ChatGPT Live, voice: Juniper · Woman" and "Read-aloud voice: Hoài My · Woman".
 
-- On **ChatGPT Live** or **Live using an API key**, the card has two separate fields: **Voice on calls** (the voice during a call) and **Voice that reads answers** (chat answers and voice notes). Changing the second does not change the call voice.
-- When the two are different genders (say a male call voice and a female reading voice), a yellow warning appears with a **Use ... for calls** button that changes the call voice to the same gender in one tap.
-- After saving, **Stored** shows just under the field you changed.
+- On **ChatGPT Live** or **Live using an API key**, the card has two separate fields: **Call voice** (the voice during a call) and **Answer reading voice** (chat answers and voice notes). Changing the second does not change the call voice.
+- When the two are different genders (say a male call voice and a female reading voice), a yellow warning appears with a **Call with ...** button that changes the call voice to the same gender in one tap.
+- After saving, **Saved** shows just under the field you changed.
 
 If a paid voice fails (quota used up, wrong key, no network), Naota tells you about the error so you can try again or choose another voice. It does not change voices by itself.
 
-### More options
+### Advanced
 
-- **Calling route**: **Let it choose (recommended)**, **ChatGPT Live**, **Live using an API key** or **Simple**. Automatic tries ChatGPT Live, then Live using an API key, then Simple. If you pick one that is not ready, Naota uses the next one and explains why on the "Using" line.
-- **Fast-answer model**: **Auto pick** (the default; shows which brain is used), **Main model (same as for typing)**, or one particular brain; one that is not installed or has no key is marked "(not ready)". This box (with its **AI model** box) only appears while calls use the Basic way, including when Automatic falls back to Basic; see **The Basic way and quick replies**. On ChatGPT Live or Live using an API key, the Live model listens and answers by itself, so the box is hidden.
-- **AI model**: the model of the brain in use, for example `gemini-3.8-flash-low` for Antigravity or `haiku` for Claude Code. It starts on the provider's own model. Each brain remembers its own model, so switching brains never mixes up model names. Hidden when Main brain is chosen.
+- **Call path**: **Automatic (recommended)**, **ChatGPT Live**, **Live using an API key** or **Basic**. Automatic tries ChatGPT Live, then Live using an API key, then Basic. If you pick one that is not ready, Naota uses the next one and explains why on the line at the top of the card.
+- **Fast-answer model**: **Auto pick** (the default; shows which brain is used), **Main model (as when typing)**, or one particular brain; one that is not installed or has no key is marked "(not ready)". This box (with its **Model** box) only appears while calls use the Basic way, including when Automatic falls back to Basic; see **The Basic way and quick replies**. On ChatGPT Live or Live using an API key, the Live model listens and answers by itself, so the box is hidden.
+- **Model**: the model of the brain in use, for example `gemini-3.8-flash-low` for Antigravity or `haiku` for Claude Code. It starts on the provider's own model. Each brain remembers its own model, so switching brains never mixes up model names. Hidden when Main model is chosen.
 - **Reading speed**: 0.85× to 1.45×, 1.10× to begin with. Only shown with the Basic way.
 - **ElevenLabs API key** and **Voice ID** (from ElevenLabs → Voices): only shown when the ElevenLabs voice is chosen. Leaving the key box empty keeps the key already saved.
 
@@ -451,7 +451,7 @@ Without ChatGPT Live, Naota uses **Gemini Live**, **OpenAI Realtime** or **OpenA
 
 The Basic way listens through the browser and speaks with the voice you chose. Ordinary spoken turns get a quick reply in 1 to 2 seconds from a voice brain (the "fast lane"). Naota uses the first voice brain it can find on a plan you are already signed in to, trying Antigravity CLI first, then ChatGPT (via Codex), then Claude Code, and Grok Build last.
 
-If there is none, spoken turns go to the main brain. Questions that need data, files or tasks still go to the main brain, all in the same conversation. To choose yourself, change **Fast-answer model** under **More options**; a brain you chose in an older version is kept.
+If there is none, spoken turns go to the main brain. Questions that need data, files or tasks still go to the main brain, all in the same conversation. To choose yourself, change **Fast-answer model** under **Advanced**; a brain you chose in an older version is kept.
 
 ### The listening ear: Vietnamese mixed with English
 
@@ -459,7 +459,7 @@ With the Basic way, the browser only hears one language, so a sentence like "M�
 
 - Naota always chooses the ear itself; there is nothing to set. The ear from **the same company as the main brain** comes first: with ChatGPT as the brain, your **ChatGPT plan** listens (ChatGPT connected on the **Models** page is enough, no key); with Groq it is **Groq Whisper**; with the OpenAI API it is **gpt-4o-transcribe**.
 - Claude, Antigravity and Grok have no speech-to-text on their plans, so with one of them as the brain, Naota uses the best ear it has, in this order: Groq, the ChatGPT plan, then an OpenAI key. With no ear at all, it keeps the browser's text as before.
-- **Agents listen with their own ear**: an agent on one company's model has its chat dictation and the voice messages to its dedicated bot heard by that company. An agent left on Default follows the main brain. The Teams page (several agents at once) and the Conversations page use the main brain's ear.
+- **Agents listen with their own ear**: an agent on one company's model has its chat dictation and the voice messages to its dedicated bot heard by that company. An agent left on Default follows the main brain. The Teams page (several agents at once) and the Conversations tab of the Chatbot page use the main brain's ear.
 - When an ear fails (network, quota, the plan refusing), the next ear hears that sentence. Voice messages on Telegram and Zalo follow the same order.
 - **Each ear's model upgrades itself**: once a day, Naota asks Groq, OpenAI and Google for their models and uses the newest speech-to-text one (full size, stable, understands Vietnamese; never a preview, a lite version or an English-only one). The ChatGPT plan chooses its model on ChatGPT's side. If a company refuses the new model, the old one hears that sentence again and the new one is set aside for a day. To keep one Groq model fixed, put its name in `voice.stt_model`.
 - **Tested before switching**: when a new model appears, it and the model in use both listen to the same 13 sample sentences (Vietnamese, English, and Vietnamese with English words such as "Mở dashboard Facebook ads") read by an Edge voice, and Naota counts wrong words and how many of the English terms were heard right. The new model is only used if it is **not worse**; otherwise the old one stays and that new model is not tested again for a month. Each test uses about a minute of audio per model and only runs when a company releases a model. The result is kept in `stt_models.json` in Naota's data folder, and the server log shows a `[stt gate]` line.
@@ -470,18 +470,18 @@ With the Basic way, the browser only hears one language, so a sentence like "M�
 
 ### What the machine decides for you
 
-- **A long silence pauses the line, and speaking starts it again**: on a ChatGPT Live call, after 30 quiet seconds Naota pauses the connection to save plan usage, and the call bar says "Waiting; just talk and Naota will hear". Just keep talking; you do not need to say its name: Naota starts reconnecting as soon as it hears your first few words, so it usually answers about 2 seconds after you stop. A TV or someone nearby speaking clearly also starts it again. There is no "Focused conversation" switch.
+- **A long silence pauses the line, and speaking starts it again**: on a ChatGPT Live call, after 30 quiet seconds Naota pauses the connection to save plan usage, and the call bar says "Waiting. Just start talking". Just keep talking; you do not need to say its name: Naota starts reconnecting as soon as it hears your first few words, so it usually answers about 2 seconds after you stop. A TV or someone nearby speaking clearly also starts it again. There is no "Focused conversation" switch.
 - **The screen stays on during a call**: phones cut off the microphone when the screen locks, so during a call Naota keeps the screen from switching off; after you hang up it can sleep as usual. Pressing the power button still ends the call.
 
 These fields were taken off the page because the machine decides them:
 
-- **Read answers aloud**: removed because it did the same job as the mic. During a call Naota speaks every answer; hanging up (the **End call** button, the mic button or **Esc**) silences it. When you type outside a call, Naota answers in writing only.
+- **Read answers aloud**: removed because it did the same job as the mic. During a call Naota speaks every answer; hanging up (the **Hang up** button, the mic button or **Esc**) silences it. When you type outside a call, Naota answers in writing only.
 - **Listening language**: follows the interface language (an English interface listens in `en-US`, otherwise `vi-VN`). Vietnamese mixed with English is handled by the listening ear.
 - **Send after silence**: fixed at 1.2 seconds. A level you chose earlier on that device is still used. Naota still waits longer after "và", "nhưng", "thì" (and, but, then) or a comma, and saying "khoan" or "đợi chút" (wait, hold on) still makes it wait.
 - **Interrupt Naota by voice**: always on.
 - **Conversation timing (experimental)**: removed completely.
 - **Listening ear**: always chosen automatically; see above.
-- **Conversation mode** (Standard, Fast lane, Live): replaced by the call path. The voice brain is now **Fast-answer model** under **More options**.
+- **Conversation mode** (Standard, Fast lane, Live): replaced by the call path. The voice brain is now **Fast-answer model** under **Advanced**.
 - **Often-misheard words**: Naota makes the list itself from the assistant's name and the names of connected MCPs. Words you saved before are still used.
 
 ## Making the chat bigger
@@ -518,11 +518,11 @@ Ask Naota to "read it to me", "send a voice note", or say you would rather liste
 
 Reminders also have a **Say it out loud (with a voice message)** box: at the set time, the reminder or report comes with a voice note. If Naota is open on a computer or phone, the voice note plays straight away like a call (press play if the browser blocks it from playing by itself).
 
-To have Naota **call you at a set time**, tick **Ring me like a call** (or say in chat "call me at 7am and read the sales report"). At that time, an open Naota tab rings and shows an incoming-call card with **Pick up** and **Not now**. Pick up starts the voice call just like the mic button (ChatGPT Live when it is set up, otherwise the basic voice): Naota reads the reminder or report briefly, asks if you need anything else, and the call carries on as usual. If nobody answers within 45 seconds, it counts as missed and the content stays in the chat. If no Naota tab is open, nothing rings: Telegram gets the message like any other reminder. This is a call inside the Naota app, not a call to a phone number.
+To have Naota **call you at a set time**, tick **Phone me when it is due** (or say in chat "call me at 7am and read the sales report"). At that time, an open Naota tab rings and shows an incoming-call card with **Answer** and **Not now**. Answer starts the voice call just like the mic button (ChatGPT Live when it is set up, otherwise the basic voice): Naota reads the reminder or report briefly, asks if you need anything else, and the call carries on as usual. If nobody answers within 45 seconds, it counts as missed and the content stays in the chat. If no Naota tab is open, nothing rings: Telegram gets the message like any other reminder. This is a call inside the Naota app, not a call to a phone number.
 
 ## Keeping the prompt cache warm (Claude Code, Pro/Max plan)
 
-A Pro/Max plan keeps Claude Code's prompt cache for one hour. After a longer break, the next message loads the whole conversation again, which uses a lot of allowance in a long chat. On the **Usage stats** page, the budget section has a **Keep the prompt cache warm** box: when it is ticked, about 50 minutes after the last message Naota sends one tiny request (no tools, nothing written to the conversation) that keeps the cache for another hour. It only does this within 2 hours of the last message, never while the chat is answering, and stops at once when the plan reports a usage limit or the cache has already gone cold. It is still background use of the plan, so it starts switched off.
+A Pro/Max plan keeps Claude Code's prompt cache for one hour. After a longer break, the next message loads the whole conversation again, which uses a lot of allowance in a long chat. Under **Settings → Usage**, the budget section has a **Take a short break without losing Claude Code's prompt cache (Pro/Max plan)** box: when it is ticked, about 50 minutes after the last message Naota sends one tiny request (no tools, nothing written to the conversation) that keeps the cache for another hour. It only does this within 2 hours of the last message, never while the chat is answering, and stops at once when the plan reports a usage limit or the cache has already gone cold. It is still background use of the plan, so it starts switched off.
 
 ## Using it on a phone
 
@@ -531,7 +531,7 @@ On screens narrower than 860px, the layout changes to fit:
 - The navigation folds into a drawer: tap **☰** to open it, then tap the dark background, choose an item or press Esc to close it.
 - The **+** button (new conversation) moves into the header. The model chip stays in the message card next to the Effort chip, as on a computer.
 - The **System** group (brain picker, light/dark switch, the SYSTEM and MCP strips) moves to the bottom of the navigation drawer.
-- The message box shows a shorter hint, "Speak or type to Naota…".
+- The message box shows the hint "What can I do for you?".
 - The **🕘 History** button in the header is hidden (the **Chat** page has the history built in).
 - There is no speaker button anywhere: the call (the mic button) decides whether Naota speaks.
 - With no mouse to hover, **tap a message** to show its buttons; tap somewhere else to hide them.
@@ -545,7 +545,7 @@ The line under the globe tells you what Naota is doing:
 |---|---|
 | READY | Doing nothing, waiting for you |
 | LISTENING | Listening to you |
-| LISTENING • ALWAYS | On a call; the mic stays open |
+| ALWAYS LISTENING | On a call; the mic stays open |
 | THINKING | The brain is working on the question |
 | SPEAKING | Naota is reading the answer out loud |
 
@@ -555,8 +555,8 @@ Buttons around the chat:
 
 | Button | Where | What it does |
 |---|---|---|
-| ＋ | Start of the button row | Opens the menu: attach a file or photo, **pin a working folder**, pick a file from the brain, commands and skills "/", **Connections** (with their health), **Assistants and workflows** |
-| Mic | Next to send | Calls Naota; during a call it becomes **End call** |
+| ＋ | Start of the button row | Opens the menu: attach a file or photo, **Pin working folder**, pick a file from the brain, commands and skills "/", **Connections** (with their health), **Ask an agent or a workflow** |
+| Mic | Next to send | Calls Naota; during a call it becomes **Hang up** |
 | Arrow | End of the button row | Sends the message |
 | Square | Instead of send while running | Stops the turn in progress and stops speaking |
 | ⛶ | Corner of the CHAT panel | Makes the chat bigger |
@@ -583,21 +583,21 @@ Keyboard shortcuts:
 - To say several sentences without Naota sending too early, call Naota (the mic button) and keep talking; only stop completely when you are really finished.
 - To read in peace: hang up and type; Naota then answers in writing only.
 - Send several screenshots at once by dragging them all into the window; Naota deals with each one.
-- If you usually speak English, set the interface language to English (**Preferences → Basics**): Naota listens in the interface language.
+- If you usually speak English, set the interface language to English (**Settings → General**): Naota listens in the interface language.
 - You can paste a whole long article into the chat box: Naota turns it into an attached `.txt` file and the chat stays tidy.
 - To ask a question again with a few words changed: press **↺** on the old message, change it in the box and send, instead of typing it all again.
 - The **⛶** button on the CHAT panel and the **Chat** item in the rail go to the same place; use whichever is nearer.
 
 ## When something goes wrong
 
-- **A sentence you never typed appears in the chat.** Almost certainly the mic picked up noise in the room (music, TV, someone talking), turned it into text and sent it, because Naota sends as soon as a sentence ends instead of asking first. Look at the status line: **HEARING YOU** or **ALWAYS LISTENING** means the mic is still open, so press the mic button or **Esc** to close it. Naota speaking does not open the mic again after you hang up. To get rid of that stray message, start a new conversation; Naota cannot type into your chat box, and every background result appears as a bubble on the left.
+- **A sentence you never typed appears in the chat.** Almost certainly the mic picked up noise in the room (music, TV, someone talking), turned it into text and sent it, because Naota sends as soon as a sentence ends instead of asking first. Look at the status line: **LISTENING** or **ALWAYS LISTENING** means the mic is still open, so press the mic button or **Esc** to close it. Naota speaking does not open the mic again after you hang up. To get rid of that stray message, start a new conversation; Naota cannot type into your chat box, and every background result appears as a bubble on the left.
 - **The browser cannot hear.** Naota says the browser does not support speech and suggests Chrome or Edge. Open the dashboard in Chrome or Edge.
 - **The microphone does not work.** The browser is blocking the microphone. Open your browser's permissions for the site, allow the microphone, then reload the page.
 - **You press Esc but the answer keeps coming.** That is intended: Esc hangs up, switching off the mic and the voice, while the answer is still written as text. To stop the turn for good, press the stop button (the square) on the message box or type `/stop`.
-- **You cannot hear Naota.** Naota only speaks during a call, so press the mic to call. If it is still silent during a call, check the computer's volume, then press "▶ Hear it" in **Preferences → Speech** to test the voice on its own. If you use an OpenAI or ElevenLabs voice, see whether Naota reported a voice error (quota used up, wrong key, no network); Naota does not change to another voice by itself.
+- **You cannot hear Naota.** Naota only speaks during a call, so press the mic to call. If it is still silent during a call, check the computer's volume, then press "▶ Hear it" in **Settings → Voice** to test the voice on its own. If you use an OpenAI or ElevenLabs voice, see whether Naota reported a voice error (quota used up, wrong key, no network); Naota does not change to another voice by itself.
 - **Typing "/" shows no menu.** The menu only opens when "/" is at the start of the box with no space after it. If there are still no skills in it, the chosen brain has no skills switched on.
 - **Pressing one of Naota's answer buttons does nothing.** That row belongs to an older turn and froze when you sent a new message. Just type your answer instead.
-- **An image in the conversation became a grey "Image expired" box.** The file was in the `attachments/` cache area and was more than 30 days old, or was cleared when the 300MB limit was reached. Ask Naota to make it again, and next time copy important images into another folder in the brain.
+- **An image in the conversation became a grey "The picture did not open" box.** The file was in the `attachments/` cache area and was more than 30 days old, or was cleared when the 300MB limit was reached. Ask Naota to make it again, and next time copy important images into another folder in the brain.
 - **A diagram does not draw, only the code shows.** The diagram library comes from the Internet; the machine is offline or blocked. The content is still there on the source tab.
 - **Asking for an image says ChatGPT is not connected.** Go to the **Models** page and sign in to ChatGPT (OAuth), no API key needed, then try again.
 - **An empty answer.** If the answer area suggests trying again or changing model, the chosen model may be having problems. See [Models and engines](10-models-and-engines.md) to change model or engine.

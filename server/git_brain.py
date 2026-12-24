@@ -1558,7 +1558,7 @@ def _timeout_message(e: subprocess.TimeoutExpired, token: str = '') -> str:
     minutes = max(1, int(round(float(e.timeout or 0) / 60)))
     message = _say(
         f'Lệnh git {step} chạy quá {minutes} phút nên bị dừng. Thư mục brains có quá nhiều file '
-        f'(thường là thư mục tạm hay bản chép). Dọn bớt rồi bấm Đồng bộ ngay để thử lại.',
+        f'(thường là thư mục tạm hay bản chép). Dọn bớt rồi bấm Đồng bộ luôn để thử lại.',
         f'git {step} ran longer than {minutes} minutes and was stopped. The brains folder has too '
         f'many files (often temporary folders or copies). Clean some up, then click Sync now to '
         f'try again.',

@@ -325,14 +325,14 @@ def _orchestration_note(mode: str):
     if mode == 'off':
         return localefmt.chu(
             '⚠ Tự vận hành đang TẮT: việc chỉ nằm trong hàng đợi, chưa chạy. '
-            'Bật ở trang Nhiệm vụ trên dashboard.',
+            'Bật ở trang Việc cần làm trên dashboard.',
             '⚠ AI self-driving is OFF: work only sits in the queue and does not run. '
             'Turn it on from the Tasks page on the dashboard.',
         )
     if mode == 'manual':
         return localefmt.chu(
-            'Tự vận hành ở chế độ thủ công: việc chỉ chạy khi bấm Chạy ở trang Nhiệm vụ.',
-            'AI self-driving is manual: work only runs when you click Run on the Tasks page.',
+            'Tự vận hành ở chế độ thủ công: việc chỉ chạy khi bấm Chạy liền ở trang Việc cần làm.',
+            'AI self-driving is manual: work only runs when you click Run now on the Tasks page.',
         )
     return None
 

@@ -1255,7 +1255,7 @@ async def _ai_reply(
         )
     if _DEPS.manual_answer is None:
         return 503, _failure(
-            'unavailable', 'Chưa nối bot vào Hộp thư', 'Bots are not wired to the Inbox yet'
+            'unavailable', 'Chưa nối bot vào Hội thoại', 'Bots are not wired to Conversations yet'
         )
     c = conversations.chi_tiet(conv_id)
     if not c:

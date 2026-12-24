@@ -61,7 +61,7 @@ CANH_BAO_SUBSCRIPTION = (
     'liên tục (loop, nhắc hẹn, việc Kanban, chatbot), chạy trên VPS, hoặc nhiều người dùng chung một tài '
     'khoản nằm ngoài phạm vi đó nên có nguy cơ bị khoá tài khoản, dù tới nay Naota chưa ghi nhận trường hợp '
     'nào. Nếu bạn gặp, hãy báo cho nhà phát triển qua mục Issues trên GitHub của Naota. Muốn chạy nền yên tâm '
-    "hơn thì đổi sang API key ở trang Models, hoặc trỏ 'model việc nền' sang một provider khác."
+    "hơn thì đổi sang API key ở trang Chọn Models, hoặc trỏ 'model việc nền' sang một provider khác."
 )
 
 CANH_BAO_SUBSCRIPTION_EN = (

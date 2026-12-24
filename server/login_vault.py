@@ -794,7 +794,7 @@ class LoginVault:
     def _read_only_text(row: dict) -> str:
         label = row['name']
         return _bilingual(
-            f"Đăng nhập '{label}' đang ở mức chỉ đọc. Chủ bật 'Cho Naota bấm nút, điền form' ở thẻ đó "
+            f"Đăng nhập '{label}' đang ở mức chỉ đọc. Chủ bật 'Cho bấm và điền form' ở thẻ đó "
             'trên trang Phiên đăng nhập thì Naota mới thao tác được.',
             f"The sign-in '{label}' is read-only. The owner turns on 'Let Naota click and fill "
             "forms' on its card on the Saved logins page before Naota can act with it.",
@@ -858,7 +858,7 @@ class LoginVault:
             raise VaultError(
                 _bilingual(
                     f"Đã có đăng nhập tên '{label}'. Đặt tên khác, hoặc bấm Làm mới ở thẻ đó.",
-                    f"A sign-in named '{label}' exists. Pick another name, or press Refresh on its card.",
+                    f"A sign-in named '{label}' exists. Pick another name, or press Update on its card.",
                 )
             )
         stamp = time.time()

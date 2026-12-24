@@ -260,22 +260,22 @@ Le guide complet est dans [DEPLOY.en.md](../../../DEPLOY.en.md).
 À la première ouverture, un court assistant vous guide en quatre étapes, dans la langue de votre navigateur :
 
 1. **Compte admin.** Obligatoire sur un serveur public, pour tenir les inconnus à l'écart.
-2. **Choisir un cerveau.** Connectez-vous une fois avec un abonnement, ou collez une clé API. La carte Claude Code a un interrupteur **Powered by** (tourne avec) : votre abonnement connecté, ou une clé API Anthropic.
+2. **Choisir un cerveau.** Connectez-vous une fois avec un abonnement, ou collez une clé API. La carte Claude Code a un interrupteur **Runs on** (tourne avec) : votre abonnement connecté, ou une clé API Anthropic.
 3. **Choisir un modèle.** Vous pourrez changer de fournisseur plus tard en gardant toutes les fonctions.
 4. **Ajouter des connexions** si vous voulez. Ouvrez **Connections**, choisissez un service, puis collez une clé ou scannez un QR code. Dès lors, NAOTA donne des chiffres réels tirés de ce service.
 
 ## S'y retrouver
 
-Les pages sont réparties en **6 groupes** sur le côté gauche de l'écran. Les moins utilisées (Command line, Plugins, Integrations, Saved logins, Shared links) attendent sous **Advanced** dans le menu du compte, en bas. Chaque page a son guide dans [docs/en/](../../en/README.md).
+Les pages sont réparties en **6 groupes** sur le côté gauche de l'écran. Les moins utilisées (Terminal, Plugins, Integrations, Saved logins, Share links) attendent sous **Advanced**, tout en bas de cette liste. Chaque page a son guide dans [docs/en/](../../en/README.md).
 
 | Groupe | Pages | En savoir plus |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Chat et voix](../../en/02-chat-and-voice.md) · [Graphe de connaissances](../../en/03-knowledge-graph.md) · [Sessions](../../en/04-sessions.md) · [Fichiers](../../en/05-file-manager.md) · [Auto-apprentissage](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agents et workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Conversations clients](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) · [Navigateur](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tâches](../../en/21-kanban-work.md) · [Tâches récurrentes et rappels](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Connexions et données métier](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Coffre de connexions](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [Modèles et moteurs](../../en/10-models-and-engines.md) · [Bien démarrer](../../en/01-getting-started.md) · [Sécurité et comptes](../../en/14-security-and-accounts.md) · [Consommation et coût](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| Tout en haut (sans nom de groupe) | Brain map, Chat, Tasks, Office | [Chat et voix](../../en/02-chat-and-voice.md) · [Graphe de connaissances](../../en/03-knowledge-graph.md) · [Sessions](../../en/04-sessions.md) · [Tâches](../../en/21-kanban-work.md) · [Tâches récurrentes et rappels](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agents et workflows](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Conversations clients](../../en/28-customer-conversations.md) · [Skills](../../en/06-skills.md) · [Navigateur](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [Auto-apprentissage](../../en/22-self-learning.md) · [Fichiers](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [Connexions et données métier](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [Modèles et moteurs](../../en/10-models-and-engines.md) · [Bien démarrer](../../en/01-getting-started.md) · [Sécurité et comptes](../../en/14-security-and-accounts.md) · [Consommation et coût](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Coffre de connexions](../../en/33-login-vault.md) |
 
 À voir aussi : [Second Brain : mémoire, Wiki et INGEST](../../en/13-second-brain.md) · [Sauvegarde GitHub](../../en/18-github-backup.md) · [Tâches et Dataview dans les notes](../../en/19-tasks-and-dataview.md) · [Votre marque et votre domaine](../../en/15-branding-and-domains.md) · [Dépannage](../../en/17-troubleshooting.md)
 
@@ -316,7 +316,7 @@ Vous avez trouvé une faille ? Suivez [SECURITY.md](../../../SECURITY.md) plutô
 
 ## Mises à jour
 
-Dans l'appli, appuyez sur le numéro de version en bas du côté gauche pour ouvrir **Releases**, puis sur **Update right away**. Une barre de progression s'affiche, et vous pouvez revenir en arrière si la nouvelle version pose problème. Sur un VPS : `cd naota && ./update.sh` récupère la nouvelle image et redémarre. Vos données dans les volumes restent en place.
+Dans l'appli, appuyez sur **Updates** en bas du côté gauche pour ouvrir **Changelog**, puis sur **Update now**. Une barre de progression s'affiche, et vous pouvez revenir en arrière si la nouvelle version pose problème. Sur un VPS : `cd naota && ./update.sh` récupère la nouvelle image et redémarre. Vos données dans les volumes restent en place.
 
 ## Quand quelque chose coince
 
@@ -349,7 +349,7 @@ naota/
 
 | Partie | Langues |
 |---|---|
-| **Réponses de NAOTA** | N'importe quelle langue. Il répond dans la langue où vous écrivez, ou celle choisie dans Preferences |
+| **Réponses de NAOTA** | N'importe quelle langue. Il répond dans la langue où vous écrivez, ou celle choisie dans Settings |
 | **Écrans et messages du serveur** | 🇬🇧 English · 🇻🇳 Tiếng Việt, choisi par appareil tant que vous n'en fixez pas une |
 | **Liste des connexions, plugins, fichiers de départ d'un nouveau cerveau** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Cette page et le démarrage rapide** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

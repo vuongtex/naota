@@ -6,7 +6,7 @@ Hearing needs no Groq key any more, and when one road is missing the next one ta
 this only a Groq key could hear, and personal Zalo dropped voice messages altogether.
 """
 
-from _paths import SERVER, main_family_source  # noqa: E402
+from _paths import SERVER, main_family_source, ui_label  # noqa: E402
 
 import asyncio, base64, itertools, contextlib, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
@@ -128,9 +128,10 @@ check(
 )
 
 missing_line = stt.loi_thanh_dong('thieu_key')
-ROADS = ('Groq', 'OpenAI', 'Gemini', 'Models', 'Công cụ', 'Bộ nghe offline')
+MODELS_PAGE, PLUGINS_PAGE = ui_label('page.models.label'), ui_label('page.plugins.label')
+ROADS = ('Groq', 'OpenAI', 'Gemini', f'trang {MODELS_PAGE}', f'trang {PLUGINS_PAGE}', 'Bộ nghe offline')
 check(
-    'the missing-ear line names every road: Groq, OpenAI, Gemini, the offline ear on the Tools page',
+    'the missing-ear line names every road: Groq, OpenAI, Gemini, the offline ear on the Plugins page',
     all(road in missing_line for road in ROADS),
     missing_line,
 )

@@ -8,7 +8,7 @@ level, the native level, the turn key, Claude's PreToolUse hook, and whether a p
 cannot stop its own tools before they run is turned away.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio, os, tempfile
 from pathlib import Path
 from unittest.mock import patch
@@ -239,11 +239,12 @@ check(
 reason = task['block_reason'] or ''
 check(
     'codex gated without its sandbox: recovery kept, points to Claude Code, not Codex or full mode',
-    'Thử lại' in reason
+    f"bấm {ui_label('teams.act.retry')}" in reason
     and 'Claude Code' in reason
     and 'sang Codex' not in reason
     and 'ChatGPT' not in reason
-    and 'Nhóm tự làm hành động ra ngoài' not in reason,
+    and ui_label('teams.wm.full') not in reason
+    and 'Nhóm tự làm' not in reason,
     reason,
 )
 
@@ -310,7 +311,7 @@ check(
     and task['status'] == 'team_blocked'
     and 'Antigravity' in (task['block_reason'] or '')
     and 'Claude Code' in (task['block_reason'] or '')
-    and 'Thử lại' in (task['block_reason'] or ''),
+    and f"bấm {ui_label('teams.act.retry')}" in (task['block_reason'] or ''),
     task['block_reason'],
 )
 

@@ -2,44 +2,44 @@
   "_doc": "English text for system/mcp-catalog.json. Only what people read lives here (name, description, group_line, risk, guide, input labels and placeholders, wizard steps, setup link labels), keyed by connector id. The server lays it over the Vietnamese base when the interface is in English, or in a language that has no file of its own. Steps and setup links pair with the base by position. A new language is one more mcp-catalog.<code>.json file; the code stays the same.",
   "connectors": {
     "composio": {
-      "description": "Connect Composio once and use 500+ apps: Gmail, Notion, Google Sheets, GitHub, Linear, Slack... Naota finds the tools, links each app and does the work through Composio. Nothing to set up per app. Just paste an API key (ck_...).",
-      "risk": "Every action on a real app (reading mail, sending mail, editing a sheet, opening an issue...) goes through ONE shared Composio tool.\nNaota checks EACH inner command by its name. A name with a read word (LIST, GET, FETCH, SEARCH...) is a read. Everything else is a write.\n\nRead-only: see data in linked apps (calendars, mail, file lists) and which accounts are linked. Anything not clearly a read is blocked.\n\nDraft: may also link more apps. Composio sends a link, you sign in yourself, Naota never sees the password.\n\nFull access: Naota can do ANYTHING in the linked apps, including sending messages and editing or deleting real data.\nOnly turn it on when you really need it. Naota never goes beyond what you allowed each app on Composio.",
-      "guide": "Do this once:\n1. Open Composio For You, press Connect my agent, then pick the MCP client type.\n2. On the connection page, copy the consumer key (it starts with ck_). Naota sends it in the x-consumer-api-key header to https://connect.composio.dev/mcp.\nDo not use a Project API key (ak_...) or an MCP server made in Platform.\n3. Paste the key below and press Connect. Already connected? Press Reconnect on the Composio card to swap the key, then press Test.\n\nFor Calendar or another app, go to Composio For You, section Connect Apps.\nLinking more apps leaves the consumer key saved in Naota as it is. Once linked, Naota can find tools, open app sign-in links and work through Composio.\n\nNOTE: at Read-only, Naota only sees data in linked apps (calendars, mail, file lists...) and the list of accounts. For Naota to edit, send or delete, raise it to Full access.",
-      "fields": {"api_key": {"label": "Composio API key", "placeholder": "e.g. ck_..."}}
+      "description": "Connect apps that have no card of their own in Naota with one key. For example: view a stock table in Airtable, add a task to Trello.",
+      "risk": "View only: reads data in the linked apps. Anything not clearly a read is blocked.\n\nDrafts only: links, renames and removes apps in Composio. Removing is for real.\n\nFull access: edits, deletes and sends messages in every linked app, and runs commands on Composio's machine.\nIf the AI misreads you, a message can reach the wrong customer or data can be lost for good. Go back to View only when done.\n\nLink only the apps you need. If an app has its own card, like Gmail, use that card.\n\nData passes through Composio, an outside company. Think before linking a place that holds customer details.",
+      "guide": "1. Open dashboard.composio.dev, sign in or create an account.\n2. In Composio For You, press Connect my agent and copy the consumer API key (sent in the x-consumer-api-key header).\nKeys for software developers (ak_...) do not work.\n3. Paste it into the box below and press Link up. Never send the key to anyone, not even in chat.\n4. In Composio, open Apps, pick an app, Connected Accounts, press Connect under Yours and agree. Repeat for each app.\n5. Try asking: \"What can Composio do in Trello?\".\n\nThe free plan limits calls per month, and one job can use several. Prices: composio.dev/pricing.\nTo stop: Connected Accounts, the three dots, Disconnect.",
+      "fields": {"api_key": {"label": "API key (Composio)", "placeholder": "Starts with ck_"}}
     },
     "cloudflare": {
-      "description": "Do anything Cloudflare can do right in chat through its official MCP: DNS, Workers, Pages, KV, R2, D1, firewall, SSL, cache, traffic numbers, Zero Trust. Just paste an API token. Naota can do exactly what the token allows.",
-      "group_line": "Paste an API token and pick the rights for each area. The Cloudflare Deploy (Wrangler) pack shares this token.",
-      "risk": "Cloudflare's MCP has exactly 3 tools:\n- docs: read the documentation.\n- search: find the API to call.\n- execute: run code that calls the real Cloudflare API.\n\nexecute can call EVERY API the token allows: from reading numbers to DELETING a domain, editing DNS, deploying a Worker or deleting an R2 bucket.\nNaota cannot tell in advance whether one execute call reads or deletes, so execute sits in the dangerous group.\n\nAt Read-only and Draft, Naota only reads docs and finds APIs. Your account is left alone.\n\nAt Full access, Naota acts for real. One wrong DNS record can take a website or email down at once. Deleting a Worker or a bucket loses data.\n\nSafest: if Naota only needs to read numbers, make a token with ONLY Read rights before raising it to Full access. Then even an execute run cannot change anything.",
-      "guide": "Do this once:\n1. Go to dash.cloudflare.com, open My Profile, choose API Tokens, then Create Token.\n2. For Naota to do everything, choose Create Custom Token.\nGive Edit on the areas you use (Zone, DNS, Workers Scripts, Pages, Workers KV, R2, D1, Firewall...) and add Account Resources : Read.\nTo only look, give Read.\n3. Under Zone Resources, choose All zones or just the domains to manage.\n4. To deploy with the 'Cloudflare Deploy (Wrangler)' pack, the token also needs Workers Scripts : Edit and Cloudflare Pages : Edit.\n5. Do NOT turn on Client IP Address Filtering: Cloudflare's MCP does not accept IP-filtered tokens yet.\n6. Create it and copy the token AT ONCE, because it is gone when the page closes. Paste it below. Account ID is only needed when the token sees several accounts.\n\nThe token is the fence: Naota does only what it allows. If the token leaks, go back to that page and press Roll or Delete.",
+      "description": "Ask the AI to check and change domains, DNS, Workers and R2 storage on Cloudflare. You create the token, so you decide what the AI can touch. For the AI to see your account, choose the Full access level.",
+      "group_line": "Create a token and paste it in. Good for setting limits: view only, or edits on one domain.",
+      "risk": "DNS shows customers the way to your website and mail the way to your inbox. An AI change takes effect at once, with no approval. A mistake means no visitors and no mail.\n\nView only and Drafts only: the AI only looks up Cloudflare docs and finds APIs. It cannot see your domains or numbers yet.\n\nFull access: the AI can do everything the token allows.\n- Read all resources token: reads only, but it can read a lot about your account.\n- Edit zone DNS token: changes DNS for the domain you picked. Have the AI copy the current records before any change.\n- Token that can also edit Workers or storage: the AI can delete programs and files, maybe for good.\n- Token with Registrar write rights: it can buy domains. Cloudflare charges the saved card, with no refund.\n\nIf you think the token leaked, delete it at once on Cloudflare's API Tokens page.",
+      "guide": "Open https://dash.cloudflare.com/profile/api-tokens, press Create Token and choose the Read all resources template to only view.\nCopy the token at once and paste it into the box below. Never send it to anyone.",
       "fields": {
         "api_token": {
           "label": "Cloudflare API token",
-          "placeholder": "Paste the token you just made at dash.cloudflare.com..."
+          "placeholder": "Paste the token you just copied here"
         },
         "account_id": {
           "label": "Account ID (may be left empty)",
-          "placeholder": "Only needed when the token sees several accounts. Find it in the right column of the Cloudflare overview page"
+          "placeholder": "Letters and numbers, may be left empty"
         }
       },
       "steps": [{
-        "text": "Go to the API Tokens page on Cloudflare and press Create Token.",
-        "link_label": "Go to API Tokens"
+        "text": "Sign in to Cloudflare, open the API tokens page and press Create Token.",
+        "link_label": "Open the API Tokens page"
       }, {
-        "text": "Choose Create Custom Token. To do everything, give Edit on the areas you use (Zone, DNS, Workers, Pages, KV, R2, D1, Firewall) and add Account Resources : Read. To only look, give Read."
+        "text": "Choose a template. For the AI to only view: Read all resources. For the AI to change DNS: Edit zone DNS, then pick just one domain. For the Cloudflare Deploy pack, add Workers Scripts: Edit and Cloudflare Pages: Edit."
       }, {
-        "text": "Keep IP filtering off: Cloudflare's MCP does not accept IP-filtered tokens yet."
+        "text": "Leave Client IP Address Filtering empty: a token with an IP filter will not connect."
       }, {
-        "text": "As soon as the token shows, copy it, paste it below and press Connect.",
+        "text": "Press Create Token and copy the token at once, it shows only once. Paste it into the first box and press Link up.",
         "link_label": "Cloudflare docs"
       }]
     },
     "cloudflare-oauth": {
       "name": "Cloudflare (sign in on the web)",
-      "description": "The same official Cloudflare MCP, with no API token to make. Press Connect, sign in to Cloudflare and tick the rights to give right on Cloudflare's page. Manage DNS, Workers, Pages, KV, R2, D1, firewall, SSL, cache and traffic numbers.",
-      "group_line": "Sign in on the web: one press, no token. Rights are picked at sign-in; connect again to change them.",
-      "risk": "Cloudflare's MCP has exactly 3 tools:\n- docs: read the documentation.\n- search: find the API to call.\n- execute: run code that calls the real Cloudflare API.\n\nexecute can call EVERY API within the rights you gave: from reading numbers to DELETING a domain, editing DNS, deploying a Worker or deleting an R2 bucket.\nNaota cannot tell in advance whether one execute call reads or deletes, so execute sits in the dangerous group.\n\nAt Read-only and Draft, Naota only reads docs and finds APIs. Your account is left alone.\n\nAt Full access, Naota acts for real. One wrong DNS record can take a website or email down at once. Deleting a Worker or a bucket loses data.\n\nSafest: if Naota only needs to read numbers, tick ONLY read rights at sign-in before raising it to Full access. Then even an execute run cannot change anything.",
-      "guide": "Press Connect, sign in to your Cloudflare account, then pick what Naota may do on Cloudflare's page.\n\nNaota registers itself through the OAuth standard Cloudflare's MCP supports. No token to make, no key to paste. Cloudflare recommends this way too.\n\nThe rights you tick at sign-in are the fence. To only see numbers, tick read rights only. If something is missing later, press Reconnect and tick more.\n\nWith several Cloudflare accounts, say in chat which one to work on.\n\nThe Cloudflare Deploy (Wrangler) pack cannot run on this connection yet. That pack needs the Paste API token way."
+      "description": "Ask Naota about your domains and websites on Cloudflare: where they point, how many views they get, and have it fix things when needed. Just sign in to Cloudflare, no code to paste. The Cloudflare Deploy pack cannot use this connection; use the Cloudflare card where you paste a token.",
+      "group_line": "Sign in to Cloudflare and choose the rights yourself. For people who would rather not create and paste a code.",
+      "risk": "One wrong domain record and customers may not open your page, and email sent to you may go missing.\n\nView only and Drafts only: Naota only looks up Cloudflare docs and finds APIs. It does not read or change domains yet.\n\nFull access: does everything within the rights you gave on Cloudflare.\nWith edit rights too, Naota can change where a domain points, change security settings, put new code live and delete data. Some of it cannot be brought back.\nSome services charge by use, so turning more on or using them a lot can raise the bill.\n\nTo stay safe:\n- Choose Read only when signing in to Cloudflare. Add an edit right only when you need it.\n- Before a change, ask Naota to write down the current records so you can put them back.\n- After a change, open the website and send a test email.",
+      "guide": "Press Open the sign-in page. Use the account that holds your domains.\n- Several accounts: choose only the one Naota should use.\n- Rights: choose Read only the first time; it may sit under Edit Permissions.\nPress Authorize, then come back to Naota and reload the page.\n\nFor Naota to read your domains and numbers, change the connection to Full access. With Read only chosen, Naota still only reads.\n\nMissing rights, or an empty list though you have domains: sign in again and allow the missing right.\n\nTo cut it off: open your Cloudflare profile, Manage OAuth authorizations, and press Revoke on this app's row."
     },
     "zalo": {
       "description": "The naota-zalo MCP, a Zalo CLI Naota writes itself. Read new and old messages, find chats, see who joined a group and when, approve join requests, read chat tags (labels), view images and files, and send messages from a personal Zalo account.",
@@ -56,120 +56,120 @@
       }
     },
     "google-sheets": {
-      "description": "Naota opens your Google spreadsheets to read and write. For example, at the end of the day it copies revenue, stock and debts into Sheets. It connects with a service account (a machine account), so there is no sign-in step.",
-      "group_line": "Google Sheets spreadsheets: Naota reads numbers from them and writes numbers in.",
-      "risk": "Draft is the default. At this level Naota makes new sheets and edits real ones in Drive, and may write over old numbers.\n\nAt Full access Naota can also SHARE a sheet with other people. Sharing sends business numbers outside, so it sits at the dangerous level (Google Keep does the same).\n\nNaota only reaches the Drive folder you shared with the service account and sees nothing else.",
-      "guide": "You need a service account (a Google machine account) and a Drive folder for it to work in.\n\n1. In console.cloud.google.com, create a project and turn on two APIs: Google Sheets API, Google Drive API.\n2. Go to IAM > Service Accounts and create an account. Open it, make a JSON key and download it.\n3. In Drive, share the work folder with the service account's email as Editor.\n4. Paste the JSON file's content and the folder ID into the two boxes below.\n\nPress Test. Green means done.",
+      "description": "Ask about the numbers in a sheet: who works the morning shift tomorrow, how much the power bill is. Naota adds rows and edits cells when you ask, only in what you share with it. Excel files must be saved as Google Sheets. Best set up on a computer. Then try: which sheets can Naota see?",
+      "group_line": "Spreadsheets only, in the folder you choose.",
+      "risk": "View only: reads sheets.\nDrafts only (the starting level): writes straight into the real sheet. It can overwrite numbers, change formulas and delete rows or columns, with no approval. Try it on a copy first.\nFull access: also shares sheets; one wrong email address and the numbers leak.\n\nAnyone with the JSON key file can open the shared sheets. Never send it to anyone. If it leaks, delete the key on Google Cloud.\n\nThe program is written by the community, not by Google.",
+      "guide": "1. Put the sheets in one Google Drive folder and paste the folder ID into its box.\n2. In console.cloud.google.com, create a project and press Enable for the Google Sheets API and Google Drive API.\n3. Go to IAM > Service Accounts, press Create service account, name it, Done. Copy its email.\nClick that email, open Keys, Add key, Create new key, JSON, Create. The .json file downloads only once; if you lose it, make another.\n4. Share the folder with that email: Viewer, or Editor if Naota should write.\n5. Open the .json file in Notepad, copy everything into the key box and press Link up.",
       "fields": {
         "service_account": {
-          "label": "Service account JSON (paste the WHOLE key file)",
-          "placeholder": "e.g. { \"type\": \"service_account\", \"project_id\": ... }"
+          "label": "Contents of the JSON key file (open it, copy everything, paste it here)",
+          "placeholder": "Paste from the first { to the last }"
         },
         "folder_id": {
-          "label": "Drive folder ID to work in (the folder shared with the service account's email)",
-          "placeholder": "The last part of the folder link, e.g. 1AbCdEf..."
+          "label": "Google Drive folder ID (in the address bar when the folder is open)",
+          "placeholder": "The part after /folders/, without the ? and anything after it"
         }
       }
     },
     "google-search-console": {
-      "description": "Your website's SEO numbers: what people type to find your pages, how many times they show, how many clicks they get, and which pages lead.",
-      "risk": "Read-only is the default: Naota looks at search numbers, sitemaps and page checks.\n\nDraft: adds a site and submits sitemaps to Google.\n\nFull access: REMOVES a site and DELETES sitemaps from Search Console.",
-      "guide": "Do this once:\n1. In the Google Cloud Console, create a service account and a JSON key. Remember to turn on the Search Console API.\n2. In Search Console > Settings > Users and permissions, add the service account's email.\n3. Paste the JSON file's content here.",
+      "description": "Fewer visitors this week and not sure why? Ask Naota which pages lost clicks, what people search for and which pages Google does not have yet. The numbers come from your Search Console. It only reads and never changes your site.",
+      "risk": "For now every level only views numbers, because adding sites, sending sitemaps and removing sites are turned off.\nIf they are turned on, Drafts only adds and sends for real, while removing needs Full access.\nThe JSON file is the key to your numbers. Never send it to anyone.",
+      "guide": "1. Your site must already be in search.google.com/search-console, with you as the owner.\n2. In console.cloud.google.com, pick or create a project and press Enable for the Google Search Console API.\n3. Go to IAM > Service Accounts, press Create service account and copy its email.\nClick the email: Keys, Add key, Create new key, JSON, Create.\n4. In Search Console, go to Settings, Users and permissions, and add that email as Restricted.\n5. Paste the JSON file's content into the box below and press Link up.",
       "fields": {
         "service_account": {
-          "label": "Service account JSON (paste the WHOLE key file)",
-          "placeholder": "e.g. { \"type\": \"service_account\", ... }"
+          "label": "Open the JSON file you downloaded, copy all of it, paste it here",
+          "placeholder": "Paste from the first { to the last }"
         }
       }
     },
     "google-workspace": {
       "name": "Google Workspace (Gmail, Calendar, Drive, Docs)",
-      "description": "One shared connection for Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, Tasks... You make an OAuth client once, about 10 minutes, following ready steps. On first use a browser pops up RIGHT ON THE MACHINE RUNNING NAOTA for you to approve, so that machine needs a screen.",
-      "group_line": "One connection for Gmail, Calendar, Drive, Docs, Sheets. Needs a screen. On a VPS, pick the Calendar and Gmail cards.",
-      "risk": "Draft is the default. At this level Naota already does quite a lot for real:\n- writes draft mail, makes calendar events and new documents;\n- EDITS existing documents and MOVES, renames and copies files in Drive;\n- changes Google Form questions, adds or renames tabs, adds rows to Sheets;\n- through combined tools (manage_event, manage_task...), edits and deletes single events or single to-dos.\n\nFull access adds the heavy jobs: SENDING REAL EMAIL, DELETING files and mail, RUNNING Apps Script functions with your Google account,\nSHARING files or calendars with others, deleting a whole tab, task list or contact group, making Gmail filters, publishing Apps Script.\n\nIf reading is enough, lower it to Read-only.",
-      "guide": "FIRST: this connection runs right ON THE MACHINE WHERE NAOTA IS INSTALLED. On first use, that machine's own browser pops up for you to approve.\nIf Naota sits on a VPS (no screen), skip this card. Pick the separate Calendar and Gmail cards, which sign in inside the dashboard.\n\nOn Google Cloud, about 10 minutes:\n1. In console.cloud.google.com, make a new project or reuse the one from the Calendar or Gmail card.\n2. Turn on the API of each service. The main group: Gmail API, Google Calendar API, Google Drive API, Google Docs API.\nFor Sheets, Slides, Forms, Contacts or Tasks too: Google Sheets API, Google Slides API, Google Forms API,\nPeople API, Google Tasks API. Miss one and only that group of tools errors; the rest keeps running.\n3. OAuth consent screen: choose External and put your Google email under Test users (skip it and Google blocks at once).\n4. Create an OAuth client of type 'Desktop app'.\nThis type has NO redirect URI box. Only the Calendar and Gmail cards need one, so an empty section here is right.\n\nIn Naota:\n5. Drop the client's JSON file on the box below (Client ID and Secret fill in by themselves), or copy the two values by hand.\n6. Put your Google email in the email box and press Connect.\n\nThe first time a Google tool runs, a browser opens on the machine running Naota.\nIf you see 'app isn't verified', press Advanced, then Continue: it is an app you made yourself.\nRemember to TICK EVERY permission box. A box left empty means its group of tools will not run.",
+      "description": "Ask once and Naota looks through Gmail, Calendar, Drive, Docs, Sheets, Slides, Forms, contacts and to-dos. It also drafts documents, fills in spreadsheets and books appointments. Naota must be installed on a computer with a screen.",
+      "group_line": "One connection for Gmail, Calendar, Drive, Docs, Sheets. Needs a computer with a screen. On a server, pick the Gmail and Calendar cards.",
+      "risk": "Drafts only (the starting level) changes real data:\n- overwrites spreadsheets, edits documents, adds rows to Sheets, changes Google Form questions, edits Apps Script code;\n- creates, renames and moves Drive files;\n- changes mail labels, and adds, edits and deletes appointments, to-dos and contacts. If an appointment has guests, Google may email them.\n\nFull access: sends email and Google Chat messages, runs Apps Script, deletes files and mail, SHARES files or calendars, creates Gmail filters.\nWhat is sent cannot be taken back.\n\nIf reading and searching is enough, lower it to View only.\n\nThe link is written by the community and keeps the Google sign-in on the machine running Naota. Do not connect on a shared machine.",
+      "guide": "Naota must be installed on a computer with a screen. If Naota is on a server (VPS), pick the Gmail and Calendar cards.\nIn Google Cloud, create a project, turn on the services you need (such as Google Calendar API, Google Sheets API) and add your email to Test users.\nCreate a client of type Desktop app and paste the two codes into the boxes.\nWhen signing in to Google, TICK EVERY permission box.",
       "fields": {
-        "client_id": {"label": "OAuth Client ID", "placeholder": "e.g. xxxx.apps.googleusercontent.com"},
-        "client_secret": {"label": "OAuth Client Secret", "placeholder": "e.g. GOCSPX-..."},
+        "client_id": {"label": "OAuth Client ID", "placeholder": "Ends in .apps.googleusercontent.com"},
+        "client_secret": {"label": "OAuth Client Secret", "placeholder": "Usually starts with GOCSPX-"},
         "user_email": {
-          "label": "Your Google email (best filled in: left empty, every tool call has to ask again)",
-          "placeholder": "e.g. name@gmail.com"
+          "label": "The Gmail address to use (best filled in, to avoid mixing up accounts)",
+          "placeholder": "Like name@gmail.com"
         }
       },
       "steps": [{
-        "text": "READ FIRST: this card runs right on the machine where Naota is installed, and on first use it pops up THAT MACHINE'S browser for you to approve. If Naota sits on a VPS with no screen, skip this card and pick the separate Google Calendar and Gmail cards: those sign in inside the dashboard."
+        "text": "Naota must be installed on a computer with a screen, because the Google sign-in page opens on that machine. If Naota is on a server (VPS), pick the Gmail and Calendar cards."
       }, {
-        "text": "On Google Cloud, make a new project, or reuse the one you made for the Calendar or Gmail card.",
+        "text": "Create a new project with the Google account that holds your shop's calendar, mail and books. Use that account from start to finish.",
         "link_label": "Create project"
       }, {
-        "text": "Turn on the API of each service. The main group: Gmail API, Google Calendar API, Google Drive API, Google Docs API. For Sheets, Slides, Forms, Contacts or Tasks too, turn on Google Sheets API, Google Slides API, Google Forms API, People API, Google Tasks API. Miss one and only that group of tools errors; the rest keeps running.",
+        "text": "Find each service you need and press Enable: Gmail API, Google Calendar API, Google Drive API, Google Docs API, Google Sheets API, Google Slides API, Google Forms API, Google Tasks API. Contacts are called People API. If one is missing, only that part stops; the rest still runs.",
         "link_label": "Open API library"
       }, {
-        "text": "On the OAuth consent screen, choose External and put your Google email under Test users. Skip this and Google blocks the sign-in at once.",
+        "text": "A company email on Google Workspace only needs Internal. For a regular Gmail, choose External, press Add users under Test users and add your email. Without your name on this list, Google will not let you in.",
         "link_label": "Open consent screen"
       }, {
-        "text": "Create an OAuth client of type 'Desktop app'. This type has NO redirect URI box. Only the Calendar and Gmail cards need one, so not seeing it here is right; no need to look for it.",
+        "text": "Choose type Desktop app, skip the AI-powered agent box and press Create. This type has NO redirect URI box. Copy the Client ID and Client secret at once, because the secret shows in full only this time.",
         "link_label": "Create OAuth client"
       }, {
         "text": "Drop the client's JSON file on the box below and Naota fills in the Client ID and Secret. No file? Copy the two values into the two boxes by hand."
       }, {
-        "text": "Put your Google email in the email box and press Connect. With the email box empty, the server asks which account to use on every tool call."
+        "text": "Put the Gmail address you will use in the email box, to avoid mixing up accounts, then press Link up."
       }, {
-        "text": "The first time Naota runs a Google tool, a browser opens on the machine running Naota. If you see 'app isn't verified', press Advanced, then Continue: it is an app you made yourself. Remember to TICK EVERY permission box; a box left empty means its group of tools will not run."
+        "text": "The sign-in page opens on the machine running Naota, so sit at that machine. TICK EVERY permission box and agree. If Google says the app isn't verified, press Advanced, then Continue, because it is an app you made yourself. While in Testing you have to sign in again every 7 days."
       }]
     },
     "google-tasks": {
-      "description": "To-dos in Google Tasks: see your lists, add tasks, set a due date, tick off what is done. This card asks for Tasks access only and never touches Gmail or Drive. Sign in with an OAuth client you make yourself, about 10 minutes, with every step shown.",
-      "group_line": "To-do lists: see them, add tasks, set due dates, tick them off. Asks for Tasks access only.",
-      "risk": "Draft is the default. Naota CREATES and EDITS real tasks in Google Tasks: adds tasks, moves due dates, ticks them off. It can also delete a single task, because the combined manage_task tool has a delete action.\n\nFull access adds CREATING, RENAMING and DELETING a whole task LIST. Deleting a list wipes every task in it, and it cannot be brought back.\n\nThis card only holds Google Tasks access. It cannot read Gmail, Drive or Calendar.",
-      "guide": "FIRST: this connection runs right ON THE MACHINE WHERE NAOTA IS INSTALLED. On first use of Google Tasks, that machine's own browser pops up for you to approve.\nIf Naota sits on a VPS (no screen), this way will not work.\n\nAlready connected Google Workspace? Reuse the same Client ID and Secret and only do step 2.\n\nStarting fresh, about 10 minutes:\n1. In console.cloud.google.com, create a project or pick one you have.\n2. Turn on the Google Tasks API for that project.\n3. OAuth consent screen: choose External and put your Google email under Test users (skip it and Google blocks at once).\n4. Create an OAuth client of type 'Desktop app'. This type has NO redirect URI box, so empty is right.\n5. Drop the client's JSON file on the box below, or copy the Client ID and Secret by hand.\n6. Put your Google email in the email box and press Connect.\n\nOn first use, if you see 'app isn't verified', press Advanced, then Continue: it is an app you made yourself.\nRemember to TICK EVERY permission box.",
+      "description": "Ask what is left to do today and what is overdue. Have Naota add tasks, change dates and tick them off in Google Tasks. Naota must run on a computer with a screen. The connecting software is made by the community, not by Google.",
+      "group_line": "For people who keep their to-dos in Google Tasks and want Naota to read and write them.",
+      "risk": "View only: reads lists and tasks.\n\nDrafts only (the starting level): adds, edits, moves dates, ticks off and deletes single tasks, with no approval.\nDeleting a task assigned from Google Docs or Chat removes the original too.\n\nFull access: creates and renames lists, clears finished tasks, deletes whole lists. Deleting a list loses every task in it for good.\n\nThe machine running Naota keeps access to Google Tasks. Do not connect on a shared machine.",
+      "guide": "Create a client of type Desktop app at https://console.cloud.google.com/apis/credentials/oauthclient , turn on the Google Tasks API.\nAdd your Gmail to Test users, then paste the two codes into the boxes.",
       "fields": {
-        "client_id": {"label": "OAuth Client ID", "placeholder": "e.g. xxxx.apps.googleusercontent.com"},
-        "client_secret": {"label": "OAuth Client Secret", "placeholder": "e.g. GOCSPX-..."},
+        "client_id": {"label": "OAuth Client ID", "placeholder": "Ends in .apps.googleusercontent.com"},
+        "client_secret": {"label": "OAuth Client Secret", "placeholder": "Like GOCSPX-..."},
         "user_email": {
-          "label": "Your Google email (best filled in: left empty, every tool call has to ask again)",
-          "placeholder": "e.g. name@gmail.com"
+          "label": "The Gmail with the Google Tasks you want to use (best filled in)",
+          "placeholder": "Like name@gmail.com"
         }
       },
       "steps": [{
-        "text": "READ FIRST: this card runs right on the machine where Naota is installed, and on first use it pops up THAT MACHINE'S browser for you to approve. If Naota sits on a VPS with no screen, this way will not work."
+        "text": "The Google page opens on the machine running Naota, so sit at that machine. A rented server (VPS) with no screen cannot connect."
       }, {
-        "text": "Already connected Google Workspace or another Google card? REUSE that key (the Reuse key row at the top of this box). Then only the turn-on-the-API step is left."
+        "text": "If you already have a Desktop app client from the Google Workspace card, reuse it (press Reuse this key) and just turn on the Google Tasks API."
       }, {
-        "text": "On Google Cloud, create a project (or pick one you have), then turn on the Google Tasks API.",
-        "link_label": "Turn on Tasks API"
+        "text": "Pick or create a project, open the Google Tasks API page and press Enable.",
+        "link_label": "Open Tasks API"
       }, {
-        "text": "On the OAuth consent screen, choose External and put your Google email under Test users. Skip this and Google blocks the sign-in at once.",
-        "link_label": "Open consent screen"
+        "text": "Under Test users, add the Gmail that holds your tasks. Without this step Google may block the sign-in.",
+        "link_label": "Go to the consent screen"
       }, {
-        "text": "Create an OAuth client of type 'Desktop app'. This type has NO redirect URI box, so not seeing it is right.",
-        "link_label": "Create OAuth client"
+        "text": "Choose type Desktop app, name it and press Create. Copy the Client ID and Client secret at once, because the secret shows in full only once. Never send the two codes to anyone.",
+        "link_label": "OAuth client page"
       }, {
         "text": "Drop the client's JSON file on the box below and Naota fills in the Client ID and Secret. No file? Copy the two values into the two boxes by hand."
       }, {
-        "text": "Put your Google email in the email box and press Connect. With the email box empty, the server asks which account to use on every tool call."
+        "text": "Fill in the boxes below, press Link up, then ask Naota: what do I still have to do this week?"
       }, {
-        "text": "The first time Naota runs a Google Tasks tool, a browser opens on the machine running Naota. If you see 'app isn't verified', press Advanced, then Continue: it is an app you made yourself. Remember to TICK EVERY permission box."
+        "text": "When the Google page opens, pick the Gmail you added, tick every permission box, agree, then ask again. Google may warn that the app isn't verified, because it is an app you made yourself. While it is in Testing you have to sign in again every 7 days. This link keeps dates, not times: for 3 pm, write the time in the task's name."
       }]
     },
     "google-ads": {
-      "description": "Read Google Ads numbers with Google's official MCP: campaigns, money spent, conversions, keywords, change history (GAQL queries). Read-only by default. Runs on your machine with a Google Cloud project and an OAuth client, no developer token. Set up once, about 10 minutes.",
-      "risk": "Read-only is the default: Naota looks at numbers and cannot change anything in the ads account.\n\nDraft: Naota CREATES extra assets (headlines, images, sitelinks, callouts) in Google Ads.\n\nFull access: adds CREATING, EDITING and DELETING labels, putting labels on or off campaigns and ad groups, and UPLOADING A VIDEO from this machine to YouTube as an asset, and CHANGING negative keywords.\nA deleted label is gone for good. An uploaded video stays on your YouTube channel.\n\nA tool Google adds later counts as Full access until it has been checked.",
-      "guide": "Needed first: nothing to install. Every run, Naota pulls Google's newest official release from PyPI.\n\nOn Google Cloud, about 10 minutes:\n1. In console.cloud.google.com, create a project and turn on the Google Ads API.\n2. Open the project's Google Ads API page (button below) and press 'Apply for access' to move up to Explorer.\nThe starting Test level only reads test accounts. Explorer reads real ones and is usually approved in minutes.\n3. Google Auth Platform > Audience: choose External and put your email under Test users.\n4. Google Auth Platform > Clients: create an OAuth client ID of type 'Web application'.\n5. In the 'Authorized redirect URIs' box, add exactly this address:\nhttp://localhost:7777/connect/oauth/callback\nIf Naota runs on a VPS, add a second line: https://<your-domain>/connect/oauth/callback\n\nIn Naota:\n6. Fill in the Client ID and Client Secret below, press the sign-in button, then let Naota read Google Ads on Google's page.\n\nWhat you do NOT need: a developer token or an MCC manager account. Access now comes from the Google Cloud project.\nThe developer token box is only for people who still hold an old token.\nNaota writes the sign-in file itself, so you install no Google Cloud CLI and run no commands.\n\nTroubleshooting:\n- 'App isn't verified': press Advanced > Continue, it is an app you made yourself.\n- While the app is in Testing, Google ends the sign-in every 7 days. Sign in again, or go to Audience > Publish app to keep it.\n- Already ran gcloud before: paste the content of application_default_credentials.json into the last box and Naota uses it.",
+      "description": "How much did your Google ads spend yesterday, which keywords cost money but bring no customers, which campaigns did worse than last week? Naota answers from the numbers in your account. You need a Google Cloud project that Google lets see real accounts.",
+      "risk": "View only: reads money spent, clicks and keywords.\nDrafts only: adds headlines, images and sitelinks to the account.\nFull access: changes the live account directly, such as negative keywords and labels, and uploads videos to YouTube.\nBlock the wrong word and you lose customers; drop the wrong one and you waste money. The AI may change things on its own, without waiting for you.\n\nThe numbers are sent to the AI you are using.",
+      "guide": "1. Open ads.google.com with the Gmail you will use. You must see the right ads account; if not, ask its manager to add you.\n2. In console.cloud.google.com, pick or create a project and press Enable for the Google Ads API. Do every later step in this project.\n3. Open the project's Google Ads API page (link at the end of this guide), press Apply for access and ask for Explorer access.\nWithout this step Naota only sees test accounts.\n4. Go to Google Auth Platform > Audience. For a regular Gmail choose External and add your Gmail to Test users.\nIn Testing you have to sign in again every 7 days; press Publish app to end that.\n5. Go to Clients, press Create client, choose Web application. Paste this exact address into Authorized redirect URIs and press Create.\nhttp://localhost:7777/connect/oauth/callback\nNaota on its own domain: https://<your-domain>/connect/oauth/callback\nOne wrong letter gives a redirect_uri_mismatch error.\n6. Copy the Client ID and Client secret into the two boxes below at once; the secret shows in full only once. Never send it to anyone. The other three boxes are usually empty.\n7. Press Save and open sign-in, and use the Gmail from step one.\nGoogle also lists edit rights because it has no separate view right; the level you choose in Naota is what blocks edits.\nIf Google says the app isn't verified, go on only if it is the app you made. No commands to run.",
       "fields": {
-        "client_id": {"label": "OAuth Client ID", "placeholder": "e.g. xxxx.apps.googleusercontent.com"},
-        "client_secret": {"label": "OAuth Client Secret", "placeholder": "e.g. GOCSPX-..."},
+        "client_id": {"label": "OAuth Client ID", "placeholder": "Ends in .apps.googleusercontent.com"},
+        "client_secret": {"label": "OAuth Client Secret", "placeholder": "Like GOCSPX-..."},
         "developer_token": {
-          "label": "Developer token (optional: Google stopped asking for it, fill it in only if you still have an old one)",
-          "placeholder": "Leave empty if you have none"
+          "label": "Developer token (Google dropped it on 9 September 2026)",
+          "placeholder": "New users leave this empty"
         },
         "login_customer_id": {
-          "label": "MCC manager account ID (optional: when the ads account sits under an MCC or agency)",
-          "placeholder": "All 10 digits, written together"
+          "label": "Manager account ID (only if you reach the ads account through it)",
+          "placeholder": "Numbers only, no hyphens"
         },
         "adc_json": {
-          "label": "Or paste an ADC file if you already ran gcloud (leave empty when you sign in above)",
-          "placeholder": "e.g. { \"type\": \"authorized_user\", \"refresh_token\": ... }"
+          "label": "Ready-made Google sign-in file (for technical users only)",
+          "placeholder": "Leave this empty when you sign in with the Google button"
         }
       }
     },
@@ -205,13 +205,13 @@
       }]
     },
     "google-calendar": {
-      "description": "Google Calendar through Google's official MCP: see calendars, find free time, create and edit appointments, set reminders. Sign in to Google right in the dashboard; a VPS works too. Set up once, about 10 minutes: make an OAuth client and enrol in Google's Developer Preview.",
-      "group_line": "See calendars, find free time, create and edit appointments. Sign in inside the dashboard; VPS works too.",
-      "risk": "Draft: Naota CREATES and EDITS real appointments on your calendar (say, \"remind me to call the supplier on Thursday\").\n\nFull access: adds DELETING appointments.\n\nIf you only need to see the calendar, keep Read-only.",
-      "guide": "Google's Calendar MCP server is still in Developer Preview, so two things are a must:\nenrol in the programme (free) and turn on a separate MCP API. Miss either and the sign-in still works, but tool calls are blocked with a 403.\n\nOn Google, about 10 minutes:\n1. Enrol in the Google Workspace Developer Preview Program with the same Google account you will sign in with (button below).\n2. In console.cloud.google.com, create a project and turn on ALL THREE APIs: Google Calendar API, Google Calendar MCP API\n(type 'Calendar MCP' in the API library, there is a button below) and People API (needed to find free time with attendees).\n3. OAuth consent screen: choose External and put your email under Test users.\n4. Data Access > Add or remove scopes: paste all 5 Calendar scopes below, then Update and Save.\nhttps://www.googleapis.com/auth/calendar\nhttps://www.googleapis.com/auth/calendar.events\nhttps://www.googleapis.com/auth/calendar.calendarlist.readonly\nhttps://www.googleapis.com/auth/calendar.events.readonly\nhttps://www.googleapis.com/auth/calendar.events.freebusy\n5. Credentials: create an OAuth client ID of type 'Web application'.\n6. In the 'Authorized redirect URIs' box, add exactly this address:\nhttp://localhost:7777/connect/oauth/callback\nIf Naota runs on a VPS, add a second line: https://<your-domain>/connect/oauth/callback\n\nIn Naota:\n7. Paste the Client ID and Client Secret here, press Connect, then sign in to Google and approve.\nIf you see 'app isn't verified', press Advanced > Continue: it is an app you made yourself.\nThe consent screen has one tick box per group of rights. TICK THEM ALL; a box left out means its tool will not run.\n\nWhy all 5 scopes: Google's MCP server does not accept the combined 'calendar' scope alone.\nFinding free time (suggest_time) needs exactly 'calendar.events.freebusy'. Without it the sign-in still turns green and list_calendars runs,\nbut every free/busy check comes back ACCESS_TOKEN_SCOPE_INSUFFICIENT from Google, however often you remove and reinstall.\n\nSigned in but Test still reports missing rights: check steps 1, 2 and 4 again, the three most often missed.",
+      "description": "Ask who you are meeting today and which hours are free this week, then have Naota add or move an appointment. Good for shops that take bookings and people who often meet partners. Your calendar must be on Google.",
+      "group_line": "See appointments, find free time and book. Can share its two codes with the Gmail card.",
+      "risk": "View only: reads appointments, customer names and numbers.\nDrafts only: adds and moves real appointments, answers invitations.\nFull access: can delete appointments.\nGoogle often emails the guests by itself, and that cannot be taken back. An invitation from a stranger may trick the AI.",
+      "guide": "Follow the Google page linked here, get the Client ID and Client Secret, paste them into the two boxes and sign in.",
       "fields": {
-        "client_id": {"label": "OAuth Client ID", "placeholder": "e.g. xxxx.apps.googleusercontent.com"},
-        "client_secret": {"label": "OAuth Client Secret", "placeholder": "e.g. GOCSPX-..."}
+        "client_id": {"label": "OAuth Client ID", "placeholder": "Ends in .apps.googleusercontent.com"},
+        "client_secret": {"label": "OAuth Client Secret", "placeholder": "Like GOCSPX-..."}
       },
       "steps": [{
         "text": "Enrol in the Google Workspace Developer Preview (free) with EXACTLY the Google account you will sign in with. Without it the sign-in still works, but tool calls are blocked with a 403.",
@@ -223,18 +223,18 @@
         "text": "In the same project, also turn on the People API, used to find free time with attendees. Without it everything else still runs; only suggest_time reports missing rights.",
         "link_label": "Turn on People API"
       }, {
-        "text": "On the OAuth consent screen, choose External and put your email under Test users.",
+        "text": "If you choose External, press Add users and add your email. While in Testing you have to sign in again every 7 days.",
         "link_label": "Open consent screen"
       }, {
         "text": "Go to Data Access > Add or remove scopes and paste all 5 Calendar scopes: calendar, calendar.events, calendar.calendarlist.readonly, calendar.events.readonly, calendar.events.freebusy. Without freebusy, finding free time reports missing rights even though the sign-in works.",
         "link_label": "Open Data Access"
       }, {
-        "text": "Create an OAuth client of type 'Web application', then add the address below under 'Authorized redirect URIs'.",
+        "text": "Choose Web application. Under Authorized redirect URIs, press + Add URI and paste the exact address below. Keep Use this client for an AI-powered agent ticked.",
         "link_label": "Create OAuth client"
       }, {
-        "text": "Download the client's JSON file (or copy its Client ID and Secret), drop the file on the box below and press Connect. If Google says the app isn't verified, press Advanced, then Continue."
+        "text": "Copy the Client ID and Client Secret into the two boxes here and press Save and open sign-in. Pick the same account as before and allow every calendar right."
       }, {
-        "text": "SIGNED IN AGAIN BUT NO PERMISSION BOXES THIS TIME? That is how Google works: whatever you granted before is skipped next time. To be asked from scratch, open your Google account's permissions page, take Naota off the list of apps, then come back here and press Connect.",
+        "text": "SIGNED IN AGAIN BUT NO PERMISSION BOXES THIS TIME? That is how Google works: whatever you granted before is skipped next time. To be asked from scratch, open your Google account's permissions page, take Naota off the list of apps, then come back here and press Save and open sign-in.",
         "link_label": "Remove old access on Google"
       }],
       "setup": {
@@ -250,16 +250,16 @@
       }
     },
     "gmail": {
-      "description": "Gmail through Google's official MCP: read and search mail, write DRAFTS, label mail to keep the inbox tidy. At View only and Drafts only Naota cannot send any mail: it stops as a draft for you to send yourself. Needs an OAuth client and a Google Developer Preview enrolment, done once.",
-      "group_line": "Read and search mail, write drafts, add labels. Sending real mail needs the Full access level.",
-      "risk": "Draft lets Naota WRITE DRAFT mail and add or remove labels in your inbox.\n\nAt this level Naota cannot send. Mail stops as a draft for you to send.\n\nFull access lets Naota SEND, REPLY to and FORWARD real mail, move mail to the trash, mark spam and create filters. Mail that was sent cannot be taken back.\n\nIf reading and searching mail is enough, stay at Read-only.",
-      "guide": "Google's Gmail MCP server is still in Developer Preview, so two things are a must:\nenrol in the programme (free) and turn on a separate MCP API. Miss either and the sign-in still works, but tool calls are blocked with a 403.\nAlready connected Google Calendar? You can SHARE that OAuth client: just turn on Gmail API and Gmail MCP API and add the Gmail scopes in Data Access.\n\nOn Google, about 10 minutes:\n1. Enrol in the Google Workspace Developer Preview Program with the same Google account you will sign in with (button below).\n2. In console.cloud.google.com, create a project and turn on BOTH APIs: Gmail API and Gmail MCP API (type 'Gmail MCP' in the API library, there is a button below).\n3. OAuth consent screen: choose External and put your email under Test users.\n4. Credentials: create an OAuth client ID of type 'Web application'.\n5. In the 'Authorized redirect URIs' box, add exactly this address:\nhttp://localhost:7777/connect/oauth/callback\nIf Naota runs on a VPS, add a second line: https://<your-domain>/connect/oauth/callback\n\nIn Naota:\n6. Paste the Client ID and Client Secret here, press Connect, then sign in to Google and approve.\nIf you see 'app isn't verified', press Advanced > Continue: it is an app you made yourself.\nThe consent screen has one tick box per group of rights. TICK THEM ALL; a box left out means its tool will not run.\n\nSigned in but Test still reports missing rights: check the three places most often missed, enrolling, turning on the APIs and setting the scopes.",
+      "description": "Ask Naota which customers are waiting for a reply, or which email holds an old quote. Naota finds and sums up mail, drafts replies and sorts mail by label. For Naota to send mail itself, turn on the Full access level.",
+      "group_line": "Find mail, sum it up and draft replies to customers.",
+      "risk": "View only (the starting level): Naota reads mail, drafts and labels. The mail's content goes to the AI you are using.\n\nDrafts only changes things inside your mailbox and customers receive nothing: writes and edits drafts; creates, adds and removes labels; takes mail out of trash or spam.\n\nFull access means customers get real mail from your address: new mail, replies, forwards. What is sent cannot be taken back.\nIt also moves mail to the trash and marks spam. Creating filters may not work.\n\nMail from strangers can hide commands that trick the AI into sending mail out. Turn on Full access only when you really need it.",
+      "guide": "Follow the Google page linked here, get the Client ID and Client Secret, paste them into the two boxes and sign in.\n\nIF SOMETHING GOES WRONG\n\ninvalid token: the key lacks the AI box. Fix the key; if that fails, make a new one.\nredirect_uri_mismatch: paste the exact return address again, then wait from 5 minutes to a few hours for Google to take it.\nConnection lost after changing the Gmail password: sign in again from Naota.",
       "fields": {
-        "client_id": {"label": "OAuth Client ID", "placeholder": "e.g. xxxx.apps.googleusercontent.com"},
-        "client_secret": {"label": "OAuth Client Secret", "placeholder": "e.g. GOCSPX-..."}
+        "client_id": {"label": "OAuth Client ID", "placeholder": "Ends in .apps.googleusercontent.com"},
+        "client_secret": {"label": "OAuth Client Secret", "placeholder": "Usually starts with GOCSPX-"}
       },
       "steps": [{
-        "text": "If Google Calendar is already connected, REUSE that key (the Reuse key row at the top of this box). Then only step 2 is left for Gmail."
+        "text": "Already have a key from the Google Calendar card? Press Reuse this key, then turn on the Gmail API and Gmail MCP API too."
       }, {
         "text": "Enrol in the Google Workspace Developer Preview (free) with EXACTLY the Google account you will sign in with. Without it the sign-in still works, but tool calls are blocked with a 403.",
         "link_label": "Open enrolment page"
@@ -273,12 +273,12 @@
         "text": "Go to Data Access > Add or remove scopes and paste all 4 Gmail scopes: gmail.modify, gmail.readonly, gmail.compose, gmail.labels. The last three already live inside gmail.modify, so they give no extra rights; they only match the list each Google tool asks for.",
         "link_label": "Open Data Access"
       }, {
-        "text": "Create an OAuth client of type 'Web application', then add the address below under 'Authorized redirect URIs'.",
+        "text": "Choose Web application. Under Authorized redirect URIs, press + Add URI and paste the exact address below. Keep Use this client for an AI-powered agent ticked.",
         "link_label": "Create OAuth client"
       }, {
-        "text": "Download the client's JSON file (or copy its Client ID and Secret), drop the file on the box below and press Connect. If Google says the app isn't verified, press Advanced, then Continue."
+        "text": "Copy the Client ID and Client Secret into the two boxes below and press Save and open sign-in. Pick the same Gmail and tick every permission box."
       }, {
-        "text": "SIGNED IN AGAIN BUT NO PERMISSION BOXES THIS TIME? That is how Google works: whatever you granted before is skipped next time. To be asked from scratch, open your Google account's permissions page, take Naota off the list of apps, then come back here and press Connect.",
+        "text": "SIGNED IN AGAIN BUT NO PERMISSION BOXES THIS TIME? That is how Google works: whatever you granted before is skipped next time. To be asked from scratch, open your Google account's permissions page, take Naota off the list of apps, then come back here and press Save and open sign-in.",
         "link_label": "Remove old access on Google"
       }],
       "setup": {"links": [{"label": "Enrol in Developer Preview"}, {"label": "Turn on Gmail MCP API"}]}
@@ -323,65 +323,65 @@
       }
     },
     "google-keep": {
-      "description": "Read and edit Google Keep notes: find notes, make notes and checklists, add labels, pin, archive. NOTE: Keep has no official API, so it needs a master token with FULL ACCESS to the Google account (not scoped OAuth like Gmail or Calendar). Naota only works on notes, but whoever holds the token gets into the whole account.",
-      "group_line": "Keep notes: find, make, pin. Needs a FULL ACCESS account token, so think twice before connecting.",
-      "risk": "This card runs on a Google MASTER TOKEN. That token has FULL ACCESS to the Google account (Gmail, Drive, Photos), nothing like the scoped OAuth of Gmail or Calendar.\n\nDraft: Naota makes, edits, pins, archives and labels real notes in Keep.\n\nFull access: adds MOVING TO TRASH, DELETING notes and SHARING notes with other people.\n\nIf you typed true in the UNSAFE_MODE box, Naota can edit notes you wrote yourself too, not just the ones it made.",
-      "guide": "A regular gmail account has no official Google Keep API. So Naota signs in with an App Password and turns it into a token itself.\n\nWARNING: that token has FULL ACCESS to the Google account (Gmail, Drive, Photos...), as strong as your password.\n\nThe main way, once:\n1. Turn on 2-Step Verification for the Google account.\n2. Press the button below, create an App Password and copy the 16-character string (spaces included is fine).\n3. Paste the email and that string below and press Connect.\nNaota trades the string for a token, keeps the token and does NOT keep the App Password.\n\nThe unsafe_mode box: empty means Naota only edits notes it made. Type true and it can edit every note, yours too.\n\nGoogle refuses (common when Naota runs on a VPS): get a master token on your own computer and paste it into the Master token box.\n'Google refused the sign-in' though the string is right: Google is slowly closing the App Password route. Take the oauth_token fallback:\n1. Open the 'Open the oauth_token page' button below in a PRIVATE WINDOW, sign in to the right account, press I agree.\n2. In that tab, F12 > Application > Cookies > accounts.google.com, find the cookie named oauth_token (value starts with oauth2_4/).\n3. Copy the value into the oauth_token box and press Connect AT ONCE: the cookie works once and expires fast. Naota trades it for a master token and keeps no cookie.",
+      "description": "Find notes, check a shopping list or jot down a to-do in Google Keep. This link is unofficial and needs a key that opens the whole Google account, with no limits. Use a separate account.",
+      "group_line": "For people who keep notes in Google Keep. You get the code on a computer; Google does not support this.",
+      "risk": "The program is written by people outside Google and may break at any time.\n\nThe sign-in code (master token) also opens your mail, files and photos. Never send it to anyone. If you think it leaked, change your password at once.\n\nView only: reads every note.\nDrafts only: adds and edits for real, can overwrite old text and delete lines; downloads images to the machine running Naota.\nFull access: deletes notes and labels; invites and removes viewers; replaces whole lists, and the old lines are gone for good.\n\nLeave the last box empty and the program only edits notes Naota made. Type true and it can edit every note.",
+      "guide": "On a computer, open https://accounts.google.com/EmbeddedSetup, sign in and press I agree.\nPress F12, go to Application, Cookies, and copy the Value of the oauth_token row.\nPaste it into Naota at once with your email. Keep the code secret, like a password.",
       "fields": {
         "google_email": {"label": "Google account email", "placeholder": "Like name@gmail.com"},
         "app_password": {
-          "label": "16-character App Password (Naota turns it into a token and does NOT keep this string)",
-          "placeholder": "e.g. abcd efgh ijkl mnop"
+          "label": "App Password, 16 characters (backup way, leave empty if you have an oauth_token)",
+          "placeholder": "Like abcd efgh ijkl mnop"
         },
         "oauth_token": {
-          "label": "Or paste an oauth_token from the browser (for when Google refuses the App Password, see the end of the guide)",
+          "label": "The oauth_token you just copied (the recommended way)",
           "placeholder": "Like oauth2_4/..."
         },
         "master_token": {
-          "label": "Or paste a master token you got yourself (leave empty when using the App Password above)",
+          "label": "Master token (only if you already have one)",
           "placeholder": "Like aas_et/..."
         },
         "unsafe_mode": {
-          "label": "Allow editing EVERY note: type true if you want it (empty means only notes Naota made)",
-          "placeholder": "Empty is the safe choice"
+          "label": "Also edit notes Naota did not make? Best left empty",
+          "placeholder": "Type true only if you really need it"
         }
       },
       "steps": [{
-        "text": "WARNING: Keep has no official API, so it needs a FULL ACCESS Google account token (as strong as your password). Think twice before connecting."
+        "text": "Use a separate Google account. The recommended way is the oauth_token in the last step. App Password is the backup way, and Google often refuses it."
       }, {
-        "text": "Turn on 2-Step Verification for the Google account. Without it you cannot create an App Password.",
+        "text": "For an App Password, the account must have 2-Step Verification on.",
         "link_label": "Open the Security page"
       }, {
-        "text": "Create an App Password and copy the 16-character string (spaces included is fine).",
-        "link_label": "Create App Password"
+        "text": "Create an App Password, a 16-character password Google gives to one app only.",
+        "link_label": "App Password page"
       }, {
-        "text": "Paste the email and App Password below and press Connect. Naota turns it into a token and does NOT keep the App Password."
+        "text": "Paste the email and App Password into the boxes below and press Link up."
       }, {
-        "text": "Google will not take the App Password? Open the EmbeddedSetup page in a private window, sign in, press I agree, then take the oauth_token cookie (F12 > Application > Cookies, value starts with oauth2_4/). Paste it into the oauth_token box and press Connect AT ONCE, because the cookie works only once.",
-        "link_label": "Open EmbeddedSetup"
+        "text": "Get the oauth_token: on a computer, press this button, sign in and press I agree. Press F12, go to Application, Cookies, https://accounts.google.com, and copy the Value of the oauth_token row. Paste it into the oauth_token box with your email and press Link up at once, because the code expires fast and works only once.",
+        "link_label": "Go to EmbeddedSetup"
       }],
       "setup": {"links": [{"label": "Create an App Password now"}, {"label": "The oauth_token page"}]}
     },
     "notebooklm": {
-      "description": "Work with notebooks in Google NotebookLM: see your notebooks, read sources, ask questions in a notebook, add sources, save notes, make summaries and audio in Studio. NOTE: NotebookLM has no official API yet, so Naota borrows your BROWSER SIGN-IN SESSION (Google cookies), not scoped OAuth like Gmail or Calendar.",
-      "risk": "This card runs on Google SESSION COOKIES, as strong as being signed in to your Google account. It is not scoped OAuth like Gmail or Calendar.\n\nRead-only: see notebooks, read sources, check status. Changes nothing.\n\nDraft: adds making notebooks, adding sources, saving notes, asking questions in a notebook, making summaries and audio in Studio. These eat into your NotebookLM quota.\n\nFull access: adds DELETING notebooks and sources and SHARING notebooks with other people. A wrong share can be undone, but the other person may have read it already. So it sits at the top level.\n\nnotebooklm-py is an UNOFFICIAL library that rides on NotebookLM's internal protocol. When Google changes that protocol, this card may break.",
-      "guide": "NotebookLM has no official API yet, so Naota borrows the SIGN-IN SESSION in your browser.\n\nWARNING: the string you paste here is a Google session cookie, as strong as being signed in, NOT scoped OAuth. Only do this on a machine you trust.\n\nOn a PERSONAL COMPUTER with a browser (a VPS cannot), once:\n1. Install uv if the machine lacks it.\n2. Run: uvx --from \"notebooklm-py[browser]\" notebooklm login\n   A browser pops up. Sign in to Google and visit notebooklm.google.com once.\n3. Open the file that command just made: ~/.notebooklm/profiles/default/storage_state.json\n   (Windows: %USERPROFILE%\\.notebooklm\\profiles\\default\\storage_state.json). Copy ALL of it.\n4. Paste it into the box above and press Connect.\n\nGoogle session expired: run step 2 again and paste the new string.\nSeveral accounts: add one connection per account and paste that account's session. Each connection keeps its session apart.",
+      "description": "Ask about the price lists, policies and training documents you keep in NotebookLM and get answers with sources. It can also make audio, video and quizzes. Google now calls NotebookLM Gemini Notebook.",
+      "risk": "This is not scoped OAuth: whoever gets this sign-in session can reach many things in the Google account, not just NotebookLM.\nUse a separate account. If you think it leaked, sign out unknown devices and change your Google password.\n\nThe program is unofficial, made by the community, and may break when Google changes the site.\n\nView only: sees the list of notebooks, reads and searches documents, cannot ask NotebookLM yet.\nDrafts only: asks, adds documents, edits notes, renames, makes audio and video. Changes are real and use up your NotebookLM plan.\nFull access: deletes notebooks, documents, notes and finished items; invites and removes viewers; opens a notebook to anyone with the link.\nOpen the wrong one and your cost prices or customer details leak.\n\nThe AI can be wrong. Check the source before telling a customer.",
+      "guide": "On a computer, install uv (docs.astral.sh/uv), run uvx --from \"notebooklm-py[browser]\" notebooklm login and sign in to Google.\nThen paste the text in storage_state.json into the box below. This file is a Google session cookie. Never send it to anyone.",
       "fields": {
         "auth_json": {
-          "label": "Sign-in session (paste all of storage_state.json)",
-          "placeholder": "e.g. {\"cookies\":[{\"name\":\"SID\",\"value\":\"...\"}],\"origins\":[]}"
+          "label": "Google sign-in session (the text in storage_state.json)",
+          "placeholder": "Paste the whole file, from the first { to the last }"
         }
       },
       "steps": [{
-        "text": "WARNING: this is a Google session cookie (as strong as being signed in), not scoped OAuth. Think twice before connecting."
+        "text": "Use a separate Google account for the shop, holding only the documents you want to ask about."
       }, {
-        "text": "Install uv on the machine running Naota. Naota uses uvx to start the notebooklm-py MCP server.",
-        "link_label": "Install uv"
+        "text": "Use a computer with a screen. Install uv, a small free program. The machine running Naota needs uv too.",
+        "link_label": "How to install uv"
       }, {
-        "text": "On a PERSONAL COMPUTER with a browser, run uvx --from \"notebooklm-py[browser]\" notebooklm login, sign in to Google and open NotebookLM once.",
+        "text": "Open PowerShell (Windows) or Terminal (Mac), run uvx --from \"notebooklm-py[browser]\" notebooklm login, and sign in to Google until NotebookLM opens.",
         "link_label": "Go to NotebookLM"
       }, {
-        "text": "Open ~/.notebooklm/profiles/default/storage_state.json, copy all of it into the box below and press Connect."
+        "text": "Open storage_state.json in the folder ~/.notebooklm/profiles/default with Notepad or TextEdit, copy everything, paste it into the box below and press Link up. Never send the file to anyone. To ask NotebookLM, press Edit access and choose Drafts only."
       }],
       "setup": {"links": [{"label": "Go to NotebookLM"}, {"label": "Install uv"}]}
     },

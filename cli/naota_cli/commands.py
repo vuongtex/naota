@@ -35,7 +35,7 @@ START_CHECK_GAP = 0.5
 TEXT = {
     "stream_empty": "Máy chủ đóng luồng mà chưa trả câu nào.",
     "turn_failed": "Lượt chat thất bại.",
-    "token_hint": "Tạo token ở dashboard: Tích hợp > Token API, rồi dán vào đây.",
+    "token_hint": "Tạo token ở dashboard: Tích hợp, tab Token API, rồi dán vào đây.",
     "no_diagnostics": "(token này không xem được chẩn đoán)",
     "no_profiles": "Chưa có hồ sơ nào. Chạy: naota login <địa-chỉ>",
     "task_failed": "Không giao được việc.",

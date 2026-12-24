@@ -265,22 +265,22 @@ O passo a passo completo está em [DEPLOY.en.md](../../../DEPLOY.en.md).
 Na primeira vez que você abre o NAOTA, um guia curto leva você por quatro passos, no idioma do seu navegador:
 
 1. **Conta de administrador.** Obrigatória num servidor público, para manter estranhos de fora.
-2. **Escolha um cérebro.** Entre uma vez com um plano, ou cole uma chave de API. O cartão do Claude Code tem uma chave **Powered by** (Roda com): seu plano logado, ou uma chave de API da Anthropic.
+2. **Escolha um cérebro.** Entre uma vez com um plano, ou cole uma chave de API. O cartão do Claude Code tem uma chave **Runs on** (Roda com): seu plano logado, ou uma chave de API da Anthropic.
 3. **Escolha um modelo.** Você pode trocar de provedor depois e manter todas as funções.
 4. **Adicione conexões** se quiser. Abra **Connections**, escolha um serviço e cole uma chave ou leia um QR code. A partir daí o NAOTA reporta números reais desse serviço.
 
 ## Como se localizar
 
-As páginas se dividem em **6 grupos** no lado esquerdo da tela. As menos usadas (Command line, Plugins, Integrations, Saved logins, Shared links) ficam em **Advanced**, no menu da conta, lá embaixo. Cada página tem um guia em [docs/en/](../../en/README.md).
+As páginas se dividem em **6 grupos** no lado esquerdo da tela. As menos usadas (Terminal, Plugins, Integrations, Saved logins, Share links) ficam em **Advanced**, no fim dessa lista. Cada página tem um guia em [docs/en/](../../en/README.md).
 
 | Grupo | Páginas | Para ler mais |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Chat e voz](../../en/02-chat-and-voice.md) · [Grafo de conhecimento](../../en/03-knowledge-graph.md) · [Sessões](../../en/04-sessions.md) · [Arquivos](../../en/05-file-manager.md) · [Autoaprendizado](../../en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agentes e fluxos](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Conversas com clientes](../../en/28-customer-conversations.md) · [Habilidades](../../en/06-skills.md) · [Navegador](../../en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tarefas](../../en/21-kanban-work.md) · [Tarefas recorrentes e lembretes](../../en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Conexões e dados do negócio](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Cofre de logins](../../en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [Modelos e motores](../../en/10-models-and-engines.md) · [Primeiros passos](../../en/01-getting-started.md) · [Segurança e contas](../../en/14-security-and-accounts.md) · [Uso e custo](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| No topo da lista (sem nome de grupo) | Brain map, Chat, Tasks, Office | [Chat e voz](../../en/02-chat-and-voice.md) · [Grafo de conhecimento](../../en/03-knowledge-graph.md) · [Sessões](../../en/04-sessions.md) · [Tarefas](../../en/21-kanban-work.md) · [Tarefas recorrentes e lembretes](../../en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agentes e fluxos](../../en/07-agents-and-workflows.md) · [Chatbots](../../en/25-chatbots.md) · [Conversas com clientes](../../en/28-customer-conversations.md) · [Habilidades](../../en/06-skills.md) · [Navegador](../../en/38-browser.md) |
+| **Knowledge** | Memory, Files | [Autoaprendizado](../../en/22-self-learning.md) · [Arquivos](../../en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [Conexões e dados do negócio](../../en/09-connections-and-business-data.md) · [Telegram](../../en/11-telegram.md) · [Zalo](../../en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [Modelos e motores](../../en/10-models-and-engines.md) · [Primeiros passos](../../en/01-getting-started.md) · [Segurança e contas](../../en/14-security-and-accounts.md) · [Uso e custo](../../en/23-usage-and-cost.md) · [NAOTA CLI](../../en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [Terminal](../../en/27-code-terminal.md) · [Plugins](../../en/20-plugins.md) · [Cofre de logins](../../en/33-login-vault.md) |
 
 Também vale ver: [Second Brain: memória, Wiki e INGEST](../../en/13-second-brain.md) · [Backup no GitHub](../../en/18-github-backup.md) · [Tarefas e Dataview nas notas](../../en/19-tasks-and-dataview.md) · [Marca e domínio próprio](../../en/15-branding-and-domains.md) · [Solução de problemas](../../en/17-troubleshooting.md)
 
@@ -321,7 +321,7 @@ Achou uma falha de segurança? Siga o [SECURITY.md](../../../SECURITY.md) em vez
 
 ## Atualizações
 
-No app, aperte o número da versão no canto inferior esquerdo para abrir **Releases** e depois aperte **Update right away**. Aparece uma barra de progresso, e você pode voltar atrás se a versão nova der problema. Numa VPS: `cd naota && ./update.sh` baixa a imagem nova e reinicia. Seus dados nos volumes ficam.
+No app, aperte **Updates** no canto inferior esquerdo para abrir **Changelog** e depois aperte **Update now**. Aparece uma barra de progresso, e você pode voltar atrás se a versão nova der problema. Numa VPS: `cd naota && ./update.sh` baixa a imagem nova e reinicia. Seus dados nos volumes ficam.
 
 ## Quando algo dá errado
 
@@ -354,7 +354,7 @@ naota/
 
 | Parte | Idiomas |
 |---|---|
-| **Respostas do NAOTA** | Qualquer idioma. Ele responde no idioma em que você escreve, ou no que você fixar em Preferences |
+| **Respostas do NAOTA** | Qualquer idioma. Ele responde no idioma em que você escreve, ou no que você fixar em Settings |
 | **Telas e mensagens do servidor** | 🇬🇧 English · 🇻🇳 Tiếng Việt, escolhido por dispositivo até você escolher um |
 | **Lista de conexões, plugins, arquivos iniciais de um cérebro novo** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **Esta página e o guia rápido** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

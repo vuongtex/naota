@@ -45,7 +45,7 @@ _ALIASES = {
 }
 
 _NOT_CONNECTED = (
-    "Chưa kết nối Apify. Vào trang Kết nối, chọn 'Theo dõi Facebook (Apify)', đăng ký "
+    "Chưa kết nối Apify. Vào trang Kết nối dữ liệu, chọn 'Theo dõi Facebook (Apify)', đăng ký "
     'apify.com rồi dán Personal API token. Sau đó gọi lại tool này.'
 )
 

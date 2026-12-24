@@ -1215,10 +1215,10 @@ class WebhookWorker:
     @staticmethod
     def _approval_text(name, listed: str) -> str:
         return localefmt.chu(
-            f'Webhook "{name}" cần bạn duyệt trước khi chạy: {listed}. Mở nhật ký webhook, bấm '
-            'Chi tiết rồi Duyệt hoặc Từ chối.',
-            f'Webhook "{name}" needs your approval before it runs: {listed}. Open the webhook log, '
-            'press Details, then Approve or Reject.',
+            f'Webhook "{name}" cần bạn duyệt trước khi chạy: {listed}. Mở tab Sự kiện, bấm '
+            'Xem kỹ rồi Duyệt hoặc Từ chối.',
+            f'Webhook "{name}" needs your approval before it runs: {listed}. Open the Events tab, '
+            'press Details, then Allow or Deny.',
         )
 
     @staticmethod
@@ -1342,11 +1342,11 @@ class WebhookWorker:
         text = (
             localefmt.chu(
                 f'⚠ Webhook "{name}": sự kiện bị cách ly vì quy tắc không đọc được ('
-                f'{reason}). Nội dung được giữ lại. Sửa quy tắc rồi bấm Chạy lại với '
-                'cấu hình hiện tại, hoặc Xoá nếu không cần.',
+                f'{reason}). Nội dung được giữ lại. Sửa quy tắc rồi bấm Chạy lại theo '
+                'cài đặt bây giờ, hoặc Xoá nếu không cần.',
                 f'⚠ Webhook "{name}": events are quarantined because the rules could not read '
                 f'them ({reason}). Their bodies are kept. Fix the rules, then press '
-                'Process again with the current setup, or Delete them if not needed.',
+                'Run it again with the current setup, or Delete them if not needed.',
             )
             + suffix
         )
@@ -1394,7 +1394,7 @@ class WebhookWorker:
         )
         tail = localefmt.chu(
             ' Sửa trong webhook thì nó tự chạy lại; sửa ở bên ngoài (bật plugin, đổi khoá ở nơi '
-            'nhận) thì bấm Chạy lại mọi sự kiện bị chặn.',
+            'nhận) thì bấm Chạy lại hết sự kiện bị chặn.',
             ' A fix in the webhook runs it again by itself; after a fix outside '
             '(plugin switched on, key changed at the receiver) press Retry all blocked.',
         )
@@ -1404,11 +1404,11 @@ class WebhookWorker:
     def _unknown_text(ev: dict, name, error: str, approvals: list) -> str:
         text = localefmt.chu(
             f'⚠ Webhook "{name}": không rõ việc đã chạy xong chưa (máy dừng giữa chừng hoặc bên '
-            'nhận không xác nhận). Kiểm tra bên ngoài rồi bấm Chạy lại hoặc Đã xong trong nhật ký '
-            'webhook.',
+            'nhận không xác nhận). Kiểm tra bên ngoài rồi bấm Thử lại hoặc Đã xong trong tab '
+            'Sự kiện.',
             f'⚠ Webhook "{name}": not known whether the run finished (the server stopped mid-run '
             'or a receiver did not confirm). Check outside, then press Retry or Mark done in the '
-            'webhook log.',
+            'Events tab.',
         )
         if ev.get('error'):
             text += '\n' + error

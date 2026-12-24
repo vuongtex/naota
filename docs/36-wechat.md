@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/36-wechat.md)*
 
-Bot chuyên trách có thể trả lời khách nhắn vào **WeChat Official Account** của bạn, tức tài khoản doanh nghiệp mà khách bấm Theo dõi. Nó chạy như bot trên Zalo OA, Messenger hay Telegram: cùng Agent, cùng brain, cùng giờ trực, mọi cuộc chat vào Hộp thư, và bạn tiếp quản được khi cần người thật.
+Bot chuyên trách có thể trả lời khách nhắn vào **WeChat Official Account** của bạn, tức tài khoản doanh nghiệp mà khách bấm Theo dõi. Nó chạy như bot trên Zalo OA, Messenger hay Telegram: cùng Agent, cùng brain, cùng giờ trực, mọi cuộc chat vào tab Hội thoại, và bạn tiếp quản được khi cần người thật.
 
 ## WeChat có mấy cách, vì sao Naota chọn Official Account
 
@@ -18,7 +18,7 @@ Những điều cần biết về Official Account:
 - **Cách nối**: webhook, tức WeChat gọi vào Naota. Vì vậy **cần địa chỉ công khai** ở cổng 443 (https) hoặc 80.
 - **Nhóm**: không có, chỉ chat riêng với tài khoản.
 - **File**: nhận được chữ, ảnh, tin thoại, vị trí, link. Gửi được chữ và ảnh JPG/PNG/GIF (tối đa 10MB). Không gửi được tài liệu.
-- **Tin thoại**: chép thành chữ. Dùng bản nhận dạng của WeChat nếu có, không thì cần key Groq ở trang Models.
+- **Tin thoại**: chép thành chữ. Dùng bản nhận dạng của WeChat nếu có, không thì cần key Groq ở trang Chọn Models.
 - **Trả lời**: bằng "tin chăm sóc khách hàng", và chỉ trong 48 giờ sau tin cuối của khách.
 - **Định dạng**: chữ thường, mỗi tin tối đa 2048 byte. Naota tự bỏ ký hiệu Markdown và tự chia tin dài.
 - **Tên khách**: WeChat không còn cho đọc tên, nên khách hiện bằng mã OpenID.
@@ -31,8 +31,8 @@ Những điều cần biết về Official Account:
 
 ## Bước 2: Lấy địa chỉ và Token từ Naota
 
-1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Các bot**, bấm **Nối thêm kênh**, chọn **WeChat**.
-2. Form hiện hai dòng: **Địa chỉ nhận webhook** (dạng `https://<tên miền>/wechat/webhook`) và **Mã để xác minh**. Mã này chính là ô **Token** bên WeChat. Naota tạo nó một lần cho cả máy, và dùng nó để kiểm chữ ký của từng tin.
+1. Mở Naota **bằng tên miền**, vào **Chatbot**, tab **Kênh**, bấm **Thêm kênh**, chọn **WeChat**.
+2. Form hiện hai dòng: **Địa chỉ webhook** (dạng `https://<tên miền>/wechat/webhook`) và **Mã để xác minh**. Mã này chính là ô **Token** bên WeChat. Naota tạo nó một lần cho cả máy, và dùng nó để kiểm chữ ký của từng tin.
 
 ## Bước 3: Cài đặt bên WeChat
 
@@ -41,7 +41,7 @@ Vào [mp.weixin.qq.com](https://mp.weixin.qq.com), mục **Cài đặt và Phát
 1. Chép **AppID**. Tạo rồi chép **AppSecret** (WeChat chỉ hiện AppSecret đúng một lần).
 2. Ở **IP whitelist** (IP白名单), thêm IP ra ngoài của máy chạy Naota. Chưa biết IP nào thì cứ làm tiếp, lúc bấm Thử xem Naota sẽ báo đúng IP cần thêm.
 3. Ở **Cấu hình máy chủ** (服务器配置), bấm sửa rồi điền:
-   - **URL**: dán Địa chỉ nhận webhook của Naota.
+   - **URL**: dán Địa chỉ webhook của Naota.
    - **Token**: dán Mã để xác minh của Naota.
    - **EncodingAESKey**: bấm tạo ngẫu nhiên, rồi chép lại.
    - **Cách mã hoá tin**: chọn **Chế độ an toàn** (安全模式, Safe mode).
@@ -51,9 +51,9 @@ Tài khoản thử nghiệm không có ô EncodingAESKey. Chỉ điền URL và 
 
 ## Bước 4: Thêm tài khoản WeChat trong Naota
 
-1. Ở ô Token của form **Nối thêm kênh**, **WeChat**, dán `<AppID> <AppSecret> <EncodingAESKey>`, ngăn nhau bằng dấu cách. Thứ tự nào cũng được, Naota nhận ra từng cái theo hình dạng. Chạy Chế độ văn bản thường thì bỏ EncodingAESKey.
+1. Ở ô Token của form **Thêm kênh**, **WeChat**, dán `<AppID> <AppSecret> <EncodingAESKey>`, ngăn nhau bằng dấu cách. Thứ tự nào cũng được, Naota nhận ra từng cái theo hình dạng. Chạy Chế độ văn bản thường thì bỏ EncodingAESKey.
 2. Bấm **Thử xem**. Naota xin thử một access token. Qua được là AppID, AppSecret đúng và IP đã có trong whitelist.
-3. Bấm **Lưu lại**, rồi vào **Chatbot**, **Các bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
+3. Bấm **Lưu**, rồi vào **Chatbot**, **Bot** để tạo bot mới hoặc gắn bot có sẵn vào kênh này. Bật bot là bắt đầu trả lời.
 
 ## Vì sao nên dùng Chế độ an toàn
 

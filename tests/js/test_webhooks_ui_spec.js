@@ -232,7 +232,8 @@ check(
 );
 check(
   'vi: the health note says 202 is not a finished order',
-  /chưa phải đã xử lý xong/.test(vi['wh.h_note']) && /not processed/.test(en['wh.h_note']),
+  /\(202\)[^.]*(có thể chưa|chưa phải đã) xử lý/.test(vi['wh.h_note']) &&
+    /202[^.]*not (yet )?processed/.test(en['wh.h_note']),
 );
 
 const s = W.settingsHtml({

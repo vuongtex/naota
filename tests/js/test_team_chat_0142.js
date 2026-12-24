@@ -523,8 +523,9 @@ check(
 );
 check(
   'hỏi lại khi tắt: nói rõ không huỷ việc, vẫn chat và nhận việc trực tiếp',
-  /không bị huỷ/.test(vi['resonance.t0_off_confirm']) &&
-    /nhận việc trực tiếp/.test(vi['resonance.t0_off_confirm']),
+  // Mục tiêu đang mở chỉ đứng chờ và không mất; chat và giao việc tay vẫn dùng được.
+  /đứng chờ[^.]*không (mất|bị huỷ)/.test(vi['resonance.t0_off_confirm']) &&
+    /vẫn chat[^.]*giao việc trực tiếp/.test(vi['resonance.t0_off_confirm']),
 );
 
 // review #1: gắn lại tab Công việc trên cùng một khung không chồng trình nghe (một lần Giao chỉ gửi một việc).

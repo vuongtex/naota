@@ -356,7 +356,7 @@ expect(
 expect(
     'gói cộng đồng có lời cảnh báo riêng ở màn hình xác nhận',
     "tw('store.inspect.community.body')" in store_js
-    and vi_has('store.inspect.community.body', 'chưa qua ', 'kiểm duyệt'),
+    and vi_has('store.inspect.community.body', 'người ngoài đưa lên', 'chưa kiểm duyệt', 'đọc kỹ'),
 )
 expect('màn hình xác nhận kể rõ gói sẽ ghi gì vào bộ não', 'vaultSummary' in store_js)
 expect(

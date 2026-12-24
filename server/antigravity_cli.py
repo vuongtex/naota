@@ -314,7 +314,7 @@ def _outage_notice(message: str, retries: int = len(_NHIP_THU_LAI)) -> str:
         (
             'Google (Antigravity) đang trục trặc tạm thời nên lượt này không gửi đi được. ',
             vi_retry,
-            'Chờ một lát rồi nhắn lại, hoặc đổi sang bộ não khác ở trang Models. ',
+            'Chờ một lát rồi nhắn lại, hoặc đổi sang bộ não khác ở trang Chọn Models. ',
             'Đây là lỗi phía Google, không phải cấu hình của bạn.\n\n',
             '_Nguyên văn:_ ',
             _raw_tail(message),
@@ -347,7 +347,7 @@ def _cau_bao_het_gio(message: str, seconds: float) -> str:
         'không phải lỗi của Google hay cấu hình của bạn. '
         'Các bước đã chạy xong vẫn giữ kết quả.\n\n'
         'Nhắn "làm tiếp" để làm nốt phần còn lại, hoặc giao việc dài như vậy thành việc nền '
-        'ở trang Việc. Trần này đến từ biến môi trường NAOTA_AGY_TIMEOUT (tính bằng giây): '
+        'ở trang Việc cần làm. Trần này đến từ biến môi trường NAOTA_AGY_TIMEOUT (tính bằng giây): '
         'xoá biến đó hoặc đặt bằng 0 để bỏ trần.\n\n'
         '_Nguyên văn:_ '
     )
@@ -356,7 +356,7 @@ def _cau_bao_het_gio(message: str, seconds: float) -> str:
         'not a Google error or your configuration. '
         'Steps that finished keep their results.\n\n'
         'Send "continue" to finish the rest, or give a job this long to the background queue '
-        'on the Work page. The cap comes from the environment variable NAOTA_AGY_TIMEOUT '
+        'on the Tasks page. The cap comes from the environment variable NAOTA_AGY_TIMEOUT '
         '(in seconds): remove it or set it to 0 for no cap.\n\n'
         '_Raw message:_ '
     )
@@ -711,7 +711,7 @@ def _loi_nhac_file(path: str, request: str) -> str:
 _NOTE_FILE_UNOPENED = (
     '\n\n_(Lưu ý của Naota: bản `agy` trên máy này không mở file ngữ cảnh, nên lượt vừa rồi '
     'trả lời mà chưa có system prompt và bộ nhớ của Naota. Muốn chuẩn thì nâng cấp `agy` lên '
-    'bản mới (nhận prompt qua stdin), hoặc đổi bộ não khác ở trang Models.)_',
+    'bản mới (nhận prompt qua stdin), hoặc đổi bộ não khác ở trang Chọn Models.)_',
     '\n\n_(Note from Naota: the `agy` version on this machine does not open the context file, '
     "so the last answer was given without Naota's system prompt and memory. To fix this, "
     'upgrade `agy` to a newer version (that takes the prompt over stdin), or switch to another '
@@ -721,7 +721,7 @@ _NOTE_BROKEN_DIACRITICS = (
     '\n\n_(Lưu ý của Naota: bản `agy` trên máy này làm hỏng dấu tiếng Việt khi nhận prompt '
     'dài (chữ biến thành `\ufffd`), và đổi đường gửi cũng không cứu được. Lỗi nằm trong chính '
     'CLI, Naota không vá được - nâng cấp `agy` lên bản mới, hoặc đổi bộ não khác ở trang '
-    'Models.)_',
+    'Chọn Models.)_',
     '\n\n_(Note from Naota: the `agy` version on this machine breaks Vietnamese diacritics in '
     'long prompts (letters turn into `\ufffd`), and switching the delivery route did not help. '
     'The bug is in the CLI itself, Naota cannot patch it - upgrade `agy`, or switch to another '
@@ -987,8 +987,8 @@ def _status(connected: bool = False, method: str = '', error: str = '', **extra)
 
 def _switched_off_status() -> dict:
     notice = localefmt.chu(
-        'Đã ngắt khỏi Naota. Bấm Kết nối lại để dùng tiếp.',
-        'Disconnected from Naota. Tap Connect again to use it.',
+        'Đã ngắt khỏi Naota. Bấm Nối lại để dùng tiếp.',
+        'Disconnected from Naota. Tap Link again to use it.',
     )
     state = {'connected': False, 'method': '', 'email': '', 'naota_off': True}
     state['error'] = notice
@@ -1045,7 +1045,7 @@ def logout() -> dict:
 _METHOD_KEYRING = 'google (keyring của máy)'
 _NOT_SIGNED_IN_VI = (
     'Đã cài Antigravity CLI nhưng phiên của Naota chưa đăng nhập. Mở trang '
-    'Code (Terminal) NGAY TRONG Naota, gõ `agy` rồi làm theo hướng dẫn - '
+    'Terminal NGAY TRONG Naota, gõ `agy` rồi làm theo hướng dẫn - '
     'phải đăng nhập bằng ĐÚNG user đang chạy Naota; SSH bằng user khác '
     '(vd root) đăng nhập xong Naota vẫn không thấy.'
 )
@@ -1156,7 +1156,7 @@ def login_huong_dan() -> dict:
         'cai': lenh_cai(),
         'dang_nhap': 'agy',
         'ghi_chu': localefmt.chu(
-            'Dùng trang Terminal (nhóm Năng lực) NGAY TRONG Naota - nó mở shell bằng đúng '
+            'Dùng trang Terminal (nhóm Nâng cao) NGAY TRONG Naota - nó mở shell bằng đúng '
             'user đang chạy Naota, đăng nhập ở đó là Naota nhận liền. (SSH bằng user khác, '
             'vd root, đăng nhập xong Naota vẫn không thấy - đây là lý do hay gặp nhất của '
             "cảnh 'cài rồi mà không nhận'.) Gõ `agy`: nó in ra một đường link. Mở link đó trên "
@@ -1586,7 +1586,7 @@ class AntigravityCLI:
                 'content': localefmt.chu(
                     'Bản Antigravity CLI trên máy chưa có lệnh `agy acp`, thứ Naota cần để cho bot '
                     'trả lời khách mà không chạm vào công cụ và cấu hình MCP của máy. Cập nhật '
-                    'agy (cài lại bằng lệnh trên trang Models) rồi nhắn lại.',
+                    'agy (cài lại bằng lệnh trên trang Chọn Models) rồi nhắn lại.',
                     'This Antigravity CLI has no `agy acp` command, which Naota needs so a bot can '
                     "answer customers without touching the machine's own tools and MCP config. "
                     'Update agy (reinstall with the command on the Models page), then send the '
@@ -1824,7 +1824,7 @@ class AntigravityCLI:
         return localefmt.chu(
             f'Không ghi được file ngữ cảnh cho Antigravity CLI ({detail}). Prompt của Naota dài '
             'hơn trần dòng lệnh của hệ điều hành nên phải đi qua file. Kiểm tra quyền ghi của '
-            'thư mục state, hoặc đổi bộ não khác ở trang Models.',
+            'thư mục state, hoặc đổi bộ não khác ở trang Chọn Models.',
             f'Could not write the context file for Antigravity CLI ({detail}). '
             "Naota's prompt is longer than the operating system's command-line limit, so it "
             'must go through a file. Check write permission on the state folder, or switch to '

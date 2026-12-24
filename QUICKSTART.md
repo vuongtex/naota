@@ -50,9 +50,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. Bấm **Deploy** và chờ 1 tới 3 phút. Mở app bằng nút **Open** (hoặc vào `https://<DOMAIN_NAME>`).
 5. Lần đầu mở, màn hình hỏi tạo tài khoản admin. Sau đó, đăng nhập Claude Code một lần trong terminal của container: `claude auth login --claudeai`.
 
-VPS cài **Ubuntu 26** hoặc một hệ điều hành trắng, không có Traefik của Hostinger, thì vẫn dán đúng link ở trên. Để trống `DOMAIN_NAME` cũng được: bấm **Open** là Naota tự chuyển sang `https://naota.srvXXXX.hstgr.cloud` hoặc `https://srvXXXX.hstgr.cloud`. Vào **Cài đặt → Tên miền** để xem link đã chạy chưa. Container `naota-gateway` đi kèm sẽ tự cấp HTTPS cho `DOMAIN_NAME` khi cổng 80 và 443 còn trống. Nhớ mở hai cổng 80, 443 ở tường lửa.
+VPS cài **Ubuntu 26** hoặc một hệ điều hành trắng, không có Traefik của Hostinger, thì vẫn dán đúng link ở trên. Để trống `DOMAIN_NAME` cũng được: bấm **Open** là Naota tự chuyển sang `https://naota.srvXXXX.hstgr.cloud` hoặc `https://srvXXXX.hstgr.cloud`. Vào **Cài đặt → Chung → Tên miền & SSL** để xem link đã chạy chưa. Container `naota-gateway` đi kèm sẽ tự cấp HTTPS cho `DOMAIN_NAME` khi cổng 80 và 443 còn trống. Nhớ mở hai cổng 80, 443 ở tường lửa.
 
-Lên bản mới: bấm **⬆ Cập nhật ngay** trong app (trang Cập nhật), hoặc bấm **Redeploy** trong Docker Manager (image `:latest`, `pull_policy: always`). Dữ liệu brain nằm trong volume nên không mất.
+Lên bản mới: bấm **Cập nhật luôn** trong app (trang Nhật ký cập nhật), hoặc bấm **Redeploy** trong Docker Manager (image `:latest`, `pull_policy: always`). Dữ liệu brain nằm trong volume nên không mất.
 
 ## Cách 2: Docker trên máy hay VPS nào cũng được
 
@@ -69,10 +69,10 @@ Chạy lệnh `docker compose -f docker-compose.yml up -d`, rồi mở http://lo
 
 ## Chạy được rồi thì làm gì tiếp
 
-- **Chọn engine và model** ở trang **Models**: Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama.
-- **Nối các nguồn dữ liệu** (POS, quảng cáo, lịch, Zalo...) ở trang **Kết nối** để Naota báo số thật. Xem [docs/09](docs/09-mcp-va-so-lieu.md).
-- **Sao lưu brain lên GitHub** ở trang **Tự học** để khỏi mất dữ liệu. Xem [docs/18](docs/18-sao-luu-github.md).
-- **Xem đã dùng bao nhiêu token** ở trang **Mức dùng**. Xem [docs/23](docs/23-muc-dung-token.md).
+- **Chọn engine và model** ở trang **Chọn Models**: Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama.
+- **Nối các nguồn dữ liệu** (POS, quảng cáo, lịch, Zalo...) ở trang **Kết nối dữ liệu** để Naota báo số thật. Xem [docs/09](docs/09-mcp-va-so-lieu.md).
+- **Sao lưu brain lên GitHub** ở trang **Ghi nhớ** để khỏi mất dữ liệu. Xem [docs/18](docs/18-sao-luu-github.md).
+- **Xem đã dùng bao nhiêu token** ở trang **Cài đặt**, thẻ **Mức dùng**. Xem [docs/23](docs/23-muc-dung-token.md).
 
 ## Đọc hướng dẫn đầy đủ
 
@@ -81,5 +81,5 @@ Mở [docs/README.md](docs/README.md): mỗi chức năng một trang (chat và 
 ## Lỗi hay gặp
 
 - **Trên Hostinger, nút cập nhật trong app không chạy**: nút này cần container `naota-watchtower` đi kèm (đã có sẵn). Nếu stack báo "Partially running" thì mở log của container đó. Không sửa được thì cập nhật bằng **Redeploy** trong Docker Manager.
-- **ChatGPT/Codex báo "model không hỗ trợ"**: chọn một model Codex hợp lệ ở trang Models (ví dụ `gpt-5.5`). Đừng chọn `gpt-5-mini` hay `gpt-4o`: đó là model API, tài khoản Codex không chạy được.
+- **ChatGPT/Codex báo "model không hỗ trợ"**: chọn một model Codex hợp lệ ở trang Chọn Models (ví dụ `gpt-5.5`). Đừng chọn `gpt-5-mini` hay `gpt-4o`: đó là model API, tài khoản Codex không chạy được.
 - Xem thêm: [docs/17 - Khắc phục sự cố](docs/17-khac-phuc-su-co.md).

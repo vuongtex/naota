@@ -20,7 +20,7 @@ _ACCOUNT_FIELDS = 'account_id,name,currency,account_status,amount_spent,balance'
 _NOT_CONNECTED = 'chưa kết nối'
 _ACCOUNT_HINT = 'act_<id> hoặc <id> (bỏ trống = tài khoản đầu tiên)'
 _HOW_TO_CONNECT = (
-    "Chưa kết nối Facebook. Vào trang Kết nối, chọn 'Meta Ads (Facebook & Instagram)', "
+    "Chưa kết nối Facebook. Vào trang Kết nối dữ liệu, chọn 'Meta Ads (Facebook & Instagram)', "
     'làm theo hướng dẫn tạo Facebook App rồi đăng nhập. Sau đó gọi lại tool này.'
 )
 

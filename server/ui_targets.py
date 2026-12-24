@@ -39,27 +39,29 @@ ALIASES = {
     "viec": "tasks", "cong viec": "tasks", "bang viec": "tasks", "task": "tasks",
     "tasks": "tasks", "nhiem vu": "tasks", "kanban": "tasks", "selfimprove": "tasks",
     "lap lai": "tasks", "thoi quen": "tasks", "tu hoc": "tasks", "self improve": "tasks",
-    "viec dinh ky": "tasks", "nhac hen": "tasks",
+    "viec dinh ky": "tasks", "nhac hen": "tasks", "scheduled": "tasks",
     "tep": "files", "tep tin": "files", "file": "files", "thu muc": "files",
     "brain": "files", "tai lieu": "files",
     "cai dat": "settings", "setting": "settings", "thiet lap": "settings",
     "mo hinh": "models", "model": "models", "bo nao": "models", "engine": "models",
     "models ai": "models",
-    "ket noi": "mcp", "nguon": "mcp", "connect": "mcp", "nguon du lieu": "mcp",
+    "ket noi": "mcp", "ket noi du lieu": "mcp", "connections": "mcp", "nguon": "mcp", "connect": "mcp", "nguon du lieu": "mcp",
     "goi": "packs", "kho": "packs", "store": "packs", "pack": "packs",
     "naota store": "packs", "cho ung dung": "packs",
     "kenh": "channels", "telegram": "channels", "zalo": "channels",
     "kenh cua toi": "channels",
+    # "muc dung" is looked up before the lead-in "muc" is taken off (see _KEPT_WHOLE).
     "muc dung": "usage", "token": "usage", "chi phi": "usage",
     # A bare "hoi thoai" stays the chat page (people are used to it); the customer inbox needs
     # "khách" or "hộp thư" in the phrase (see conversations below).
     "tro chuyen": "chat", "hoi thoai": "chat",
     "trang chu": "home", "naota": "home", "do thi": "home", "graph": "home",
     "khoang nao": "home", "do thi tri thuc": "home", "so do": "home",
-    "linh vat": "pet", "mascot": "pet", "con pet": "pet", "pet": "pet", "thu cung": "pet",
+    "ban do bo nao": "home", "brain map": "home",
+    "avatar": "pet", "linh vat": "pet", "mascot": "pet", "con pet": "pet", "pet": "pet", "thu cung": "pet",
     "chia se": "share", "share": "share", "link chia se": "share", "duong link": "share",
     "shared links": "share", "quan ly chia se": "share",
-    "hoc": "learn", "ghi nho": "learn",
+    "hoc": "learn", "ghi nho": "learn", "memory": "learn",
     "webhook": "webhooks", "webhooks": "webhooks", "hook": "webhooks",
     "tich hop": "webhooks", "integration": "webhooks", "integrations": "webhooks",
     "token api": "webhooks", "api token": "webhooks", "api": "webhooks",
@@ -74,11 +76,12 @@ ALIASES = {
     "code": "terminal", "ma": "terminal",
     "coding": "coding", "lap trinh": "coding", "sua code": "coding", "repo": "coding",
     "nhat ky": "logs", "log": "logs", "cap nhat": "logs", "phien ban": "logs",
+    "updates": "logs", "changelog": "logs",
     "tai khoan": "account",
     # Assistants and Workflows merged into one page (Cộng sự); the earlier labels and the old
     # plural ids ("agents", "workflows") from older prompts and bookmarks still open it.
     "quy trinh": "workspace", "workflow": "workspace", "agent": "workspace",
-    "tro ly": "workspace", "tro ly rieng": "workspace", "vai": "workspace",
+    "tro ly": "workspace", "assistants": "workspace", "tro ly rieng": "workspace", "vai": "workspace",
     "cong su": "workspace", "workspace": "workspace", "tro ly va quy trinh": "workspace",
     "agents": "workspace", "workflows": "workspace",
     "ky nang": "skills", "skill": "skills",
@@ -112,9 +115,10 @@ GROUP_ALIASES = {
     "code": "nang_cao", "lap trinh": "nang_cao", "nang cao": "nang_cao",
     "advanced": "nang_cao", "mo rong": "nang_cao",
     "nang luc": "nang_luc", "kha nang": "nang_luc", "capability": "nang_luc",
+    "capabilities": "nang_luc",
     "doi ngu": "nang_luc",
-    "viec": "viec", "cong viec": "viec", "task": "viec",
-    "ket noi": "ket_noi", "connect": "ket_noi", "ket noi va model": "ket_noi",
+    "viec": "viec", "cong viec": "viec", "task": "viec", "work": "viec",
+    "ket noi": "ket_noi", "connect": "ket_noi", "connections": "ket_noi", "ket noi va model": "ket_noi",
     "he thong": "he_thong", "system": "he_thong", "cai dat chung": "he_thong",
 }
 
@@ -131,6 +135,10 @@ SCROLL_TARGETS = ("top", "bottom", "page_top", "page_bottom", "chat_top", "chat_
 # never as a piece of a longer phrase. Finding "nhom" inside a phrase would swallow every sentence
 # about a sidebar group ("nhóm việc" -> Tasks, "nhóm code" -> Code) and break commands people use.
 _WHOLE_PHRASE = {'nhom': 'teams'}
+
+# A page name that itself begins with a lead-in word. Taking "muc" off "Mức dùng" leaves "dung", and
+# an alias that short would also match "ứng dụng", "nội dung", "người dùng" and "dừng".
+_KEPT_WHOLE = frozenset({'muc dung'})
 
 
 @dataclass(frozen=True)
@@ -200,7 +208,7 @@ def khong_dau(s: str) -> str:
 def _without_lead_ins(text: str, lead_ins: tuple) -> str:
     """Peel lead-in words off the front until none of them is left."""
     stripped = True
-    while stripped:
+    while stripped and text not in _KEPT_WHOLE:
         stripped = False
         for lead in lead_ins:
             if text.startswith(lead):

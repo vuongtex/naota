@@ -369,7 +369,9 @@ function pinAndRemoveFiles() {
   );
   check(
     'chú thích nói rõ ghim là nạp sẵn NỘI DUNG, không phải đổi thứ tự',
-    /nạp sẵn/.test(viText('proj.pin_on')) && /2000/.test(viText('proj.pin_note')),
+    /đọc sẵn file/.test(viText('proj.pin_on')) &&
+      /đọc sẵn file đã ghim/.test(viText('proj.pin_note')) &&
+      /2000/.test(viText('proj.pin_note')),
   );
   check(
     'hai trần trong chú thích khớp server',
@@ -381,7 +383,7 @@ function pinAndRemoveFiles() {
     'hỏi lại trước khi gỡ file, và nói rõ file vẫn còn trong brain',
     /phrase\(modeKey\('confirm_remove_file'\)/.test(SESSIONS_UI) &&
       /if \(!confirm\(question\)\) return;/.test(SESSIONS_UI) &&
-      /vẫn còn trong bộ não/.test(viText('proj.confirm_remove_file')),
+      /bộ não vẫn (còn )?giữ file/i.test(viText('proj.confirm_remove_file')),
   );
   check(
     'link nói rõ chỉ mở được khi bộ não có công cụ duyệt web',
@@ -604,8 +606,8 @@ function actionsMenuAndLabelBar() {
   // It also covers all five rows the section promises; the old version skipped pin and change icon.
   const actionRows = [
     [/window\.t\('sess\.proj_pin'\)/, /ghim/i, 'sess.proj_pin'],
-    [/window\.t\('sess\.proj_icon'\)/, /Chọn icon khác/, 'sess.proj_icon'],
-    [/window\.t\('proj\.rename'\)/, /Đặt lại tên project/, 'proj.rename'],
+    [/window\.t\('sess\.proj_icon'\)/, /Đổi icon/, 'sess.proj_icon'],
+    [/window\.t\('proj\.rename'\)/, /Đổi tên project/, 'proj.rename'],
     [/window\.t\('sess\.proj_delete'\)/, /Bỏ project/, 'sess.proj_delete'],
     [/window\.t\('sess\.proj_back'\)/, /Quay lại danh sách/, 'sess.proj_back'],
   ];

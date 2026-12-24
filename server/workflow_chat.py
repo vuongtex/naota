@@ -93,8 +93,8 @@ def tin_cho_duyet(node: str, prompt: str) -> str:
         parts.append(': ' + question)
     parts.append(
         localefmt.chu(
-            '. Bấm Duyệt ở cột phải để chạy tiếp.',
-            '. Press Approve in the right column to continue.',
+            '. Bấm Chốt ở cột phải để chạy tiếp.',
+            '. Press Accept in the right column to continue.',
         )
     )
     return ''.join(parts)
@@ -401,12 +401,12 @@ def tin_khong_chay(ten: str = '') -> str:
     quoted = f' "{ten}"' if str(ten or '').strip() else ''
     vi = (
         f'Tin này đang nói về chính quy trình{quoted} nên được trả lời thay vì chạy. '
-        'Muốn chạy thật với đúng câu này thì bấm nút Chạy ở cột phải, hoặc gửi lại với '
+        'Muốn chạy thật với đúng câu này thì bấm nút Chạy quy trình ở cột phải, hoặc gửi lại với '
         '"chạy:" ở đầu tin.'
     )
     en = (
         f'This message is about the workflow{quoted} itself, so I answered instead of running it. '
-        'To really run it with this exact message, press Run in the right column, or send it again '
+        'To really run it with this exact message, press Run workflow in the right column, or send it again '
         'starting with "chạy:".'
     )
     return localefmt.chu(vi, en)

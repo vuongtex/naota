@@ -321,5 +321,5 @@ def _fast_lane_skipped(vconf) -> bool:
         _FAST_LANE_SKIPS_LOGGED.add((mode, brain))
         why = _fast_lane_skip_reason(vconf, mode)
         print(f"[voice lane] tin từ mic đi bộ não chính: {why}. "
-              "Đăng nhập một gói ở trang Models để có làn nhanh.", file=sys.stderr)
+              "Đăng nhập một gói ở trang Chọn Models để có làn nhanh.", file=sys.stderr)
     return not takes_lane

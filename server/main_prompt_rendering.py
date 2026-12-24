@@ -175,7 +175,7 @@ def render_agentic_paths(root, agents, workflows, loops, skills) -> str:
     from_chat = (
         'When the user asks to create/edit an agent, workflow or loop from chat, write the .md file in '
         "the right format (see 'Creating/editing Agents and Workflows from chat' and 'Orchestration' in "
-        'the system prompt) at the ABSOLUTE PATH above. The Agents, Workflows and Recurring pages pick up '
+        'the system prompt) at the ABSOLUTE PATH above. The Assistants and Scheduled pages pick up '
         'the new file by themselves.'
     )
     heading = f'\n\n# === LỚP AGENTIC (agentic layer: the working vault) ===\nVault root: {root}\n'

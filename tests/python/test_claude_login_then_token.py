@@ -12,7 +12,7 @@ the card runs one after the other (tests/js/test_claude_login_then_token.js), an
      still be in the middle of step 2.
 """
 
-from _paths import ROOT, main_family_source  # noqa: E402,F401
+from _paths import ROOT, main_family_source, ui_label  # noqa: E402,F401
 import contextlib
 import itertools
 import json
@@ -184,7 +184,7 @@ check(
 text = rung[0][0]
 check(
     'the notice names the button on the card',
-    'Get the backup token' in text or 'L\u1ea5y token d\u1ef1 ph\u00f2ng' in text,
+    any(ui_label('models.tok_backup_btn', lang) in text for lang in ('vi', 'en')),
 )
 check('the notice has no em or en dash', '\u2014' not in text and '\u2013' not in text)
 cli_signs_in()  # a refresh after the notice went out

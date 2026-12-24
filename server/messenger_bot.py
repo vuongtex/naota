@@ -225,7 +225,7 @@ class MetaClock:
         direction_en = 'ahead of' if fast else 'behind'
         vietnamese = (
             f'Đồng hồ máy chủ đang {direction_vi} hơn giờ của Meta khoảng {size_vi}. '
-            'Naota đã tự bù để bot vẫn trả lời khách, nhưng giờ trong Hộp thư và lịch nhắc '
+            'Naota đã tự bù để bot vẫn trả lời khách, nhưng giờ trong thẻ Hội thoại và lịch nhắc '
             'có thể lệch: hãy bật tự đồng bộ giờ (NTP) trên máy chủ.'
         )
         english = (
@@ -730,7 +730,7 @@ def private_reply_failed_notice(name: str, instagram: bool, page: str, error: st
     reason = ' '.join(str(error or '').split())[:200]
     return localefmt.chu(
         f'Bot chưa gửi được tin nhắn riêng cho {person or "người bình luận"} dưới bình luận'
-        f' ({where}). Lỗi Meta: {reason or "không rõ"}. Mở Hộp thư để nhắn riêng bằng tay nếu cần.',
+        f' ({where}). Lỗi Meta: {reason or "không rõ"}. Mở thẻ Hội thoại để nhắn riêng bằng tay nếu cần.',
         f'The bot could not send its private message to {person or "the commenter"} under a'
         f' comment ({where}). Meta said: {reason or "unknown"}. Open the inbox to message them'
         ' yourself if needed.',
@@ -1201,8 +1201,8 @@ class MessengerBot(HangLuot):
                 answer,
                 'app chưa có quyền trả lời bình luận Instagram. Bấm lại Vào bằng Facebook ở thẻ Nối'
                 ' với Meta, tick Instagram và cấp quyền instagram_manage_comments',
-                'the app may not reply to Instagram comments yet. Sign in with Facebook again on'
-                ' the Meta card, tick Instagram and grant instagram_manage_comments',
+                'the app may not reply to Instagram comments yet. Log in with Facebook again on'
+                ' the Meta link card, tick Instagram and grant instagram_manage_comments',
             )
         if is_comment_chat(to):
             return await self._reply_to_comment(client, target, text, mention)
@@ -1239,10 +1239,10 @@ class MessengerBot(HangLuot):
             answer = await self._post_json(client, path, {'message': text})
         return self._permission_hint(
             answer,
-            'app chưa có quyền trả lời bình luận. Bấm lại Vào bằng Facebook ở thẻ Messenger và cấp'
+            'app chưa có quyền trả lời bình luận. Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và cấp'
             ' quyền pages_manage_engagement',
-            'the app may not reply to comments yet. Sign in with Facebook again on the Messenger'
-            ' card and grant pages_manage_engagement',
+            'the app may not reply to comments yet. Log in with Facebook again on the Meta'
+            ' link card and grant pages_manage_engagement',
         )
 
     async def _send(self, client, chat, text, reply_markup=None, mention=''):
@@ -1664,7 +1664,7 @@ class MessengerBot(HangLuot):
         self.standby_at = time.time() if now is None else now
         self.standby_warning = localefmt.chu(
             'Có khách nhắn mà một app khác hoặc Hộp thư Trang đang giữ quyền trả lời. Naota vẫn'
-            ' ghi tin vào Hộp thư nhưng bot không trả lời những chat đó. Muốn bot trả lời: trong'
+            ' ghi tin vào thẻ Hội thoại nhưng bot không trả lời những chat đó. Muốn bot trả lời: trong'
             ' Meta Business Suite, Cài đặt, Tin nhắn nâng cao, chọn app của Naota là app nhận tin.',
             'A customer wrote in a chat another app or the Page inbox controls. Naota files the'
             ' messages in the inbox but the bot does not answer those chats. For the bot to'

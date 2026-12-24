@@ -1,4 +1,4 @@
-<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
+<!-- translated-from: QUICKSTART.en.md sha256:03eacd648382 -->
 # NAOTA - Démarrage rapide
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · **Français** · [Bahasa Indonesia](../id/QUICKSTART.md)*
@@ -20,7 +20,7 @@ Sur un ordinateur que vous utilisez tous les jours, NAOTA s'installe comme une a
 
   Vous pouvez aussi passer par un fichier : téléchargez [Naota-macOS.dmg](https://github.com/vuongtex/naota/releases/download/desktop/Naota-macOS.dmg), ouvrez-le, faites glisser **NAOTA** dans **Applications** et lancez-le depuis le Launchpad. L'application n'a pas encore de signature Apple Developer ID, donc macOS refuse le premier lancement ; consultez les indications "bloqué" plus bas pour l'autoriser.
 
-L'icône ouvre NAOTA dans une fenêtre dédiée, sans barre d'adresse. NAOTA démarre aussi tout seul en même temps que l'ordinateur, et le bouton **Mettre à jour** de l'application fonctionne comme sur toute autre installation. Vos données sont conservées dans le dossier `Naota` de votre dossier utilisateur, et désinstaller l'application laisse ce dossier en place.
+L'icône ouvre NAOTA dans une fenêtre dédiée, sans barre d'adresse. NAOTA démarre aussi tout seul en même temps que l'ordinateur, et le bouton **Update** de l'application fonctionne comme sur toute autre installation. Vos données sont conservées dans le dossier `Naota` de votre dossier utilisateur, et désinstaller l'application laisse ce dossier en place.
 
 **Windows : la méthode sans écran d'avertissement (recommandée).** L'installeur Windows n'a pas encore de signature de code, si bien qu'un navigateur le bloque la première fois que vous le téléchargez. Une commande d'une ligne récupère le même installeur, logo NAOTA compris, sans ce blocage. Appuyez sur Démarrer, tapez `PowerShell`, ouvrez-le, collez cette ligne et appuyez sur Entrée :
 ```
@@ -53,9 +53,9 @@ Si le téléchargement par le navigateur a été bloqué :
 4. Appuyez sur **Deploy** et patientez 1 à 3 minutes. Le bouton **Open** (ou `https://<DOMAIN_NAME>`) ouvre ensuite l'application.
 5. Le premier écran vous demande de créer un compte administrateur. Ensuite, connectez Claude Code une fois depuis le terminal du conteneur : `claude auth login --claudeai`.
 
-Sur un VPS sous **Ubuntu 26**, ou sur un système de base sans le Traefik d'Hostinger, collez la même adresse et laissez `DOMAIN_NAME` vide si vous le souhaitez. **Open** vous envoie alors vers `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, et **Préférences → Domaine** vous indique quand cette adresse est en ligne. Le conteneur `naota-gateway` de la stack obtient un certificat HTTPS pour `DOMAIN_NAME` tant que les ports 80 et 443 sont libres : ouvrez-les donc tous les deux dans le pare-feu.
+Sur un VPS sous **Ubuntu 26**, ou sur un système de base sans le Traefik d'Hostinger, collez la même adresse et laissez `DOMAIN_NAME` vide si vous le souhaitez. **Open** vous envoie alors vers `https://naota.srvXXXX.hstgr.cloud` ou `https://srvXXXX.hstgr.cloud`, et **Settings → General → Domain & SSL** vous indique quand cette adresse est en ligne. Le conteneur `naota-gateway` de la stack obtient un certificat HTTPS pour `DOMAIN_NAME` tant que les ports 80 et 443 sont libres : ouvrez-les donc tous les deux dans le pare-feu.
 
-Mise à jour : appuyez sur **⬆ Mettre à jour maintenant** dans la page Versions de l'application, ou sur **Redeploy** dans Docker Manager (l'image est `:latest` avec `pull_policy: always`). Dans les deux cas, les données du cerveau restent dans leur volume.
+Mise à jour : appuyez sur **Update now** dans la page Changelog de l'application, ou sur **Redeploy** dans Docker Manager (l'image est `:latest` avec `pull_policy: always`). Dans les deux cas, les données du cerveau restent dans leur volume.
 
 ## Option 2 - Docker sur n'importe quel ordinateur ou VPS
 
@@ -75,10 +75,10 @@ Ouvrez ensuite http://localhost:7777. Ajoutez `-f docker-compose.https.yml` à l
 
 ## Une fois démarré
 
-- **Choisissez un moteur et un modèle** sur la page **Modèles** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
-- **Connectez vos données** (caisse, publicité, agenda, Zalo...) sur la page **Connexions**, pour que les comptes rendus reposent sur de vrais chiffres. Voir [docs/09](../../../docs/en/09-connections-and-business-data.md).
-- **Sauvegardez le cerveau sur GitHub** depuis la page **Mémoire**, pour ne perdre aucune donnée. Voir [docs/18](../../../docs/en/18-github-backup.md).
-- **Surveillez votre consommation de jetons** dans l'onglet **Consommation** des **Préférences**. Voir [docs/23](../../../docs/en/23-usage-and-cost.md).
+- **Choisissez un moteur et un modèle** sur la page **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
+- **Connectez vos données** (caisse, publicité, agenda, Zalo...) sur la page **Connections**, pour que les comptes rendus reposent sur de vrais chiffres. Voir [docs/09](../../../docs/en/09-connections-and-business-data.md).
+- **Sauvegardez le cerveau sur GitHub** depuis la page **Memory**, pour ne perdre aucune donnée. Voir [docs/18](../../../docs/en/18-github-backup.md).
+- **Surveillez votre consommation de jetons** dans l'onglet **Usage** de **Settings**. Voir [docs/23](../../../docs/en/23-usage-and-cost.md).
 
 ## Tous les guides
 
@@ -86,6 +86,6 @@ Ouvrez ensuite http://localhost:7777. Ajoutez `-f docker-compose.https.yml` à l
 
 ## Problèmes fréquents
 
-- **Le bouton Mettre à jour ne fait rien sur Hostinger.** Il s'appuie sur le conteneur `naota-watchtower`, fourni dans la stack. Si la stack affiche "Partially running", lisez le journal de ce conteneur. Si rien n'y fait, mettez à jour avec **Redeploy** dans Docker Manager.
-- **ChatGPT/Codex répond "model not supported".** Choisissez un modèle Codex sur la page Modèles, par exemple `gpt-5.5`. `gpt-5-mini` et `gpt-4o` sont des modèles d'API, qu'un compte Codex ne peut pas faire tourner.
+- **Le bouton Update ne fait rien sur Hostinger.** Il s'appuie sur le conteneur `naota-watchtower`, fourni dans la stack. Si la stack affiche "Partially running", lisez le journal de ce conteneur. Si rien n'y fait, mettez à jour avec **Redeploy** dans Docker Manager.
+- **ChatGPT/Codex répond "model not supported".** Choisissez un modèle Codex sur la page Models, par exemple `gpt-5.5`. `gpt-5-mini` et `gpt-4o` sont des modèles d'API, qu'un compte Codex ne peut pas faire tourner.
 - Pour tout le reste : [docs/17 - Dépannage](../../../docs/en/17-troubleshooting.md).

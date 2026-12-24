@@ -218,7 +218,7 @@ def _body_to_doc(text):
 
 _MISSING_CONFIG = (
     'ERROR: kết nối Substack thiếu publication_url / session_token / user_id'
-    ' - sửa lại ở trang Kết nối'
+    ' - sửa lại ở trang Kết nối dữ liệu'
 )
 _BAD_USER_ID = 'ERROR: User ID phải là dãy số (lấy ở URL trang Hồ sơ Substack)'
 

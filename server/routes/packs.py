@@ -218,7 +218,7 @@ def _tu_choi():
     no_password = not cfgmod.auth_enabled()
     if no_password:
         message = localefmt.chu(
-            'Naota Store cần mật khẩu đăng nhập. Đặt mật khẩu ở trang Tài khoản rồi đăng nhập.',
+            'Chợ ứng dụng cần mật khẩu đăng nhập. Đặt mật khẩu ở trang Tài khoản rồi đăng nhập.',
             'Naota Store needs a sign-in password. Set one on the Account page, then sign in.',
         )
     else:

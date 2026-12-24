@@ -204,8 +204,8 @@ def build_system_prompt(brain="brain", include_memory=True, include_skills=True,
         " not recall it from an earlier turn.",
         "When the user asks to create/edit an agent, workflow or loop from chat, write the .md"
         " file in the right format (see 'Creating/editing Agents and Workflows from chat' and"
-        " 'Orchestration' in the system prompt) at the ABSOLUTE PATH above. The Agents,"
-        " Workflows and Recurring pages pick up the new file by themselves.",
+        " 'Orchestration' in the system prompt) at the ABSOLUTE PATH above. The Assistants"
+        " and Scheduled pages pick up the new file by themselves.",
     ]
     prompt += (
         "\n\n# === LỚP AGENTIC (agentic layer: the working vault) ===\n"

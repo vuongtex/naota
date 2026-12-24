@@ -89,10 +89,10 @@
 
 	// English text shown until the i18n dictionary is in (this file runs very early).
 	const BEFORE_I18N = {
-		'top.theme_auto_light': 'Auto by time, light now - click to pick dark by hand',
-		'top.theme_auto_dark': 'Auto by time, dark now - click to pick light by hand',
-		'top.theme_light': 'Light theme is on - click to switch to dark',
-		'top.theme_dark': 'Dark theme is on - click to switch to light',
+		'top.theme_auto_light': 'Auto by time, now light. Tap to choose dark',
+		'top.theme_auto_dark': 'Auto by time, now dark. Tap to choose light',
+		'top.theme_light': "You're on light. Tap to go dark",
+		'top.theme_dark': "You're on dark. Tap to go light",
 	};
 
 	const labelButton = (light) => {

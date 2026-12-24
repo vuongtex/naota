@@ -39,26 +39,26 @@ The first brain is called **Brain Default** and lives at `brains/Brain Default`.
 
 ## Where you meet it in Naota
 
-The Second Brain has no single page of its own. It shows up in several places in the dashboard (default port `7777`). The left rail sorts pages into groups, and you open a group to see what is in it:
+The Second Brain has no single page of its own. It shows up in several places in the dashboard (default port `7777`). The left rail sorts pages into groups:
 
-1. **The top bar, left corner**: the brain picker and 3 small buttons ➕ 🗑 📁. Here you make, choose and delete brains.
-2. **The chat box** (the **Naota** screen, or the **Chat** page in the **Your brain** group): where you drop files to INGEST and say "remember this".
-3. **The Memory page** (**Your brain** group): how many memories have been learned, the learn-now button, the Curator clean-up, and the block that syncs the brain to GitHub. See [Self-learning](22-self-learning.md).
-4. **The Documents page** (**Your brain** group): look through, edit, upload and download every file in the brain. See [File manager](05-file-manager.md).
-5. **The Repeating view** (**Jobs** group → **Tasks**, **Naota's tasks** tab, **Repeating**): where your loops are listed, for example one that has Naota digest sources on a schedule. See [Recurring jobs and reminders](08-recurring-jobs.md).
-6. **The Preferences page** (**Setup** group): the **Look & brain** group, entry **Tidy up the brain**, for tidying the folders.
+1. **The top bar, left corner**: the brain picker. Clicking it opens the **Pick a brain** panel, where you make, choose and delete brains.
+2. **The chat box** (the **Brain map** screen, or the **Chat** page at the top of the rail): where you drop files to INGEST and say "remember this".
+3. **The Memory page** (**Knowledge** group): how many memories have been learned, the learn-now button, the Curator clean-up, and the block that syncs the brain to GitHub. See [Self-learning](22-self-learning.md).
+4. **The Files page** (**Knowledge** group): look through, edit, upload and download every file in the brain. See [File manager](05-file-manager.md).
+5. **The Repeating view** (**Tasks** page, **Naota's tasks** tab, **Repeating**): where your loops are listed, for example one that has Naota digest sources on a schedule. See [Recurring jobs and reminders](08-recurring-jobs.md).
+6. **The Settings page** (**System** group): the **Look & brain** group, entry **Normalise brain**, for tidying the folders.
 
 ## Several brains in one Naota
 
 You can keep separate brains, for example one for the business and one for your own learning. Each one is a complete second brain of its own: its own sources, wiki, memory, skills and agents.
 
-The brain picker is in the left corner of the top bar, with 3 buttons next to it:
+The brain picker is in the left corner of the top bar. Clicking it opens the **Pick a brain** panel, which has:
 
-| Button | Label (point at it to see) | What it does |
+| Button | Where it is | What it does |
 |---|---|---|
-| ➕ | Create a new brain in the brains folder | Makes a new second brain |
-| 🗑 | Delete the selected brain (confirm by typing the exact name) | Moves the selected brain to the trash (kept 30 days) |
-| 📁 | Pick a brain from any external folder | Uses a folder of `.md` notes that already exists on the machine |
+| **New brain** | At the bottom of the panel | Makes a new second brain |
+| Trash can (label "Remove") | At the end of each brain's row | Moves that brain to the trash (kept 30 days) |
+| **Open an outside folder** | At the bottom of the panel | Uses a folder of `.md` notes that already exists on the machine |
 
 The first brain is called **Brain Default**. It cannot be deleted while it is the default brain.
 
@@ -70,7 +70,7 @@ The first brain is called **Brain Default**. It cannot be deleted while it is th
 
 ### Putting your brains in order
 
-1. Open the brain picker and press **Change order**.
+1. Open the brain picker and press **Reorder**.
 2. Drag a row by its handle (the two-way arrow at its start), or press the up / down arrow at its end.
 3. Press **Done**. The order is saved on the Naota server, so your phone and your computer show the same list.
 
@@ -78,8 +78,8 @@ Until you set an order, brains are sorted by their shown name, with numbers comp
 
 ### Making a new brain
 
-1. Click the ➕ button beside the brain picker.
-2. Type a name when asked ("Name for the new brain") and confirm.
+1. Open the brain picker and press **New brain**.
+2. Type a name in the box (its hint says "New brain name") and press **Create**.
 3. Naota makes a new subfolder in `brains/` with the standard layout already in place (sources, agents, workflows, memory, skills, wiki, attachments and the bullet journal folders) and switches to it at once.
 
 For safety, special characters are taken out of the name (`: * ? " < > |`), dots at the start and end are removed, and it is cut to no more than 60 characters.
@@ -88,9 +88,9 @@ For safety, special characters are taken out of the name (`: * ? " < > |`), dots
 
 If you already keep `.md` notes somewhere on the computer (an Obsidian vault, for example):
 
-1. Click the 📁 button.
+1. Open the brain picker and press **Open an outside folder**.
 2. Choose the folder that contains the `.md` files.
-3. Naota uses that folder as a brain. An external folder is only "pointed at": the 🗑 button will not delete it from disk, it only takes it off the list.
+3. Naota uses that folder as a brain. An external folder is only "pointed at": it is never deleted from disk, you can only take it off the list.
 
 Naota keeps the list of external folders tidy itself. An entry whose path overlaps a real brain, or that points at a folder that no longer exists on disk, drops out of the menu by itself. When Naota cannot check (because the server had a hiccup), it keeps the entry, so nothing is removed by mistake.
 
@@ -98,24 +98,24 @@ Naota keeps the list of external folders tidy itself. An entry whose path overla
 
 Deleting a brain does **not lose it for good**. Naota moves the whole folder into a local trash and only clears it after 30 days. Naota also writes a "tombstone" so the deletion reaches every machine that syncs with this one, and if GitHub backup is on, the deletion is pushed to the remote straight away rather than at the next round.
 
-1. Select the brain you want to delete in the brain picker.
-2. Click the 🗑 button.
-3. The box that opens says clearly that the brain will go to the TRASH (kept 30 days, then deleted for good) and that the deletion will SYNC to every other machine. You must **type the brain's name EXACTLY** to confirm.
-4. Type it right, and the brain goes to the trash, Naota switches back to Brain Default, and a message says the brain was deleted (moved to the 30-day trash, deletion synced to other machines). Type it wrong, and you get "the name does not match, deletion cancelled".
+1. Open the brain picker and find the row of the brain you want to delete.
+2. Click the trash can (label "Remove") at the end of that row.
+3. The form that opens says clearly that the brain goes to the trash for 30 days, then is erased, also on synced devices. You must **type the brain's folder name EXACTLY** to confirm.
+4. The **Delete brain** button only works once the name is right. Press it, and the brain goes to the trash, with a message saying it is kept there for 30 days. If that brain was the one in use, Naota switches back to Brain Default.
 
 The trash is the `brain-trash` folder in Naota's state folder (`NAOTA_STATE_DIR`; a local install uses the `server/` folder, Docker uses the state volume). Each deletion makes a subfolder named like `Brain name__20260729-153012`. Trash older than 30 days is cleared each time the brain syncs with GitHub.
 
 The brain that is the **default** (Brain Default on a fresh install) cannot be deleted. To delete it, make another brain the default first, then delete it like any other.
 
-For an external folder (📁), 🗑 works quite differently. It asks whether to take the external folder off the list, explaining that it only removes it from the brain menu and does NOT delete anything on disk, then removes just that entry. The data on disk stays as it is.
+For an external folder, the row only has a **Take it off the list** button. It asks whether to take the folder off the list, explaining that the files on disk stay untouched, then removes just that entry. The data on disk stays as it is.
 
 ### Tidying a brain's folder layout
 
 If a brain still has the old layout (notes in `Naota/agents`, `Memory` with a capital letter, skills in `.claude/skills`), you can turn it into the standard flat layout:
 
-1. Go to **Preferences** (**Setup** group in the rail).
-2. Open the **Look & brain** group and scroll to **Tidy up the brain**.
-3. Click **Bring the selected brain up to standard** and confirm. The box explains that it moves `Naota/agents`→`agents`, `Naota/workflows`→`workflows`, `Memory`→`memory`, with a git backup.
+1. Go to **Settings** (**System** group in the rail).
+2. Open the **Look & brain** group and scroll to **Normalise brain**.
+3. Click **Normalise the selected brain** and confirm. The box explains that Naota saves a git copy first and that folders already in place stay.
 
 It is safe: it only moves a folder when the destination does not exist yet, and it never overwrites. It folds `Naota/agents` into `agents/`, `Naota/workflows` into `workflows/`, `Memory` into `memory/`, and moves old skills from `.claude/skills` into `skills/` (switched-off skills included, so skills you turned off stay off).
 
@@ -127,7 +127,7 @@ If you do not know this rule in advance, it is the one most likely to cost you d
 - `.md` notes that happen to be in these folders are left alone and never cleared.
 - Naota checks every 6 hours. The temporary staging folder (where a file you just pasted into the chat box arrives) has its own, shorter limit: **3 days**.
 - Both folders are **outside the brain's git**, so they are not part of the GitHub backup and do not swell the repo's history.
-- An image that has expired, when it comes up again in a conversation, shows as a grey dashed box saying **"Image expired"** instead of a broken picture.
+- An image that has expired, when it comes up again in a conversation, shows as a grey dashed box saying **"no longer viewable"** instead of a broken picture.
 - To stop the automatic clearing altogether, set `enabled: false` under the `media` key in `settings.json`. The day and size limits are set there too.
 
 What this means in practice: put documents you want to keep into `sources/` or `wiki/`, and do not leave them in `attachments/` or `inbox/`. More in [File manager](05-file-manager.md).
@@ -165,7 +165,7 @@ Two more things to know:
 
 ### Seeing how many memories there are
 
-The number of memories is on the **Numbers** line of the **Memory** page (**Your brain** group), looking like `Numbers · Remembered: 87 · Wiki: 42 · MEMORY.md: 18363B ...`. "Remembered" is exactly the number of files in `memory/facts/` of the selected brain; switch brains and the number changes with it.
+The number of memories is on the **Numbers** line of the **Memory** page (**Knowledge** group), looking like `Numbers · Memories: 87 · Wiki: 42 · MEMORY.md: 18363B ...`. "Memories" is exactly the number of files in `memory/facts/` of the selected brain; switch brains and the number changes with it.
 
 The old "LONG-TERM MEMORY" widget in the chat column has been removed. Everything about learning and memory is now on the Memory page.
 
@@ -188,7 +188,7 @@ The loop now runs by itself at the server level after each chat turn (after a sh
 
 The important part: Naota keeps two things apart. Facts about you and the business go into `memory/facts/`. Reusable ideas, frameworks and procedures are turned into Wiki pages (with `[[wikilink]]`). Each has its own place, which is how the knowledge graph grows instead of getting mixed up with personal notes.
 
-Switching it on and off, choosing how it writes, choosing what to learn, learning right now, seeing "what Naota taught itself", and undoing one learning run all happen on the **Memory** page. See [Self-learning](22-self-learning.md).
+Switching it on and off, choosing how it writes, choosing what to learn, learning right now, seeing "What NAOTA has learned", and undoing one learning run all happen on the **Memory** page. See [Self-learning](22-self-learning.md).
 
 ## INGEST: turning documents into knowledge
 
@@ -196,8 +196,8 @@ INGEST turns a raw file (an article, a screenshot, a note) into a source in `sou
 
 ### Step by step
 
-1. Open the chat box (the **Naota** screen or the **Chat** page).
-2. Drop a file into the chat input (drag and drop; the drop zone says "📎 Drop files here → they go into Sources"), or click the paperclip button next to the input (tooltip "Add a picture, some text or a document → Naota keeps it in Sources"). Pictures and text files both work. The file uploads and waits in the staging area.
+1. Open the chat box (the **Brain map** screen or the **Chat** page).
+2. Drop a file into the chat input (drag and drop; the drop zone says "📎 Drop files here"), or click the **+** button next to the input (tooltip "Add files, commands, connections") and choose **Add files or photos**. Pictures and text files both work. The file uploads and waits in the staging area.
 3. By default Naota **just reads the file and answers**, without saving it anywhere. If a quick summary is all you want, ask your question as usual.
 4. To have Naota save and digest it, put one of these phrases in your message: **"save to source"**, **"ingest"**, or **"write to the second brain"**.
 5. Naota then:
@@ -212,8 +212,8 @@ Keep the cache rule in mind: the original picture in `attachments/` expires afte
 If unprocessed sources have piled up, you can give Naota a **loop** that runs in the background. Loops are made by asking in the chat:
 
 1. Tell Naota what to do and how often, for example: "Every 60 minutes read 1 unprocessed source in sources and propose the Wiki page to create". The shortest cycle is 5 minutes.
-2. Naota writes the loop file itself. A new loop starts switched off, at the default level **Can do everything**. For a lighter one, add "drafts only" (**Drafts only**) or "suggest only" (**Suggest only**).
-3. Open the **Jobs** group → **Tasks**, the **Repeating** view on **Naota's tasks**. Click the job's name, read it once, then turn its switch **On**.
+2. Naota writes the loop file itself. A new loop starts switched off, at the default level **Full**. For a lighter one, add "drafts only" (**Drafts**) or "suggest only" (**Suggest**).
+3. Open the **Tasks** page, the **Repeating** view on **Naota's tasks**. Click the job's name, read it once, then turn its switch **On**.
 
 What each permission level does, switching loops on and off, reading the log and safety tips: [Recurring jobs and reminders](08-recurring-jobs.md).
 
@@ -237,31 +237,31 @@ The index is kept in Naota's state folder (the file `wiki_recall.db`), not in th
 
 Once the Wiki has grown, check it every so often. LINT only **reads and lists problems**; it never changes anything, so it is very safe.
 
-The old separate "LINT Wiki" button is gone. LINT now runs as part of the **Regular tidy-up** on the **Memory** page (**Your brain** group), which the screen describes as: clean the index, LINT the Wiki (suggestions only), compact MEMORY.md. Nothing is deleted.
+The old separate "LINT Wiki" button is gone. LINT now runs as part of the **Regular tidy-up** on the **Memory** page (**Knowledge** group), which the screen describes as: "Sorts the index, points out Wiki errors and shortens MEMORY.md. Deletes nothing."
 
-1. Open **Memory** in the **Your brain** group of the rail.
+1. Open **Memory** in the **Knowledge** group of the rail.
 2. Click **🧹 Tidy up now** to run it once right away. The button changes to "Tidying up...".
-3. Or click the status button under **Regular tidy-up** to switch it from "○ Off" to "● On", then click **💾 Save these settings** so Naota runs it regularly (the Curator is off by default and, when on, runs every 24 hours).
+3. Or click the status button under **Regular tidy-up** to switch it from "○ Off" to "● On", then click **💾 Save settings** so Naota runs it regularly (the Curator is off by default and, when on, runs every 24 hours).
 
-The result changes nothing. It is written into the **What it learned** block as "Wiki LINT (suggestions, nothing changed)". It looks for pages that repeat each other, pages nothing links to (orphans), broken `[[...]]` links, contradictions not yet resolved, and thin areas of knowledge (gaps). Read the list and decide yourself what to fix; do not let Naota fix it all in one go. For a quick look at orphan pages and broken links without a full run, ask Naota for the "wiki map" (the `naota_wiki` tool, op=map).
+The result changes nothing. It is written into the **Learning log** block as "Wiki LINT (suggestions, nothing changed)". It looks for pages that repeat each other, pages nothing links to (orphans), broken `[[...]]` links, contradictions not yet resolved, and thin areas of knowledge (gaps). Read the list and decide yourself what to fix; do not let Naota fix it all in one go. For a quick look at orphan pages and broken links without a full run, ask Naota for the "wiki map" (the `naota_wiki` tool, op=map).
 
 ## Where to do what
 
 | You want to | Go to | Click |
 |---|---|---|
 | Change the brain you work in | Top bar, left corner | The brain picker (`🧠 Brain name · note count`) |
-| Make a new brain | Top bar, left corner | ➕ |
-| Delete a brain (30-day trash) | Top bar, left corner | 🗑, then type the brain's exact name |
-| Use an Obsidian vault you already have | Top bar, left corner | 📁 |
-| Take an external folder off the menu | Select the external folder, then click | 🗑 (the disk is not touched) |
-| See how many memories and Wiki pages there are | Your brain group → Memory | Read the **Numbers** line |
-| Run one learning pass now | Your brain group → Memory | **▶ Learn right now** |
-| Check the Wiki | Your brain group → Memory | **🧹 Tidy up now** |
-| Undo the last learning run | Your brain group → Memory | **↶ Undo the latest learning pass** |
-| Back the brain up to GitHub | Your brain group → Memory | The **⇅ Sync NAOTA with GitHub (two-way)** block |
-| Look through or edit the brain's files | Your brain group → Documents | The folder tree on the left |
-| Give Naota a loop that digests sources | Ask in the chat, then Jobs group → Tasks, **Repeating** | Its switch, to turn it on |
-| Tidy the brain's folders | Setup group → Preferences | **Bring the selected brain up to standard** |
+| Make a new brain | Top bar, left corner | The brain picker, then **New brain** |
+| Delete a brain (30-day trash) | Top bar, left corner | The brain picker, the trash can on the brain's row, then type its exact folder name |
+| Use an Obsidian vault you already have | Top bar, left corner | The brain picker, then **Open an outside folder** |
+| Take an external folder off the menu | The brain picker, the row of that folder | **Take it off the list** (the disk is not touched) |
+| See how many memories and Wiki pages there are | Knowledge group → Memory | Read the **Numbers** line |
+| Run one learning pass now | Knowledge group → Memory | **▶ Learn now** |
+| Check the Wiki | Knowledge group → Memory | **🧹 Tidy up now** |
+| Undo the last learning run | Knowledge group → Memory | **↶ Undo the latest learning pass** |
+| Back the brain up to GitHub | Knowledge group → Memory | The **⇅ Sync NAOTA with GitHub (two-way)** block |
+| Look through or edit the brain's files | Knowledge group → Files | The folder tree on the left |
+| Give Naota a loop that digests sources | Ask in the chat, then Tasks, **Repeating** | Its switch, to turn it on |
+| Tidy the brain's folders | System group → Settings | **Normalise the selected brain** |
 
 ## Tips
 
@@ -274,12 +274,12 @@ The result changes nothing. It is written into the **What it learned** block as 
 
 ## When something seems wrong
 
-- **The "LONG-TERM MEMORY" section or the "Learn from conversation now" button is gone from the chat column.** That widget was removed. Everything about learning and memory is now on the **Memory** page (**Your brain** group): the memory count on the **Numbers** line, and learning on demand with **▶ Learn right now**.
-- **The memory count is still 0 after lots of chatting.** A memory is only written when something lasting and worth remembering comes up, when you say "remember this", or after a learning pass. Small talk makes no memories. On the Memory page, also check that self-learning is on and that the write mode is **Write directly**.
+- **The "LONG-TERM MEMORY" section or the "Learn from conversation now" button is gone from the chat column.** That widget was removed. Everything about learning and memory is now on the **Memory** page (**Knowledge** group): the memory count on the **Numbers** line, and learning on demand with **▶ Learn now**.
+- **The memory count is still 0 after lots of chatting.** A memory is only written when something lasting and worth remembering comes up, when you say "remember this", or after a learning pass. Small talk makes no memories. On the Memory page, also check that self-learning is on and that the write mode is **Auto write**.
 - **A file you dropped never shows up in Sources.** That is intended: just reading is the default. Include "save to source" or "ingest" in your message for Naota to make the `.md` in `sources/`.
-- **Old pictures in a conversation have become a grey "Image expired" box.** That is intended: `attachments/` is a cache and pictures older than 30 days are cleared. Whatever was put into an `.md` in `sources/` when you ingested it is still there.
-- **You deleted the wrong brain.** It is not gone yet: the folder is in `brain-trash` in Naota's state folder, named like `Brain name__20260729-153012`, and kept for 30 days. The safe way back: click ➕ and make the brain again with **exactly the same name as before** (this removes the tombstone, so syncing does not delete it again), then copy what is in the trash into that folder.
-- **A brain says its layout is not standard.** Go to Preferences, the Look & brain group, the Tidy up the brain entry, and click **Bring the selected brain up to standard** so Naota tidies the folders.
+- **Old pictures in a conversation have become a grey "no longer viewable" box.** That is intended: `attachments/` is a cache and pictures older than 30 days are cleared. Whatever was put into an `.md` in `sources/` when you ingested it is still there.
+- **You deleted the wrong brain.** It is not gone yet: the folder is in `brain-trash` in Naota's state folder, named like `Brain name__20260729-153012`, and kept for 30 days. The safe way back: open the brain picker, press **New brain** and make the brain again with **exactly the same name as before** (this removes the tombstone, so syncing does not delete it again), then copy what is in the trash into that folder.
+- **A brain says its layout is not standard.** Go to Settings, the Look & brain group, the Normalise brain entry, and click **Normalise the selected brain** so Naota tidies the folders.
 - **Memories did not come with you to a new computer.** Check that you pointed at the right brain folder, the one that contains `memory/`. Memory lives in the folder, not in your account. To keep two machines matched automatically, switch on GitHub sync; see [Backing the brain up to GitHub](18-github-backup.md).
 - **After a GitHub backup, conversation logs and pictures are missing.** That is intended: `memory/conversations/`, `attachments/` and `inbox/` are all outside the brain's git. The backup only keeps boiled-down knowledge.
 

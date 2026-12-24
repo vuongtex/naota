@@ -185,14 +185,14 @@ def _lower_first(text):
 
 
 _SIGN_IN_HINT = (
-    'Kiểm tra đăng nhập Claude ở trang Models rồi gửi lại tin nhắn.',
+    'Kiểm tra đăng nhập Claude ở trang Chọn Models rồi gửi lại tin nhắn.',
     'Check the Claude sign-in on the Models page, then send the message again.',
 )
 _SOURCE_HINT = (
-    'Nghi nhất là một NGUỒN DỮ LIỆU (MCP) chết hoặc chậm: mở trang Kết nối, bấm Kiểm tra, '
+    'Nghi nhất là một NGUỒN DỮ LIỆU (MCP) chết hoặc chậm: mở trang Kết nối dữ liệu, bấm Thử kết nối, '
     'tắt nguồn đang đỏ rồi gửi lại tin nhắn. (NAOTA_CLAUDE_INIT_TIMEOUT=<giây> để nới thêm trần này)',
     'A dead or slow DATA SOURCE (MCP) is the prime suspect: open the Connections page, click '
-    'Check, turn off the red source and send the message again. '
+    'Try the link, turn off the red source and send the message again. '
     '(NAOTA_CLAUDE_INIT_TIMEOUT=<seconds> raises this limit)',
 )
 
@@ -305,14 +305,14 @@ def _general_startup_advice(limit_text):
         f'Claude Code không khởi động xong trong {limit_text} nên lượt này bị huỷ. Gần '
         'như luôn là do NGUỒN DỮ LIỆU (MCP): lúc khởi động, Claude phải kết nối xong '
         'mọi nguồn rồi mới nhận việc, nên một nguồn chết hoặc chậm là kéo cả lượt chờ '
-        'theo rồi hết giờ. Mở trang Kết nối, bấm Kiểm tra để tìm nguồn đang đỏ rồi tắt '
+        'theo rồi hết giờ. Mở trang Kết nối dữ liệu, bấm Thử kết nối để tìm nguồn đang đỏ rồi tắt '
         'nó đi và gửi lại tin nhắn. (NAOTA_CLAUDE_INIT_TIMEOUT=<giây> để nới thêm trần này)'
     )
     en = (
         f'Claude Code did not finish starting within {limit_text}, so this turn was cancelled. '
         'It is almost always a DATA SOURCE (MCP): at startup Claude must connect every source '
         'before taking work, so one dead or slow source makes the whole turn wait until it '
-        'times out. Open the Connections page, click Check to find the red source, turn it '
+        'times out. Open the Connections page, click Try the link to find the red source, turn it '
         'off and send the message again. (NAOTA_CLAUDE_INIT_TIMEOUT=<seconds> raises this limit)'
     )
     return localefmt.chu(vi, en)

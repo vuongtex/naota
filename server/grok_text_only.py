@@ -168,7 +168,7 @@ def _cannot_lock_text() -> str:
     return localefmt.chu(
         'Bản Grok CLI trên máy chưa có cờ chặn công cụ (`--deny`), thứ Naota cần để trả lời khách '
         'mà không chạm vào file hay lệnh của máy. Cập nhật Grok (cài lại bằng lệnh trên trang '
-        'Models) rồi nhắn lại.',
+        'Chọn Models) rồi nhắn lại.',
         'This Grok CLI has no flag to block tools (`--deny`), which Naota needs to answer '
         "customers without touching this machine's files or commands. Update Grok (reinstall with "
         'the command on the Models page), then send the message again.',

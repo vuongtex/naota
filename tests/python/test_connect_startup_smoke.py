@@ -227,7 +227,7 @@ async def main() -> None:
     kind, message = connect_health.classify_error(MODULE_NOT_FOUND, npx_source)
     check(
         'MODULE_NOT_FOUND on an npx connector reads as a broken install that Check repairs',
-        kind == 'install' and 'Kiểm tra' in message,
+        kind == 'install' and f"bấm {_paths.ui_label('cs.cn_menu_test')}" in message,
         (kind, message),
     )
     check('and it has an English text for English screens', message in connect_health._EN)

@@ -13,7 +13,7 @@ why it is not working. That is the opposite of `/connect/add`, which wipes the e
 validation fails (right for a form, wrong for chat).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401  - puts server/ on sys.path
 import asyncio, importlib.util, json, sys, tempfile
 from pathlib import Path
 
@@ -115,7 +115,7 @@ check('the store is still empty after those failures', stored_count() == 0)
 # A service that ALREADY exists in the connection catalog only points to its card instead of
 # spawning a parallel custom entry.
 reply = ask(op='add', name='Gmail')
-check('Gmail (in the catalog) is not added as a custom entry', 'Kho kết nối' in reply)
+check('Gmail (in the catalog) is not added as a custom entry', ui_label('cs.cn_store_head') in reply and 'ĐÃ CÓ SẴN' in reply)
 check('Gmail does not create a connection without a token', stored_count() == 0)
 check('op=find searches the catalog', 'Gmail' in ask(op='find', name='gmail'))
 
@@ -133,7 +133,7 @@ check(
     and entry.get('command') == 'npx'
     and list(entry.get('args') or []) == ['-y', '@abc/mcp-server'],
 )
-check('the reply points to the Connections page', 'trang Kết nối' in reply)
+check('the reply points to the Connections page', f"trang {ui_label('page.mcp.label')}" in reply)
 
 # http: a successful test turns it on, and the default permission is read-only.
 import mcp_hub  # noqa: E402  - loaded after the store points at the scratch folder
@@ -256,8 +256,8 @@ oauth_mcp.begin_custom_sign_in = fake_sign_in(
 )
 reply = ask(op='add', name='Loopback only', url='https://loop.example/mcp')
 check(
-    "loopback-only sign-in: no link in chat, points to the card's Sign in and the paste box",
-    'authorize' not in reply and 'Sign in' in reply and 'paste' in reply,
+    "loopback-only sign-in: no link in chat, points to the card's Log in and the paste box",
+    'authorize' not in reply and ui_label('cs.cn_sign_in', 'en') in reply and 'paste' in reply,
 )
 oauth_mcp.begin_custom_sign_in = fake_sign_in(SIGN_IN_URL)
 sign_in_started.clear()

@@ -894,7 +894,7 @@ _AMB_SOURCES = {
     'claude': (
         'tài khoản Claude',
         'tai_khoan_claude',
-        'chưa được engine nạp (kiểm tra kết nối ở trang Model/Kết nối).',
+        'chưa được engine nạp (kiểm tra kết nối ở trang Chọn Models hoặc trang Kết nối dữ liệu).',
     ),
     'codex_config': (
         'cấu hình Codex riêng',
@@ -1149,18 +1149,18 @@ def _safe_read_path(vault_root, p, cho_phep_staging=False, workspace_root=None) 
 _CONNECTIONS_NOTE = (
     "Kết nối là của CẢ Naota, dùng chung cho MỌI brain. Không có chuyện 'gắn nguồn vào brain' - "
     'đừng bao giờ nói vậy. Nguồn có mặt ở danh sách này mà không thấy tool của nó thì xem '
-    'trang_thai: đang TẮT (bật lại ở trang Kết nối) hoặc đang HỎNG lúc dò (bảo người dùng bấm '
-    'Kiểm tra ở trang Kết nối). Sai ở nguồn, không phải ở brain.'
+    'trang_thai: đang TẮT (bật lại ở trang Kết nối dữ liệu) hoặc đang HỎNG lúc dò (bảo người dùng bấm '
+    'Thử kết nối ở trang Kết nối dữ liệu). Sai ở nguồn, không phải ở brain.'
 )
-_STATUS_OFF = 'ĐANG TẮT - bật lại ở trang Kết nối là mọi brain dùng được ngay.'
+_STATUS_OFF = 'ĐANG TẮT - bật lại ở trang Kết nối dữ liệu là mọi brain dùng được ngay.'
 _STATUS_UNREACHED = (
     'KHÔNG DÒ ĐƯỢC lúc này nên tool của nguồn này đang vắng. Nói thẳng là nguồn đang '
-    'hỏng/không nối được, bảo người dùng bấm Kiểm tra ở trang Kết nối. '
+    'hỏng/không nối được, bảo người dùng bấm Thử kết nối ở trang Kết nối dữ liệu. '
 )
 _ACCOUNT_ONLY_REASON = (
     'Kết nối này gắn với TÀI KHOẢN Claude của chủ, chỉ có khi model chat là Claude Code. '
     'Model đang chạy bằng API key nên không gọi được. Nói đúng lý do đó, rồi chỉ hai cách: '
-    'nối nguồn này ở trang Kết nối của Naota (mọi model đều dùng được), hoặc đổi model chat '
+    'nối nguồn này ở trang Kết nối dữ liệu của Naota (mọi model đều dùng được), hoặc đổi model chat '
     'sang Claude Code.'
 )
 
@@ -1318,7 +1318,7 @@ def _rel_trong_goc(p, vault_root, workspace_root) -> 'Path | None':
 
 _PROTECTED_WRITE_TAIL = (
     "'. Thư mục plugins/, Naota/ (loop, script, .naota), .git, .claude và cấu hình engine là "
-    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Được làm hết mới ghi được. '
+    'nơi CHỨA MÃ CHẠY hoặc việc chạy toàn quyền, nên chỉ chủ ở mức Toàn quyền mới ghi được. '
     'Đây là rào bảo mật, không phải lỗi ổ đĩa. Ghi nội dung vào chỗ khác (ví dụ drafts/) hoặc '
     'đưa nội dung vào câu trả lời để chủ tự xem.'
 )
@@ -1342,7 +1342,7 @@ def _ghi_vung_bao_ve(p, vault_root, workspace_root, mode: str, for_bot: bool = F
     if for_bot:
         who = 'chatbot trả lời khách'
     else:
-        who = "việc chạy ở mức '%s' (dưới mức Được làm hết)" % mode
+        who = "việc chạy ở mức '%s' (dưới mức Toàn quyền)" % mode
     shown = p if relative is None else relative
     return f"ERROR: {who} không được ghi vào '{shown}" + _PROTECTED_WRITE_TAIL
 
@@ -1376,10 +1376,10 @@ def _string_props(*names) -> dict:
 
 
 _READONLY_WRITE_REFUSAL = (
-    "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Chỉ gợi ý' (suggest). Đây là GIỚI HẠN "
+    "ERROR: KHÔNG ghi được file vì việc này đang chạy ở mức 'Đề xuất' (suggest). Đây là GIỚI HẠN "
     'QUYỀN do người dùng đặt, KHÔNG phải lỗi ổ đĩa, không phải lỗi sandbox, không phải thiếu '
-    'quyền hệ điều hành - đừng báo cáo sai nguyên nhân. Muốn ghi thật: mở trang Việc, nâng mức '
-    "của việc này lên 'Viết nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
+    'quyền hệ điều hành - đừng báo cáo sai nguyên nhân. Muốn ghi thật: mở trang Việc cần làm, nâng mức '
+    "của việc này lên 'Ghi nháp' (auto) rồi chạy lại. Ngay bây giờ: ĐỪNG thử ghi lại, hãy đưa "
     'TRỌN nội dung file vào câu trả lời để người dùng tự lưu.'
 )
 _LOOKS_LIKE_NUMBERED_READ = (
@@ -4609,7 +4609,7 @@ def _extract_label(text: str, paths) -> str:
 REVOKE_HINT = (
     ' Đăng nhập lại mà Google không hiện ô tick quyền nào là bình thường: quyền đã cấp thì nó '
     'cho qua thẳng. Muốn tick lại từ đầu thì gỡ Naota tại https://myaccount.google.com/permissions '
-    'rồi Kết nối lại.'
+    'rồi Nối lại.'
 )
 
 
@@ -4757,7 +4757,7 @@ def _scope_check_error(conn_id) -> str:
             'tick every permission box. If Google shows no permission boxes when you sign in '
             'again, that is normal: permissions already granted are passed straight through. To '
             'tick them again from scratch, remove Naota at https://myaccount.google.com/permissions '
-            'and then Connect again.',
+            'and then Reconnect.',
         )
     except Exception as exc:
         print(f'[hub scope] {exc}', file=sys.stderr)

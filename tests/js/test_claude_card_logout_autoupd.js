@@ -173,7 +173,8 @@ async function disconnectAsksFirst() {
   );
   check(
     'the en prompt warns about signing out and signing back in',
-    /sign claude code out/i.test(enConfirm) && /sign in again/i.test(enConfirm),
+    /(sign claude code out|disconnect claude code from your plan)/i.test(enConfirm) &&
+      /(sign in again|means a new sign-in)/i.test(enConfirm),
   );
 }
 

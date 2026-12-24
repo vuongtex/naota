@@ -349,9 +349,9 @@ def _ask_for_model_names() -> dict:
         'suggest': list(_deps.provider_def('anthropic-api')['default_models']),
         'error': _tr(
             'Cổng này không tự báo danh sách model. Chọn hoặc gõ model bên bán cho dùng ở '
-            'ô vừa hiện ra, rồi bấm Kết nối lại.',
+            'ô vừa hiện ra, rồi bấm Nối vào lần nữa.',
             'This gateway does not list its models. Pick or type the model the seller gave '
-            'you in the box that just appeared, then press Connect again.',
+            'you in the box that just appeared, then press Link up again.',
         ),
     }
 
@@ -847,7 +847,7 @@ def limit_autoshrink_message(provider: str, model: str, hit: dict) -> str:
     if remedy == 'wait_long':
         # A daily window: no shorter question helps, and the note says so plainly.
         return head + ('Đây là hạn mức theo NGÀY nên rút gọn câu hỏi không giúp gì cả. Phải chờ '
-                       'sang ngày mới, hoặc đổi tạm sang bộ não khác ở trang Models, hoặc nâng gói '
+                       'sang ngày mới, hoặc đổi tạm sang bộ não khác ở trang Chọn Models, hoặc nâng gói '
                        'với nhà cung cấp.')
     if remedy == 'wait':
         retry_in = f' khoảng {wait_seconds:.0f} giây nữa' if wait_seconds else ' một lát'
@@ -957,7 +957,7 @@ def step_quota_notice(out: str, error: str, provider: str, agent_name: str) -> s
         helper = str(agent_name or '').strip()
         if helper:
             sentence += (f' Bước này chạy bằng trợ lý "{helper}", nên muốn chạy tiếp ngay thì trỏ '
-                         'riêng trợ lý đó sang model khác ở trang Models.')
+                         'riêng trợ lý đó sang model khác ở trang Chọn Models.')
         return sentence
     return ''
 

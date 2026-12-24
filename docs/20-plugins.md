@@ -47,8 +47,8 @@ sẵn**. Việc bạn cần đã có MCP lo rồi thì đừng viết plugin.
 
 ## Tìm trang Plugins ở đâu
 
-Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở menu tài khoản ở chân thanh bên, phần **Nâng cao**, rồi bấm
-**Plugin**. Đầu trang có tiêu đề **Plugin** và dòng phụ "Công cụ và hook chạy ngay trong Naota, model AI nào cũng gọi được".
+Mở dashboard (mặc định ở cổng 7777). Ở thanh bên trái, mở mục **Nâng cao** ở cuối nhóm **Hệ thống**, rồi bấm
+**Plugin**. Đầu trang có tiêu đề **Plugin** và dòng phụ "Công cụ và hook trong Naota cho mọi model AI".
 
 Dưới tiêu đề có ba khối giới thiệu:
 
@@ -59,7 +59,7 @@ Dưới tiêu đề có ba khối giới thiệu:
 Đường dẫn ở dòng thứ 3 là đường dẫn **thật** trên máy đang chạy Naota. Hãy chép nó từ màn hình, đừng
 gõ tay theo tài liệu.
 
-Phía dưới là các thẻ plugin, xếp theo nguồn: Có sẵn trước, rồi Toàn cục, rồi Brain này. Trong mỗi
+Phía dưới là các thẻ plugin, xếp theo nguồn: Có sẵn trước, rồi Toàn cục, rồi Bộ não này. Trong mỗi
 nhóm, thẻ xếp theo tên. Chưa có plugin nào thì trang hiện dòng "Chưa có plugin nào. Thả một thư mục
 plugin vào `<đường dẫn>` rồi tải lại."
 
@@ -74,10 +74,10 @@ thư mục), rồi một nhãn cho biết plugin đến từ đâu:
 |---|---|---|
 | **Có sẵn** (xanh lá) | Đi kèm app, do Naota phát hành, tin được | `system/plugins/<slug>/` trong thư mục cài đặt |
 | **Toàn cục** (xanh dương) | Bạn tự cài, **mọi brain** dùng chung | Thư mục state của Naota, `<NAOTA_STATE_DIR>/plugins/<slug>/` |
-| **Brain này** (cam) | Bạn tự cài, chỉ **một brain** dùng | `<brain>/plugins/<slug>/` (brain cũ có thể là `<brain>/Naota/plugins/<slug>/`) |
+| **Bộ não này** (cam) | Bạn tự cài, chỉ **một brain** dùng | `<brain>/plugins/<slug>/` (brain cũ có thể là `<brain>/Naota/plugins/<slug>/`) |
 
 Hai plugin trùng slug thì nguồn đứng sau đè nguồn đứng trước. Ví dụ plugin `datetime-vn` ở nhãn
-"Brain này" sẽ thay chỗ bản "Có sẵn" cùng tên.
+"Bộ não này" sẽ thay chỗ bản "Có sẵn" cùng tên.
 
 **Bên phải dòng đầu:** trạng thái lúc này (xem bảng ở mục "Bảng tra nhanh nút và trạng thái").
 
@@ -110,14 +110,14 @@ sự đưa tool tới engine. Thẻ mờ là lúc này không dùng được.
 Plugin **Có sẵn** thì Naota không sửa file của app. Lựa chọn bật tắt được ghi vào file `plugins.json`
 trong thư mục state. Nhờ vậy, khi cập nhật Naota lên bản mới, lựa chọn của bạn **vẫn còn nguyên**.
 
-Plugin **Toàn cục** và **Brain này** thì Naota ghi thẳng `enabled: true/false` vào `plugin.yaml` của
+Plugin **Toàn cục** và **Bộ não này** thì Naota ghi thẳng `enabled: true/false` vào `plugin.yaml` của
 plugin đó.
 
 Bật tắt có tác dụng ngay, không phải khởi động lại. Naota làm mới bộ nhớ đệm của hub, nên tool hiện ra
 hoặc biến mất từ lượt chat kế tiếp. Chỉ mục năng lực `Naota/index.md` của brain cũng được dựng lại.
 
-Chỉ có một ngoại lệ. Nếu bạn bật một plugin **Toàn cục** hoặc **Brain này** trên máy có đặt
-`NAOTA_ENABLE_USER_PLUGINS=false`, Naota sẽ hiện hộp thoại: "Đã bật trong manifest NHƯNG máy này đang tắt plugin do người dùng cài bằng NAOTA_ENABLE_USER_PLUGINS=false. Bỏ biến đó (hoặc đặt true) rồi khởi động lại để chạy." Lúc đó thẻ chuyển sang **⚠ tắt bằng env**.
+Chỉ có một ngoại lệ. Nếu bạn bật một plugin **Toàn cục** hoặc **Bộ não này** trên máy có đặt
+`NAOTA_ENABLE_USER_PLUGINS=false`, Naota sẽ hiện hộp thoại: "Đã bật trong manifest NHƯNG máy này đang tắt plugin do người dùng cài bằng NAOTA_ENABLE_USER_PLUGINS=false. Bỏ biến đó (hoặc đặt true) rồi khởi động lại để chạy." Lúc đó thẻ chuyển sang **⚠ đang bị tắt trên máy này**.
 
 ### Bước 3: Kiểm xem tool đã tới engine chưa
 
@@ -135,7 +135,7 @@ trang nào để nối.
 
 | Tên trên thẻ | slug | Tool | Quyền tối thiểu | Mặc định |
 |---|---|---|---|---|
-| Thời gian & ngày (múi giờ chọn ở Tuỳ chỉnh) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
+| Thời gian & ngày (múi giờ chọn ở Cài đặt) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
 | Đặt việc định kỳ & nhắc hẹn | `naota-schedule` | `naota_schedule` | ghi (safe) | Bật |
 | Giao việc Kanban | `naota-task` | `naota_task` | ghi (safe) | Bật |
 | Quản lý nhóm chat | `naota-team` | `naota_team` | ghi (safe), chỉ chủ | Bật |
@@ -219,14 +219,14 @@ Mỗi plugin làm được gì:
   dùng nhất".
 
 Về cột "Quyền tối thiểu": đó là mức khai cho **cả plugin**, cũng là mức hiện trên thẻ. Từng tool bên
-trong vẫn có mức riêng. Ví dụ thẻ `meta-pages-graph` ghi "được làm hết", nhưng ba tool đọc bài và bình
+trong vẫn có mức riêng. Ví dụ thẻ `meta-pages-graph` ghi "Toàn quyền", nhưng ba tool đọc bài và bình
 luận của nó chỉ cần chỉ đọc. Chỉ các tool đăng và xoá mới cần toàn quyền.
 
 ## Plugin đi theo một Gói
 
-Một **Gói** cài ở trang **Các kết nối > Chợ ứng dụng** có thể mang theo plugin, tức là mang theo cả công cụ
+Một **Gói** cài ở trang **Chợ ứng dụng** (nhóm **Kết nối**) có thể mang theo plugin, tức là mang theo cả công cụ
 mới, chứ không chỉ dịch vụ kết nối. Thẻ của các plugin này hiện trên trang Plugin với nhãn nguồn
-**Thuộc gói**.
+**Theo gói**.
 
 Chúng khác ba nguồn kia ở ba điểm:
 
@@ -235,7 +235,7 @@ Chúng khác ba nguồn kia ở ba điểm:
 - **Biến môi trường `NAOTA_ENABLE_USER_PLUGINS` không áp cho gói.** Gói phải qua trình cài: bạn đã xem
   màn hình liệt kê từng tệp mã rồi mới bấm đồng ý, và chữ ký mã được kiểm lại mỗi lần nạp.
 - **Mã trong gói bị khoá theo nội dung.** Lúc cài, Naota ghi lại dấu vân tay của toàn bộ mã trong gói.
-  Mỗi lần nạp, nó tính lại và so: lệch dù chỉ một byte là plugin **không chạy**, và thẻ ghi rõ "mã trong gói đã đổi so với lúc bạn đồng ý cài". Muốn dùng tiếp thì cài lại ở Kho cài đặt để xem và đồng ý lại.
+  Mỗi lần nạp, nó tính lại và so: lệch dù chỉ một byte là plugin **không chạy**, và thẻ ghi rõ "mã trong gói đã đổi so với lúc bạn đồng ý cài". Muốn dùng tiếp thì cài lại ở Chợ ứng dụng để xem và đồng ý lại.
 
 Lưu ý nếu tự sửa: chỉ cần mở `plugin.py` của một gói bằng trình soạn thảo trên Windows rồi lưu là dấu
 vân tay đã lệch, vì nhiều trình soạn thảo tự đổi ký tự xuống dòng. Đó không phải lỗi, chỉ là tệp thật
@@ -263,12 +263,12 @@ cao nhất được phép. Tool chỉ chạy khi mức cao nhất của lượt 
 
 | Mức tối thiểu của tool (nhãn trên thẻ) | Nghĩa là | Chạy được ở chế độ |
 |---|---|---|
-| `readonly` - "chỉ xem" | Chỉ đọc hoặc tính toán, không thay đổi gì | Mọi chế độ |
-| `safe` - "được ghi file" | Có ghi file hoặc tiêu hạn mức | Viết nháp và Được làm hết |
-| `full` - "được làm hết" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Được làm hết |
+| `readonly` - "Chỉ xem" | Chỉ đọc hoặc tính toán, không thay đổi gì | Mọi chế độ |
+| `safe` - "Ghi file" | Có ghi file hoặc tiêu hạn mức | Ghi nháp và Toàn quyền |
+| `full` - "Toàn quyền" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Toàn quyền |
 
 Khung chat bạn tự gõ chạy ở mức đầy đủ, nên gọi được cả ba loại. Còn một
-[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Chỉ gợi ý** thì chỉ gọi được tool chỉ đọc. Gặp tool
+[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Đề xuất** thì chỉ gọi được tool chỉ đọc. Gặp tool
 cần mức cao hơn, nó trả về `ERROR: tool '<tên>' cần mức quyền cao hơn (...)` và dừng lại chứ không làm
 liều. Đây là chốt chặn cứng nằm trong mã, không phải lời dặn trong prompt, nên model không thể "nói
 khéo" để lách qua.
@@ -527,8 +527,8 @@ công cụ Naota đã có, cửa này còn có thêm những công cụ chỉ AI
 - **Chọn brain.** claude.ai không gửi được header, nên không tự chọn được brain. Vì vậy mọi công cụ đọc
   hay ghi brain ở cửa Gate (file, ghi chép, việc, nhắc hẹn...) nhận thêm tham số `brain` tuỳ chọn. Giá
   trị là tên brain (không phân biệt hoa thường, có dấu hay không) hoặc đường dẫn, và chỉ khớp với brain
-  có thật trên máy; tên lạ bị từ chối kèm danh sách tên đúng. Không đưa `brain` thì dùng **Brain mặc
-  định cho Naota Gate** mà chủ chọn ở thẻ Naota Gate trên trang Kết nối dữ liệu. Nếu chủ để "Brain dùng gần
+  có thật trên máy; tên lạ bị từ chối kèm danh sách tên đúng. Không đưa `brain` thì dùng **Bộ não mặc
+  định cho Naota Gate** mà chủ chọn ở thẻ Naota Gate trên trang Kết nối dữ liệu. Nếu chủ để "Bộ não dùng gần
   nhất" thì như cũ, tức brain của cuộc chat vừa đụng tới. Kết quả ghi nào cũng nói đã ghi vào brain
   nào, và lời dặn của cửa Gate bảo AI hỏi chủ chọn brain trước khi ghi nếu máy có nhiều brain. Luật nằm
   ở `server/gate_brain.py`.
@@ -570,14 +570,14 @@ trên máy, xong thì báo lại. Không phải gõ lệnh, không phải chép 
 nó "bật Naota Sync".
 
 - Tool đó tạo một token loại **chỉ lưu hội thoại**. Token này chỉ vào được đúng `/chat/external`,
-  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API để dùng CLI**,
+  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API (cho CLI)**,
   tên "Naota Sync (Claude Code)", và thu hồi cũng ở đó.
-- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Tuỳ chỉnh**
+- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Cài đặt**
   (hoặc `DOMAIN_NAME`). Chưa đặt thì AI tự lấy từ địa chỉ Gate nó đang nối.
 - Máy đó cần Python 3.8 trở lên. Phiên đang mở sẽ nhận hook sau khi khởi động lại Claude Code hoặc
   Codex.
 
-Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API để dùng CLI**, rồi chạy:
+Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API (cho CLI)**, rồi chạy:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/tools/naota-sync/naota_sync.py
@@ -600,14 +600,14 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
 | Trên màn hình | Nghĩa là gì, làm gì |
 |---|---|
 | **● đang chạy** (xanh lá) | Plugin đã nạp, tool của nó đang có cho engine dùng |
-| **⚠ tắt bằng env** (cam) | Bạn đã bật plugin nhưng máy này đặt `NAOTA_ENABLE_USER_PLUGINS=false` |
+| **⚠ đang bị tắt trên máy này** (cam) | Bạn đã bật plugin nhưng máy này đặt `NAOTA_ENABLE_USER_PLUGINS=false` |
 | **⚠ lỗi** (đỏ) | Manifest hỏng hoặc mã không nạp được; lý do hiện ngay dưới hàng chip |
 | **○ tắt** (xám) | Plugin có đó nhưng đang tắt, không đưa ra tool nào |
-| **● bật (chưa nạp)** (cam) | Ít gặp: đã bật nhưng chưa nạp được vì lý do khác. Tải lại trang; vẫn vậy thì xem log server |
-| Nhãn **Có sẵn** / **Toàn cục** / **Brain này** | Plugin đến từ đâu (app / thư mục chung cho mọi brain / một brain) |
+| **● bật (chưa chạy lần nào)** (cam) | Ít gặp: đã bật nhưng chưa nạp được vì lý do khác. Tải lại trang; vẫn vậy thì xem log server |
+| Nhãn **Có sẵn** / **Toàn cục** / **Bộ não này** | Plugin đến từ đâu (app / thư mục chung cho mọi brain / một brain) |
 | Chip **🔧 tên** | Một tool của plugin; engine gọi đúng tên này |
 | Chip **🪝 tên** | Một hook plugin đã đăng ký (`pre_tool_call`, `post_tool_call` hoặc `chatbot_turn_context`) |
-| "cần quyền: chỉ xem / được ghi file / được làm hết" | Mức quyền thấp nhất để tool của plugin được chạy |
+| "cần quyền: chỉ xem / được ghi file / toàn quyền" | Mức quyền thấp nhất để tool của plugin được chạy |
 | Nút **Bật** | Bật plugin (khi thẻ đang tắt) |
 | Nút **Tắt** | Tắt plugin (khi thẻ đang bật) |
 | Thẻ hiện mờ | Plugin không chạy |
@@ -629,7 +629,7 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
 
 ## Sự cố hay gặp
 
-- **Thẻ ghi "⚠ tắt bằng env".** Máy này đặt `NAOTA_ENABLE_USER_PLUGINS=false`. Bỏ dòng đó trong `.env`
+- **Thẻ ghi "⚠ đang bị tắt trên máy này".** Máy này đặt `NAOTA_ENABLE_USER_PLUGINS=false`. Bỏ dòng đó trong `.env`
   (hoặc đổi thành `true`) rồi khởi động lại Naota. Biến này chỉ được đọc lúc khởi động.
 - **Đã sửa biến môi trường mà vẫn bị chặn.** Kiểm file `.env` có nằm đúng thư mục gốc dự án không, dòng
   biến có bị dấu `#` ở đầu không, và giá trị có phải `true` (hoặc `1`/`yes`/`on`) không. Trên Docker thì

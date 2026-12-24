@@ -167,8 +167,8 @@ function checkTranslations() {
     /^Nhập lại/.test(viDict['cs.ac_new_pw2'] || ''),
   );
   check(
-    "i18n: Vietnamese mismatch text contains 'không khớp'",
-    /không khớp/.test(viDict['cs.ac_pw_mismatch'] || ''),
+    "i18n: Vietnamese mismatch text says the two boxes differ",
+    /hai ô mật khẩu không (giống nhau|khớp)/i.test(viDict['cs.ac_pw_mismatch'] || ''),
   );
 }
 

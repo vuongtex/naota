@@ -836,7 +836,7 @@ def _nan_provider_da_go(cfg: dict) -> None:
         _DA_BAO_GO.add((label, gone))
         _warn(
             f"[config] {label} đang trỏ vào provider đã gỡ '{gone}' ({_PROVIDER_DA_GO[gone]})"
-            ' - đã đưa về mặc định. Chọn lại ở trang Models.'
+            ' - đã đưa về mặc định. Chọn lại ở trang Chọn Models.'
         )
 
 

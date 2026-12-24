@@ -22,7 +22,7 @@ C. install and uninstall rewrite ~/.claude/settings.json and ~/.codex/config.tom
 D. Gate itself tells a coding agent about Naota Sync and hands it a ready command with a narrow token.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio
 import importlib.util
 import io
@@ -752,7 +752,8 @@ del gate_info['base_url']
 reply, failed = run_setup({}, mode='suggest')
 check(
     'setup: called at Read only it refuses and says which level is needed',
-    failed and 'ERROR: naota_sync_setup needs the "Drafts only" or "Can do everything" level.' in reply,
+    failed and f'ERROR: naota_sync_setup needs the "{ui_label("cs.cn_perm_safe", "en")}" or'
+    f' "{ui_label("cs.cn_perm_full", "en")}" level.' in reply,
     reply,
 )
 
@@ -764,7 +765,9 @@ finally:
     main.cfgmod.list_api_tokens = real_list
 check(
     'setup: at the sync token limit it refuses and points to the API tokens screen',
-    failed and 'API tokens' in reply,
+    failed
+    and f"{ui_label('page.webhooks.label', 'en')} page" in reply
+    and f'"{ui_label("cs.ac_tk_head", "en")}" tab' in reply,
     reply,
 )
 

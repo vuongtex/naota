@@ -124,7 +124,7 @@ for (const key of modeKeys) {
 const removeQuestion = viDictionary['ags.confirm_remove_file'] || '';
 check(
   'the assistant remove prompt says removing from the ASSISTANT, the file stays in the brain',
-  /trợ lý/.test(removeQuestion) && /vẫn còn trong bộ não/.test(removeQuestion),
+  /khỏi trợ lý/.test(removeQuestion) && /bộ não vẫn (còn )?giữ file/i.test(removeQuestion),
 );
 check(
   'the note states the scope: material belongs to the assistant, not one chat',

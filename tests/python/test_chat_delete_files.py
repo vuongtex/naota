@@ -285,7 +285,10 @@ check(
 )
 
 # Part 4: the confirmation wording.
-for lang, phrase in (('vi', 'file đã gửi'), ('en', 'files sent')):
+for lang, phrase in (
+    ('vi', 'các file gửi trong đó sẽ mất vĩnh viễn'),
+    ('en', 'the files sent in it will be gone for good'),
+):
     strings = json.loads(
         (ROOT / 'dashboard' / 'i18n' / (lang + '.json')).read_text(encoding='utf-8')
     )

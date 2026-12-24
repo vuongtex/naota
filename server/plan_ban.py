@@ -326,12 +326,12 @@ def _next_steps(vi_account: str, en_account: str, several: bool) -> tuple:
     """(Vietnamese, English) advice on how to reopen the card."""
     if not several:
         return (
-            'Khi tài khoản đã được mở lại, chọn lại thẻ làm model chính ở trang Models để dùng tiếp.',
+            'Khi tài khoản đã được mở lại, chọn lại thẻ làm model chính ở trang Chọn Models để dùng tiếp.',
             'Once the account is reopened, choose the card as the main model again on the Models '
             'page to use it.',
         )
     return (
-        f'Ở trang Models, Tắt hoặc Gỡ {vi_account} trong danh sách tài khoản của thẻ thì thẻ chạy '
+        f'Ở trang Chọn Models, Tắt hoặc Gỡ {vi_account} trong danh sách tài khoản của thẻ thì thẻ chạy '
         'lại bằng các tài khoản còn lại; chọn lại thẻ làm model chính cũng mở lại.',
         f"On the Models page, turn off or remove {en_account} in the card's account list and the "
         'card runs again on the other accounts; choosing the card as the main model again also '

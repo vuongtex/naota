@@ -1965,8 +1965,8 @@ _CLASSES = {
 
 CHATGPT_UNAVAILABLE = {
     'no_cli': 'Chưa cài Codex CLI nên chưa dùng được ChatGPT Live. Cài Codex rồi nối ChatGPT ở '
-    'trang Models.',
-    'no_login': 'Chưa nối ChatGPT ở trang Models nên chưa dùng được ChatGPT Live.',
+    'trang Chọn Models.',
+    'no_login': 'Chưa nối ChatGPT ở trang Chọn Models nên chưa dùng được ChatGPT Live.',
     'old_cli': 'Codex CLI trên máy đã cũ (cần bản 0.153 trở lên) nên chưa dùng được ChatGPT '
     'Live. Cập nhật Codex rồi thử lại.',
     'locked': 'Thẻ ChatGPT đang tạm ngắt vì nhà cung cấp đã khoá một tài khoản của thẻ, nên chưa '
@@ -2057,7 +2057,7 @@ def _make_provider(
     if not api_key:
         raise RuntimeError(
             localefmt.chu(
-                f'{entry["label"]} chưa có API key ở trang Models.',
+                f'{entry["label"]} chưa có API key ở trang Chọn Models.',
                 f'{entry["label"]} has no API key on the Models page.',
             )
         )

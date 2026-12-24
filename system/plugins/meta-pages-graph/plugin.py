@@ -121,8 +121,8 @@ def _check():
     if _connected_id() or _messenger_pages():
         return None
     return (
-        "Chưa nối Fanpage nào. Vào trang Kết nối, thẻ 'Facebook Messenger', bấm Kết nối rồi "
-        'Đăng nhập Facebook và tick Trang (một lần dùng cho cả tin nhắn, bình luận và đăng bài). '
+        "Chưa nối Fanpage nào. Vào trang Kết nối dữ liệu, thẻ 'Facebook Messenger', bấm Nối vào rồi "
+        'Vào bằng Facebook và tick Trang (một lần dùng cho cả tin nhắn, bình luận và đăng bài). '
         'Sau đó gọi lại tool này.'
     )
 
@@ -229,8 +229,8 @@ def _scrub(obj):
 
 
 _POSTING_HINT = (
-    ' (Gợi ý: Trang nối trước bản 1.1.0 chưa có quyền đăng bài. Vào trang Kết nối, thẻ '
-    'Facebook Messenger, bấm Kết nối, Đăng nhập Facebook lại và đồng ý quyền '
+    ' (Gợi ý: Trang nối trước bản 1.1.0 chưa có quyền đăng bài. Vào trang Kết nối dữ liệu, thẻ '
+    'Facebook Messenger, bấm Nối vào, Vào bằng Facebook lại và đồng ý quyền '
     'pages_manage_posts.)'
 )
 
@@ -574,7 +574,7 @@ RANGE_CAP_DAYS = 90
 _METRIC_RE = re.compile(r'^[a-z][a-z0-9_]{1,63}$')
 INSIGHTS_HINT = (
     'Hint: the Page needs the read_insights permission. Tell the owner: Connections page, '
-    'Facebook Messenger card, Connect, tick "Read post insights", then Log in with Facebook again.'
+    'Facebook Messenger card, Link up, tick "Read post insights", then Log in with Facebook again.'
 )
 
 

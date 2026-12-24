@@ -28,6 +28,9 @@ NO_COOKIE = {}
 SOCKET_URL = 'ws://127.0.0.1/ws'
 
 
+VI_FILES_PAGE = f"trang {_paths.ui_label('page.files.label')}"
+
+
 def language_inside_socket(monkeypatch, cookies, machine_lang):
     """Connect to /ws with `cookies` while the machine is set to `machine_lang`.
 
@@ -55,12 +58,12 @@ def language_inside_socket(monkeypatch, cookies, machine_lang):
 def test_an_english_page_gets_english_on_a_vietnamese_machine(monkeypatch) -> None:
     captured = language_inside_socket(monkeypatch, ENGLISH_PAGE, 'vi')
     assert captured['lang'] == 'en'
-    assert 'Files page' in captured['note'] and 'Tệp tin' not in captured['note']
+    assert 'Files page' in captured['note'] and VI_FILES_PAGE not in captured['note']
 
 
 def test_a_vietnamese_page_gets_vietnamese_on_an_english_machine(monkeypatch) -> None:
     captured = language_inside_socket(monkeypatch, VIETNAMESE_PAGE, 'en')
-    assert captured['lang'] == 'vi' and 'Tệp tin' in captured['note']
+    assert captured['lang'] == 'vi' and VI_FILES_PAGE in captured['note']
 
 
 def test_no_cookie_follows_the_machine(monkeypatch) -> None:

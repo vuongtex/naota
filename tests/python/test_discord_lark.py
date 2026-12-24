@@ -19,7 +19,7 @@ No network: a local WebSocket server plays both platforms. Covered, worst breaka
   5. Background results return on the channel that asked (discord:/lark: prefixes).
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import asyncio, json, os, sys, tempfile  # noqa: E401
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-dclark-'))
@@ -462,7 +462,8 @@ check(
 )
 check(
     'the refusal names the renamed page',
-    'Kênh Admin' in refusal['reply'] or 'Admin channels' in refusal['reply'],
+    f"trang {ui_label('page.channels.label')}" in refusal['reply']
+    or f"{ui_label('page.channels.label', 'en')} page" in refusal['reply'],
     refusal,
 )
 DISCORD.allow('42', True)

@@ -91,22 +91,22 @@ Hostinger cho sẵn **wildcard DNS** `*.<hostname-vps>.hstgr.cloud` và **Traefi
    - `DOMAIN_NAME`: `naota.<hostname-vps>.hstgr.cloud` (ví dụ `naota.srv1234567.hstgr.cloud`), hoặc tên miền riêng đã có bản ghi A trỏ về IP của VPS.
    - `NAOTA_ADMIN_USER`: tên đăng nhập; để trống là `admin`.
    - `NAOTA_ADMIN_PASSWORD`: mật khẩu mạnh của bạn. Để trống thì phải tự tạo tài khoản ở màn chạy lần đầu ngay sau khi Deploy (ai mở link trước người đó tạo được admin).
-   - Thêm một trường tuỳ chọn, `NAOTA_AUTO_UPDATE`: đặt `true` để Naota TỰ cập nhật mỗi ngày. Để trống thì cập nhật bằng nút **⬆ Cập nhật ngay** trong app; stack Hostinger có sẵn Watchtower nên nút này có từ lần cài đầu.
+   - Thêm một trường tuỳ chọn, `NAOTA_AUTO_UPDATE`: đặt `true` để Naota TỰ cập nhật mỗi ngày. Để trống thì cập nhật bằng nút **Cập nhật luôn** trong app; stack Hostinger có sẵn Watchtower nên nút này có từ lần cài đầu.
 
    Các trường kỹ thuật cũ (`NAOTA_HOST`, `NAOTA_PORT`, đường dẫn state và brain, `CLAUDE_CWD`) đã rời khỏi form. Image vẫn tự dùng giá trị mặc định đúng cho chúng.
 4. Bấm **Deploy**, đợi 1 đến 3 phút cho Traefik cấp SSL, rồi mở `https://<DOMAIN_NAME>`.
 
 **VPS không có Traefik** (Ubuntu 26 cài trắng hoặc hệ điều hành trắng khác): vẫn dán ĐÚNG link ở bước 2, không đổi gì. Compose này có thêm container `naota-gateway` chạy Caddy. Thấy cổng 80 và 443 còn trống thì nó tự xin và tự gia hạn chứng chỉ Let's Encrypt cho `DOMAIN_NAME`; máy đã có Traefik của Hostinger thì nó nằm yên để Traefik làm. Hai điều cần có: máy đã cài Docker (Docker Manager cài sẵn, hoặc chạy `curl -fsSL https://get.docker.com | sh`), và tường lửa mở cổng 80, 443. Trước khi Deploy, kiểm tên miền đã trỏ đúng chưa: `ping naota.<hostname-vps>.hstgr.cloud` phải ra IP của VPS (tên miền riêng thì tạo bản ghi A về IP VPS). Gateway đang làm gì thì xem log của `naota-gateway`.
 
-**Để trống `DOMAIN_NAME` trên VPS không có Traefik** cũng được: gateway đọc tên VPS (`srvXXXX.hstgr.cloud`) và tự cấp HTTPS cho cả `naota.srvXXXX.hstgr.cloud` lẫn `srvXXXX.hstgr.cloud`; tên nào đang trỏ về máy thì tên đó có chứng chỉ. Xem link đã chạy hay còn chờ chứng chỉ ở **Cài đặt → Tên miền**. Nút **Open** của Hostinger mở `http://<ip>:7777`, và trang tự chuyển sang link HTTPS ngay khi link đó chạy và đúng là Naota này; muốn ở lại link IP thì thêm `?stay=1`. App cài từ Catalog (ví dụ `omniroute-xxxx.srv....hstgr.cloud`) được Hostinger báo tên VPS lúc cài, còn "Compose from URL" thì không, nên nút Open không tự ghi được link đó. Trên mẫu Ubuntu 24 có Traefik thì vẫn phải đặt `DOMAIN_NAME` một lần: mở Naota bằng IP, vào **Cài đặt → Tên miền**, ở đó có sẵn dòng để sao chép.
+**Để trống `DOMAIN_NAME` trên VPS không có Traefik** cũng được: gateway đọc tên VPS (`srvXXXX.hstgr.cloud`) và tự cấp HTTPS cho cả `naota.srvXXXX.hstgr.cloud` lẫn `srvXXXX.hstgr.cloud`; tên nào đang trỏ về máy thì tên đó có chứng chỉ. Xem link đã chạy hay còn chờ chứng chỉ ở **Cài đặt → Chung → Tên miền & SSL**. Nút **Open** của Hostinger mở `http://<ip>:7777`, và trang tự chuyển sang link HTTPS ngay khi link đó chạy và đúng là Naota này; muốn ở lại link IP thì thêm `?stay=1`. App cài từ Catalog (ví dụ `omniroute-xxxx.srv....hstgr.cloud`) được Hostinger báo tên VPS lúc cài, còn "Compose from URL" thì không, nên nút Open không tự ghi được link đó. Trên mẫu Ubuntu 24 có Traefik thì vẫn phải đặt `DOMAIN_NAME` một lần: mở Naota bằng IP, vào **Cài đặt → Chung → Tên miền & SSL**, ở đó có sẵn dòng để sao chép.
 
-**Chưa có `DOMAIN_NAME` vẫn Deploy được.** Naota chạy tạm ở `:7777`, chưa có HTTPS, và nút **Open** mở `http://<ip-vps>:7777` (bản cũ ghi `localhost` trong nhãn Traefik nên Open từng ra `localhost`). Không biết hostname của VPS? Mở Naota bằng IP, vào **Cài đặt → Tên miền**: Naota tự dò và hiện sẵn dòng `DOMAIN_NAME=naota.srvXXXX.hstgr.cloud` kèm nút sao chép. Panel không có ô Environment? Bấm **Manage**, sửa file .yaml, đổi hai dòng nhãn thành `- traefik.enable=true` và `- traefik.http.routers.naota.rule=Host(\`naota.srv1234567.hstgr.cloud\`)`.
+**Chưa có `DOMAIN_NAME` vẫn Deploy được.** Naota chạy tạm ở `:7777`, chưa có HTTPS, và nút **Open** mở `http://<ip-vps>:7777` (bản cũ ghi `localhost` trong nhãn Traefik nên Open từng ra `localhost`). Không biết hostname của VPS? Mở Naota bằng IP, vào **Cài đặt → Chung → Tên miền & SSL**: Naota tự dò và hiện sẵn dòng `DOMAIN_NAME=naota.srvXXXX.hstgr.cloud` kèm nút sao chép. Panel không có ô Environment? Bấm **Manage**, sửa file .yaml, đổi hai dòng nhãn thành `- traefik.enable=true` và `- traefik.http.routers.naota.rule=Host(\`naota.srv1234567.hstgr.cloud\`)`.
 
 Ba điều hay làm sai trên Hostinger:
 
 - Nhãn Traefik gắn thẳng vào service. **Không khai `networks:` hay `external: traefik-proxy`**: chính chỗ đó từng làm Deploy báo "network not found".
 - **Không ghép thêm `docker-compose.https.yml`**: file đó mở cổng 80 và 443, đụng Traefik của Hostinger. Compose Hostinger đã có gateway Caddy tự bật khi máy không có Traefik.
-- **Cập nhật không phải việc của Traefik.** Traefik (hay Caddy) chỉ lo HTTPS. Container `naota-watchtower` đi kèm mới là thứ cập nhật, nên nút **⬆ Cập nhật ngay** chạy như nhau trên Ubuntu 24 và 26.
+- **Cập nhật không phải việc của Traefik.** Traefik (hay Caddy) chỉ lo HTTPS. Container `naota-watchtower` đi kèm mới là thứ cập nhật, nên nút **Cập nhật luôn** chạy như nhau trên Ubuntu 24 và 26.
 
 Thấy rối? Dùng **Cloudflare Tunnel** (mục dưới): có link HTTPS mà không đụng tới proxy của Hostinger.
 
@@ -115,7 +115,7 @@ Thấy rối? Dùng **Cloudflare Tunnel** (mục dưới): có link HTTPS mà kh
 Không phải truyền tên miền lúc chạy lệnh. Bật Caddy một lần, phần còn lại làm trong giao diện:
 
 1. Bật Caddy (On-Demand TLS): `docker compose -f docker-compose.yml -f docker-compose.https.yml up -d`. Cần Docker Compose từ v2.23.1, xem bằng `docker compose version`.
-2. Mở `http://<ip-vps>:7777`, vào **Cài đặt → Giọng nói, thương hiệu & truy cập → Tên miền & SSL**, gõ `naota.tencuaban.com` rồi bấm **Lưu & kiểm tra**.
+2. Mở `http://<ip-vps>:7777`, vào **Cài đặt → Chung → Tên miền & SSL**, gõ `naota.tencuaban.com` rồi bấm **Lưu rồi kiểm**.
 3. Trang hướng dẫn hiện đúng bản ghi DNS cần tạo (A: `naota.tencuaban.com → <ip-vps>`) kèm nút sao chép. Tạo xong thì chờ DNS lan.
 4. Mở `https://naota.tencuaban.com`. Lần mở đầu, Caddy **tự xin rồi tự gia hạn** chứng chỉ, cookie Secure cũng tự bật.
 
@@ -218,7 +218,7 @@ Bỏ trống biến nào là dùng giá trị mặc định, nên máy mới cà
 
 ## 🔄 Cập nhật khi có mã mới
 
-**Cách nhanh nhất là bấm trong app.** Mở trang **Cập nhật** ở thanh bên trái. Khung **NAOTA** ghi bản đang chạy và tự dò bản mới trên GitHub. Có bản mới thì bấm **⬆ Cập nhật ngay**: app tự tải về và khởi động lại trong khoảng 20 đến 40 giây, không cần mở terminal.
+**Cách nhanh nhất là bấm trong app.** Bấm nút **Cập nhật** ở đáy thanh bên trái để mở trang **Nhật ký cập nhật**. Khung **NAOTA** ghi bản đang chạy và tự dò bản mới trên GitHub. Có bản mới thì bấm **Cập nhật luôn**: app tự tải về và khởi động lại trong khoảng 20 đến 40 giây, không cần mở terminal.
 
 Mấy trường hợp riêng:
 
@@ -231,7 +231,7 @@ Mấy trường hợp riêng:
 
   Chưa muốn đổi file thì bật riêng Watchtower: `docker compose --profile update up -d`. Chỉ Watchtower được cầm quyền Docker (socket), app Naota thì KHÔNG, nên vẫn an toàn. Không có Watchtower cũng không sao: khung chỉ *báo có bản mới* và chỉ cách cập nhật tay.
 - **Có nút mà bấm không ăn, container `naota-watchtower` cứ Restarting:** stack dựng bằng compose cũ, dùng image `containrrr/watchtower` (đã ngừng phát triển), log báo `client version 1.25 is too old` vì Docker mới không nhận nó nữa. Dựng lại MỘT LẦN bằng compose mới (Hostinger: vào Docker Manager, dán lại URL compose rồi Deploy; VPS: chạy hai lệnh ở trên). Compose mới dùng bản fork `ghcr.io/nicholas-fedor/watchtower:1`, bản này tự thoả thuận phiên bản với Docker.
-- **Bấm cập nhật mà vẫn ở bản cũ, và dòng `image:` trong file compose là một tên lạ** (ví dụ `naota-cwi:pc-1.0.0`, không bắt đầu bằng `ghcr.io/...`): đó là image tự đóng gói, hay gặp khi nhờ AI chuyển Naota từ máy tính lên VPS bằng `docker save` rồi `docker load`. Image đó không nằm trên kho nào, tải lại hay Redeploy cũng chỉ ra bản cũ (trang Cập nhật có nói rõ). Đổi sang image chính thức MỘT LẦN; dữ liệu vẫn còn vì nằm trong các thư mục được gắn vào:
+- **Bấm cập nhật mà vẫn ở bản cũ, và dòng `image:` trong file compose là một tên lạ** (ví dụ `naota-cwi:pc-1.0.0`, không bắt đầu bằng `ghcr.io/...`): đó là image tự đóng gói, hay gặp khi nhờ AI chuyển Naota từ máy tính lên VPS bằng `docker save` rồi `docker load`. Image đó không nằm trên kho nào, tải lại hay Redeploy cũng chỉ ra bản cũ (trang Nhật ký cập nhật có nói rõ). Đổi sang image chính thức MỘT LẦN; dữ liệu vẫn còn vì nằm trong các thư mục được gắn vào:
 
   ```bash
   cd /opt/naota                      # thư mục có file compose
@@ -266,4 +266,4 @@ Bộ não của Naota là Claude Code CLI. Bản Docker không chứa sẵn Clau
 
 ## Tuỳ chọn: chat bằng ChatGPT (gói Plus)
 
-Nhà cung cấp **OpenAI OAuth (ChatGPT)** chat qua **Codex CLI**, có sẵn trong image. Đăng nhập một lần: mở **App terminal**, chạy `codex login`, mở link và đăng nhập ChatGPT. Token giữ ở `~/.codex` (Docker: volume `codex-auth`) nên cập nhật không mất; kiểm bằng `codex --version`. Rồi vào **Models → Đổi model → ChatGPT** là chat được. Đường ChatGPT qua Codex còn đang thử nghiệm; muốn ổn định hơn hoặc nhiều model hơn thì dùng **OpenRouter** (một key cho mọi model) hoặc Claude.
+Nhà cung cấp **OpenAI OAuth (ChatGPT)** chat qua **Codex CLI**, có sẵn trong image. Đăng nhập một lần: mở **App terminal**, chạy `codex login`, mở link và đăng nhập ChatGPT. Token giữ ở `~/.codex` (Docker: volume `codex-auth`) nên cập nhật không mất; kiểm bằng `codex --version`. Rồi vào **Chọn Models**, bấm dấu ba chấm ở thẻ ChatGPT, chọn **Cho làm MAIN** là chat được. Đường ChatGPT qua Codex còn đang thử nghiệm; muốn ổn định hơn hoặc nhiều model hơn thì dùng **OpenRouter** (một key cho mọi model) hoặc Claude.

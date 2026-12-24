@@ -16,7 +16,7 @@ All three are the kind that never shows on a dev machine:
    has `naota_write_file` refuse, by design. But the old refusal was vague, and the model made up
    a plausible but entirely wrong cause: the user was told "the filesystem has a sandbox
    permission error" and went hunting for a disk problem, when all that was needed was raising the
-   job to Viết nháp. A message for a MACHINE to read is an interface too, and a wrong one does
+   job to Drafts only. A message for a MACHINE to read is an interface too, and a wrong one does
    real harm.
 
 3. HITTING THE TOOL ROUND CEILING AND STOPPING WITH NO WAY OUT. The number 8 was hard-coded in
@@ -26,7 +26,7 @@ All three are the kind that never shows on a dev machine:
 No network.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402  (also puts server/ on sys.path)
+from _paths import ROOT, SERVER, ui_label  # noqa: E402  (also puts server/ on sys.path)
 import asyncio
 import locale
 import os
@@ -121,9 +121,11 @@ check(
     'sandbox' in refusal_text.lower() and 'KHÔNG phải' in refusal_text,
 )
 check('it says plainly this is not a disk error', 'ổ đĩa' in refusal_text)
+DRAFT_LEVEL = f"lên '{ui_label('nv.lp.m_auto')}' (auto)"
 check(
-    'it names the exact place to change: the Tasks page and the Viết nháp level',
-    "mở trang Việc, nâng mức của việc này lên 'Viết nháp' (auto) rồi chạy lại" in mcp_hub._READONLY_WRITE_REFUSAL,
+    'it names the exact place to change: the Tasks page and the drafts level',
+    f"mở trang {ui_label('page.tasks.label')}, nâng mức của việc này {DRAFT_LEVEL} rồi chạy lại"
+    in mcp_hub._READONLY_WRITE_REFUSAL,
 )
 check(
     'it tells the model not to retry the write but to put the content in its answer',
@@ -145,7 +147,7 @@ if write_tool:
     check('and creates NO file on disk', not (vault / 'thu.md').exists())
     check(
         'the reply carries enough for the user to fix it themselves',
-        "lên 'Viết nháp' (auto)" in refusal and 'sandbox' in refusal.lower(),
+        DRAFT_LEVEL in refusal and 'sandbox' in refusal.lower(),
         refusal[:80],
     )
 

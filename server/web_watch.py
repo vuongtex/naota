@@ -1091,8 +1091,8 @@ def observe(w: dict, title: str, text: str, url: str = '') -> tuple[dict, dict |
 # Page, view and button as named on screen: nv.title, nv.tab.ai, nv.l.rep and nv.a.resume in
 # dashboard/i18n. A test compares them, because these words get renamed there.
 _HOW_TO_RESUME = (
-    'mở trang Việc cần làm, tab Việc của Naota, mục Việc lặp, rồi bấm Cho chạy tiếp ở dòng này.',
-    "open Tasks, tab Naota's tasks, view Repeating, and press Continue on this row.",
+    'mở trang Việc cần làm, tab Việc của Naota, mục Lặp lại, rồi bấm Bật lại ở dòng này.',
+    "open Tasks, tab Naota's tasks, view Repeating, and press Resume on this row.",
 )
 
 
@@ -1153,7 +1153,7 @@ def after_signed_out(w: dict, login_name: str, error: str) -> tuple[dict, dict |
             'cookie, rồi mở trang Phiên đăng nhập và bấm Làm mới ở thẻ này. Xong thì '
             f'{_HOW_TO_RESUME[0]}',
             'Cookies saved earlier no longer work. Sign in again in your browser, export the '
-            'cookies, then open Saved logins and press Refresh on this card. After that, '
+            'cookies, then open Saved logins and press Update on this card. After that, '
             f'{_HOW_TO_RESUME[1]}',
         ),
         'url': w['url'],
@@ -1180,7 +1180,7 @@ class WebWatchDeps:
 
 
 def _not_ready_message() -> str:
-    return localefmt.chu('Trang Cookies chưa sẵn sàng', 'The Cookies store is not ready')
+    return localefmt.chu('Trang Phiên đăng nhập chưa sẵn sàng', 'The Saved logins page is not ready')
 
 
 def _login_vault():

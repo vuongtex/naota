@@ -104,10 +104,10 @@ def _from_oauth_cookie(gpsoauth, email: str, cookie: str):
     return None, _say(
         f'Google từ chối oauth_token (mã: {code or "không rõ"}). Cookie này dùng MỘT lần và hết '
         'hạn nhanh: mở lại accounts.google.com/EmbeddedSetup trong tab ẩn danh, lấy cookie '
-        'oauth_token MỚI rồi dán và bấm Kết nối ngay.',
+        'oauth_token MỚI rồi dán và bấm Nối vào ngay.',
         f'Google rejected the oauth_token (code: {code or "unknown"}). This cookie works ONCE and '
         'expires fast: reopen accounts.google.com/EmbeddedSetup in a private tab, take a NEW '
-        'oauth_token cookie, paste it and click Connect right away.',
+        'oauth_token cookie, paste it and click Link up right away.',
     )
 
 

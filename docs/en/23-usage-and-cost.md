@@ -2,7 +2,7 @@
 
 *[Tiếng Việt](../23-muc-dung-token.md) · **English***
 
-The **Usage stats** page answers two linked questions: *how many tokens did I use* and *how can I use fewer*. Naota works these numbers out itself from the real logs on your machine instead of asking the provider. That way you also see something Claude and ChatGPT never show you: how much Naota's own background work used.
+The **Usage** page answers two linked questions: *how many tokens did I use* and *how can I use fewer*. Naota works these numbers out itself from the real logs on your machine instead of asking the provider. That way you also see something Claude and ChatGPT never show you: how much Naota's own background work used.
 
 At the top of the page sits the **Token saving mode** block with three buttons. It used to be its own "Saving" page in the sidebar. The two were put together because, while they were apart, people read the whole bill and never noticed the switch.
 
@@ -21,29 +21,29 @@ On the page you will find: filters for 8 periods and 4 providers, summary cards 
 
 ## How to get there
 
-Open the dashboard (port 7777 by default). In the left rail, open the **Setup** group (fixed at the bottom of the rail) and choose **Preferences → Amount used**.
+Open the dashboard (port 7777 by default). In the left rail, in the **System** group, choose **Settings → Usage**.
 
-The **Amount used** tab holds the filters, the token figures and the costs.
+The **Usage** tab holds the filters, the token figures and the costs.
 
 ## Token saving mode, the block at the top of the page
 
 On every chat turn, Naota has to send the model a load of background: who it is, what tools it has, what it remembers about you, what was said before. That load costs money and uses up allowance. The three buttons set how big it is.
 
 - **Off** - the Full mode. Everything, on every turn. Safest and most expensive.
-- **Optimised** - only what has to do with the question just asked: memory chosen to fit, skills loaded when needed.
-- **Ultra-saving** - the same as Optimised, plus a shortcut for simple questions that need no lookup. **This is the default.**
+- **Optimized** - only what has to do with the question just asked: memory chosen to fit, skills loaded when needed.
+- **Max saving** - the same as Optimized, plus a shortcut for simple questions that need no lookup. **This is the default.**
 
 Each button shows how much it saves as a percentage and how many tokens per turn are left. That figure is **measured on your own brain and memory**, not a sales number, so two machines show different figures.
 
-If a level does not work with the brain you are using, its button says so plainly: *"not applicable to the brain in use"*. For example, the Ultra-saving shortcut only works on API-key brains, so on a subscription plan it is the same as Optimised.
+If a level does not work with the brain you are using, its button says so plainly: *"doesn't apply to the current brain"*. For example, the Max saving shortcut only works on API-key brains, so on a subscription plan it is the same as Optimized.
 
 Once enough turns have run in both modes within 24 hours, a block of **measured** figures appears just below the three buttons: tokens per turn in Full mode, tokens per turn while saving, and the percentage saved. These are actual figures, not estimates.
 
 **A new level applies straight away**, without a restart. If Naota's answers get worse, pressing **Off** puts things back as they were at once.
 
-### Why Ultra-saving is the default
+### Why Max saving is the default
 
-The default used to be **Off**, and hardly anyone switched it on, so most people were paying for the most expensive mode without knowing. On a sample brain, Off sent about 8,900 fixed tokens per turn and Ultra-saving about 460.
+The default used to be **Off**, and hardly anyone switched it on, so most people were paying for the most expensive mode without knowing. On a sample brain, Off sent about 8,900 fixed tokens per turn and Max saving about 460.
 
 It is a safe default, not a gamble: every path in this mode is **fail-closed**. If something it needs is missing, that turn falls back to Full mode instead of giving a wrong answer.
 
@@ -53,13 +53,13 @@ Once you **press a level yourself**, Naota keeps that choice and no update chang
 
 ### Step 1: open the page and let the first scan run
 
-When the page opens it says "Working out token figures...". The first time, Naota **scans the logs again** before drawing anything, which can take a few seconds if you have months of use. After that, changing a filter only reads the index without scanning, so it is very quick.
+When the page opens it says "Building token metrics...". The first time, Naota **scans the logs again** before drawing anything, which can take a few seconds if you have months of use. After that, changing a filter only reads the index without scanning, so it is very quick.
 
 If you see "Token figures didn't load.", the server sent nothing back; see "When something looks wrong" below.
 
 ### Step 2: pick the period
 
-The first row has 8 period buttons: **So far today**, **Yesterday**, **Current week**, **Previous week**, **Current month**, **Previous month**, **Past 3 months**, **Current year**. The chosen one is highlighted. The page starts on **Current month**.
+The first row has 8 period buttons: **Today**, **Yesterday**, **This week**, **Last week**, **This month**, **Last month**, **3 months**, **This year**. The chosen one is highlighted. The page starts on **This month**.
 
 Every period is compared with the matching period before it, and the comparison is shown just below the "All tokens" card.
 
@@ -77,39 +77,39 @@ The row of cards below the filters:
 |---|---|---|
 | **All tokens** | All tokens in the period (including tokens read from cache) | "▲ x%" or "▼ x%" with "vs last period"; without an earlier figure it says "nothing from last period to compare" |
 | **Tokens/day** | The average per day over the period | "average in the period" |
-| **Saved by cache** | What share of input tokens were read from cache | "context reuse (high = cheap)" |
-| **Chat sessions** | Sessions that used tokens in the period | "about ... per session" - the average tokens per session |
+| **Cache saved** | What share of input tokens were read from cache | "context reuse (high = cheap)" |
+| **Sessions** | Sessions that used tokens in the period | "avg .../session" - the average tokens per session |
 | **Converted cost** | Money worked out at API list prices | "at API prices" |
-| **OpenRouter left** | The real balance left (shown only when an OpenRouter key is set) | "real money spent $..." |
+| **Left on OpenRouter** | The real balance left (shown only when an OpenRouter key is set) | "real money spent $..." |
 
 Watch the arrow colours: **▲ (up) is red, ▼ (down) is green**. On this page, going up is bad news.
 
-About **Saved by cache**: "All tokens" includes tokens read from cache, so it looks very big. A high cache hit means most of that big number is just re-reading old context (very cheap), not loading anything new. Read these two cards together.
+About **Cache saved**: "All tokens" includes tokens read from cache, so it looks very big. A high cache hit means most of that big number is just re-reading old context (very cheap), not loading anything new. Read these two cards together.
 
 ### Step 5: look at the chart of tokens per day
 
-The **Tokens per day** section draws one bar for each day. Each bar is split into 3 colours by provider, with a legend underneath:
+The **Tokens by day** section draws one bar for each day. Each bar is split into 3 colours by provider, with a legend underneath:
 
 - **Claude** - the interface's accent colour
 - **ChatGPT** - shown in green
 - **API** - shown in blue
 
-The horizontal axis shows the days of the month. Point at a bar to see a note like "2026-07-29: 12.3M tokens". Long periods (Past 3 months, Current year) make the chart scroll sideways.
+The horizontal axis shows the days of the month. Point at a bar to see a note like "2026-07-29: 12.3M tokens". Long periods (3 months, This year) make the chart scroll sideways.
 
 ### Step 6: find what is using the tokens
 
 Under the chart are three horizontal bar charts, the most useful part of the page:
 
-- **Consumption source (you vs Naota)** - two rows: "Typed by you" and "Naota (running itself)".
-- **What ran** - split into four rows: "Chat", "Background (loops/schedules)", "Subagent", "Asked by you".
+- **Who spends (you vs Naota)** - two rows: "Typed by you" and "Naota (on its own)".
+- **What ran** - split into four rows: "Chat", "Background (loop/schedule)", "Subagent", "Manual".
 - **Provider** - split into "Claude Code", "ChatGPT/Codex", "API (OpenRouter...)".
 
 What each label means is explained in [Consumption source and activity type](#consumption-source-and-activity-type) below.
 
 Then come two ranking tables of up to 8 rows each:
 
-- **Costliest models**: columns Model, Tokens and Converted. Model names are shortened to fit (the `claude-` / `gpt-` prefix dropped, long endings cut). The Converted column shows "-" when the model is missing from the price table.
-- **Costliest brains**: columns Brain or project, Tokens and Session count. "Brain or project" is the brain's name when Naota knows which brain the session belonged to, and otherwise the name of the working folder.
+- **Costliest models**: columns Model, Tokens and Cost. Model names are shortened to fit (the `claude-` / `gpt-` prefix dropped, long endings cut). The Cost column shows "-" when the model is missing from the price table.
+- **Costliest brains**: columns Brain / project, Tokens and Sessions. "Brain / project" is the brain's name when Naota knows which brain the session belonged to, and otherwise the name of the working folder.
 
 ### Step 7: read the Suggestions
 
@@ -123,48 +123,48 @@ All day boundaries use Vietnam time (UTC+7).
 
 | Button | What is shown | Compared with |
 |---|---|---|
-| **So far today** | The current day | Yesterday |
+| **Today** | The current day | Yesterday |
 | **Yesterday** | Yesterday | The day before yesterday |
-| **Current week** | Monday until today | The same days of last week |
-| **Previous week** | Last week, Monday to Sunday | The week before |
-| **Current month** | The 1st until today | The same number of first days of last month |
-| **Previous month** | All of last month | All of the month before |
-| **Past 3 months** | The last 90 days | The 90 days just before those |
-| **Current year** | 1 January until today | 1 January last year until the same date last year |
+| **This week** | Monday until today | The same days of last week |
+| **Last week** | Last week, Monday to Sunday | The week before |
+| **This month** | The 1st until today | The same number of first days of last month |
+| **Last month** | All of last month | All of the month before |
+| **3 months** | The last 90 days | The 90 days just before those |
+| **This year** | 1 January until today | 1 January last year until the same date last year |
 
-The way "Current week" and "Current month" are compared is on purpose: a period that is still running is compared only with **the same part** of the previous period, not the whole of it. Otherwise, on the 3rd of every month you would see a 90% drop.
+The way "This week" and "This month" are compared is on purpose: a period that is still running is compared only with **the same part** of the previous period, not the whole of it. Otherwise, on the 3rd of every month you would see a 90% drop.
 
 ## Consumption source and activity type
 
 This is where you find out **what is using up your allowance**, which is exactly what the provider's own figures do not tell you.
 
-**Consumption source** has two parts:
+**Who spends** has two parts:
 
 | Label | Meaning |
 |---|---|
 | **Typed by you** | Sessions where you ran `claude` in a terminal yourself, outside Naota |
-| **Naota (running itself)** | Sessions Naota started through the Agent SDK: dashboard chat, Telegram chat, background work, workflows |
+| **Naota (on its own)** | Sessions Naota started through the Agent SDK: dashboard chat, Telegram chat, background work, workflows |
 
 **What ran** has four parts:
 
 | Label | Meaning |
 |---|---|
 | **Chat** | Turns that belong to a real conversation in your history |
-| **Background (loops/schedules)** | Turns Naota ran without a conversation: recurring jobs, reminders, Kanban work, digesting sources, self-learning |
+| **Background (loop/schedule)** | Turns Naota ran without a conversation: recurring jobs, reminders, Kanban work, digesting sources, self-learning |
 | **Subagent** | Turns from a helper agent the engine started for a side task |
-| **Asked by you** | Turns from sessions you typed yourself outside Naota |
+| **Manual** | Turns from sessions you typed yourself outside Naota |
 
-A growing **Background (loops/schedules)** bar is the clearest sign that loops run too often. Check them in the **Repeating** view of the **Tasks** page ([Recurring jobs and reminders](08-recurring-jobs.md)) or on the **Tasks** page ([Work / Kanban](21-kanban-work.md)).
+A growing **Background (loop/schedule)** bar is the clearest sign that loops run too often. Check them in the **Repeating** view of the **Tasks** page ([Recurring jobs and reminders](08-recurring-jobs.md)) or on the **Tasks** page ([Work / Kanban](21-kanban-work.md)).
 
-One limit to know about: **this split is only exact for Claude Code.** For ChatGPT/Codex, Naota cannot yet tell background apart from chat, so every turn is counted as "Naota (running itself)" + "Chat". The API side works the same way.
+One limit to know about: **this split is only exact for Claude Code.** For ChatGPT/Codex, Naota cannot yet tell background apart from chat, so every turn is counted as "Naota (on its own)" + "Chat". The API side works the same way.
 
 ## Converted cost compared with real money
 
-The **Converted cost** card and the **Converted** column in the model table are calculated from a fixed price table (USD per million tokens) that comes with the app, at `server/usage_pricing.json`. Right now it has prices for the `claude-opus`, `claude-sonnet`, `claude-haiku`, `claude-fable`, `gpt-5` and `gpt-4o` families. A model is matched by the longest matching prefix; **a model not in the table is counted at 0** and shows "-".
+The **Converted cost** card and the **Cost** column in the model table are calculated from a fixed price table (USD per million tokens) that comes with the app, at `server/usage_pricing.json`. Right now it has prices for the `claude-opus`, `claude-sonnet`, `claude-haiku`, `claude-fable`, `gpt-5` and `gpt-4o` families. A model is matched by the longest matching prefix; **a model not in the table is counted at 0** and shows "-".
 
 So the converted figure is always an estimate, and it is always too low if you use a model the table does not list. To make it more accurate, edit that file yourself and restart the server.
 
-**OpenRouter's real balance** is the only real money on this page. The "OpenRouter left" card only appears after you save an OpenRouter key on the **Models** page (Setup group). Naota asks OpenRouter directly how much credit was bought and how much was used, then shows what is left with the line "real money spent $...". Without a key there is no card, and no other provider gives a similar figure.
+**OpenRouter's real balance** is the only real money on this page. The "Left on OpenRouter" card only appears after you save an OpenRouter key on the **Models** page (System group). Naota asks OpenRouter directly how much credit was bought and how much was used, then shows what is left with the line "real money spent $...". Without a key there is no card, and no other provider gives a similar figure.
 
 ## Saving suggestions
 
@@ -173,7 +173,7 @@ These are worked out from the figures of the period you are looking at. The thre
 | Suggestion | Shown when | Level |
 |---|---|---|
 | **Low cache hit (x%)** | Cache hit is under 50% and the period is big enough (200,000 input tokens or more) | ⚠️ |
-| **Background activity takes x% of tokens** | "Background (loops/schedules)" reaches 25% of all tokens | ⚠️ |
+| **Background activity takes x% of tokens** | "Background (loop/schedule)" reaches 25% of all tokens | ⚠️ |
 | **Opus takes x% of tokens** | `claude-opus` models reach 50% of all tokens | 💡 |
 | **A session has ballooned (x input tokens)** | A single session loaded 1 million input tokens or more | ⚠️ |
 | **Tokens/day up x% against the previous period** | Tokens per day in this period are 1.5 times the previous period or more | ⚠️ |
@@ -242,12 +242,12 @@ If the install cannot read the raw logs (usually the Docker build on a VPS, wher
 
 | What you see | What it means or does |
 |---|---|
-| The 8 period buttons (**So far today** ... **Current year**) | Change the period shown; the highlighted one is selected |
+| The 8 period buttons (**Today** ... **This year**) | Change the period shown; the highlighted one is selected |
 | The **All / Claude Code / ChatGPT / API** group | Shows one provider only, or all |
-| **↻ Refresh** | Scans the logs again and redraws; while it works the button says "Counting..." |
-| "Working out token figures..." | The first load is still running |
+| **↻ Reload** | Scans the logs again and redraws; while it works the button says "Counting..." |
+| "Building token metrics..." | The first load is still running |
 | "Token figures didn't load." | Naota could not reach the server |
-| "Nothing recorded yet." | That spot has no figure for the chosen period |
+| "No data yet." | That spot has no figure for the chosen period |
 | "nothing from last period to compare" | The previous period was 0, so no percentage change can be shown |
 | ▲ red / ▼ green | Up / down compared with the previous period |
 | An ⚠️ card with an orange border | A suggestion at warning level |
@@ -255,18 +255,18 @@ If the install cannot read the raw logs (usually the Docker build on a VPS, wher
 
 ## Useful habits
 
-- Start with **Current month** to see the trend, then press **So far today** to look at one day. The other way round is alarming, because a single day always looks unusual.
-- If you think loops run too often, filter to **Claude Code** and look at the "Background (loops/schedules)" bar under What ran. It is the one number that tells you directly how much Naota spends while you are away from the machine.
+- Start with **This month** to see the trend, then press **Today** to look at one day. The other way round is alarming, because a single day always looks unusual.
+- If you think loops run too often, filter to **Claude Code** and look at the "Background (loop/schedule)" bar under What ran. It is the one number that tells you directly how much Naota spends while you are away from the machine.
 - A low cache hit together with a high token total means the problem is how long sessions get, not how many turns you chat. Splitting the session is the cheapest fix.
 - The "Costliest brains" table quickly shows which brain costs the most when you use several.
-- Only press **↻ Refresh** right after something big, when you want to see it immediately. Normally, opening the page already scans.
+- Only press **↻ Reload** right after something big, when you want to see it immediately. Normally, opening the page already scans.
 
 ## When something looks wrong
 
-- **Everything shows zero.** Usually the install cannot read the raw logs, most often on Docker/VPS, because your `~/.claude` and `~/.codex` folders are not inside the container. Recent versions fall back to the internal journal so figures still appear, but only from your upgrade on. If it is still zero after upgrading, no chat turn has been recorded since then: chat a few messages and press **↻ Refresh**.
+- **Everything shows zero.** Usually the install cannot read the raw logs, most often on Docker/VPS, because your `~/.claude` and `~/.codex` folders are not inside the container. Recent versions fall back to the internal journal so figures still appear, but only from your upgrade on. If it is still zero after upgrading, no chat turn has been recorded since then: chat a few messages and press **↻ Reload**.
 - **The numbers seem much lower than expected.** Check whether a provider filter is on, and which period is selected. Also, the "Typed by you" share can only be counted when you run Claude Code on the **same machine** as Naota.
 - **You set a Google Gemini key but the API column does not change.** Gemini turns go into the internal journal, but the index builder only takes OpenRouter, OpenAI and Anthropic into the API column for now, so Gemini does not show in this chart yet.
-- **There is no "OpenRouter left" card.** The card only shows when an OpenRouter key is in the model settings and OpenRouter answers. Go to the **Models** page (Setup group) and check the key; see [Models and engines](10-models-and-engines.md).
+- **There is no "Left on OpenRouter" card.** The card only shows when an OpenRouter key is in the model settings and OpenRouter answers. Go to the **Models** page (System group) and check the key; see [Models and engines](10-models-and-engines.md).
 - **The page shows a simple "Today / Added up so far" table instead of the period filters.** That is the fallback view, used when the new interface file could not load. Reload the page, clearing the browser cache if needed.
 - **The converted cost shows "-" for your model.** That model is not in the `server/usage_pricing.json` price table. The table is kept up to date by hand, so add a row for your model and restart the server.
 - **You just upgraded Naota but the page looks the same.** This page has a server part, so after an update you need to **restart the server** before reloading the page.
@@ -274,7 +274,7 @@ If the install cannot read the raw logs (usually the Docker build on a VPS, wher
 ## See also
 
 - [Models and engines](10-models-and-engines.md) - changing models, adding an OpenRouter key, where each engine records its figures.
-- [Recurring jobs and reminders](08-recurring-jobs.md) - where to slow loops down when the "Background (loops/schedules)" bar grows.
-- [Work / Kanban](21-kanban-work.md) - background work also counts towards "Naota (running itself)".
+- [Recurring jobs and reminders](08-recurring-jobs.md) - where to slow loops down when the "Background (loop/schedule)" bar grows.
+- [Work / Kanban](21-kanban-work.md) - background work also counts towards "Naota (on its own)".
 - [.env configuration](16-env-configuration.md) - the `NAOTA_STATE_DIR` variable decides where the token index is kept.
 - [Troubleshooting and FAQ](17-troubleshooting.md) - errors in the dashboard in general.

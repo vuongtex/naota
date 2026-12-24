@@ -1,4 +1,4 @@
-<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
+<!-- translated-from: QUICKSTART.en.md sha256:03eacd648382 -->
 # NAOTA - Schnellstart
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · **Deutsch** · [Français](../fr/QUICKSTART.md) · [Bahasa Indonesia](../id/QUICKSTART.md)*
@@ -53,9 +53,9 @@ Falls ein Download im Browser blockiert wurde:
 4. Klick auf **Deploy** und gib dem Ganzen 1 bis 3 Minuten. Danach öffnet die Schaltfläche **Open** (oder `https://<DOMAIN_NAME>`) die App.
 5. Auf dem ersten Bildschirm legst du ein Admin-Konto an. Anschließend meldest du Claude Code einmal im Terminal des Containers an: `claude auth login --claudeai`.
 
-Auf einem VPS mit **Ubuntu 26** oder einem schlichten System ohne das Traefik von Hostinger fügst du dieselbe Adresse ein und kannst `DOMAIN_NAME` leer lassen, wenn du möchtest. **Open** bringt dich dann zu `https://naota.srvXXXX.hstgr.cloud` oder `https://srvXXXX.hstgr.cloud`, und unter **Einstellungen → Domain** siehst du, wann diese Adresse erreichbar ist. Der Container `naota-gateway` im Stack besorgt ein HTTPS-Zertifikat für `DOMAIN_NAME`, solange die Ports 80 und 443 frei sind, also gib beide in der Firewall frei.
+Auf einem VPS mit **Ubuntu 26** oder einem schlichten System ohne das Traefik von Hostinger fügst du dieselbe Adresse ein und kannst `DOMAIN_NAME` leer lassen, wenn du möchtest. **Open** bringt dich dann zu `https://naota.srvXXXX.hstgr.cloud` oder `https://srvXXXX.hstgr.cloud`, und unter **Einstellungen → Allgemein → Domain & SSL** siehst du, wann diese Adresse erreichbar ist. Der Container `naota-gateway` im Stack besorgt ein HTTPS-Zertifikat für `DOMAIN_NAME`, solange die Ports 80 und 443 frei sind, also gib beide in der Firewall frei.
 
-Aktualisieren: Klick auf der Seite Updates in der App auf **⬆ Update right away** oder in Docker Manager auf **Redeploy** (das Image ist `:latest` mit `pull_policy: always`). Die Daten des Brains bleiben in beiden Fällen in seinem Volume erhalten.
+Aktualisieren: Klick auf der Seite Versionshinweise in der App auf **Update now** oder in Docker Manager auf **Redeploy** (das Image ist `:latest` mit `pull_policy: always`). Die Daten des Brains bleiben in beiden Fällen in seinem Volume erhalten.
 
 ## Option 2 - Docker auf einem beliebigen Computer oder VPS
 

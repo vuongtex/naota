@@ -14,12 +14,12 @@ Vietnamese that is kept on purpose, and whitelisted here:
   refers to them by name;
 - labels the program itself emits or parses: `[Phiên chat: ...]`, `[Giờ gửi tin này: ...]`,
   `[NGỮ CẢNH GIAO DIỆN: ...]` with `trang=`, `chọn=`, `ngắt_lời=`, `kênh=giọng`;
-- Vietnamese page names printed beside the English ones ("the Tasks page (Nhiệm vụ)"), since the
+- Vietnamese page names printed beside the English ones ("the Tasks page (Việc cần làm)"), since the
   interface ships in both languages.
 Data is not rules: memory, profiles, skill descriptions and tool output keep their own language.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401
+from _paths import ROOT, SERVER, ui_label  # noqa: E402,F401
 import contextlib, os, re, sys, tempfile  # noqa: E401
 from pathlib import Path
 
@@ -55,8 +55,8 @@ VIETNAMESE_LETTER = re.compile(
 )
 WHITELISTED_PHRASES = (
     '`# === NGÔN NGỮ ===`',
-    '(Nhiệm vụ)',
-    '(Kết nối)',
+    f"({ui_label('page.tasks.label')})",
+    f"({ui_label('page.mcp.label')})",
     '"AI tự vận hành"',
     '`[NGỮ CẢNH GIAO DIỆN: ...]`',
     '`[Phiên chat: web:<id>]`',

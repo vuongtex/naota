@@ -312,7 +312,7 @@ MODE_RANK = ('suggest', 'auto', 'full')
 # button to press, not as the machine's state.
 LY_DO_CAN_QUYEN = (
     'Việc này cần thao tác THẬT ra ngoài (gửi tin, đăng bài, tạo đơn hoặc đổi dữ liệu ở dịch vụ'
-    ' khác) nên nó dừng lại chờ bạn. Bấm "Cho phép chạy thật" để cấp toàn quyền cho riêng việc'
+    ' khác) nên nó dừng lại chờ bạn. Bấm "Cho phép" để cấp toàn quyền cho riêng việc'
     ' này rồi nó chạy tiếp, hoặc xoá khỏi bảng nếu bạn đã xử lý xong trong khung chat.'
 )
 
@@ -619,9 +619,9 @@ def _pause_notice(items: list, kind: str) -> list:
             ]
         )
         closing = say(
-            'Đồng ý thì bấm Cấp quyền ở trang Nhiệm vụ. Không đồng ý thì không cần làm gì,'
+            'Đồng ý thì bấm Cho phép ở trang Việc cần làm. Không đồng ý thì không cần làm gì,'
             ' việc chỉ nằm chờ.',
-            'If you agree, press Grant on the Tasks page. If not, do nothing: the job just'
+            'If you agree, press Allow on the Tasks page. If not, do nothing: the job just'
             ' waits.',
         )
         return [*opening, closing]
@@ -659,7 +659,7 @@ def _pause_notice(items: list, kind: str) -> list:
             )
         if head['reason']:
             opening.append(say('Chi tiết kỹ thuật: ', 'Technical detail: ') + head['reason'][:240])
-    return [*opening, say('Xem ở trang Nhiệm vụ.', 'See the Tasks page.')]
+    return [*opening, say('Xem ở trang Việc cần làm.', 'See the Tasks page.')]
 
 
 def _report_heading(task: Job, status: str, unchecked: bool) -> str:
@@ -1010,9 +1010,9 @@ def _calm_summary(task: Job) -> str:
             )
         if kind == 'capability':
             return say(
-                'Việc này cần bạn cho phép trước khi tự làm thật ra ngoài. Đồng ý thì bấm Cấp'
-                ' quyền, không thì cứ để đó.',
-                'This job needs your permission before it acts outside on its own. Press Grant'
+                'Việc này cần bạn cho phép trước khi tự làm thật ra ngoài. Đồng ý thì bấm Cho'
+                ' phép, không thì cứ để đó.',
+                'This job needs your permission before it acts outside on its own. Press Allow'
                 ' if you agree, otherwise leave it.',
             )
     reason = str(task.get('block_reason') or '').strip()
@@ -2392,7 +2392,7 @@ class TasksFeature:
         )
         how = localefmt.chu(
             f"Trả lời ngay trong khung chat này (nói rõ là trả lời việc '{title}', mã {job_id}),"
-            ' hoặc gõ vào ô trả lời của việc ở trang Nhiệm vụ.',
+            ' hoặc gõ vào ô trả lời của việc ở trang Việc cần làm.',
             f"Reply right here in this chat (say it is for job '{title}', id {job_id}),"
             " or type into the job's answer box on the Tasks page.",
         )
@@ -2465,7 +2465,7 @@ class TasksFeature:
             )
         reply_hint = say(
             'Nhắn ngay đây "chấp nhận" nếu kết quả đã dùng được, hoặc "sửa lại" (có thể kèm chỉ dẫn)'
-            f' để trả về cho người làm (mã việc {job_id}). Hoặc bấm nút ở trang Nhiệm vụ.',
+            f' để trả về cho người làm (mã việc {job_id}). Hoặc bấm nút ở trang Việc cần làm.',
             'Reply here "accept" if the result is good enough, or "fix it" (optionally with an'
             f' instruction) to send it back (job id {job_id}). Or press the buttons on the Tasks page.',
         )
@@ -2590,7 +2590,7 @@ class TasksFeature:
         # The web chat card already shows status, title and a link, so it skips the heading and the
         # "see the Tasks page" line.
         web = '\n\n'.join(full[1:]) or heading
-        see_more = localefmt.chu('Xem chi tiết ở trang Nhiệm vụ.', 'See details on the Tasks page.')
+        see_more = localefmt.chu('Xem chi tiết ở trang Việc cần làm.', 'See details on the Tasks page.')
         full.append(see_more)
         short.append(see_more)
         card = {

@@ -153,7 +153,10 @@ check(
   'the address goes into the input value, not the grey placeholder',
   /info\.goi_y_endpoint \? ' value="' \+ esc\(info\.goi_y_endpoint\)/.test(localTab),
 );
-check('the guide says the box is already filled in', /điền sẵn/.test(viText('ol.dk_b4')));
+check(
+  'the guide says the box is already filled in',
+  /Naota đã (ghi|điền)( sẵn)? địa chỉ/.test(viText('ol.dk_b4')),
+);
 // Detection can miss (unusual Docker network, --network=host). An empty silent box is a dead end.
 check(
   'when detection fails it says so and gives one command to find it',
@@ -167,7 +170,7 @@ check(
 );
 check(
   'and the default bridge route is said to need no firewall',
-  /không cần tường lửa/.test(viText('ol.dk_canh_bao')),
+  /(chưa|không) cần tường lửa, vì với lệnh trên/.test(viText('ol.dk_canh_bao')),
 );
 // Having to go to the Cloud tab, press Set Main Model and hunt Ollama in a long list after a
 // download is half a feature. Setting it happens right in the installed list.

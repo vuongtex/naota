@@ -49,11 +49,11 @@ for key in REVIEW_LABEL_KEYS:
 
 check(
     'vi info: says no approval is required before the run',
-    'không bắt duyệt trước khi chạy' in vi_strings.get('kanban.need_approve_info', ''),
+    'tự chạy khi tới lượt, không chờ bạn duyệt trước' in vi_strings.get('kanban.need_approve_info', ''),
 )
 check(
     'en info: says no approval is required before the run',
-    'does not ask for approval before' in en_strings.get('kanban.need_approve_info', ''),
+    'still starts on its turn, with no approval needed first' in en_strings.get('kanban.need_approve_info', ''),
 )
 
 # The add-job form is built in dashboard/tasks.js, between jobOptions and addFormHtml.

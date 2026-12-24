@@ -407,7 +407,7 @@ _THREE_WAYS_LINE = (
 _OWNER_CHANNEL_WORDS = {
     'cli': 'through the Naota CLI (a terminal or HTTP /chat)',
     'telegram': 'on Telegram',
-    'inbox': 'in the "Bàn với Agent" panel of the Conversations page (Hội thoại) on the Naota '
+    'inbox': 'in the "Hỏi Agent" panel of the Conversations page (Hội thoại) on the Naota '
              'dashboard, right next to the chat with one customer you answer through the chatbot',
     'voice': 'in a voice call on the Naota dashboard (your chat on the Partners page, Cộng sự); '
              'what you write is read aloud, so keep it short and use no tables',
@@ -1108,10 +1108,10 @@ def _note_cut_run_in_chat(run) -> None:
     note = localefmt.chu(
         f'Máy chủ khởi động lại khi quy trình "{label}" đang chạy (đã xong {done_steps} bước). '
         'Naota không tự chạy lại từ đầu, vì các bước đã xong có thể đã gửi hoặc đăng gì đó. Bấm '
-        'Chạy để chạy lại.',
+        'Chạy quy trình để chạy lại.',
         f'The server restarted while the workflow "{label}" was running ({done_steps} steps '
         'done). Naota did not run it again from the start, because the finished steps may have '
-        'sent or posted something. Press Run to run it again.')
+        'sent or posted something. Press Run workflow to run it again.')
     try:
         host.get_store().append_message(str(run['session_id']), 'assistant', note)
     except Exception as failure:  # noqa: BLE001 - the chat is gone; the history row still tells it
@@ -1609,7 +1609,7 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
         title = meta.get('name', slug)
         yield {'type': 'error', 'needs_input': True, 'content': localefmt.chu(
             f"Quy trình '{title}' chưa có bước nào nên chưa chạy gì. Thêm bước ở trang Cộng sự rồi chạy lại.",
-            f"The workflow '{title}' has no step yet, so nothing ran. Add a step in Studio, then run it again.")}
+            f"The workflow '{title}' has no step yet, so nothing ran. Add a step on the Assistants page, then run it again.")}
         return
     _prepare_vault_skills(str(host._brain_root(brain)))
     make_engine, agent_prompt, log_run, learn = host._workflow_agent_helpers(brain, tools, mode)
@@ -1747,7 +1747,7 @@ async def run_and_record(brain, slug, input, tools, session_id, source, stored_i
             f"Quy trình '{title}' đang tắt nên không chạy nền. Bật nó ở trang Cộng sự rồi chạy lại"
             ' việc này.',
             f"The workflow '{title}' is switched off, so it does not run in the background. Switch"
-            ' it on in Studio, then rerun this job.')
+            ' it on from the Assistants page, then rerun this job.')
         yield {'type': 'error', 'needs_input': True, 'content': refusal}
         return
     events = host._execute_workflow_raw(brain, slug, input, tools, session_id, mode)

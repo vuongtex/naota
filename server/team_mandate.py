@@ -392,7 +392,7 @@ class MandateStore:
         mandate = clean(body)
         if status not in (None, 'off', 'active', 'paused'):
             raise MandateError(
-                'sửa mục tiêu chỉ đặt được trạng thái tắt, bật hay tạm dừng; thu hồi dùng nút Thu hồi'
+                'sửa mục tiêu chỉ đặt được trạng thái tắt, bật hay tạm dừng; thu hồi dùng nút Rút lại'
             )
         now = self.clock()
         with team_lock(team_id), self._write() as conn:

@@ -50,8 +50,8 @@ _cache_lock = Lock()
 _REASONS = {
     'khong_nghe_ro': 'không nghe ra lời nào trong tin thoại',
     'thieu_key': (
-        'Naota chưa có bộ nghe: cài Bộ nghe offline ở trang Công cụ, hoặc thêm key '
-        'Groq/OpenAI/Gemini hay đăng nhập gói ChatGPT ở trang Models'
+        'Naota chưa có bộ nghe: cài Bộ nghe offline ở trang Plugin, hoặc thêm key '
+        'Groq/OpenAI/Gemini hay đăng nhập gói ChatGPT ở trang Chọn Models'
     ),
     'qua_lon': 'tin thoại quá lớn để nghe',
 }

@@ -15,6 +15,7 @@
 // Approach: load the module and CALL it against a fake DOM, as test_cai_goi_di_kem.js does.
 const fs = require('fs');
 const path = require('path');
+const { chuVi, chuEn } = require('./_i18n_chu');
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const failedNames = [];
@@ -236,7 +237,12 @@ async function checkFreshInstall() {
     'confirmation shows tool + min_mode',
     html.includes('zip_demo_echo') && html.includes('được ghi file'),
   );
-  check('confirmation shows the forced-off note', html.includes('ghi sẵn là bật'));
+  check(
+    'confirmation shows the forced-off note',
+    html.includes(chuVi('plzip.off_zip')) &&
+      /bật sẵn[^.]*Naota vẫn để tắt/.test(chuVi('plzip.off_zip')) &&
+      /Naota keeps it off/.test(chuEn('plzip.off_zip')),
+  );
   const installButton = app.doc.getElementById('pzCai');
   check('install button enabled for a new plugin', installButton && !installButton.disabled);
   await installButton.onclick();

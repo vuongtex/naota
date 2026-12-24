@@ -10,7 +10,7 @@ import localefmt
 
 _ENGLISH_TEXT = {
     'lay_token': (
-        'Connect it on the Meta connection card, Connections page: paste the Threads App ID and Threads '
+        'Connect it on the Meta link card, Connections page: paste the Threads App ID and Threads '
         'App secret and click Log in to Threads. Naota gets and renews the token by itself.'
     ),
     'tom_tat': (
@@ -27,7 +27,7 @@ SPEC = KenhSpec(
     mau='#000000',
     nang_luc={'nhom': False, 'gui_chu': True, 'gui_file': False},
     lay_token=(
-        'Nối ở thẻ Nối với Meta, trang Kết nối: dán Threads App ID và Threads App secret rồi bấm Đăng nhập '
+        'Nối ở thẻ Nối với Meta, trang Kết nối dữ liệu: dán Threads App ID và Threads App secret rồi bấm Đăng nhập '
         'Threads. Naota tự lấy và tự gia hạn token.'
     ),
     tom_tat=(

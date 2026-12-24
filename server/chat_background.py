@@ -610,7 +610,7 @@ def missing_file_links_note(missing: list) -> str:
     to look, with no blame and no guessed cause, in the reader's language."""
     named = ", ".join(f"`{name}`" for name in missing[:5])
     vi = (f"⚠ Câu trả lời có dẫn link tới file không tìm thấy: {named}. Có thể file được ghi ở "
-          "chỗ khác hoặc chưa được ghi thật. Kiểm tra ở trang Tệp tin trước khi tin vào link đó.")
+          "chỗ khác hoặc chưa được ghi thật. Kiểm tra ở trang Tài liệu trước khi tin vào link đó.")
     en = (f"⚠ The answer links to files that were not found: {named}. They may have been saved "
           "somewhere else, or not saved at all. Check the Files page before relying on those links.")
     return localefmt.chu(vi, en)

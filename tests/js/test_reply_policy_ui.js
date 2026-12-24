@@ -170,7 +170,7 @@ check(
     /rp-unowner/.test(MOD) &&
     !!VI['rp.owner_remove'] &&
     !!EN['rp.owner_remove'] &&
-    /chưa nghe lời dạy của ai/.test(VI['rp.owner_none']) &&
+    /chưa có chủ nên chưa nghe (lời )?ai dạy/.test(VI['rp.owner_none']) &&
     VI['rp.owner_none'].includes('"' + VI['rp.is_owner'] + '"') &&
     EN['rp.owner_none'].includes('"' + EN['rp.is_owner'] + '"'),
 );
@@ -201,7 +201,8 @@ check(
 );
 check(
   'nghĩa Sai khớp với nhãn máy ghi (im mà Sai là Im nhầm, nói mà Sai là Chen nhầm)',
-  /phải im/.test(VI['rp.thumb_down_reply']) && /phải nói/.test(VI['rp.thumb_down_silent']),
+  /bot (nên|phải) im/i.test(VI['rp.thumb_down_reply']) &&
+    /bot (nên|phải) nói/i.test(VI['rp.thumb_down_silent']),
 );
 
 // ---- 3. từ điển ----

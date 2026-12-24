@@ -13,7 +13,7 @@ Naota uses Zalo in three places. One look at this table saves a lot of guessing 
 | | Page | Who talks | What for |
 |---|---|---|---|
 | **The Zalo Bot channel** (this page) | My channels | A dedicated bot | **You** talking to Naota |
-| [Chatbot](25-chatbots.md) | Chatbots | A dedicated bot carrying an Agent's name | **Customers** talking to Naota |
+| [Chatbot](25-chatbots.md) | Chatbot | A dedicated bot carrying an Agent's name | **Customers** talking to Naota |
 | [Zalo Agent MCP](12-zalo-agent-mcp.md) | Connections | Your own Zalo account | Naota **acting for you** |
 
 The first two use the official API and are safe, but they only see what people send straight to the bot. The third signs in to your real account, so it can read your conversations and write to anyone, and the price is that the account may be limited or locked.
@@ -33,11 +33,11 @@ The token **never expires** unless you reset it in Zalo Bot Manager. Keep it sec
 
 1. In the dashboard, open the **Connections** group and then **My channels**.
 2. Scroll down to the **Zalo** card.
-3. Tick **Enable the Zalo bot** and paste the token into the Bot token field.
-4. **Do not fill in "IDs with access".** Press **Save and switch on**.
+3. Paste the token into the **Bot token** field.
+4. **Do not fill in "Allowed IDs".** Press **Save and turn on**.
 5. On your phone, open Zalo, find the bot you made and send it anything.
 6. The bot answers with a 4-digit **pairing code**.
-7. Go back to the Zalo card. A **People waiting for your OK** block shows your Zalo name with the same code. Press **Approve**.
+7. Go back to the Zalo card. A **Waiting for your approval** block shows your Zalo name with the same code. Press **Allow**.
 8. Write to the bot once more. Now Naota really answers.
 
 ### Why it works this way round
@@ -46,7 +46,7 @@ Zalo has no way for you to look up your own Zalo id, and the id is something lik
 
 The pairing code is there for when two people have the same name. Ask the person to read you the code from the bot's reply and compare it with the one on the dashboard.
 
-### An empty Chat ID field lets NOBODY in
+### An empty Allowed IDs field lets NOBODY in
 
 Here Naota **behaves differently from Telegram on purpose**, so do not let it catch you off guard.
 
@@ -66,7 +66,7 @@ Results of background work and reminders that you set up from Zalo **come back t
 
 Hold the microphone button in Zalo, talk, let go. Naota turns your words into text and acts as if you had typed them.
 
-**You need one ear**, meaning something that turns speech into text: a ChatGPT plan connected on the **Models** page, a Groq API key ([console.groq.com](https://console.groq.com), has a free tier), an OpenAI or Gemini key pasted on the **Models** page, or the **Offline ear** installed from the **Tools** page. With none of these, a voice message gets a clear reply saying an ear is needed, never silence. As soon as one is in place it starts working, without restarting the bot.
+**You need one ear**, meaning something that turns speech into text: a ChatGPT plan connected on the **Models** page, a Groq API key ([console.groq.com](https://console.groq.com), has a free tier), an OpenAI or Gemini key pasted on the **Models** page, or the **Offline ear** installed from the **Plugins** page, under **Software installed here**. With none of these, a voice message gets a clear reply saying an ear is needed, never silence. As soon as one is in place it starts working, without restarting the bot.
 
 These are **the very same ears the Telegram channel uses**. Set one up once and both channels can hear.
 
@@ -104,17 +104,17 @@ Listed here up front so you do not take them for bugs.
 
 **No buttons.** When Naota needs to ask you to choose something, it writes a question with a numbered list, and you reply with the number.
 
-## The Send test button
+## The Try sending button
 
-**Send test** sends a test message to every allowed ID. It shows that the token and the Chat IDs are correct. It does **not** show that the bot is receiving messages. For that, look at the status line, which has to read **Getting messages**.
+**Try sending** sends a test message to every allowed ID. It shows that the token and the Chat IDs are correct. It does **not** show that the bot is receiving messages. For that, look at the status line, which has to read **Getting messages**.
 
 ## Problems and fixes
 
-**After pasting the token you see "Invalid token (Zalo refused it)".** Make sure it is not the Telegram token by mistake. The two channels use entirely different tokens.
+**After pasting the token you see "Invalid token (Zalo Bot refused it)".** Make sure it is not the Telegram token by mistake. The two channels use entirely different tokens.
 
-**You write to the bot and nothing happens.** Look at the status line below the Zalo card. If it says the bot is receiving messages and still nothing comes back, look at the **People waiting for your OK** block. Most likely you have not pressed Approve for yourself yet.
+**You write to the bot and nothing happens.** Look at the status line below the Zalo card. If it says **Getting messages** and still nothing comes back, look at the **Waiting for your approval** block. Most likely you have not pressed Allow for yourself yet.
 
-**The bot keeps asking you to pair.** That is exactly how "not allowed yet" looks. Press Approve on the dashboard and write again.
+**The bot keeps asking you to pair.** That is exactly how "not allowed yet" looks. Press Allow on the dashboard and write again.
 
 **The bot mentions a rate limit.** Zalo has not published its limits. When it gets a 429, Naota waits a minute, tries again, and shows the error on the status line.
 

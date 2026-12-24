@@ -1701,7 +1701,9 @@ check(
   'review T5 I4: mô tả mức 3 không hứa bỏ giới hạn',
   !/không bị chặn|without number limits/i.test(
     vi['teams.level_3_desc'] + en['teams.level_3_desc'],
-  ) && vi['teams.level_3_desc'].includes('tự nâng'),
+  ) && /(quyền|tự) nâng mọi giới hạn/.test(vi['teams.level_3_desc']) &&
+    /không vượt được hạn mức gói/i.test(vi['teams.level_3_desc']) &&
+    /can't go past your plan's limit/i.test(en['teams.level_3_desc']),
 );
 check(
   'review T5 I3: ngăn kéo bắt đầu dưới thanh trên toàn cục; trang trượt lên theo chiều cao khung nhìn thật',

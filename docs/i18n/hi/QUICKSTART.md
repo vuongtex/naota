@@ -1,4 +1,4 @@
-<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
+<!-- translated-from: QUICKSTART.en.md sha256:03eacd648382 -->
 # NAOTA - क्विक स्टार्ट
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · **हिन्दी** · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · [Français](../fr/QUICKSTART.md) · [Bahasa Indonesia](../id/QUICKSTART.md)*
@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. **Deploy** दबाइए और 1 से 3 मिनट दीजिए। फिर **Open** बटन (या `https://<DOMAIN_NAME>`) app खोल देता है।
 5. पहली screen आपसे एक admin account बनाने को कहती है। उसके बाद container के terminal से Claude Code में एक बार sign in कीजिए: `claude auth login --claudeai`।
 
-**Ubuntu 26** वाले VPS पर, या Hostinger के Traefik के बिना किसी सादे system पर, वही address paste कीजिए और चाहें तो `DOMAIN_NAME` खाली छोड़ दीजिए। तब **Open** आपको `https://naota.srvXXXX.hstgr.cloud` या `https://srvXXXX.hstgr.cloud` पर भेजता है, और **Preferences → Domain** बताता है कि वह address कब चालू हुआ। Stack का `naota-gateway` container `DOMAIN_NAME` के लिए HTTPS certificate तब तक ले लेता है जब तक ports 80 और 443 खाली हों, इसलिए firewall में दोनों खोल दीजिए।
+**Ubuntu 26** वाले VPS पर, या Hostinger के Traefik के बिना किसी सादे system पर, वही address paste कीजिए और चाहें तो `DOMAIN_NAME` खाली छोड़ दीजिए। तब **Open** आपको `https://naota.srvXXXX.hstgr.cloud` या `https://srvXXXX.hstgr.cloud` पर भेजता है, और **Settings → General → Domain & SSL** बताता है कि वह address कब चालू हुआ। Stack का `naota-gateway` container `DOMAIN_NAME` के लिए HTTPS certificate तब तक ले लेता है जब तक ports 80 और 443 खाली हों, इसलिए firewall में दोनों खोल दीजिए।
 
-Update करना: app के Releases पेज पर **⬆ Update right away** दबाइए, या Docker Manager में **Redeploy** (image `:latest` है, `pull_policy: always` के साथ)। दोनों ही तरीकों में ब्रेन का data उसके volume में बना रहता है।
+Update करना: app के Changelog पेज पर **Update now** दबाइए, या Docker Manager में **Redeploy** (image `:latest` है, `pull_policy: always` के साथ)। दोनों ही तरीकों में ब्रेन का data उसके volume में बना रहता है।
 
 ## विकल्प 2 - किसी भी कंप्यूटर या VPS पर Docker
 
@@ -78,7 +78,7 @@ docker compose -f docker-compose.yml up -d
 - **Models** पेज पर **engine और model चुनिए** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama)।
 - **Connections** पेज पर **अपना data जोड़िए** (POS, ads, calendar, Zalo...), ताकि reports असली आँकड़ों पर बनें। देखें [docs/09](../../en/09-connections-and-business-data.md)।
 - **Memory** पेज पर **ब्रेन का GitHub पर backup लीजिए**, ताकि कोई data न खोए। देखें [docs/18](../../en/18-github-backup.md)।
-- **Preferences** के **Amount used** टैब में **tokens के इस्तेमाल पर नज़र रखिए**। देखें [docs/23](../../en/23-usage-and-cost.md)।
+- **Settings** के **Usage** टैब में **tokens के इस्तेमाल पर नज़र रखिए**। देखें [docs/23](../../en/23-usage-and-cost.md)।
 
 ## सारी guides
 

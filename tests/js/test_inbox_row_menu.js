@@ -581,9 +581,10 @@ check(
 );
 check(
   'Leave says before it happens that the chat is deleted from Naota; both end with a toast, not a second dialog',
-  /Naota/.test(VI['ht.leave_q']) &&
-    /xoá/.test(VI['ht.leave_q']) &&
-    /delete/.test(EN['ht.leave_q']) &&
+  /cuộc chat trong Naota cũng (bị )?(mất|xoá)/i.test(VI['ht.leave_q']) &&
+    /không lấy lại được/.test(VI['ht.leave_q']) &&
+    /delete its chat from Naota/.test(EN['ht.leave_q']) &&
+    /no undo/.test(EN['ht.leave_q']) &&
     /toast\(window\.t\('ht\.left', \{ ten: name \}\)\)/.test(DC) &&
     /toast\(window\.t\('ht\.deleted', \{ ten: name \}\)\)/.test(DC) &&
     !!VI['ht.deleted'] &&

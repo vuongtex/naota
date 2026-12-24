@@ -405,8 +405,8 @@ def missing_reason() -> str:
 
     if str(os.getenv(optional_tools.ENV_DEPS, '')).strip() != '0':
         return localefmt.chu(
-            'Máy này chưa có trình duyệt. Tải bản Chromium ở trang Công cụ.',
-            'This machine has no browser yet. Download Chromium on the Tools page.',
+            'Máy này chưa có trình duyệt. Tải bản Chromium ở trang Plugin.',
+            'This machine has no browser yet. Download Chromium on the Plugins page.',
         )
     return localefmt.chu(
         'Bản Docker này được build không kèm thư viện cho Chromium (WITH_BROWSER_DEPS=0), nên '

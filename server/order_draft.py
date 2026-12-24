@@ -405,7 +405,7 @@ def notice_text(conv: dict, draft: dict) -> str:
     import localefmt
     who = clean((conv or {}).get("customer_name") or (conv or {}).get("title") or "", 60) or "?"
     n = sum(int(i.get("qty") or 1) for i in (draft.get("items") or []))
-    return localefmt.chu(f"Đơn nháp mới từ chat với {who}: {n} món. Mở Hội thoại, bảng Thông tin để soát và duyệt.",
+    return localefmt.chu(f"Đơn nháp mới từ chat với {who}: {n} món. Mở Hội thoại, bảng Chi tiết để soát và duyệt.",
                          f"New draft order from the chat with {who}: {n} item(s). Open Conversations, Info panel, "
                          f"to check and approve it.")
 

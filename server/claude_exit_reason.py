@@ -38,18 +38,18 @@ _PLAIN_DASH = str.maketrans({'\u2014': '-', '\u2013': '-'})
 _KNOWN_CAUSES = (
     (
         'cannot be used with root/sudo',
-        'Claude Code từ chối chạy vì Naota đang chạy bằng tài khoản root: ở mức Được làm hết nó không cho '
+        'Claude Code từ chối chạy vì Naota đang chạy bằng tài khoản root: ở mức Toàn quyền nó không cho '
         'bỏ qua bước hỏi quyền dưới root. Chạy Naota bằng một tài khoản thường; hoặc nếu máy này dành '
         'riêng cho Naota (VPS, container) thì thêm dòng IS_SANDBOX=1 vào file .env của Naota rồi khởi '
         'động lại.',
-        'Claude Code refused to run because Naota runs as root: at the Can do everything level it will not skip '
+        'Claude Code refused to run because Naota runs as root: at the Full access level it will not skip '
         'permission prompts under root. Run Naota as a regular user; or, if this machine is dedicated '
         "to Naota (a VPS, a container), add the line IS_SANDBOX=1 to Naota' .env file and restart.",
     ),
     (
         'invalid mcp configuration',
         'Claude Code không khởi động được vì cấu hình nguồn dữ liệu (MCP) gửi cho nó không hợp lệ. Mở '
-        'trang Kết nối, xem lại nguồn vừa thêm hoặc vừa sửa rồi gửi lại tin nhắn.',
+        'trang Kết nối dữ liệu, xem lại nguồn vừa thêm hoặc vừa sửa rồi gửi lại tin nhắn.',
         'Claude Code could not start because the data source (MCP) configuration it was given is '
         'invalid. Open the Connections page, review the source just added or edited, then send the '
         'message again.',

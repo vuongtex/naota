@@ -42,24 +42,24 @@ _main_loop = None
 # renews the connection in place (zalo_login).
 ZALO_SIGNED_OUT = (
     'Zalo đã đăng xuất phiên của tài khoản này (phiên hết hạn, đăng xuất trên điện thoại, hoặc vừa '
-    'đăng nhập Zalo Web/PC ở nơi khác). Bấm Kết nối lại rồi quét mã QR bằng đúng nick này: kết nối '
-    'và các bot đang gắn được giữ nguyên. Máy chạy Naota vừa mất mạng thì bấm Kiểm tra trước.'
+    'đăng nhập Zalo Web/PC ở nơi khác). Bấm Nối lại rồi quét mã QR bằng đúng nick này: kết nối '
+    'và các bot đang gắn được giữ nguyên. Máy chạy Naota vừa mất mạng thì bấm Thử kết nối trước.'
 )
 ZALO_NO_SESSION = (
-    'Kết nối Zalo này chưa có phiên đăng nhập trên máy chạy Naota (thư mục phiên trống). Bấm Kết '
-    'nối lại rồi quét mã QR: kết nối và các bot đang gắn được giữ nguyên.'
+    'Kết nối Zalo này chưa có phiên đăng nhập trên máy chạy Naota (thư mục phiên trống). Bấm Nối '
+    'lại rồi quét mã QR: kết nối và các bot đang gắn được giữ nguyên.'
 )
 
 # Fixed sentences. The records in `_state` and `_engines` keep the Vietnamese text (the brain's
 # `naota_connections` reads it); only what goes to the screen is translated, via `_EN` below.
-_MSG_SIGNED_OUT = 'Hết phiên đăng nhập - bấm Kết nối lại để đăng nhập lại.'
+_MSG_SIGNED_OUT = 'Hết phiên đăng nhập - bấm Nối lại để đăng nhập lại.'
 _MSG_CANNOT_START = 'Không khởi động được trình kết nối trên máy chạy Naota.'
 _MSG_NO_ANSWER = 'Dịch vụ không phản hồi - có thể do mạng hoặc máy chủ dịch vụ.'
 _MSG_UNKNOWN = 'Lỗi không rõ'
-_MSG_SIGNIN_UNFINISHED = 'Chưa hoàn tất đăng nhập - bấm Kết nối lại để đăng nhập.'
+_MSG_SIGNIN_UNFINISHED = 'Chưa hoàn tất đăng nhập - bấm Nối lại để đăng nhập.'
 _MSG_NO_TOOLS = (
     'Nối được nhưng máy chủ không đưa ra công cụ nào - phiên có thể vừa bị '
-    'máy chủ xoá. Bấm Kiểm tra để nối lại.'
+    'máy chủ xoá. Bấm Thử kết nối để nối lại.'
 )
 _MSG_BUSY = 'Đang chạy tool nên chưa ping được - không phải lỗi kết nối.'
 _MSG_NOT_FOUND = 'Không tìm thấy kết nối'
@@ -71,19 +71,19 @@ _MSG_CHATGPT_MISSING = 'Chưa kết nối ChatGPT (OAuth).'
 _MSG_CLAUDE_TOKEN_EXPIRED = 'Token dài hạn của Claude đã hết hạn.'
 _MSG_STARTING = (
     'Đang khởi động (lần chạy đầu có thể phải tải gói cài đặt) - chưa phải lỗi. '
-    'Chờ một lát rồi bấm Kiểm tra.'
+    'Chờ một lát rồi bấm Thử kết nối.'
 )
 _MSG_BROKEN_INSTALL = (
     'Gói cài đặt của trình kết nối bị thiếu file (cài dở). '
-    'Chờ khoảng hai phút rồi bấm Kiểm tra để Naota dọn bản hỏng và cài lại.'
+    'Chờ khoảng hai phút rồi bấm Thử kết nối để Naota dọn bản hỏng và cài lại.'
 )
 _MSG_STALE_NPM_LIST = (
     'Bộ nhớ đệm npm của trình kết nối còn danh sách phiên bản cũ. '
-    'Bấm Kiểm tra để Naota tải lại danh sách mới.'
+    'Bấm Thử kết nối để Naota tải lại danh sách mới.'
 )
 _MSG_COMPOSIO_KEY = (
     'Composio từ chối consumer key mà Naota đang dùng. Vào Composio For You → Connect my agent, '
-    'lấy key ck_*, nhập vào thẻ Composio trong Naota rồi bấm Kết nối hoặc Kết nối lại. Kết nối '
+    'lấy key ck_*, nhập vào thẻ Composio trong Naota rồi bấm Nối vào hoặc Nối lại. Nối '
     'lại riêng Calendar không thay đổi key này.'
 )
 
@@ -97,7 +97,7 @@ _EN = {
     _MSG_SIGNIN_UNFINISHED: 'Sign-in not completed - click Reconnect to sign in.',
     _MSG_NO_TOOLS: (
         'Connected, but the server offers no tools - the session may have just been dropped by '
-        'the server. Click Check to reconnect.'
+        'the server. Click Try the link to reconnect.'
     ),
     _MSG_BUSY: 'A tool is running so it could not be pinged yet - this is not a connection error.',
     _MSG_NOT_FOUND: 'Connection not found',
@@ -109,22 +109,22 @@ _EN = {
     _MSG_CLAUDE_TOKEN_EXPIRED: 'The long-lived Claude token has expired.',
     _MSG_STARTING: (
         'Still starting (a first run may be downloading its package) - '
-        'not an error yet. Wait a moment, then click Check.'
+        'not an error yet. Wait a moment, then click Try the link.'
     ),
     _MSG_BROKEN_INSTALL: (
         "The connector's installed package is missing files (an interrupted install). "
-        'Wait about two minutes, then click Check and Naota removes the broken copy and '
+        'Wait about two minutes, then click Try the link and Naota removes the broken copy and '
         'installs it again.'
     ),
     _MSG_STALE_NPM_LIST: (
         "The connector's npm cache holds an old list of package versions. "
-        'Click Check and Naota fetches a fresh one.'
+        'Click Try the link and Naota fetches a fresh one.'
     ),
     ZALO_SIGNED_OUT: (
         "Zalo signed this account's session out (it ran out, the phone signed it out, or Zalo "
         'Web/PC was just signed in somewhere else). Click Reconnect and scan the QR code with this '
         'same account: the connection and the bots on it stay as they are. If the machine running '
-        'Naota just lost its network, click Check first.'
+        'Naota just lost its network, click Try the link first.'
     ),
     ZALO_NO_SESSION: (
         'This Zalo connection has no saved sign-in on the machine running Naota (its session '
@@ -133,7 +133,7 @@ _EN = {
     ),
     _MSG_COMPOSIO_KEY: (
         'Composio rejected the consumer key Naota is using. In Composio go to For You → Connect '
-        'my agent, get a ck_* key, enter it on the Composio card in Naota, then click Connect or '
+        'my agent, get a ck_* key, enter it on the Composio card in Naota, then click Link up or '
         'Reconnect. Reconnecting only Calendar does not change this key.'
     ),
 }
@@ -308,7 +308,7 @@ def _oauth_facts(oauth_mcp, conn_id) -> tuple:
 def _missing_scope_texts(scopes: str) -> dict:
     return {
         'message': (
-            f'Thiếu quyền: {scopes} - bấm Kết nối lại và tick đủ mọi ô quyền. Google không hiện ô '
+            f'Thiếu quyền: {scopes} - bấm Nối lại và tick đủ mọi ô quyền. Google không hiện ô '
             'tick nào (quyền cũ đã cấp) thì gỡ Naota tại myaccount.google.com/permissions rồi kết '
             'nối lại.'
         ),
@@ -571,14 +571,14 @@ _ENGINE_AUTH_PATTERNS = (
 # is the only place to connect now (Claude once said to type /login in a terminal, which sent
 # people the wrong way).
 _ENGINE_FIX_STEPS = {
-    'claude': ('Vào trang Models để kết nối lại.', 'Go to the Models page to reconnect.'),
+    'claude': ('Vào trang Chọn Models để kết nối lại.', 'Go to the Models page to reconnect.'),
     'codex': (
-        'Vào trang Models để kết nối lại ChatGPT.',
+        'Vào trang Chọn Models để kết nối lại ChatGPT.',
         'Go to the Models page to reconnect ChatGPT.',
     ),
 }
 _ENGINE_FIX_FALLBACK = (
-    'Vào trang Models để kết nối và sử dụng Naota.',
+    'Vào trang Chọn Models để kết nối và sử dụng Naota.',
     'Go to the Models page to connect and use Naota.',
 )
 
@@ -1088,9 +1088,9 @@ async def _tell_owner(notify, failed: list, version: str) -> bool:
     count = len(failed)
     text = _in_ui_language(
         f'⚠ Sau khi Naota khởi động lại{in_version_vi}, {count} kết nối chưa chạy: {list_vi}. '
-        'Mở trang Kết nối và bấm Kiểm tra.',
+        'Mở trang Kết nối dữ liệu và bấm Thử kết nối.',
         f'⚠ After Naota restarted{in_version_en}, {count} connection(s) are not working: '
-        f'{list_en}. Open the Connections page and click Check.',
+        f'{list_en}. Open the Connections page and click Try the link.',
     )
     try:
         coro = notify(text)

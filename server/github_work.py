@@ -362,7 +362,7 @@ _NO_WRITE_RE = re.compile(
 def auth_message() -> str:
     return _tr(
         'GitHub không nhận đăng nhập của Naota khi đẩy code: chưa kết nối, hoặc token đã hết hạn'
-        ' hay bị thu hồi. Vào trang Kết nối, đăng nhập lại GitHub. Kết nối xong Naota tự đẩy lại'
+        ' hay bị thu hồi. Vào trang Kết nối dữ liệu, đăng nhập lại GitHub. Kết nối xong Naota tự đẩy lại'
         ' ngay, không cần nhắn gì, code đã commit trên máy không mất.',
         "GitHub did not accept Naota's sign-in when pushing: not connected, or the token expired"
         ' or was revoked. Sign in to GitHub again on the Connections page. Once connected Naota'
@@ -376,7 +376,7 @@ def _no_write_message(full_name: str) -> str:
         login = github_repos.status().get('login') or '?'
     return _tr(
         f'Tài khoản GitHub {login} không có quyền ghi vào {full_name}. Đăng nhập bằng nút Đăng'
-        ' nhập với GitHub thì cài app Naota cho repository này (trang Kết nối, phần chọn'
+        ' nhập qua GitHub thì cài app Naota cho repository này (trang Kết nối dữ liệu, phần chọn'
         ' repository); dùng token thì token cần quyền ghi Contents (token cổ điển: quyền'
         ' repository). Sửa xong Naota tự đẩy lại.',
         f'GitHub account {login} cannot write to {full_name}. With Sign in with GitHub, install'
@@ -1055,7 +1055,7 @@ def _statuses_or_empty(api, full_name: str, sha: str) -> list:
 # for a bug in code that builds fine (a private repo whose job never produced a log).
 NO_LOG_DENIED = (
     'GitHub từ chối cho đọc log của job này (GitHub {status}): token GitHub của Naota thiếu quyền'
-    ' Actions (Read). Người dùng cấp thêm ở thẻ GitHub trên trang Kết nối. Không có log thì đừng'
+    ' Actions (Read). Người dùng cấp thêm ở thẻ GitHub trên trang Kết nối dữ liệu. Không có log thì đừng'
     ' đoán lỗi trong code.'
 )
 NO_LOG_NEVER_RAN = (
@@ -1963,7 +1963,7 @@ async def cross_review(
     )
     choice = _tr(
         'Naota chưa merge. Bấm biểu tượng GitHub của cuộc trò chuyện, chọn **Sửa các lỗi này** hoặc'
-        ' **Bỏ qua, merge**, hay nhắn ngay tại đây.',
+        ' **Bỏ duyệt, gộp luôn**, hay nhắn ngay tại đây.',
         "Naota has not merged. Open the chat's GitHub icon and pick **Fix them** or **Skip and"
         ' merge**, or reply right here.',
     )
@@ -2124,7 +2124,7 @@ async def review_skip(sid: str, full_name: str, merge: bool = True) -> dict[str,
 def _rerun_permission_text(status: int) -> str:
     return _tr(
         f'GitHub không cho chạy lại (GitHub {status}): token GitHub của Naota cần quyền Actions là'
-        ' Read and write. Cấp thêm ở thẻ GitHub trên trang Kết nối rồi thử lại.',
+        ' Read and write. Cấp thêm ở thẻ GitHub trên trang Kết nối dữ liệu rồi thử lại.',
         f"GitHub refused the rerun (GitHub {status}): Naota's GitHub token needs Actions set to"
         ' Read and write. Grant it on the GitHub card of the Connections page, then try again.',
     )

@@ -122,7 +122,7 @@ check(
 );
 check(
   'câu gợi ý nói rõ gắn vào ĐÂU',
-  /TRỢ LÝ/.test(VI['pds.hint_agent']) && /RIÊNG CUỘC NÀY/.test(VI['pds.hint_chat']),
+  /TRỢ LÝ/.test(VI['pds.hint_agent']) && /CHỈ dùng trong CUỘC NÀY/.test(VI['pds.hint_chat']),
 );
 check('nút trên thanh đầu đổi tên thành Tài liệu', VI['ws.files_links'] === 'Tài liệu');
 // 2026-11-16 (chủ repo): ngăn của trợ lý có thêm tab Đã học, nên ở tab Trợ lý nút ghi cả hai.

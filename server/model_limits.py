@@ -227,11 +227,11 @@ def subscription_blocked_hint(limit, configured_providers=(), now=None) -> str:
         sentences.append(
             'Đang chờ thì đổi tạm sang '
             + ', '.join(others)
-            + ' ở trang Models - hội thoại giữ nguyên.'
+            + ' ở trang Chọn Models - hội thoại giữ nguyên.'
         )
     else:
         sentences.append(
-            'Chưa đấu bộ não nào khác để chạy tạm; thêm một API key ở trang Models '
+            'Chưa đấu bộ não nào khác để chạy tạm; thêm một API key ở trang Chọn Models '
             'là những lúc thế này vẫn làm việc được.'
         )
     sentences.append(

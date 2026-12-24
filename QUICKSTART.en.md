@@ -50,9 +50,9 @@ When a browser download was blocked:
 4. Press **Deploy** and give it 1 to 3 minutes. The **Open** button (or `https://<DOMAIN_NAME>`) then opens the app.
 5. The first screen asks you to make an admin account. After that, sign Claude Code in once from the container terminal: `claude auth login --claudeai`.
 
-On a VPS with **Ubuntu 26**, or a plain system without Hostinger's Traefik, paste the same address and leave `DOMAIN_NAME` empty if you like. **Open** then sends you to `https://naota.srvXXXX.hstgr.cloud` or `https://srvXXXX.hstgr.cloud`, and **Settings → Domain** tells you when that address is live. The `naota-gateway` container in the stack gets an HTTPS certificate for `DOMAIN_NAME` as long as ports 80 and 443 are free, so open both in the firewall.
+On a VPS with **Ubuntu 26**, or a plain system without Hostinger's Traefik, paste the same address and leave `DOMAIN_NAME` empty if you like. **Open** then sends you to `https://naota.srvXXXX.hstgr.cloud` or `https://srvXXXX.hstgr.cloud`, and **Settings → General → Domain & SSL** tells you when that address is live. The `naota-gateway` container in the stack gets an HTTPS certificate for `DOMAIN_NAME` as long as ports 80 and 443 are free, so open both in the firewall.
 
-Updating: press **⬆ Update now** on the Updates page of the app, or **Redeploy** in Docker Manager (the image is `:latest` with `pull_policy: always`). The brain's data stays in its volume either way.
+Updating: press **Update now** on the Changelog page of the app, or **Redeploy** in Docker Manager (the image is `:latest` with `pull_policy: always`). The brain's data stays in its volume either way.
 
 ## Option 2 - Docker on any computer or VPS
 
@@ -74,8 +74,8 @@ Then open http://localhost:7777. Add `-f docker-compose.https.yml` to the comman
 
 - **Choose an engine and a model** on the **Models** page (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Connect your data** (POS, ads, calendar, Zalo...) on the **Connections** page, so reports use real numbers. See [docs/09](docs/en/09-connections-and-business-data.md).
-- **Back up the brain to GitHub** on the **Self-learning** page, so no data is lost. See [docs/18](docs/en/18-github-backup.md).
-- **Keep an eye on token use** on the **Usage** page. See [docs/23](docs/en/23-usage-and-cost.md).
+- **Back up the brain to GitHub** on the **Memory** page, so no data is lost. See [docs/18](docs/en/18-github-backup.md).
+- **Keep an eye on token use** in the **Usage** tab of **Settings**. See [docs/23](docs/en/23-usage-and-cost.md).
 
 ## All the guides
 

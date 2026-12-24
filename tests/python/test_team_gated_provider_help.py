@@ -8,7 +8,7 @@ move (the runner only keeps 300 characters and the job list 200), say which assi
 suggest only providers that can actually run the step, and never suggest full mode.
 """
 
-from _paths import ROOT, SERVER  # noqa: F401
+from _paths import ROOT, SERVER, ui_label  # noqa: F401
 import contextlib
 import localefmt
 import team_gate
@@ -37,6 +37,9 @@ WORDIEST_REASON = max(
 )
 
 
+RETRY = f"bấm {ui_label('teams.act.retry')}"
+
+
 @contextlib.contextmanager
 def screen_in_english():
     """Switch the request language to English for the body of a `with` block."""
@@ -56,7 +59,7 @@ def test_next_step_is_still_visible_after_trimming():
     assert text.startswith('Bước này chưa chạy.')
     in_runner = text[:RUNNER_KEEPS]
     in_job_list = (JOB_LIST_PREFIX + text)[:JOB_LIST_KEEPS]
-    assert 'Thử lại' in in_runner and 'Thử lại' in in_job_list, in_job_list
+    assert RETRY in in_runner and RETRY in in_job_list, in_job_list
     assert 'Trợ lý Marketing Tổng Hợp' in in_job_list
     assert 'Claude Code, OpenRouter hoặc DeepSeek' in text
     assert WORDIEST_REASON in text
@@ -64,14 +67,15 @@ def test_next_step_is_still_visible_after_trimming():
 
 def test_suggests_only_the_given_providers_and_never_full_mode():
     text = team_gate.unsupported_text('x', choices=('OpenRouter',))
-    assert 'Nhóm tự làm hành động ra ngoài' not in text
+    assert 'Nhóm tự làm' not in text and ui_label('teams.wm.full') not in text
     assert 'sang OpenRouter rồi' in text and 'Codex' not in text and 'Claude' not in text
     assert 'trợ lý làm bước này' in text
 
 
 def test_without_choices_points_to_models_page():
     text = team_gate.unsupported_text('x')
-    assert 'trang Models' in text and 'Thử lại' in text and 'Cộng sự' in text
+    models_page = ui_label('page.models.label')
+    assert f'trang {models_page}' in text and RETRY in text and 'Cộng sự' in text
 
 
 def test_lists_three_providers_at_most():
@@ -90,7 +94,7 @@ def test_english_wording():
         with_choices.startswith('This step did not run.')
         and 'switch Writer to Claude Code or OpenRouter' in with_choices
     ), with_choices
-    assert 'Try again' in with_choices and 'Partners page' in with_choices
+    assert f"press {ui_label('teams.act.retry', 'en')}" in with_choices and 'Partners page' in with_choices
     assert 'Models page' in bare and 'the assistant of this step' in bare
 
 

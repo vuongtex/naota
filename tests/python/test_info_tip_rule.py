@@ -73,7 +73,6 @@ INDIRECT = {
     'ib.mr_info': MERGE_TIP,
     'ib.mr_pos_info': MERGE_TIP,
     'ib.mr_zalo_info': MERGE_TIP,
-    'resonance.a1_engine_no_chat_output': RESONANCE_NOTES,
     'resonance.auto_full': RESONANCE_NOTES,
     'resonance.verify_note': RESONANCE_NOTES,
     'usage.tien.note': USAGE_EXPLAIN,

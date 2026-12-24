@@ -1,4 +1,4 @@
-<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
+<!-- translated-from: QUICKSTART.en.md sha256:03eacd648382 -->
 # NAOTA - Mulai cepat
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · [Русский](../ru/QUICKSTART.md) · [Deutsch](../de/QUICKSTART.md) · [Français](../fr/QUICKSTART.md) · **Bahasa Indonesia***
@@ -53,9 +53,9 @@ Kalau unduhan lewat browser diblokir:
 4. Tekan **Deploy** dan tunggu 1 sampai 3 menit. Tombol **Open** (atau `https://<DOMAIN_NAME>`) lalu membuka aplikasinya.
 5. Layar pertama meminta Anda membuat akun admin. Setelah itu, masukkan Claude Code sekali dari terminal container: `claude auth login --claudeai`.
 
-Di VPS dengan **Ubuntu 26**, atau sistem polos tanpa Traefik milik Hostinger, tempel alamat yang sama dan biarkan `DOMAIN_NAME` kosong kalau mau. Tombol **Open** lalu mengarahkan Anda ke `https://naota.srvXXXX.hstgr.cloud` atau `https://srvXXXX.hstgr.cloud`, dan **Preferences → Domain** memberi tahu kapan alamat itu sudah aktif. Container `naota-gateway` di dalam stack mendapatkan sertifikat HTTPS untuk `DOMAIN_NAME` selama port 80 dan 443 kosong, jadi buka kedua port itu di firewall.
+Di VPS dengan **Ubuntu 26**, atau sistem polos tanpa Traefik milik Hostinger, tempel alamat yang sama dan biarkan `DOMAIN_NAME` kosong kalau mau. Tombol **Open** lalu mengarahkan Anda ke `https://naota.srvXXXX.hstgr.cloud` atau `https://srvXXXX.hstgr.cloud`, dan **Settings → General → Domain & SSL** memberi tahu kapan alamat itu sudah aktif. Container `naota-gateway` di dalam stack mendapatkan sertifikat HTTPS untuk `DOMAIN_NAME` selama port 80 dan 443 kosong, jadi buka kedua port itu di firewall.
 
-Memperbarui: tekan **⬆ Update right away** di halaman Releases pada aplikasi, atau **Redeploy** di Docker Manager (image-nya `:latest` dengan `pull_policy: always`). Data brain tetap tersimpan di volume-nya dengan cara mana pun.
+Memperbarui: tekan **Update now** di halaman Changelog pada aplikasi, atau **Redeploy** di Docker Manager (image-nya `:latest` dengan `pull_policy: always`). Data brain tetap tersimpan di volume-nya dengan cara mana pun.
 
 ## Opsi 2 - Docker di komputer atau VPS apa pun
 
@@ -78,7 +78,7 @@ Lalu buka http://localhost:7777. Tambahkan `-f docker-compose.https.yml` ke peri
 - **Pilih engine dan model** di halaman **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Hubungkan data Anda** (POS, iklan, kalender, Zalo...) di halaman **Connections**, agar laporan memakai angka nyata. Lihat [docs/09](../../en/09-connections-and-business-data.md).
 - **Cadangkan brain ke GitHub** di halaman **Memory**, agar tidak ada data yang hilang. Lihat [docs/18](../../en/18-github-backup.md).
-- **Pantau pemakaian token** di tab **Amount used** pada **Preferences**. Lihat [docs/23](../../en/23-usage-and-cost.md).
+- **Pantau pemakaian token** di tab **Usage** pada **Settings**. Lihat [docs/23](../../en/23-usage-and-cost.md).
 
 ## Semua panduan
 

@@ -264,22 +264,22 @@ The full walk-through is in [DEPLOY.en.md](DEPLOY.en.md).
 The first time you open NAOTA, a short setup guide walks you through four steps, in your browser's language:
 
 1. **Admin account.** Required on a public server, so strangers stay out.
-2. **Pick a brain.** Sign in once with a plan, or paste an API key. The Claude Code card has a **Powered by** switch: your signed-in plan, or an Anthropic API key.
+2. **Pick a brain.** Sign in once with a plan, or paste an API key. The Claude Code card has a **Runs on** switch: your signed-in plan, or an Anthropic API key.
 3. **Pick a model.** You can change provider later and keep every feature.
 4. **Add connections** if you like. Open **Connections**, choose a service, then paste a key or scan a QR code. From then on NAOTA reports real numbers from it.
 
 ## Finding your way around
 
-The pages fall into **6 groups** on the left side of the screen. The less common ones (Command line, Plugins, Integrations, Saved logins, Shared links) wait under **Advanced** in the account menu at the bottom. Each page has a guide in [docs/en/](docs/en/README.md).
+The pages fall into **6 groups** on the left side of the screen. The less common ones (Terminal, Plugins, Integrations, Saved logins, Share links) wait under **Advanced** at the bottom of that list. Each page has a guide in [docs/en/](docs/en/README.md).
 
 | Group | Pages in it | Read more |
 |---|---|---|
-| **Your brain** | Brain map, Chat, Documents, Memory | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Files](docs/en/05-file-manager.md) · [Self-learning](docs/en/22-self-learning.md) |
-| **Your team** | Assistants, Team chats, Chatbots, Know-how, Web browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
-| **Jobs** | Tasks, Office | [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
-| **Connections** | Connections, Naota Store, My channels | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
-| **Advanced** | Command line, Plugins, Integrations, Saved logins, Shared links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) · [Login vault](docs/en/33-login-vault.md) |
-| **Setup** | Models, Preferences, My account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [NAOTA CLI](docs/en/24-cli.md) |
+| Top of the list (no group name) | Brain map, Chat, Tasks, Office | [Chat and voice](docs/en/02-chat-and-voice.md) · [Knowledge graph](docs/en/03-knowledge-graph.md) · [Sessions](docs/en/04-sessions.md) · [Tasks](docs/en/21-kanban-work.md) · [Recurring jobs and reminders](docs/en/08-recurring-jobs.md) |
+| **Capabilities** | Assistants, Teams, Chatbot, Skills, Browser | [Agents and workflows](docs/en/07-agents-and-workflows.md) · [Chatbots](docs/en/25-chatbots.md) · [Customer conversations](docs/en/28-customer-conversations.md) · [Skills](docs/en/06-skills.md) · [Browser](docs/en/38-browser.md) |
+| **Knowledge** | Memory, Files | [Self-learning](docs/en/22-self-learning.md) · [Files](docs/en/05-file-manager.md) |
+| **Connections** | Connections, My channels, Naota Store | [Connections and business data](docs/en/09-connections-and-business-data.md) · [Telegram](docs/en/11-telegram.md) · [Zalo](docs/en/12-zalo-agent-mcp.md) |
+| **System** | Models, Settings, Account | [Models and engines](docs/en/10-models-and-engines.md) · [Getting started](docs/en/01-getting-started.md) · [Security and accounts](docs/en/14-security-and-accounts.md) · [Usage and cost](docs/en/23-usage-and-cost.md) · [NAOTA CLI](docs/en/24-cli.md) |
+| **Advanced** | Terminal, Plugins, Integrations, Saved logins, Share links | [Terminal](docs/en/27-code-terminal.md) · [Plugins](docs/en/20-plugins.md) · [Login vault](docs/en/33-login-vault.md) |
 
 Also worth a look: [Second Brain: memory, Wiki and INGEST](docs/en/13-second-brain.md) · [GitHub backup](docs/en/18-github-backup.md) · [Tasks and Dataview in notes](docs/en/19-tasks-and-dataview.md) · [Branding and your own domain](docs/en/15-branding-and-domains.md) · [Troubleshooting](docs/en/17-troubleshooting.md)
 
@@ -320,7 +320,7 @@ Found a security hole? Please follow [SECURITY.md](SECURITY.md) rather than open
 
 ## Updates
 
-In the app, press the version number at the bottom of the left side to open **Releases**, then press **Update right away**. You see a progress bar, and you can roll back if the new version has a problem. On a VPS: `cd naota && ./update.sh` pulls the new image and restarts. Your data in the volumes stays.
+In the app, press **Updates** at the bottom of the left side to open the **Changelog**, then press **Update now**. You see a progress bar, and you can roll back if the new version has a problem. On a VPS: `cd naota && ./update.sh` pulls the new image and restarts. Your data in the volumes stays.
 
 ## When something goes wrong
 
@@ -353,7 +353,7 @@ naota/
 
 | Part | Languages |
 |---|---|
-| **NAOTA's replies** | Any language. It answers in the language you write in, or the one you set in Preferences |
+| **NAOTA's replies** | Any language. It answers in the language you write in, or the one you set in Settings |
 | **Screens and server messages** | 🇬🇧 English · 🇻🇳 Tiếng Việt, chosen per device until you pick one |
 | **Connection list, plugins, starter files of a new brain** | 🇬🇧 English · 🇻🇳 Tiếng Việt |
 | **This page and the quick start** | 🇬🇧 English · 🇻🇳 Tiếng Việt · 🇨🇳 简体中文 · 🇪🇸 Español · 🇯🇵 日本語 · 🇮🇳 हिन्दी · 🇧🇷 Português · 🇰🇷 한국어 · 🇷🇺 Русский · 🇩🇪 Deutsch · 🇫🇷 Français · 🇮🇩 Bahasa Indonesia |

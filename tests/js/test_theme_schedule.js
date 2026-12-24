@@ -204,7 +204,7 @@ const themeAt = (saved, hour) => loadTheme(saved, { now: clockAt(hour) });
   expect('upcoming switch is 18:00', page.api.nextChange() === '18:00');
   expect(
     'button title mentions Auto and light',
-    /Auto by time, light now/.test(page.button.title),
+    /^Auto by time, now light\b/.test(page.button.title),
     page.button.title,
   );
   expect(

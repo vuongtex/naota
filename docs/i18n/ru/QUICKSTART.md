@@ -1,4 +1,4 @@
-<!-- translated-from: QUICKSTART.en.md sha256:b8c936522aba -->
+<!-- translated-from: QUICKSTART.en.md sha256:03eacd648382 -->
 # NAOTA - Быстрый старт
 
 *[English](../../../QUICKSTART.en.md) · [Tiếng Việt](../../../QUICKSTART.md) · [简体中文](../zh/QUICKSTART.md) · [Español](../es/QUICKSTART.md) · [日本語](../ja/QUICKSTART.md) · [हिन्दी](../hi/QUICKSTART.md) · [Português](../pt-BR/QUICKSTART.md) · [한국어](../ko/QUICKSTART.md) · **Русский** · [Deutsch](../de/QUICKSTART.md) · [Français](../fr/QUICKSTART.md) · [Bahasa Indonesia](../id/QUICKSTART.md)*
@@ -53,9 +53,9 @@ irm https://raw.githubusercontent.com/vuongtex/naota/main/packaging/windows/get-
 4. Нажмите **Deploy** и подождите от 1 до 3 минут. После этого кнопка **Open** (или адрес `https://<DOMAIN_NAME>`) откроет приложение.
 5. На первом экране вас попросят создать аккаунт администратора. Затем один раз войдите в Claude Code из терминала контейнера: `claude auth login --claudeai`.
 
-На VPS с **Ubuntu 26** или на чистой системе без Traefik от Hostinger вставьте тот же адрес, а `DOMAIN_NAME` при желании оставьте пустым. Тогда **Open** отправит вас на `https://naota.srvXXXX.hstgr.cloud` или `https://srvXXXX.hstgr.cloud`, а **Preferences → Domain** покажет, когда этот адрес заработает. Контейнер `naota-gateway` в стеке получает HTTPS-сертификат для `DOMAIN_NAME`, если порты 80 и 443 свободны, поэтому откройте оба в файрволе.
+На VPS с **Ubuntu 26** или на чистой системе без Traefik от Hostinger вставьте тот же адрес, а `DOMAIN_NAME` при желании оставьте пустым. Тогда **Open** отправит вас на `https://naota.srvXXXX.hstgr.cloud` или `https://srvXXXX.hstgr.cloud`, а **Settings → General → Domain & SSL** покажет, когда этот адрес заработает. Контейнер `naota-gateway` в стеке получает HTTPS-сертификат для `DOMAIN_NAME`, если порты 80 и 443 свободны, поэтому откройте оба в файрволе.
 
-Обновление: нажмите **⬆ Update right away** на странице Releases в приложении или **Redeploy** в Docker Manager (образ `:latest` с `pull_policy: always`). В обоих случаях данные мозга остаются в его томе.
+Обновление: нажмите **Update now** на странице Changelog в приложении или **Redeploy** в Docker Manager (образ `:latest` с `pull_policy: always`). В обоих случаях данные мозга остаются в его томе.
 
 ## Вариант 2 - Docker на любом компьютере или VPS
 
@@ -78,7 +78,7 @@ docker compose -f docker-compose.yml up -d
 - **Выберите движок и модель** на странице **Models** (Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Google Gemini, Anthropic API, Groq, DeepSeek, Ollama).
 - **Подключите свои данные** (POS, реклама, календарь, Zalo...) на странице **Connections**, чтобы отчёты строились на реальных цифрах. См. [docs/09](../../en/09-connections-and-business-data.md).
 - **Сделайте резервную копию мозга на GitHub** на странице **Memory**, чтобы не потерять данные. См. [docs/18](../../en/18-github-backup.md).
-- **Следите за расходом токенов** на вкладке **Amount used** в **Preferences**. См. [docs/23](../../en/23-usage-and-cost.md).
+- **Следите за расходом токенов** на вкладке **Usage** в **Settings**. См. [docs/23](../../en/23-usage-and-cost.md).
 
 ## Все руководства
 

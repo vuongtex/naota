@@ -96,7 +96,7 @@ expect(
 )
 expect(
     'và có tiêu đề người đọc hiểu',
-    'usage.muc.strip' in USAGE_JS and 'Chế độ tiết kiệm token' in VI.get('usage.muc.strip', ''),
+    'usage.muc.strip' in USAGE_JS and 'Mức tiết kiệm token' in VI.get('usage.muc.strip', ''),
 )
 
 # The old page is gone entirely. A leftover piece would mean a savings item still in the rail or,
@@ -400,7 +400,7 @@ expect(
 expect(
     'giao diện gọi đúng tên: đo được / phép chiếu / ước lượng',
     page_says_any('usage.tien.do_duoc', 'đo được', 'số thật')
-    and page_says('usage.tien.note', 'phép chiếu')
+    and page_says_any('usage.tien.note', 'cả tháng là phép chiếu', 'cả tháng giả định')
     and page_says_any('usage.tien.uoc_luong', 'ước lượng', 'ước chừng')
     # The measured and the estimated word must stay two different words on screen.
     and VI.get('usage.tien.do_duoc') != VI.get('usage.tien.uoc_luong'),
@@ -415,7 +415,8 @@ expect(
 expect(
     'nói đúng với người dùng gói thuê bao',
     page_says_any('usage.tien.goi', 'gói thuê bao', 'gói trả tháng')
-    and page_says('usage.tien.thue_bao', 'quy đổi'),
+    and page_says('usage.tien.thue_bao', 'không trả tiền theo token')
+    and page_says('usage.tien.thue_bao', 'nếu tính theo giá API'),
 )
 expect(
     'endpoint có trả loại engine để giao diện phân biệt được ca đó',

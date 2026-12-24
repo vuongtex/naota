@@ -566,21 +566,21 @@ _OLLAMA_CLOUD_DOWN = (
     "still valid.",
 )
 _OLLAMA_LOCAL_UNSET = (
-    "Chưa đặt địa chỉ Ollama - vào trang Models, tab Local Model để kết nối.",
-    "No Ollama address set - go to the Models page, Local Model tab, to connect.",
+    "Chưa đặt địa chỉ Ollama - vào trang Chọn Models, tab Model trên máy để kết nối.",
+    "No Ollama address set - go to the Models page, Local models tab, to connect.",
 )
 _OLLAMA_LOCAL_DOWN = (
-    "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Models, tab Local Model để xem lỗi "
+    "Không gọi được Ollama ở địa chỉ đã lưu. Mở trang Chọn Models, tab Model trên máy để xem lỗi "
     "cụ thể.",
-    "Could not reach Ollama at the saved address. Open the Models page, Local Model tab, "
+    "Could not reach Ollama at the saved address. Open the Models page, Local models tab, "
     "to see the exact error.",
 )
 _NO_API_KEY = ('Chưa có API key cho nhà cung cấp này.', 'No API key for this provider yet.')
 # Gateway sentences are templates: {server}, {detail} (the cause in brackets) and {hint}, the
 # words telling the owner where to edit the key.
 _GATEWAY_EDIT_HINT = (
-    "Mở trang Models, thẻ {card}, bấm dấu ba chấm cạnh key rồi chọn Sửa",
-    "Open the Models page, {card} card, press the three dots next to the key and choose Edit",
+    "Mở trang Chọn Models, thẻ {card}, bấm dấu ba chấm cạnh key rồi chọn Sửa tên, địa chỉ hay key",
+    "Open the Models page, {card} card, press the three dots next to the key and choose Edit name, address or key",
 )
 _GATEWAY_KEY_REFUSED = (
     "{server} từ chối API key{detail}. {hint}, dán lại key.",
