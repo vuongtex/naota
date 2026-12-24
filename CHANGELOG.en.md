@@ -4,6 +4,27 @@
 
 NAOTA release history. Newest first.
 
+## [1.182.0] - 2026-12-24
+### Fixed
+- **The bell rings when customers write while the bot is off.** Switching off a Messenger or Instagram bot by mistake used to let customer messages pass with nobody knowing. Naota now rings at the first message, and again every 12 hours while the bot stays off. A bot that is off still answers nobody.
+
+## [1.181.0] - 2026-12-24
+### Added
+- **The bot no longer says "in stock" when the POS has just shown none left.** Each bot on the Chatbot page has a new **Check stock before sending** box. When it is on and the bot looks up the POS, sees an item with 0 left, yet the reply still says it is in stock, available or "size M is left", the reply does not reach the customer: it waits as a draft in the Inbox and the bell names the item.
+- No extra model turn and no extra POS call: Naota only reads the stock figures the bot has just looked up. A bot that did not look up the POS answers as before. Off by default.
+
+## [1.180.0] - 2026-12-24
+### Security
+- **Pictures from outside websites in a chat now wait for your tap before they load.** They used to load as soon as they appeared, so a web page, an email or a customer message the AI read could lead it to write a picture address carrying words from the chat, and your device would send them out unseen. Now a picture from an unknown site shows as a button naming the site. One tap shows it, and later pictures from that site show by themselves on this device.
+- **A picture address that carries a lot of data asks every time**, even on a site you allowed, and is never remembered.
+- Pictures in the brain and the ones you send still show at once. Pictures from outside sites no longer tell that site which page you view them from.
+
+## [1.179.0] - 2026-12-24
+### Fixed
+- **A brain with more than 2,000 notes now shows its real numbers.** The graph used to read only the first 2,000 notes in folder order, losing the rest with their links, and the brain picker said "2000+". NAOTA now reads them all (up to 50,000) and the picker shows the real count.
+- **The graph draws the best-connected notes**, whatever folder they are in, so it stays smooth on a slow machine. The line above the graph says how many are drawn out of the total, for example "2000/5400 nodes".
+- A note you just wrote still appears at once and adds to the total. An older note left off the picture does not join it when edited, so nothing is counted twice.
+
 ## [1.177.0] - 2026-12-23
 ### Added
 - **Undo now works with Claude Code, Codex, Grok and Antigravity too**, in chats with a pinned folder. A reply may take up to 5 seconds longer. If the folder is too large, NAOTA says it cannot undo.

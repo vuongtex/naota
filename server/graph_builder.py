@@ -104,6 +104,14 @@ _result_cache: dict[tuple, tuple[str, dict]] = {}
 _RESULTS_KEPT = 16
 _COUNTS_MAX = 64
 
+# Two limits, kept apart on purpose. One number (2000) used to cut the SCAN in folder order, so a
+# brain with more notes silently lost the rest, with their links, and the picker said "2000+".
+# SCAN_MAX only guards the server against a runaway folder; DRAW_MAX is what a browser can draw
+# smoothly. Past DRAW_MAX the picture keeps the best-connected notes (`_pick_drawn`) and the stats
+# carry the brain's real counts beside the drawn ones.
+SCAN_MAX = 50_000
+DRAW_MAX = 2_000
+
 
 def _encoded(text: str) -> bytes:
     """UTF-8 that does not choke on the lone surrogates a strange file name can carry."""
@@ -270,23 +278,28 @@ def _remember(store: dict, limit: int, key, value) -> None:
 
 
 def graph_with_etag(
-    roots: list[str], max_files: int = 2000, include_orphans: bool = False
+    roots: list[str],
+    max_files: int = SCAN_MAX,
+    include_orphans: bool = False,
+    draw_max: int = DRAW_MAX,
 ) -> tuple[str, dict]:
     """Like `build_graph`, plus an ETag from the vault's content signature: while every .md
     file keeps its mtime and size the ETag stays the same, and the result comes back from memory
     without being rebuilt."""
-    per_root, _cut = _collect_roots(roots, max_files)
-    signature = sha1(f'{_CACHE_FORMAT}|{max_files}|{int(include_orphans)}'.encode())
+    per_root, cut = _collect_roots(roots, max_files)
+    head = f'{_CACHE_FORMAT}|{max_files}|{int(include_orphans)}|{draw_max}'
+    signature = sha1(head.encode())
     for root, rows in per_root:
         signature.update(b'\0R' + _encoded(root))
         for rel, _fpath, mtime_ns, size, _born, _targets in rows:
             signature.update(_encoded(f'\0{rel}\1{mtime_ns}\1{size}'))
     etag = signature.hexdigest()[:24]
-    cache_key = (tuple(roots), bool(include_orphans), max_files)
+    cache_key = (tuple(roots), bool(include_orphans), max_files, draw_max)
     remembered = _result_cache.get(cache_key)
     if remembered and remembered[0] == etag:
         return remembered
-    graph = _build_from(per_root, include_orphans)
+    graph = _build_from(per_root, include_orphans, draw_max)
+    graph['stats']['scan_capped'] = cut
     _remember(_result_cache, _RESULTS_KEPT, cache_key, (etag, graph))
     return etag, graph
 
@@ -295,15 +308,16 @@ _COUNTS: dict[tuple, tuple[float, dict]] = {}  # (roots, max_files) -> (when, co
 COUNTS_TTL_S = 60.0
 
 
-def graph_counts(roots: list[str], max_files: int = 2000) -> dict:
+def graph_counts(roots: list[str], max_files: int = SCAN_MAX) -> dict:
     """{nodes, links, capped}: the numbers the graph screen shows with orphans on
     (`stats.total_notes`, `stats.total_links`), without building the graph (the brain picker's
     counts).
 
     It reads the same per-file wikilink cache as `graph_with_etag` (only new or changed files
     are read), counts notes by lower-cased file name as the graph does, and counts links as
-    unique pairs of existing notes. `capped` means the brain has more than `max_files` notes, the
-    graph's own limit, so the count is a floor. The answer is kept COUNTS_TTL_S seconds: the
+    unique pairs of existing notes. `capped` means the scan guard (`SCAN_MAX`) was reached, so the
+    count is a floor; a brain bigger than the picture (`DRAW_MAX`) still gets its real count. The
+    answer is kept COUNTS_TTL_S seconds: the
     picker may open often, and a new count only has to walk the folders again after that."""
     cache_key = (tuple(roots), int(max_files))
     remembered = _COUNTS.get(cache_key)
@@ -325,7 +339,9 @@ def graph_counts(roots: list[str], max_files: int = 2000) -> dict:
     return dict(result)
 
 
-def build_graph(roots: list[str], max_files: int = 2000, include_orphans: bool = False) -> dict:
+def build_graph(
+    roots: list[str], max_files: int = SCAN_MAX, include_orphans: bool = False
+) -> dict:
     """Walk several root folders and build the graph.
 
     roots: the folders that hold the .md files.
@@ -354,7 +370,18 @@ def _node(own_id: str, stem: str, rel: str, path: str, born) -> dict:
     )
 
 
-def _build_from(per_root, include_orphans: bool) -> dict:
+def _pick_drawn(nodes: dict, keep: set, draw_max: int) -> set:
+    """The notes to draw when `keep` is larger than `draw_max`: most links first, then the newest,
+    then by name, so the same brain always gives the same picture."""
+    if len(keep) <= draw_max:
+        return keep
+    ranked = sorted(
+        keep, key=lambda node_id: (-nodes[node_id]['links'], -(nodes[node_id]['t'] or 0), node_id)
+    )
+    return set(ranked[: max(draw_max, 0)])
+
+
+def _build_from(per_root, include_orphans: bool, draw_max: int = DRAW_MAX) -> dict:
     # Pass 1: one node per file; when two names match (ignoring case) the first one met wins.
     # The server's absolute path is NOT sent (there used to be a `fullpath` field): the browser
     # never used it, yet it took almost a fifth of the payload and exposed the machine's folders.
@@ -388,7 +415,11 @@ def _build_from(per_root, include_orphans: bool) -> dict:
     # Orphans (no links) are hidden by default; include_orphans=True keeps EVERY note, like
     # Obsidian. A vault with no links at all still shows its notes.
     linked = {node_id for node_id, node in nodes.items() if node['links'] > 0}
-    keep = set(nodes) if include_orphans or not linked else linked
+    shown = set(nodes) if include_orphans or not linked else linked
+    shown_links = sum(
+        1 for edge in unique_edges if edge['source'] in shown and edge['target'] in shown
+    )
+    keep = _pick_drawn(nodes, shown, draw_max)
     node_list = [node for node_id, node in nodes.items() if node_id in keep]
     edge_list = [edge for edge in unique_edges if edge['source'] in keep and edge['target'] in keep]
 
@@ -405,5 +436,10 @@ def _build_from(per_root, include_orphans: bool) -> dict:
         total_links=len(edge_list),
         orphans=orphan_count,
         hidden=len(nodes) - len(node_list),
+        # The brain's real numbers for this view and how many notes the draw limit left out.
+        # total_* stay the DRAWN numbers, as every reader of the stats expects.
+        all_notes=len(shown),
+        all_links=shown_links,
+        left_out=len(shown) - len(node_list),
     )
     return {'nodes': node_list, 'edges': edge_list, 'categories': categories, 'stats': stats}

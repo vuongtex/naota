@@ -197,8 +197,10 @@ rt = (ROOT / 'server' / 'chatbot_runtime.py').read_text(encoding='utf-8')
 check('the turn takes the tool numbers', 'price_check.take(bot_id, chat_id, turn_started)' in rt)
 check(
     'a held reply becomes a draft and rings the bell',
-    "(price_held or conversations.che_do(channel, account, chat_id) == 'draft')" in rt
-    and 'price_check.owner_note(price_held, who)' in rt,
+    "or conversations.che_do(channel, account, chat_id) == 'draft'" in rt
+    and 'price_held\n                or stock_held' in rt
+    and 'price_check.owner_note(price_held, who)' in rt
+    and 'held_note(price_held, stock_held, who)' in rt,
 )
 check('a new bot has it off', price_check.on({}) is False)
 check('the store accepts the switch from the form', 'price_check' in chatbot_store._PATCHABLE)

@@ -841,6 +841,7 @@ async def handle_webhook(payload: dict) -> int:
                 handed += _file_unanswered(pending, direct + held)
             elif direct or held:
                 _log(f'[messenger] event for Page {page_id} but no bot runs for it')
+                _tell_bot_off(page_id, direct + held)
             continue
         for change in entry.get('changes') or []:
             if (change or {}).get('field') != FEED_FIELD:
@@ -865,6 +866,20 @@ async def handle_webhook(payload: dict) -> int:
                 # Chat opened from an ad or an m.me link, nothing typed so far.
                 bot._hold_referral(event)
     return handed
+
+
+def _tell_bot_off(external_id: str, events) -> None:
+    """Customers wrote to a Page (or Instagram account) no bot runs on: let bot_off_alert ring the
+    owner when its bot is switched off. The Page's own sends do not count."""
+    for event in events:
+        message = event.get('message') or {}
+        if message.get('is_echo') or message.get('is_deleted'):
+            continue
+        if message or event.get('postback'):
+            import bot_off_alert
+
+            _spawn(bot_off_alert.customer_wrote(CHANNEL, external_id))
+            return
 
 
 def _file_unanswered(bot, events) -> int:
@@ -892,6 +907,7 @@ def _route_instagram(payload: dict) -> int:
         if bot is None:
             if entry.get('messaging') or entry.get('changes'):
                 _log(f'[messenger] Instagram event for {ig_id} but no bot runs for it')
+                _tell_bot_off(ig_id, entry.get('messaging') or [])
             continue
         comment_changes = [
             c for c in entry.get('changes') or [] if (c or {}).get('field') == IG_COMMENT_FIELD

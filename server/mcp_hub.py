@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote
 import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard  # noqa: E401
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard, stock_check  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -587,6 +587,15 @@ def add_price_evidence(route: dict) -> dict:
     for ent in route.values():
         if callable(ent.get('call')):
             ent['call'] = price_check.wrap(ent['call'])
+    return route
+
+
+def add_stock_evidence(route: dict) -> dict:
+    """Let every tool note the stock figures it returned in a bot turn, so a reply saying an item is
+    in stock can be checked against what the POS showed (stock_check). Results are left unchanged."""
+    for ent in route.values():
+        if callable(ent.get('call')):
+            ent['call'] = stock_check.wrap(ent['call'])
     return route
 
 
@@ -3270,6 +3279,7 @@ def _finish_routes(route, brain) -> None:
     add_send_receipts(route)
     add_order_receipts(route)
     add_price_evidence(route)
+    add_stock_evidence(route)
 
 
 def _cache_entry(tools_spec, route, skipped, previous, stamp, epoch, inventory):

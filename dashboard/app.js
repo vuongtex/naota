@@ -5702,12 +5702,24 @@ const graphStats = document.getElementById('graphStats');
 // (`app.graph_stats`) and it would stay that way. An error (models.err) is a
 // prebuilt string and is not stored.
 let lastGraphStats = null;
-function drawGraphStats(num, linkCount) {
-	lastGraphStats = { n: num, l: linkCount };
-	graphStats.textContent = window.t('app.graph_stats', { n: num, l: linkCount });
+// The brain's real counts beside the drawn ones, kept from the last load: {notes, links, plus}.
+let graphTotals = null;
+function graphStatsText(stats) {
+	const totals = stats.all;
+	if (!totals || totals.notes <= stats.n) return window.t('app.graph_stats', stats);
+	return window.t('app.graph_stats_partial', {
+		n: stats.n,
+		l: stats.l,
+		total: totals.notes + (totals.plus ? '+' : ''),
+		links: totals.links + (totals.plus ? '+' : ''),
+	});
+}
+function drawGraphStats(num, linkCount, totals) {
+	lastGraphStats = { n: num, l: linkCount, all: totals || null };
+	graphStats.textContent = graphStatsText(lastGraphStats);
 }
 window.addEventListener('naota:i18n', () => {
-	if (lastGraphStats) graphStats.textContent = window.t('app.graph_stats', lastGraphStats);
+	if (lastGraphStats) graphStats.textContent = graphStatsText(lastGraphStats);
 });
 const graphSource = document.getElementById('graphSource');
 let graphInstance = null;
@@ -5893,7 +5905,14 @@ async function rebuildGraph() {
 	try {
 		const pkt = await graphInstance.load(searchQuery);
 		const statNums = pkt.stats || {};
-		drawGraphStats(statNums.total_notes, statNums.total_links);
+		graphTotals = statNums.left_out
+			? {
+					notes: Number(statNums.all_notes) || 0,
+					links: Number(statNums.all_links) || 0,
+					plus: Boolean(statNums.scan_capped),
+				}
+			: null;
+		drawGraphStats(statNums.total_notes, statNums.total_links, graphTotals);
 		drawConceptLabels(pkt.categories || [], statNums.total_notes || 0);
 	} catch (err) {
 		lastGraphStats = null;
@@ -6011,10 +6030,16 @@ function watchGraph() {
 			return;
 		}
 		if (msg.type !== 'graph_add' || !graphInstance) return;
+		const before = graphInstance.nodeStats();
 		const resp2 = graphInstance.addOrUpdate(msg.node, msg.linkTargets, msg.isNew);
 		if (resp2 && resp2.created) {
 			const str = graphInstance.nodeStats();
-			drawGraphStats(str.nodes, str.links);
+			if (graphTotals) {
+				// A new note joins both the picture and the brain's real total.
+				graphTotals.notes += str.nodes - before.nodes;
+				graphTotals.links += Math.max(0, str.links - before.links);
+			}
+			drawGraphStats(str.nodes, str.links, graphTotals);
 			// Briefly pulse the label to signal a new note
 			graphStats.classList.add('pulse');
 			setTimeout(() => graphStats.classList.remove('pulse'), 700);

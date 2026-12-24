@@ -6,6 +6,27 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.182.0] - 2026-12-24
+### Sửa lỗi
+- **Bot đang tắt mà khách vẫn nhắn thì chuông báo ngay.** Trước đây lỡ tắt bot Messenger hay Instagram thì tin khách trôi qua mà không ai biết. Giờ Naota reo chuông ở tin đầu tiên, và nhắc lại sau mỗi 12 giờ nếu bot vẫn tắt. Bot tắt thì vẫn không trả lời khách.
+
+## [1.181.0] - 2026-12-24
+### Thêm mới
+- **Bot không nói "còn hàng" khi POS vừa báo hết.** Trang Chatbot có ô mới **Kiểm tồn kho trước khi gửi** trên từng bot. Bật lên thì khi bot tra POS thấy món còn 0 mà câu trả lời vẫn nói "còn hàng", "có sẵn" hay "còn size M", câu đó không tới khách: nó nằm thành bản nháp trong Hộp thư, chuông báo tên món.
+- Không tốn thêm lượt model, không tự gọi POS: Naota chỉ đọc số tồn mà bot vừa tra. Bot không tra POS thì trả lời như cũ. Mặc định tắt.
+
+## [1.180.0] - 2026-12-24
+### Bảo mật
+- **Ảnh từ trang web ngoài trong chat giờ chờ bạn bấm mới tải.** Trước đây ảnh tự tải ngay khi hiện ra, nên một trang web, email hay tin khách mà AI đọc có thể dụ nó viết một địa chỉ ảnh kèm chữ trong cuộc chat, và máy bạn gửi chữ đó đi mà không ai hay. Giờ ảnh từ trang lạ hiện thành nút ghi rõ tên trang. Bấm một lần là ảnh hiện, và ảnh từ trang đó tự hiện trên máy này về sau.
+- **Địa chỉ ảnh kèm nhiều dữ liệu thì lần nào cũng hỏi**, kể cả trang đã cho phép, và không được nhớ.
+- Ảnh trong bộ não và ảnh bạn gửi vẫn hiện ngay như cũ. Ảnh từ trang ngoài không còn cho trang đó biết bạn đang xem từ đâu.
+
+## [1.179.0] - 2026-12-24
+### Sửa lỗi
+- **Bộ não trên 2.000 ghi chú giờ hiện đúng số thật.** Trước đây đồ thị chỉ đọc 2.000 ghi chú đầu theo thứ tự thư mục, phần còn lại mất luôn cùng liên kết, ô chọn bộ não ghi "2000+". Giờ NAOTA đọc hết (tới 50.000 ghi chú) và ô chọn bộ não ghi đúng số.
+- **Đồ thị vẽ những ghi chú nhiều liên kết nhất**, dù nằm ở thư mục nào, để máy yếu vẫn mượt. Dòng số trên đồ thị ghi rõ đã vẽ bao nhiêu trên tổng số, ví dụ "2000/5400 node".
+- Ghi chú mới viết vẫn hiện ngay và cộng vào tổng. Ghi chú cũ chưa được vẽ mà bạn sửa thì không chen vào giữa chừng, để số không bị đếm hai lần.
+
 ## [1.177.0] - 2026-12-23
 ### Thêm mới
 - **Hoàn tác cả khi dùng Claude Code, Codex, Grok hay Antigravity**, trong chat có ghim thư mục. Câu trả lời có thể chờ thêm tối đa 5 giây. Thư mục quá nặng thì NAOTA báo là không hoàn tác được.

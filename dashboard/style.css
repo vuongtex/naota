@@ -3385,6 +3385,14 @@ textarea.sug-ghosted::placeholder { color: transparent; }
   display: inline-block; margin: 6px 0; padding: var(--pad-lg-2xl);
   font-size: var(--fs-sm); color: var(--text3); background: var(--bg3); border: 1px dashed var(--border);
   border-radius: var(--radius-sm); }
+/* A picture from an outside site waits for one tap (chat-render.js, waitingImageHtml). */
+.nt-img-wait {
+  display: inline-flex; align-items: center; gap: 6px; margin: 6px 0; padding: var(--pad-lg-2xl);
+  max-width: 100%; font: inherit; font-size: var(--fs-sm); color: var(--text2); text-align: left;
+  background: var(--bg3); border: 1px dashed var(--border); border-radius: var(--radius-sm);
+  cursor: pointer; overflow-wrap: anywhere; }
+.nt-img-wait:hover { color: var(--text); border-color: var(--text3); }
+.nt-img-wait svg { flex: none; width: 16px; height: 16px; }
 
 /* ===== Chat: Picture lightbox (click a picture in chat) =====
 
