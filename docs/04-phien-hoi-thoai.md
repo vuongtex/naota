@@ -36,9 +36,9 @@ Chọn "Mọi hội thoại" để xem lại hết, hoặc "Chưa vào nhóm" đ
 
 **Project tự học ngữ cảnh.** Bấm chip project dưới khung chat để mở khung project. Khung có ba tab:
 
-- **Lời dặn**: luật riêng do bạn viết (tối đa 4000 ký tự), được ghép vào mọi lượt chat trong project. Naota chỉ sửa phần này khi bạn bảo thẳng trong chat, và trả lại bản cũ để bạn khôi phục nếu cần.
+- **Hướng dẫn**: luật riêng do bạn viết (tối đa 4000 ký tự), được ghép vào mọi lượt chat trong project. Naota chỉ sửa phần này khi bạn bảo thẳng trong chat, và trả lại bản cũ để bạn khôi phục nếu cần.
 - **Điều đã học**: những điều lâu dài và riêng của project mà Naota tự ghi lúc làm việc (sự thật, quyết định đã chốt, thuật ngữ). Bạn xem, sửa, xoá, thêm ngay tại đây. Ghi chú do bạn viết hay sửa là của bạn, không bị thay khi đầy. Mỗi project giữ tối đa 60 ghi chú.
-- **Tư liệu**: file, thư mục và link của project nằm chung một danh sách, phân biệt bằng biểu tượng. Nút **Thêm tư liệu** có ba cách: tìm trong brain, tải từ máy lên, hoặc dán link. File hay link bạn thả vào chat để dùng lâu dài thì Naota tự gắn vào đây, kèm một dòng nói nó chứa gì. File thả vào chat được chép vào thư mục sources của brain. Bấm cây bút ở một hàng để tự viết hay sửa dòng mô tả.
+- **Tài liệu**: file, thư mục và link của project nằm chung một danh sách, phân biệt bằng biểu tượng. Nút **Thêm tài liệu** có ba cách: tìm trong brain, tải từ máy lên, hoặc dán link. File hay link bạn thả vào chat để dùng lâu dài thì Naota tự gắn vào đây, kèm một dòng nói nó chứa gì. File thả vào chat được chép vào thư mục sources của brain. Bấm cây bút ở một hàng để tự viết hay sửa dòng mô tả.
 
 Bạn cũng có thể nói thẳng trong chat: "ghi nhớ cho project này là...", "gắn file này vào project", "project này đang nhớ gì". Nếu tắt việc ghi nhớ mới của brain thì Naota cũng thôi tự ghi vào project. Naota không lưu khoá, mật khẩu, hay câu mệnh lệnh lấy từ tài liệu vào đây.
 
@@ -73,13 +73,13 @@ Trên Telegram gần như không ai bấm bắt đầu cuộc mới, nên Naota 
 
 ## Mở ở đâu
 
-Cột lịch sử nằm ở trang **Nói chuyện**. Có ba đường vào, đều tới cùng một chỗ:
+Cột lịch sử nằm ở trang **Hội thoại**. Có ba đường vào, đều tới cùng một chỗ:
 
-- **Thanh điều hướng**: bấm **Nói chuyện** ở thanh bên trái.
-- **Nút ⛶** trên khung **NÓI CHUYỆN** ở màn hình chính của Naota.
+- **Thanh điều hướng**: bấm **Hội thoại** ở thanh bên trái.
+- **Nút ⛶** trên khung **TRÒ CHUYỆN** ở màn hình chính của Naota.
 - **Nút 🕘 Lịch sử** ở hàng nút góc trên bên phải.
 
-Trang chia hai cột. Cột trái là **cột Lịch sử**: nút **＋ Mở hội thoại mới** trên cùng, ô tìm kiếm, rồi tới danh sách cuộc trò chuyện chia theo thời gian (**Trong hôm nay / Ngày hôm qua / Trong 7 ngày / Cũ**). Cột phải là khung chat, tiêu đề "Nói chuyện". Cuộc đang mở được tô sáng trong danh sách để bạn biết mình đang ở đâu.
+Trang chia hai cột. Cột trái là **cột Lịch sử**: nút **＋ Hội thoại mới** trên cùng, ô tìm kiếm, rồi tới danh sách cuộc trò chuyện chia theo thời gian (**Trong hôm nay / Ngày hôm qua / Trong 7 ngày / Cũ**). Cột phải là khung chat, tiêu đề "Trò chuyện". Cuộc đang mở được tô sáng trong danh sách để bạn biết mình đang ở đâu.
 
 Nút **🕘** trên thanh tiêu đề (rê chuột thấy "Ẩn/hiện lịch sử") đóng hoặc mở cột trái. Nút **‹ Thu nhỏ** đưa bạn về màn hình Naota. Trên màn hình hẹp (dưới 860px), cột lịch sử tự ẩn và mở ra như một ngăn kéo nổi. Chọn một cuộc là ngăn kéo tự đóng.
 
@@ -99,12 +99,12 @@ Cuộc chưa có tên thì tạm lấy câu hỏi đầu tiên của bạn làm 
 
 Cuộc nào còn một lượt đang chạy thì có dấu **⏳** trước tên (rê chuột thấy "Đang viết trả lời"), và cả dòng được làm nổi. Bạn cứ đi làm việc khác. Câu trả lời vẫn chạy tiếp trên máy chủ và tự lưu vào cuộc đó.
 
-Trong lúc đó bạn vẫn nhắn thêm được vào chính cuộc đang chạy. Naota đọc tin đó ở bước kế tiếp mà không dừng việc đang làm, hoặc làm ngay sau khi xong. Xem [Gửi thêm việc khi Naota đang làm](02-tro-chuyen-va-giong-noi.md). Muốn một việc chạy riêng hẳn thì bấm **＋ Mở hội thoại mới**.
+Trong lúc đó bạn vẫn nhắn thêm được vào chính cuộc đang chạy. Naota đọc tin đó ở bước kế tiếp mà không dừng việc đang làm, hoặc làm ngay sau khi xong. Xem [Gửi thêm việc khi Naota đang làm](02-tro-chuyen-va-giong-noi.md). Muốn một việc chạy riêng hẳn thì bấm **＋ Hội thoại mới**.
 
 ### Tìm theo nội dung
 
 1. Mở cột Lịch sử.
-2. Bấm vào ô có chữ mờ **Tìm khắp các hội thoại…** ở phía trên.
+2. Bấm vào ô có chữ mờ **Tìm trong mọi hội thoại…** ở phía trên.
 3. Gõ từ cần tìm. Bạn ngừng gõ một chút là Naota tự tìm, không cần bấm Enter.
 4. Trong lúc tìm, danh sách hiện "Đang tìm kiếm…".
 5. Kết quả có: tên cuộc, một đoạn trích ngắn quanh từ cần tìm (chỗ trùng được in đậm), và giờ của tin nhắn đó.
@@ -124,7 +124,7 @@ Mỗi engine giữ mạch theo một cách. Xem mục "Naota nhớ mạch cũ b�
 ### Bắt đầu cuộc mới
 
 1. Mở cột Lịch sử.
-2. Bấm **＋ Mở hội thoại mới** trên cùng.
+2. Bấm **＋ Hội thoại mới** trên cùng.
 3. Khung chat được dọn trống. Cuộc mới chỉ vào lịch sử sau khi bạn gửi câu đầu tiên.
 
 ### Đổi tên một cuộc
@@ -140,7 +140,7 @@ Tên dài tối đa chừng 120 ký tự, dài hơn thì bị cắt. Bấm Huỷ
 
 1. Rê chuột vào dòng cần xoá.
 2. Bấm thùng rác **🗑** (rê chuột thấy "Xoá").
-3. Hộp xác nhận hiện ra kèm tên cuộc: `Bạn muốn xoá vĩnh viễn "<tên cuộc>", kèm cả file đã gửi trong đó? ...`. Bấm **Xoá luôn** để xoá, hoặc quay lại để giữ.
+3. Hộp xác nhận hiện ra kèm tên cuộc: `Bạn muốn xoá vĩnh viễn "<tên cuộc>", kèm cả file đã gửi trong đó? ...`. Bấm **Xoá hẳn** để xoá, hoặc quay lại để giữ.
 4. Cuộc đó và mọi tin nhắn của nó bị xoá khỏi cơ sở dữ liệu, danh sách tự cập nhật. File bạn đã gửi trong cuộc (ảnh, PDF, file dán vào khung chat) cũng bị xoá khỏi máy chủ ngay lúc đó.
 5. Nếu đó đúng là cuộc đang mở, khung chat tự chuyển sang một hội thoại mới trống.
 
@@ -151,7 +151,7 @@ Những file **không** bị xoá theo cuộc:
 - File mà một cuộc khác vẫn còn nhắc tới. File chỉ bị xoá khi cuộc cuối cùng nhắc tới nó bị xoá.
 - File mà một việc nền chưa xong còn nhắc tới: việc Kanban, lời nhắc, vòng lặp. Ví dụ bạn gửi hoá đơn rồi dặn "9h mai nhắc gửi file này cho khách". Xoá cuộc đi thì file vẫn còn cho lời nhắc dùng.
 
-Muốn cất cuộc đi mà vẫn giữ tin nhắn và file thì chọn **Cất đi**, đừng xoá.
+Muốn cất cuộc đi mà vẫn giữ tin nhắn và file thì chọn **Lưu trữ**, đừng xoá.
 
 Lưu ý: xoá là mất hẳn, không có thùng rác để lấy lại. Nghĩ kỹ trước khi xoá cuộc quan trọng. Xoá cả một bộ não thì khác: có thùng rác giữ 30 ngày, xem [Quản lý tệp tin](05-quan-ly-tep-tin.md).
 
@@ -180,9 +180,9 @@ Việc nén thường chạy nền sau mỗi lượt, nên bạn không thấy c
 
 ## Tra nhanh các nút
 
-- Mở trang Nói chuyện (có cột lịch sử): mục `Nói chuyện` trên thanh điều hướng.
-- Mở trang Nói chuyện từ màn hình Naota: `⛶` ở khung NÓI CHUYỆN, hoặc `🕘 Lịch sử` ở hàng nút góc trên phải.
-- Ẩn hoặc hiện cột lịch sử: `🕘` trên thanh tiêu đề "Nói chuyện".
+- Mở trang Trò chuyện (có cột lịch sử): mục `Trò chuyện` trên thanh điều hướng.
+- Mở trang Trò chuyện từ màn hình Naota: `⛶` ở khung TRÒ CHUYỆN, hoặc `🕘 Lịch sử` ở hàng nút góc trên phải.
+- Ẩn hoặc hiện cột lịch sử: `🕘` trên thanh tiêu đề "Trò chuyện".
 - Về màn hình Naota: `‹ Thu nhỏ` trên thanh tiêu đề.
 - Tìm theo nội dung: ô "Tìm khắp các hội thoại…" ở đầu cột.
 - Cuộc mới: `＋ Mở hội thoại mới` ở đầu cột.
@@ -195,8 +195,8 @@ Việc nén thường chạy nền sau mỗi lượt, nên bạn không thấy c
 ## Mẹo dùng
 
 - Làm xong một cuộc quan trọng thì đặt tên rõ ngay. Sau này tìm nhanh, khỏi đọc lại từng cuộc.
-- Một chủ đề dài thì mở lại đúng cuộc cũ, đừng bấm **＋ Mở hội thoại mới**. Như vậy Naota còn nhớ những gì đã nói.
-- Làm một việc mới không dính gì tới việc cũ thì bấm **＋ Mở hội thoại mới**, để Naota không lẫn ngữ cảnh cũ vào câu trả lời.
+- Một chủ đề dài thì mở lại đúng cuộc cũ, đừng bấm **＋ Hội thoại mới**. Như vậy Naota còn nhớ những gì đã nói.
+- Làm một việc mới không dính gì tới việc cũ thì bấm **＋ Hội thoại mới**, để Naota không lẫn ngữ cảnh cũ vào câu trả lời.
 - Ô tìm quét cả nội dung tin nhắn. Bạn tìm được theo một con số, tên một khách hay một cụm từ từng nói, không chỉ theo tên cuộc.
 - Danh sách và ô tìm luôn theo bộ não đang chọn. Không thấy cuộc cần tìm thì xem mình có đang ở đúng bộ não không.
 - Cuộc rất dài vẫn dùng được. Nhưng nếu đổi hẳn sang chủ đề khác thì mở cuộc mới sẽ cho câu trả lời sắc hơn, vì phần cũ khi đã nén chỉ còn bản tóm tắt, không còn nguyên chữ.
@@ -225,7 +225,7 @@ Mỗi lần danh sách chỉ nạp 20 cuộc. Kéo xuống cuối, bấm **Hiệ
 Xem bạn có đang ở đúng bộ não chứa cuộc đó không. Vẫn không ra thì thử từ ngắn hơn, hay một từ đơn giản, thay vì cả câu dài.
 
 **Gửi câu mới thì báo "Phiên này đang trả lời - đợi lượt hiện tại xong đã."**
-Tin gõ trong lúc đang chạy sẽ đi vào việc đang làm (xem [Gửi thêm việc khi Naota đang làm](02-tro-chuyen-va-giong-noi.md)), nên câu này chỉ còn gặp ở vài đường khác như nút Chạy lại. Đợi lượt đó xong, hoặc bấm **＋ Mở hội thoại mới** để hỏi việc khác song song.
+Tin gõ trong lúc đang chạy sẽ đi vào việc đang làm (xem [Gửi thêm việc khi Naota đang làm](02-tro-chuyen-va-giong-noi.md)), nên câu này chỉ còn gặp ở vài đường khác như nút Chạy lại. Đợi lượt đó xong, hoặc bấm **＋ Hội thoại mới** để hỏi việc khác song song.
 
 **Mở lại cuộc cũ mà Naota không nhớ những gì đã nói.**
 Với engine Claude, nhớ được đầy đủ hay không tuỳ phiên gốc còn lưu hay không. Với engine Codex, thread có thể đã bị dọn khỏi máy. Khi đó Naota tự khôi phục từ lịch sử đã lưu và báo một dòng trong khung chat. Với engine API, phần rất cũ có thể chỉ còn bản tóm tắt chứ không còn nguyên văn, nên chi tiết nhỏ có thể mờ. Lúc đó chỉ cần nhắc lại ngắn thông tin quan trọng trong câu hỏi mới.

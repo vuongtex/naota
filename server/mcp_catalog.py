@@ -977,10 +977,10 @@ def _how_to_allow(perm, mode, kind) -> str:
         # The connection allows it; the job, or the bot, that is running does not.
         return 'Kết nối này đã cho phép, mức chặn là của việc nền hay bot đang chạy: sửa quyền ở chính việc hay bot đó'
     job_allows = PERM_RANK[effective_perm('full', mode)] >= PERM_RANK[needed]
-    label = 'Viết nháp' if needed == 'safe' else 'Được làm hết'
+    label = 'Ghi nháp' if needed == 'safe' else 'Toàn quyền'
     return (
         "Muốn cho phép, người dùng mở trang Kết nối dữ liệu, bấm vào tên tài khoản của kết nối này, "
-        f"chọn 'Sửa quyền' rồi chọn '{label}'"
+        f"chọn 'Đổi quyền' rồi chọn '{label}'"
         + ('' if job_allows else '. Việc nền hay bot đang chạy cũng cần mức đó')
     )
 

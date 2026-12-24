@@ -604,9 +604,9 @@ function actionsMenuAndLabelBar() {
   // It also covers all five rows the section promises; the old version skipped pin and change icon.
   const actionRows = [
     [/window\.t\('sess\.proj_pin'\)/, /ghim/i, 'sess.proj_pin'],
-    [/window\.t\('sess\.proj_icon'\)/, /Chọn icon khác/, 'sess.proj_icon'],
-    [/window\.t\('proj\.rename'\)/, /Đặt lại tên project/, 'proj.rename'],
-    [/window\.t\('sess\.proj_delete'\)/, /Bỏ project/, 'sess.proj_delete'],
+    [/window\.t\('sess\.proj_icon'\)/, /Đổi icon/, 'sess.proj_icon'],
+    [/window\.t\('proj\.rename'\)/, /Đổi tên project/, 'proj.rename'],
+    [/window\.t\('sess\.proj_delete'\)/, /Xoá project/, 'sess.proj_delete'],
     [/window\.t\('sess\.proj_back'\)/, /Quay lại danh sách/, 'sess.proj_back'],
   ];
   check(

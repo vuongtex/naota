@@ -366,7 +366,7 @@ expect(
 )
 expect(
     'hộp gỡ kể rõ thứ được giữ vì đã sửa',
-    "tw('store.rm.kept')" in store_js and vi_has('store.rm.kept', 'giữ', 'sửa'),
+    "tw('store.rm.kept')" in store_js and vi_has('store.rm.kept', 'Giữ', 'sửa'),
 )
 expect('lúc cài có gửi kèm brain đang mở', 'currentBrainPath' in store_js)
 

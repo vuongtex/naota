@@ -1092,7 +1092,7 @@ _BOT_QUEUE_REFUSAL = (
     'giao, hoặc chủ nâng bot này lên Toàn quyền.'
 )
 _SCHEDULE_UPDATE_REFUSAL = (
-    'ERROR: việc chạy dưới mức Được làm hết không được sửa việc đã lên lịch (việc đó có thể đang '
+    'ERROR: việc chạy dưới mức Toàn quyền không được sửa việc đã lên lịch (việc đó có thể đang '
     'chạy toàn quyền). Nhờ chủ sửa ở trang Việc, hoặc tạo việc mới.'
 )
 

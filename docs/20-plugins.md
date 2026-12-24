@@ -72,7 +72,7 @@ thư mục), rồi một nhãn cho biết plugin đến từ đâu:
 
 | Nhãn | Ý nghĩa | Đặt ở đâu |
 |---|---|---|
-| **Có sẵn** (xanh lá) | Đi kèm app, do Naota phát hành, tin được | `system/plugins/<slug>/` trong thư mục cài đặt |
+| **Hệ thống** (xanh lá) | Đi kèm app, do Naota phát hành, tin được | `system/plugins/<slug>/` trong thư mục cài đặt |
 | **Toàn cục** (xanh dương) | Bạn tự cài, **mọi brain** dùng chung | Thư mục state của Naota, `<NAOTA_STATE_DIR>/plugins/<slug>/` |
 | **Brain này** (cam) | Bạn tự cài, chỉ **một brain** dùng | `<brain>/plugins/<slug>/` (brain cũ có thể là `<brain>/Naota/plugins/<slug>/`) |
 
@@ -107,7 +107,7 @@ sự đưa tool tới engine. Thẻ mờ là lúc này không dùng được.
 2. Bấm **Bật** (hoặc **Tắt**) ở cuối thẻ.
 3. Danh sách tự tải lại và trạng thái đổi ngay.
 
-Plugin **Có sẵn** thì Naota không sửa file của app. Lựa chọn bật tắt được ghi vào file `plugins.json`
+Plugin **Hệ thống** thì Naota không sửa file của app. Lựa chọn bật tắt được ghi vào file `plugins.json`
 trong thư mục state. Nhờ vậy, khi cập nhật Naota lên bản mới, lựa chọn của bạn **vẫn còn nguyên**.
 
 Plugin **Toàn cục** và **Brain này** thì Naota ghi thẳng `enabled: true/false` vào `plugin.yaml` của
@@ -131,11 +131,11 @@ trang nào để nối.
 
 ## Những plugin có sẵn
 
-Đây là các plugin đi kèm app (nhãn **Có sẵn**). Tất cả đều bật sẵn, chỉ trừ `tool-audit`.
+Đây là các plugin đi kèm app (nhãn **Hệ thống**). Tất cả đều bật sẵn, chỉ trừ `tool-audit`.
 
 | Tên trên thẻ | slug | Tool | Quyền tối thiểu | Mặc định |
 |---|---|---|---|---|
-| Thời gian & ngày (múi giờ chọn ở Tuỳ chỉnh) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
+| Thời gian & ngày (múi giờ chọn ở Cài đặt) | `datetime-vn` | `naota_now`, `naota_date_add` | chỉ đọc | Bật |
 | Đặt việc định kỳ & nhắc hẹn | `naota-schedule` | `naota_schedule` | ghi (safe) | Bật |
 | Giao việc Kanban | `naota-task` | `naota_task` | ghi (safe) | Bật |
 | Quản lý nhóm chat | `naota-team` | `naota_team` | ghi (safe), chỉ chủ | Bật |
@@ -226,7 +226,7 @@ luận của nó chỉ cần chỉ đọc. Chỉ các tool đăng và xoá mới
 
 Một **Gói** cài ở trang **Các kết nối > Chợ ứng dụng** có thể mang theo plugin, tức là mang theo cả công cụ
 mới, chứ không chỉ dịch vụ kết nối. Thẻ của các plugin này hiện trên trang Plugin với nhãn nguồn
-**Thuộc gói**.
+**Theo gói**.
 
 Chúng khác ba nguồn kia ở ba điểm:
 
@@ -253,7 +253,7 @@ Gỡ **không xoá tệp** nào trong bản cài. Naota chỉ ghi nhớ lựa ch
 nhật Naota lên bản mới không làm plugin hiện lại, còn muốn cài lại thì chỉ cần một cú bấm ở mục **Đã
 gỡ** cuối trang (mặc định gập lại).
 
-Cách này áp cho cả plugin **Có sẵn** đi kèm Naota. Đây là cách dọn bộ mặc định cho gọn nếu bạn không
+Cách này áp cho cả plugin **Hệ thống** đi kèm Naota. Đây là cách dọn bộ mặc định cho gọn nếu bạn không
 dùng tới.
 
 ## Mức quyền tối thiểu và chế độ chạy
@@ -264,11 +264,11 @@ cao nhất được phép. Tool chỉ chạy khi mức cao nhất của lượt 
 | Mức tối thiểu của tool (nhãn trên thẻ) | Nghĩa là | Chạy được ở chế độ |
 |---|---|---|
 | `readonly` - "chỉ xem" | Chỉ đọc hoặc tính toán, không thay đổi gì | Mọi chế độ |
-| `safe` - "được ghi file" | Có ghi file hoặc tiêu hạn mức | Viết nháp và Được làm hết |
-| `full` - "được làm hết" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Được làm hết |
+| `safe` - "được ghi file" | Có ghi file hoặc tiêu hạn mức | Ghi nháp và Toàn quyền |
+| `full` - "được làm hết" | Làm việc thật ra bên ngoài (đăng bài, xoá, gửi) | Chỉ Toàn quyền |
 
 Khung chat bạn tự gõ chạy ở mức đầy đủ, nên gọi được cả ba loại. Còn một
-[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Chỉ gợi ý** thì chỉ gọi được tool chỉ đọc. Gặp tool
+[việc định kỳ](08-viec-dinh-ky.md) đang ở chế độ **Đề xuất** thì chỉ gọi được tool chỉ đọc. Gặp tool
 cần mức cao hơn, nó trả về `ERROR: tool '<tên>' cần mức quyền cao hơn (...)` và dừng lại chứ không làm
 liều. Đây là chốt chặn cứng nằm trong mã, không phải lời dặn trong prompt, nên model không thể "nói
 khéo" để lách qua.
@@ -504,7 +504,7 @@ def register(ctx):
   request cho plugin.
 - **`register_well_known`**: chỉ nhận GET, công khai, không cookie. Hai plugin xin cùng một tên thì
   plugin nạp trước giữ tên đó.
-- Khai `page: ""` trong `plugin.yaml` thì thẻ plugin có nút **Mở trang**.
+- Khai `page: ""` trong `plugin.yaml` thì thẻ plugin có nút **Mở xem**.
 - Chỉ plugin đi kèm app, plugin của gói đã cài và plugin toàn cục mới được mở đường. **Plugin trong
   brain thì không**, vì model ghi được vào brain.
 
@@ -570,14 +570,14 @@ trên máy, xong thì báo lại. Không phải gõ lệnh, không phải chép 
 nó "bật Naota Sync".
 
 - Tool đó tạo một token loại **chỉ lưu hội thoại**. Token này chỉ vào được đúng `/chat/external`,
-  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API để dùng CLI**,
+  không chạy được lượt chat nào, không đọc được gì. Token hiện ở trang **Tích hợp**, tab **Token API (cho CLI)**,
   tên "Naota Sync (Claude Code)", và thu hồi cũng ở đó.
-- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Tuỳ chỉnh**
+- Cần mức Ghi nháp hoặc Toàn quyền của cửa Gate. Địa chỉ Naota lấy từ tên miền trong **Cấu hình**
   (hoặc `DOMAIN_NAME`). Chưa đặt thì AI tự lấy từ địa chỉ Gate nó đang nối.
 - Máy đó cần Python 3.8 trở lên. Phiên đang mở sẽ nhận hook sau khi khởi động lại Claude Code hoặc
   Codex.
 
-Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API để dùng CLI**, rồi chạy:
+Cài tay (cho máy không nối Gate): tạo token ở trang **Tích hợp**, tab **Token API (cho CLI)**, rồi chạy:
 
 ```bash
 curl -fsSLO https://raw.githubusercontent.com/vuongtex/naota/main/tools/naota-sync/naota_sync.py
@@ -604,7 +604,7 @@ trình đó vẫn chạy tiếp. Chỉ muốn cài cho một bên thì thêm `--
 | **⚠ lỗi** (đỏ) | Manifest hỏng hoặc mã không nạp được; lý do hiện ngay dưới hàng chip |
 | **○ tắt** (xám) | Plugin có đó nhưng đang tắt, không đưa ra tool nào |
 | **● bật (chưa nạp)** (cam) | Ít gặp: đã bật nhưng chưa nạp được vì lý do khác. Tải lại trang; vẫn vậy thì xem log server |
-| Nhãn **Có sẵn** / **Toàn cục** / **Brain này** | Plugin đến từ đâu (app / thư mục chung cho mọi brain / một brain) |
+| Nhãn **Hệ thống** / **Toàn cục** / **Brain này** | Plugin đến từ đâu (app / thư mục chung cho mọi brain / một brain) |
 | Chip **🔧 tên** | Một tool của plugin; engine gọi đúng tên này |
 | Chip **🪝 tên** | Một hook plugin đã đăng ký (`pre_tool_call`, `post_tool_call` hoặc `chatbot_turn_context`) |
 | "cần quyền: chỉ xem / được ghi file / được làm hết" | Mức quyền thấp nhất để tool của plugin được chạy |

@@ -356,7 +356,7 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
             ig.get('error', '') or localefmt.chu('chưa gắn', 'none linked'),
             (
                 'Gắn tài khoản Instagram chuyên nghiệp vào Trang (Cài đặt Trang, Tài khoản liên kết), rồi bấm '
-                'lại Vào bằng Facebook ở thẻ Nối với Meta và tick Instagram.',
+                'lại Đăng nhập Facebook ở thẻ Nối với Meta và tick Instagram.',
                 'Link an Instagram professional account to the Page (Page settings, Linked accounts), then sign in '
                 'with Facebook again on the Meta card and tick Instagram.',
             ),
@@ -372,7 +372,7 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
         ('Nhận tin và bình luận Instagram', 'Receives Instagram messages and comments'),
         detail,
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta, tick Instagram, cấp đủ quyền rồi bấm Tự sửa.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta, tick Instagram, cấp đủ quyền rồi bấm Tự sửa.',
             'Sign in with Facebook again on the Meta card, tick Instagram, grant every permission, then click Auto fix.',
         ),
         auto=True,
@@ -431,7 +431,7 @@ def comments_item(scopes, page_fields) -> dict:
         lacking,
         ('Nhận bình luận Trang', 'Receives Page comments'),
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Messenger, cấp đủ quyền, rồi bấm Tự sửa.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Messenger, cấp đủ quyền, rồi bấm Tự sửa.',
             'Sign in with Facebook again on the Messenger card, grant every permission, then click Auto fix.',
         ),
     )
@@ -444,7 +444,7 @@ def posts_item(scopes) -> dict:
         _missing(POST_SCOPES, scopes),
         ('Đăng bài lên Trang', 'Can post to the Page'),
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Messenger và đồng ý quyền đăng bài.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Messenger và đồng ý quyền đăng bài.',
             'Sign in with Facebook again on the Messenger card and accept the posting permission.',
         ),
     )
@@ -457,7 +457,7 @@ def insights_item(scopes) -> dict:
         _missing(INSIGHTS_SCOPES, scopes),
         ('Đọc số liệu bài viết', 'Reads post insights'),
         (
-            'Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và tick Đọc số liệu bài viết.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta và tick Đọc số liệu bài viết.',
             'Sign in with Facebook again on the Meta card and tick Read post insights.',
         ),
     )
@@ -613,7 +613,7 @@ MISSED_FIX = tuple(lead + cause for lead, cause in zip(_REPAIR_MISSED, CAUSES_FI
 
 _INBOUND_LABEL = ('Tin khách vào tới Naota', 'Customer messages reach Naota')
 _INBOX_UNREADABLE_FIX = (
-    'Naota chưa đọc được hộp thư của Trang để đối chiếu. Bấm lại Vào bằng Facebook ở thẻ Nối với Meta và cấp '
+    'Naota chưa đọc được hộp thư của Trang để đối chiếu. Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta và cấp '
     'đủ quyền.',
     "Naota could not read the Page's inbox to compare. Sign in with Facebook again on the "
     'Meta card and grant every permission.',

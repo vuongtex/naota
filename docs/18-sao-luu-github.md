@@ -48,21 +48,21 @@ Brain là tất cả những gì Naota đã học được về bạn và công 
 ### Bước 3. Dán vào Naota
 
 1. Mở trang **Ghi nhớ**, tới mục **⇅ Đồng bộ NAOTA với GitHub (2 chiều)**.
-2. Dán địa chỉ repo vào ô **Địa chỉ repo (https)**, dán token vào ô **Token GitHub (loại fine-grained, có quyền Contents)**.
-3. Xem ô **Nhánh git**. Mặc định là `main`. Nếu repo của bạn dùng nhánh mặc định khác (ví dụ `master`) thì sửa ở đây, không thì sẽ đẩy nhầm nhánh.
+2. Dán địa chỉ repo vào ô **URL repository (https)**, dán token vào ô **Token GitHub (loại fine-grained, có quyền Contents)**.
+3. Xem ô **Nhánh**. Mặc định là `main`. Nếu repo của bạn dùng nhánh mặc định khác (ví dụ `master`) thì sửa ở đây, không thì sẽ đẩy nhầm nhánh.
 4. Bấm **🔌 Thử kết nối**. Phải thấy chữ "Nối được rồi".
 5. Bấm **⇅ Đồng bộ luôn** để chạy lần đầu.
-6. Muốn chạy tự động: bật công tắc **Tự đồng bộ**, đặt **Bao lâu tự đồng bộ một lần (giờ)** (mặc định là 6), rồi bấm **💾 Lưu thiết lập**.
+6. Muốn chạy tự động: bật công tắc **Tự động**, đặt **Tự đồng bộ mỗi (giờ)** (mặc định là 6), rồi bấm **💾 Lưu thiết lập**.
 
 Có nhiều máy thì làm đủ 3 bước trên ở TỪNG máy: cùng repo, cùng nhánh. Token dùng chung hay mỗi máy một token đều được. Bật Tự đồng bộ ở mọi máy, các máy sẽ tự khớp nhau theo chu kỳ.
 
 ## Các ô và nút
 
-- **Địa chỉ repo (https)**: repo GitHub riêng tư nhận bản sao, dạng `https://github.com/<bạn>/<repo>`.
+- **URL repository (https)**: repo GitHub riêng tư nhận bản sao, dạng `https://github.com/<bạn>/<repo>`.
 - **Token GitHub (loại fine-grained, có quyền Contents)**: token để đẩy lên và kéo về. Naota cất nó trong `settings.json` ở dạng mã hoá, không bao giờ đưa lên repo.
-- **Nhánh git**: nhánh để đẩy lên, mặc định `main`. Đây là khoá `backup.branch` trong `settings.json`.
-- **Bao lâu tự đồng bộ một lần (giờ)**: bao lâu tự chạy một lần, mặc định 6 giờ.
-- **Tự đồng bộ**: công tắc bật tắt chạy định kỳ. Khi tắt, nó hiện **○ Không**.
+- **Nhánh**: nhánh để đẩy lên, mặc định `main`. Đây là khoá `backup.branch` trong `settings.json`.
+- **Tự đồng bộ mỗi (giờ)**: bao lâu tự chạy một lần, mặc định 6 giờ.
+- **Tự động**: công tắc bật tắt chạy định kỳ. Khi tắt, nó hiện **○ Không**.
 - **🔌 Thử kết nối**: thử repo và token, không đẩy gì lên.
 - **⇅ Đồng bộ luôn**: chạy ngay một lượt đồng bộ đầy đủ.
 - **💾 Lưu thiết lập**: lưu mọi ô ở trên, gồm cả công tắc Tự đồng bộ và số giờ.
@@ -122,7 +122,7 @@ Mỗi lần bạn bấm **⇅ Đồng bộ luôn**, nếu có media bị bỏ qu
 
 ### Muốn ảnh đi theo: công tắc "Gửi kèm cả ảnh"
 
-Có người thật sự cần ảnh trong brain (ảnh chụp màn hình, ảnh sản phẩm cỡ vài trăm KB) đi cùng tri thức sang máy khác. Vì vậy khối đồng bộ có thêm công tắc **Gửi kèm cả ảnh**, mặc định tắt. Khi bật:
+Có người thật sự cần ảnh trong brain (ảnh chụp màn hình, ảnh sản phẩm cỡ vài trăm KB) đi cùng tri thức sang máy khác. Vì vậy khối đồng bộ có thêm công tắc **Đồng bộ cả ảnh**, mặc định tắt. Khi bật:
 
 - Ảnh **jpg / png / gif / webp** cũng lên repo và đồng bộ hai chiều như file chữ, mỗi ảnh tối đa **10 MB**. Đổi mức này bằng biến môi trường `NAOTA_SYNC_ANH_MAX_MB`. Video, âm thanh, PDF và ảnh vượt mức thì vẫn không bao giờ lên. Thư mục `inbox/` cũng không lên, vì đó chỉ là chỗ chứa tạm cho một lượt chat.
 - Máy đó **thôi tự dọn `attachments/`** (vẫn dọn `inbox/`). Lý do: nếu ảnh đã sao lưu mà máy dọn xoá vì hết hạn, lệnh xoá sẽ lan sang mọi máy và ảnh trong bản sao cũng biến mất. Hai việc này phải đi cùng nhau.
@@ -159,7 +159,7 @@ Nếu hai máy cùng sửa một file giữa hai lần đồng bộ, cạnh file
 
 ## Lỗi hay gặp
 
-- **"máy chưa cài git".** Vào trang **Kết nối dữ liệu**, bấm **Nối** (hoặc **Cài đặt git**) ở thẻ GitHub, Naota tự cài git. Hoặc tự cài trên máy hay VPS. Docker image chính thức đã có sẵn.
+- **"máy chưa cài git".** Vào trang **Kết nối dữ liệu**, bấm **Kết nối** (hoặc **Cài git**) ở thẻ GitHub, Naota tự cài git. Hoặc tự cài trên máy hay VPS. Docker image chính thức đã có sẵn.
 - **Thử kết nối báo lỗi 403.** Token chưa có quyền Contents: Read and write, hoặc chọn sai repo.
 - **Đẩy được mà trên GitHub không thấy file ở nhánh quen.** Ô **Nhánh git** đang khác nhánh mặc định của repo (Naota mặc định dùng `main`). Sửa ô Nhánh git cho đúng, bấm Lưu thiết lập, rồi đồng bộ lại.
 - **"push liên tục bị vượt".** Nhiều máy đang đồng bộ dồn dập cùng lúc. Vài phút sau bấm lại, cơ chế tự gộp sẽ khớp.

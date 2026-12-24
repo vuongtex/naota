@@ -1199,7 +1199,7 @@ class MessengerBot(HangLuot):
             answer = await self._post_json(client, f'{raw_chat_id(to)}/replies', {'message': text})
             return self._permission_hint(
                 answer,
-                'app chưa có quyền trả lời bình luận Instagram. Bấm lại Vào bằng Facebook ở thẻ Nối'
+                'app chưa có quyền trả lời bình luận Instagram. Bấm lại Đăng nhập Facebook ở thẻ Nối'
                 ' với Meta, tick Instagram và cấp quyền instagram_manage_comments',
                 'the app may not reply to Instagram comments yet. Sign in with Facebook again on'
                 ' the Meta card, tick Instagram and grant instagram_manage_comments',
@@ -1239,7 +1239,7 @@ class MessengerBot(HangLuot):
             answer = await self._post_json(client, path, {'message': text})
         return self._permission_hint(
             answer,
-            'app chưa có quyền trả lời bình luận. Bấm lại Vào bằng Facebook ở thẻ Messenger và cấp'
+            'app chưa có quyền trả lời bình luận. Bấm lại Đăng nhập Facebook ở thẻ Messenger và cấp'
             ' quyền pages_manage_engagement',
             'the app may not reply to comments yet. Sign in with Facebook again on the Messenger'
             ' card and grant pages_manage_engagement',

@@ -12,7 +12,7 @@ Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ 
 
 ### Bước đầu tiên
 
-- [01 - Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md): tạo tài khoản quản trị, đăng nhập bộ não, chọn engine và model, trang Tuỳ chỉnh.
+- [01 - Bắt đầu & thiết lập lần đầu](01-bat-dau-thiet-lap.md): tạo tài khoản quản trị, đăng nhập bộ não, chọn engine và model, trang Cài đặt.
 
 ### Việc dùng mỗi ngày (nhóm Trợ lý và Bộ não của bạn)
 
@@ -39,7 +39,7 @@ Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ 
 - [36 - WeChat](36-wechat.md): đặt bot tiếp khách trả lời người theo dõi WeChat Official Account (API chính thức, cần tên miền và tài khoản đã xác minh).
 - [32 - Theo dõi trang web](32-theo-doi-trang.md): canh giá, canh một cụm chữ hay mọi thay đổi trên một trang, chạy theo lịch, không tốn token.
 - [33 - Phiên đăng nhập (cookie)](33-kho-dang-nhap.md): cất phiên đăng nhập (cookie) riêng để Naota đọc và canh được những trang phải đăng nhập.
-- [38 - Lướt web](38-trinh-duyet.md): lướt web bằng Chromium thật trên máy chạy Naota, ngay trong dashboard. Đăng nhập rồi lưu phiên vào Phiên đăng nhập, file tải về nằm trong brain.
+- [38 - Trình duyệt](38-trinh-duyet.md): lướt web bằng Chromium thật trên máy chạy Naota, ngay trong dashboard. Đăng nhập rồi lưu phiên vào Phiên đăng nhập, file tải về nằm trong brain.
 
 ### Việc chạy nền (nhóm Công việc và Bộ não của bạn)
 
@@ -63,7 +63,7 @@ Thanh điều hướng của dashboard chia **19 trang** vào **5 nhóm**: Bộ 
 - [18 - Sao lưu brain lên GitHub](18-sao-luu-github.md): đồng bộ hai chiều với repo riêng, khôi phục khi mất máy hay mất VPS.
 - [19 - Task & Dataview trong note](19-task-va-dataview.md): tick ô việc là tự lưu như Obsidian, khối ```dataview chạy thật.
 
-### Tài khoản, thương hiệu, cấu hình (nhóm Cấu hình)
+### Tài khoản, thương hiệu, cấu hình (nhóm Hệ thống)
 
 - [10 - Models & engine](10-models-va-engine.md): đổi bộ não giữa Claude Code, ChatGPT/Codex, Antigravity CLI, OpenRouter, OpenAI, Gemini, Anthropic, Groq, Ollama mà không mất chức năng nào; mức suy nghĩ; model việc nền.
 - [14 - Bảo mật & tài khoản](14-bao-mat-tai-khoan.md): bắt buộc đăng nhập, mật khẩu, giới hạn số lần thử, mã hoá khoá bí mật.

@@ -84,10 +84,10 @@ function routingRules() {
 // Chữ trên link phải nói đúng việc cú bấm sẽ làm.
 function linkTitles() {
   check('title phân biệt đuôi sửa được', /var EDITABLE_TYPES\s*=/.test(chatRenderJs));
-  check("file sửa được mang chữ 'Mở để sửa'", labelWired('crender.open_edit', 'Mở để sửa'));
+  check("file sửa được mang chữ 'Mở ra sửa'", labelWired('crender.open_edit', 'Mở ra sửa'));
   check(
-    "thư mục mang chữ 'Mở vị trí trong Tài liệu'",
-    labelWired('crender.open_loc', 'Mở vị trí trong Tài liệu'),
+    "thư mục mang chữ 'Mở vị trí trong Tệp tin'",
+    labelWired('crender.open_loc', 'Mở vị trí trong Tệp tin'),
   );
   check(
     "CANARY: không còn gắn một câu 'mở vị trí' cho mọi link (link .html lại hứa mở thư mục)",

@@ -143,7 +143,7 @@ check(
   'the list asks the server for it (system=1)',
   /\/agents\?brain=' \+ brainParam \+ '&prompt=0&system=1'/.test(src),
 );
-check('i18n vi/en', vi['ws.system_badge'] === 'Có sẵn' && en['ws.system_badge'] === 'Built-in');
+check('i18n vi/en', vi['ws.system_badge'] === 'Hệ thống' && en['ws.system_badge'] === 'Built-in');
 check('CSS for the badge', css.includes('.kgian-sys {') && !css.includes('.ws-core-card {'));
 // The badge leaves the name's row
 // and opens the line under it, before any tag chips.

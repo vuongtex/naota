@@ -229,7 +229,7 @@ check(
     const names = ['suggest', 'auto', 'full'].map((m) => L['coding.mode_' + m]);
     return names.every((n) => typeof n === 'string' && n.trim()) && new Set(names).size === 3;
   }) &&
-    /kế hoạch/i.test(VI['coding.mode_suggest']) &&
+    /kế hoạch|\bPlan\b/i.test(VI['coding.mode_suggest']) &&
     /\bPlan\b/.test(EN['coding.mode_suggest']),
 );
 check(
