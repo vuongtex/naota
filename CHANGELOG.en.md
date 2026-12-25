@@ -6,7 +6,7 @@ NAOTA release history. Newest first.
 
 ## [1.186.0] - 2026-12-25
 ### Improved
-- **One name in Vietnamese: "Trợ lý".** The menu and the page used two different words for assistants; now they match. Only the wording changed.
+- **One name for assistants in Vietnamese.** The menu and the page used two different words for assistants; now they match. Only the wording changed.
 
 ## [1.185.0] - 2026-12-25
 ### Improved
