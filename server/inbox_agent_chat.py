@@ -1386,7 +1386,7 @@ def set_partner(conv_id: int, slug: str) -> dict:
         if not (checkable and _guard(partner_file, None, f'partner {wanted}')):
             return _failure(
                 'no_agent',
-                'Không thấy cộng sự này trong brain của bot.',
+                'Không thấy trợ lý này trong brain của bot.',
                 "That partner is not in the bot's brain.",
             )
     conversations.set_chat_partner(

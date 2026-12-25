@@ -537,7 +537,7 @@ công cụ Naota đã có, cửa này còn có thêm những công cụ chỉ AI
   bóng tin có nhãn **từ ChatGPT** hoặc **từ Claude**.
 - **Hội thoại đang trả lời dở** thì tin mới thành tin gõ thêm, giống khi chủ gõ thêm lúc Naota đang
   làm.
-- **Chỉ hội thoại của chủ** (khung Trò chuyện, chat với Cộng sự). Hội thoại của khách và nhóm chat thì
+- **Chỉ hội thoại của chủ** (khung Trò chuyện, chat với Trợ lý). Hội thoại của khách và nhóm chat thì
   không đọc được, không nhắn được.
 - **Ghi chép không làm Naota chạy.** `naota_chat_note` chỉ lưu lại, không tốn hạn mức bộ não của Naota.
   Nhưng nó đi qua đúng đường lưu lượt chat, nên vẫn vào Lịch sử, nhật ký và vòng tự học. Mỗi cuộc chat

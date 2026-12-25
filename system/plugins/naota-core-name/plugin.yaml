@@ -9,7 +9,7 @@ tools:
   - naota_core_name
 description: >-
   Ngay trong chat, cho người dùng đặt cho Naota Core của brain này một cái tên riêng và một giọng
-  nói chuyện riêng. Tên mới hiện ở trang Cộng sự. Tool này chỉ có trong phiên của chủ.
+  nói chuyện riêng. Tên mới hiện ở trang Trợ lý. Tool này chỉ có trong phiên của chủ.
 description_en: >-
   From chat, lets the person give this brain's Naota Core a name of its own and its own manner of
   speaking. The new name appears on the Partners page. The tool exists only in the owner's

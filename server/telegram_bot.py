@@ -77,7 +77,7 @@ BOT_COMMANDS: list[dict[str, str]] = [
     {'command': 'notes', 'description': 'Lưu tin nhắn (kèm ảnh) vào Sources của brain'},
     {'command': 'agents', 'description': 'Liệt kê agent + việc đang chạy'},
     # /agent picks the partner that answers this chat; "@<agent name> ..." does it for one message.
-    {'command': 'agent', 'description': 'Chọn cộng sự trả lời chat này (/agent off: về Naota)'},
+    {'command': 'agent', 'description': 'Chọn trợ lý trả lời chat này (/agent off: về Naota)'},
     {'command': 'workflows', 'description': 'Liệt kê workflow'},
     {'command': 'model', 'description': 'Xem hoặc đổi model'},
     {'command': 'brain', 'description': 'Xem hoặc đổi brain (vault) của phiên này'},

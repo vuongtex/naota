@@ -843,7 +843,7 @@ def agent_list_text(rows, head='') -> str:
         return f"• {row['name']} ({row['slug']})"
 
     hint = localefmt.chu(
-        'Gõ @<tên> <câu hỏi> để hỏi một câu, hoặc /agent <tên> để cộng sự đó trả lời cả chat '
+        'Gõ @<tên> <câu hỏi> để hỏi một câu, hoặc /agent <tên> để trợ lý đó trả lời cả chat '
         '(/agent off để về Naota).',
         'Type @<name> <question> to ask once, or /agent <name> to let that partner answer the '
         'whole chat (/agent off to go back to Naota).')
@@ -866,7 +866,7 @@ def pinned_agent(chat, root, rows):
     save_agent_map()
     slug = pin.get('slug')
     return None, localefmt.chu(
-        f"(Cộng sự '{slug}' đã chọn không còn trong brain này, Naota trả lời lại từ đây.)",
+        f"(Trợ lý '{slug}' đã chọn không còn trong brain này, Naota trả lời lại từ đây.)",
         f"(The partner '{slug}' picked earlier is not in this brain any more, "
         'Naota answers from here.)')
 
@@ -900,11 +900,11 @@ def route_message(chat, text, bot_username='') -> dict:
         route['text'] = rest or text
     elif kind == 'unknown':
         route['reply'] = agent_list_text(rows, localefmt.chu(
-            'Không thấy cộng sự nào tên như vậy trong brain này. Có:',
+            'Không thấy trợ lý nào tên như vậy trong brain này. Có:',
             'No partner by that name in this brain. There are:'))
     elif kind == 'ambiguous':
         route['reply'] = agent_list_text(hits, localefmt.chu(
-            'Có nhiều cộng sự trùng tên này, gọi bằng mã (slug) cho chắc:',
+            'Có nhiều trợ lý trùng tên này, gọi bằng mã (slug) cho chắc:',
             'Several partners share that name, call one by its slug:'))
     elif not rest.strip():
         route['reply'] = _name_only_reply(hits[0])
@@ -977,7 +977,7 @@ async def agent_command(arg, chat_key):
     """/agent [name | off] in the owner's bot."""
     if not is_owner_chat(chat_key):
         return {'reply': localefmt.chu(
-            'Chỉ chat nằm trong danh sách cho phép của bot (trang Kênh) mới chọn được cộng sự.',
+            'Chỉ chat nằm trong danh sách cho phép của bot (trang Kênh) mới chọn được trợ lý.',
             "Only a chat on the bot's allow list (Channels page) can pick a partner.")}
     root = host._brain_root(host._tg_brain(chat_key))
     rows = agent_rows(root)
@@ -989,7 +989,7 @@ async def agent_command(arg, chat_key):
                                        'Naota answers this chat as usual.')}
     if not rows:
         return {'reply': localefmt.chu(
-            'Brain này chưa có cộng sự nào (tạo ở trang Cộng sự trên dashboard).',
+            'Brain này chưa có trợ lý nào (tạo ở trang Trợ lý trên dashboard).',
             'This brain has no partner yet (create one on the Partners page).')}
     if not wanted:
         return _agent_state_reply(chat_key, root, rows)
@@ -1004,10 +1004,10 @@ async def agent_command(arg, chat_key):
             f'🤝 {name} answers this chat from now on. '
             'Type @naota <question> to ask Naota once, /agent off to go back.')}
     if hits:
-        head = localefmt.chu('Có nhiều cộng sự trùng tên này, chọn bằng mã (slug):',
+        head = localefmt.chu('Có nhiều trợ lý trùng tên này, chọn bằng mã (slug):',
                              'Several partners share that name, pick one by its slug:')
     else:
-        head = localefmt.chu(f"Không thấy cộng sự '{wanted}' trong brain này. Có:",
+        head = localefmt.chu(f"Không thấy trợ lý '{wanted}' trong brain này. Có:",
                              f"No partner '{wanted}' in this brain. There are:")
     return {'reply': agent_list_text(hits or rows, head)}
 
@@ -1030,15 +1030,15 @@ async def owner_command(cmd, arg, chat=None, meta=None):
             forget_session(host._tg_session(key))
     elif cmd in ('agents', 'help', 'menu', 'start') and has_reply:
         result['reply'] += '\n\n' + localefmt.chu(
-            '/agent <tên> - chọn cộng sự trả lời chat này (/agent off: về Naota) · '
-            '@<tên> <câu hỏi> - hỏi cộng sự một câu',
+            '/agent <tên> - chọn trợ lý trả lời chat này (/agent off: về Naota) · '
+            '@<tên> <câu hỏi> - hỏi trợ lý một câu',
             '/agent <name> - pick the partner that answers this chat (/agent off: back to Naota) · '
             '@<name> <question> - ask a partner once')
     elif cmd == 'status' and has_reply:
         pin = AGENT_MAP.get(chat_key)
         if pin:
             slug = pin.get('slug')
-            result['reply'] += '\n' + localefmt.chu(f'Cộng sự: {slug} (/agent off để về Naota)',
+            result['reply'] += '\n' + localefmt.chu(f'Trợ lý: {slug} (/agent off để về Naota)',
                                                     f'Partner: {slug} (/agent off to go back to Naota)')
     return result
 

@@ -145,7 +145,7 @@ def _team_zip(ops, brain, team_id):
         skills_root=deps.skills_dir(brain), include_deps=True,
         system_slugs=system_sync.system_skill_slugs(), app_version=deps.app_version())
     if not archive:
-        raise team_api.OpError(400, 'Team chưa có cộng sự nào để chia sẻ', 'The team has no partners to share')
+        raise team_api.OpError(400, 'Team chưa có trợ lý nào để chia sẻ', 'The team has no partners to share')
     manifest = team_bundle.team_manifest(row, slugs, leader, notes)
     filename = share_bundle._safe_name(row.get('name') or 'team') + TEAM_FILE_SUFFIX
     return team_bundle.add_team_entry(archive, manifest), filename
@@ -187,7 +187,7 @@ def _bring_team_in(ops, brain, data, filename, manifest):
             system_sync.mirror_skills(deps.brain_root(brain))
     members, missing = team_bundle.resolve_members(manifest, added, kept, ops.slugs(root))
     if not members:
-        raise team_api.OpError(400, 'Không cộng sự nào của team nhập được',
+        raise team_api.OpError(400, 'Không trợ lý nào của team nhập được',
                                "None of the team's partners could be added")
     leader = manifest.get('leader')
     if leader not in members:

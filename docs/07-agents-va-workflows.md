@@ -18,22 +18,22 @@ Xem thêm: chọn model cho agent ở [Models & engine](10-models-va-engine.md);
 
 ## Mở ở đâu
 
-Trên thanh bên của dashboard (mặc định ở cổng 7777), mở **Đội ngũ > Trợ lý**. Trang có hai tab **Các cộng sự | Các quy trình**. Kỹ năng nằm cùng nhóm Đội ngũ, còn Plugin nằm trong mục Nâng cao.
+Trên thanh bên của dashboard (mặc định ở cổng 7777), mở **Đội ngũ > Trợ lý**. Trang có hai tab **Trợ lý | Quy trình**. Kỹ năng nằm cùng nhóm Đội ngũ, còn Plugin nằm trong mục Nâng cao.
 
-- Cột trái: chọn tab, tìm theo tên hoặc lọc theo tag (với quy trình là lọc theo nhóm), rồi chọn cộng sự. Trợ lý vừa nói chuyện và quy trình vừa chạy được đưa lên đầu.
-- Cột giữa: khung chat với cộng sự đang chọn.
+- Cột trái: chọn tab, tìm theo tên hoặc lọc theo tag (với quy trình là lọc theo nhóm), rồi chọn trợ lý. Trợ lý vừa nói chuyện và quy trình vừa chạy được đưa lên đầu.
+- Cột giữa: khung chat với trợ lý đang chọn.
 - Cột phải: cài đặt và các hội thoại của trợ lý, hoặc tiến độ và lịch sử chạy của quy trình.
 
 Trên màn hình hẹp, bấm nút mở danh sách hay mở cột chi tiết để kéo ngăn ra. Đổi brain thì danh sách và hội thoại đổi theo.
 
 ## Nói chuyện với một trợ lý
 
-1. Chọn tab **Cộng sự**, chọn một trợ lý ở cột trái.
+1. Chọn tab **Trợ lý**, chọn một trợ lý ở cột trái.
 2. Nhắn ở giữa trang. Trợ lý trả lời theo vai trò, hướng dẫn và bộ nhớ riêng đã cài.
 3. Muốn đổi tên, vai trò, hướng dẫn, skills hay model thì sửa ở cột phải rồi bấm **Lưu thay đổi** (hoặc Ctrl+S). Thanh lưu luôn ở cuối form. Còn thay đổi chưa lưu thì ghi "Còn thay đổi chưa lưu" kèm chấm vàng, lưu xong ghi "Lưu rồi".
 4. Bấm nút tạo hội thoại mới để mở một cuộc trò chuyện riêng với cùng trợ lý. Mỗi trợ lý có nhiều hội thoại. Muốn nói tiếp thì mở lại hội thoại gần đây ở cột phải.
 
-Hội thoại với cộng sự tách riêng khỏi lịch sử chat chính của Naota. Quay lại một cộng sự là mở tiếp phiên gần nhất với cộng sự đó.
+Hội thoại với trợ lý tách riêng khỏi lịch sử chat chính của Naota. Quay lại một trợ lý là mở tiếp phiên gần nhất với trợ lý đó.
 
 **Model của Naota Core**: mặc định Naota Core chạy theo model chính, đổi model chính là Core đổi theo. Chọn một model khác trên thanh model của bất kỳ chat Naota Core nào là ghim model đó cho **cả Naota Core**: mọi chat Core, cả các báo cáo mới về, dùng model đó tới khi bạn đổi. Muốn gỡ ghim thì chọn **Theo model của khung chat chính** trong danh sách.
 
@@ -75,21 +75,21 @@ Chỉ khi **bạn ra lệnh** mới sửa được: chat của bạn, hoặc vi�
 
 ### Số tin chưa đọc và tắt tiếng
 
-Danh sách cộng sự chạy giống danh sách tin nhắn:
+Danh sách trợ lý chạy giống danh sách tin nhắn:
 
-- Cộng sự vừa có tin mới (bạn nhắn, cộng sự trả lời, hay một việc nền báo kết quả vào hội thoại của cộng sự) **tự lên đầu** danh sách. Naota Core và các mục **Đã ghim** vẫn đứng trước.
-- Thẻ cộng sự hiện **số tin chưa đọc** ở góc dưới, cạnh giờ nhắn. Mở hội thoại của cộng sự đó là số này tự mất, ở mọi tab đang mở.
+- Trợ lý vừa có tin mới (bạn nhắn, trợ lý trả lời, hay một việc nền báo kết quả vào hội thoại của trợ lý) **tự lên đầu** danh sách. Naota Core và các mục **Đã ghim** vẫn đứng trước.
+- Thẻ trợ lý hiện **số tin chưa đọc** ở góc dưới, cạnh giờ nhắn. Mở hội thoại của trợ lý đó là số này tự mất, ở mọi tab đang mở.
 - Nút **⋮** trên mỗi thẻ có **Không báo nữa**, chọn **1 giờ tới**, **4 giờ tới**, **Tới 8:00 sáng** hoặc **Tới khi bạn bật lại**. Thẻ đang tắt có chuông gạch chéo và số chưa đọc màu xám. Tin vẫn vào hội thoại và chuông, chỉ không kêu và không đẩy thông báo. Bấm **Bật thông báo** để mở lại.
 
 ## Tạo mới, tìm kiếm và Naota Store
 
-Chọn tab cần dùng rồi bấm nút tạo trợ lý hay quy trình ở cuối cột trái. **Naota Store** mở kho gói tương ứng để thêm cộng sự làm sẵn. Trợ lý được phân loại bằng **tag**, quy trình bằng **nhóm** (xem bên dưới).
+Chọn tab cần dùng rồi bấm nút tạo trợ lý hay quy trình ở cuối cột trái. **Naota Store** mở kho gói tương ứng để thêm trợ lý làm sẵn. Trợ lý được phân loại bằng **tag**, quy trình bằng **nhóm** (xem bên dưới).
 
 Ô tìm lọc theo tên, slug, vai trò, mô tả và tên tag, gõ không dấu cũng được. Bộ lọc tag (ở tab Quy trình là bộ lọc nhóm) dùng chung với ô tìm. Mục chưa dùng nằm sau mục đã dùng và xếp theo tên.
 
 ## Tạo một Agent bằng form
 
-1. Vào **Trợ lý > Các cộng sự**.
+1. Vào trang **Trợ lý**, tab **Trợ lý**.
 2. Bấm nút tạo trợ lý ở cuối cột trái. Khung soạn mở ra bên phải.
 3. Điền các ô:
    - **Tên** (bắt buộc): tên agent, hiện trên thẻ. Ví dụ "Chuyên viên email".
@@ -136,7 +136,7 @@ Mỗi trợ lý có một tủ tài liệu riêng: mở tab **Cài đặt** ở 
 - **Nút ghim** trên mỗi file: ghim là Naota **nạp sẵn nội dung file** vào đầu mỗi lượt trợ lý làm việc (tối đa 2000 ký tự mỗi file, 6000 ký tự tổng), thay vì chỉ cho biết tên file rồi để nó tự mở khi cần. Ghim bảng giá vào là trợ lý trả lời được ngay, không phải đi đọc.
 - **Nút X** gỡ file khỏi trợ lý nhưng **không** xoá file trong brain. Muốn xoá hẳn thì dùng nút thùng rác bên cạnh.
 
-Danh sách này là của **cộng sự**, nên mọi cuộc trò chuyện với nó và mọi bước quy trình gọi tới nó đều thấy. Muốn gắn tài liệu cho riêng một cuộc trò chuyện thì dùng nút **File & link** ở thanh trên khung chat. Danh sách được lưu ngay trong file `.md` của trợ lý (khoá `assets` trong frontmatter), nên xuất trợ lý hay chép brain sang máy khác thì danh sách đi theo.
+Danh sách này là của **trợ lý**, nên mọi cuộc trò chuyện với nó và mọi bước quy trình gọi tới nó đều thấy. Muốn gắn tài liệu cho riêng một cuộc trò chuyện thì dùng nút **File & link** ở thanh trên khung chat. Danh sách được lưu ngay trong file `.md` của trợ lý (khoá `assets` trong frontmatter), nên xuất trợ lý hay chép brain sang máy khác thì danh sách đi theo.
 
 Trợ lý mới chưa Lưu lần nào thì nút này còn mờ: phải có trợ lý trước mới gắn tài liệu được.
 
@@ -145,7 +145,7 @@ Trợ lý mới chưa Lưu lần nào thì nút này còn mờ: phải có trợ
 Mỗi trợ lý gắn được **nhiều tag** (ví dụ Marketing, Viết nội dung, Kỹ thuật). Nhóm cũ của trợ lý tự thành một tag. Tag chỉ để phân loại và tìm trợ lý:
 
 - **Gắn, bỏ tag:** nút **...** trên từng trợ lý, mục **Gắn tag**. Bấm một tag để gắn hay bỏ đúng tag đó. Ô **Tag mới…** tạo và gắn tag mới. Các tag khác giữ nguyên.
-- **Lọc:** thanh trên danh sách chọn **Mọi cộng sự**, **Chưa gắn tag** hay một tag. Trợ lý có nhiều tag hiện ở mọi tag của nó, nhưng chỉ một lần trong danh sách.
+- **Lọc:** thanh trên danh sách chọn **Mọi trợ lý**, **Chưa gắn tag** hay một tag. Trợ lý có nhiều tag hiện ở mọi tag của nó, nhưng chỉ một lần trong danh sách.
 - **Đổi tên, xoá tag:** nút **...** cạnh tên tag trên thanh lọc. Đổi tên áp cho mọi trợ lý mang tag đó. Đổi sang tên đã có thì hai tag gộp làm một. Xoá tag chỉ gỡ nhãn, không xoá trợ lý, cuộc trò chuyện hay mục tiêu.
 - Tag không nằm trong form cài đặt: bấm Lưu ở form không đổi tag.
 
@@ -174,7 +174,7 @@ Phân biệt: bộ nhớ này là của **riêng một agent**. Bộ nhớ chung
 
 ## Tạo một Workflow bằng form
 
-Phải có ít nhất một trợ lý ở tab **Cộng sự** trước khi tạo quy trình.
+Phải có ít nhất một trợ lý ở tab **Trợ lý** trước khi tạo quy trình.
 
 1. Vào **Trợ lý > Các quy trình**.
 2. Ở cuối cột trái, bấm **Tạo quy trình**.
@@ -276,27 +276,27 @@ Lưu ý: gói xuất chỉ có file định nghĩa. **Bộ nhớ riêng và nh�
 
 ## Chia sẻ nguyên một Team
 
-Ở trang Nhóm, menu **⋯** của một team có **Chia sẻ team (tải file về)**. Nút này tải về một file `.team.naota.zip`, gồm các cộng sự của team, kỹ năng của họ, trưởng nhóm, và các tin đã ghim (thành hướng dẫn chung). File **không** có lịch sử chat, khoá, mật khẩu, model hay công tắc Auto. Chữ trông giống khoá API, mã bot hay dòng `password: ...` được thay bằng `[REDACTED]` trước khi ghi.
+Ở trang Nhóm, menu **⋯** của một team có **Chia sẻ team (tải file về)**. Nút này tải về một file `.team.naota.zip`, gồm các trợ lý của team, kỹ năng của họ, trưởng nhóm, và các tin đã ghim (thành hướng dẫn chung). File **không** có lịch sử chat, khoá, mật khẩu, model hay công tắc Auto. Chữ trông giống khoá API, mã bot hay dòng `password: ...` được thay bằng `[REDACTED]` trước khi ghi.
 
-Người nhận bấm **Nhập team** ở đầu danh sách team, chọn file, xem trước có những cộng sự nào và bao nhiêu kỹ năng, rồi đồng ý. Cộng sự trùng tên với cái đã có trong brain thì giữ bản của người nhận. Model và Auto người nhận tự chọn sau. File này vẫn mở được bằng nút Nhập ở trang Cộng sự của bản Naota cũ (khi đó chỉ nhập cộng sự, không dựng team).
+Người nhận bấm **Nhập team** ở đầu danh sách team, chọn file, xem trước có những trợ lý nào và bao nhiêu kỹ năng, rồi đồng ý. Trợ lý trùng tên với cái đã có trong brain thì giữ bản của người nhận. Model và Auto người nhận tự chọn sau. File này vẫn mở được bằng nút Nhập ở trang Trợ lý của bản Naota cũ (khi đó chỉ nhập trợ lý, không dựng team).
 
-Mỗi lượt chat tạo, sửa hay gỡ lịch, việc lặp, cộng sự, quy trình hay kỹ năng còn để lại một dòng nhỏ dưới câu trả lời ("Vừa tạo lịch nhắc ..."). Thứ vừa tạo có nút **Hoàn tác**: huỷ lịch, xoá việc lặp, cộng sự, quy trình hay kỹ năng vừa tạo.
+Mỗi lượt chat tạo, sửa hay gỡ lịch, việc lặp, trợ lý, quy trình hay kỹ năng còn để lại một dòng nhỏ dưới câu trả lời ("Vừa tạo lịch nhắc ..."). Thứ vừa tạo có nút **Hoàn tác**: huỷ lịch, xoá việc lặp, trợ lý, quy trình hay kỹ năng vừa tạo.
 
 ## Team chờ bạn duyệt
 
-Trong việc giao cho Team, khi một cộng sự cần bạn quyết (chọn phương án, chi tiền, gửi tin hay đăng bài ra ngoài) thì bước đó **dừng thật**. Việc chuyển sang **Đang chờ duyệt**, nhường chỗ cho việc khác của nhóm, và khung chat hiện một thẻ **Xin duyệt**. Thẻ ghi rõ sẽ làm gì, phạm vi, ảnh hưởng, bằng chứng, và đúng những lời gọi sẽ chạy. Trước đây câu "@Chủ nhóm anh duyệt nhé?" vẫn bị coi là kết quả, và việc tự chốt xong.
+Trong việc giao cho Team, khi một trợ lý cần bạn quyết (chọn phương án, chi tiền, gửi tin hay đăng bài ra ngoài) thì bước đó **dừng thật**. Việc chuyển sang **Đang chờ duyệt**, nhường chỗ cho việc khác của nhóm, và khung chat hiện một thẻ **Xin duyệt**. Thẻ ghi rõ sẽ làm gì, phạm vi, ảnh hưởng, bằng chứng, và đúng những lời gọi sẽ chạy. Trước đây câu "@Chủ nhóm anh duyệt nhé?" vẫn bị coi là kết quả, và việc tự chốt xong.
 
-- **Đồng ý**: cộng sự làm tiếp ở một bước mới, và chỉ đúng các lời gọi đã duyệt được chạy, mỗi lời gọi một lần. Máy khởi động lại hay chạy lại bước cũ cũng không làm lại hành động đã chạy.
-- **Sửa**: viết điều muốn đổi, cộng sự đưa ra phương án khác, thành một thẻ mới.
+- **Đồng ý**: trợ lý làm tiếp ở một bước mới, và chỉ đúng các lời gọi đã duyệt được chạy, mỗi lời gọi một lần. Máy khởi động lại hay chạy lại bước cũ cũng không làm lại hành động đã chạy.
+- **Sửa**: viết điều muốn đổi, trợ lý đưa ra phương án khác, thành một thẻ mới.
 - **Không đồng ý**: ghi lý do, việc dừng ở đó. Bạn sửa yêu cầu để giao hướng khác, hoặc huỷ việc.
 - **Thu hồi duyệt**: rút lại một lần duyệt chưa được dùng.
 
-Sửa yêu cầu của việc hay huỷ việc làm thẻ cũ hết hiệu lực. Chữ trong chat (của bạn hay của cộng sự) không bao giờ thay được nút Đồng ý. Mỗi lần bấm có mã riêng, nên mạng chập chờn mà bấm lại cũng không làm hai lần, còn mở hai tab thì tab sau được báo là đã quyết.
+Sửa yêu cầu của việc hay huỷ việc làm thẻ cũ hết hiệu lực. Chữ trong chat (của bạn hay của trợ lý) không bao giờ thay được nút Đồng ý. Mỗi lần bấm có mã riêng, nên mạng chập chờn mà bấm lại cũng không làm hai lần, còn mở hai tab thì tab sau được báo là đã quyết.
 
 **Nhóm được làm gì** (ở tab Nhóm, mục **Hành động ra ngoài của nhóm**):
 
-- **Cần chủ duyệt (khuyên dùng)** (mặc định, kể cả nhóm cũ): cộng sự tự đọc, tìm, ghi file trong bộ não và thư mục của nhóm, chạy lệnh chỉ đọc. Gửi, đăng, thanh toán, đặt hàng, xoá dữ liệu hay lệnh máy khác bị chặn TRƯỚC khi chạy và thành thẻ xin duyệt.
-- **Nhóm tự làm, không hỏi**: quyền như khi bạn chat riêng với từng cộng sự (cách Team chạy trước đây).
+- **Cần chủ duyệt (khuyên dùng)** (mặc định, kể cả nhóm cũ): trợ lý tự đọc, tìm, ghi file trong bộ não và thư mục của nhóm, chạy lệnh chỉ đọc. Gửi, đăng, thanh toán, đặt hàng, xoá dữ liệu hay lệnh máy khác bị chặn TRƯỚC khi chạy và thành thẻ xin duyệt.
+- **Nhóm tự làm, không hỏi**: quyền như khi bạn chat riêng với từng trợ lý (cách Team chạy trước đây).
 
 Ở chế độ Cần bạn duyệt, Claude Code, Codex (có sandbox riêng) và các bộ não dùng API key chặn được hành động trước khi chạy. Ảnh Docker tắt sandbox của Codex (`NAOTA_CODEX_SANDBOX=off`), nên ở đó thành viên chạy bằng ChatGPT bị từ chối. Cách bật lại có ở [Cấu hình env](16-cau-hinh-env.md). Grok Build chỉ làm phần trong phạm vi (hành động đã duyệt không chạy được trên Grok). Antigravity không chặn được công cụ của chính nó, nên bước đó bị từ chối kèm lời giải thích: đổi trợ lý sang bộ não khác, hoặc bật "Nhóm cứ làm, không cần hỏi".
 
@@ -327,13 +327,13 @@ Việc do mục tiêu mở có ghi dấu mục tiêu, bản, lần quan sát và
 - `cmd: pytest -q`: lệnh kiểm tra trả về mã 0 mới đạt (chạy ở mức Ghi nháp của trang Coding).
 - `confirm: bao-cao/tuan.md`: chờ bạn tự xác nhận.
 
-Khi cộng sự nộp kết quả, Naota kiểm chính sản phẩm (file) theo từng tiêu chí và cho ra **đạt**, **chưa đạt** hoặc **không rõ**, kèm bằng chứng (đường dẫn, mã băm sha256, dung lượng, giờ sửa). Ý kiến của model không bao giờ là kết luận.
+Khi trợ lý nộp kết quả, Naota kiểm chính sản phẩm (file) theo từng tiêu chí và cho ra **đạt**, **chưa đạt** hoặc **không rõ**, kèm bằng chứng (đường dẫn, mã băm sha256, dung lượng, giờ sửa). Ý kiến của model không bao giờ là kết luận.
 
 - Đạt hết: việc mới được chốt **xong**.
-- Có tiêu chí chưa đạt: cộng sự đó nhận một bước sửa, ghi rõ chỗ chưa đạt. Quá số vòng sửa (mặc định 2) thì việc dừng ở **Chưa đạt tiêu chí**. Bạn sửa yêu cầu để thử lại.
+- Có tiêu chí chưa đạt: trợ lý đó nhận một bước sửa, ghi rõ chỗ chưa đạt. Quá số vòng sửa (mặc định 2) thì việc dừng ở **Chưa đạt tiêu chí**. Bạn sửa yêu cầu để thử lại.
 - Có tiêu chí chưa rõ, hay cần bạn xác nhận: chat hiện thẻ **Nghiệm thu sản phẩm** với hai nút **Đạt, chốt việc** hoặc **Chưa đạt, trả lại** (kèm ghi chú). File đã đổi sau lần kiểm thì không chốt được, phải kiểm lại.
 
-Sửa yêu cầu của việc làm bằng chứng cũ hết hiệu lực. Đã nghiệm thu mà sửa file sản phẩm thì thẻ ghi "Sau lần kiểm, sản phẩm đã thay đổi.". Điểm học của cộng sự chỉ được cộng khi nghiệm thu đạt hay bạn xác nhận, mỗi việc một lần.
+Sửa yêu cầu của việc làm bằng chứng cũ hết hiệu lực. Đã nghiệm thu mà sửa file sản phẩm thì thẻ ghi "Sau lần kiểm, sản phẩm đã thay đổi.". Điểm học của trợ lý chỉ được cộng khi nghiệm thu đạt hay bạn xác nhận, mỗi việc một lần.
 
 ## Giao việc cho Team ngay từ chat
 
@@ -350,9 +350,9 @@ Chỉ chủ (hoặc việc nền chủ đã lên lịch) mới giao được. Bo
 ## Tra nhanh và gặp trục trặc
 
 - **Tạo mới:** chọn tab rồi bấm nút tạo ở cuối cột trái, hoặc mở **Naota Store**.
-- **＋ Mở hội thoại mới:** mở phiên riêng với cộng sự đang chọn.
-- **Chỉnh, Tải về, Bỏ đi:** ở cột phải của cộng sự.
-- **Danh sách trống:** xem brain đang chọn, ô tìm và bộ lọc tag (hay nhóm), rồi tạo cộng sự nếu chưa có.
+- **＋ Mở hội thoại mới:** mở phiên riêng với trợ lý đang chọn.
+- **Chỉnh, Tải về, Bỏ đi:** ở cột phải của trợ lý.
+- **Danh sách trống:** xem brain đang chọn, ô tìm và bộ lọc tag (hay nhóm), rồi tạo trợ lý nếu chưa có.
 - **Không thấy cài đặt hay lịch sử:** bấm nút ở đầu khung chat để mở cột chi tiết, nhất là khi màn hình hẹp.
 - **Quy trình thiếu trợ lý:** tạo trợ lý đó trước, rồi sửa bước để chọn đúng trợ lý.
 - **Mất kết nối hay chạy lỗi:** đọc thông báo trong chat và lịch sử chạy trước khi gửi lại.

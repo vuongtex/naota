@@ -703,7 +703,7 @@ def _is_owner_token(channel_id: str, token: str) -> dict | None:
             'ok': False,
             'error': localefmt.chu(
                 'Đây là token bot Zalo của Kênh Admin. Bot chuyên trách phải dùng một bot Zalo '
-                'RIÊNG. Muốn cộng sự trả lời trong chat admin thì gõ /agent <tên> ngay trong Zalo.',
+                'RIÊNG. Muốn trợ lý trả lời trong chat admin thì gõ /agent <tên> ngay trong Zalo.',
                 "This is the Admin channel's Zalo bot token. A dedicated bot must use a SEPARATE "
                 'Zalo bot. To have a partner answer in the admin chat, type /agent <name> right '
                 'in Zalo.',

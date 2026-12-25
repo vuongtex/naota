@@ -42,7 +42,7 @@ Chọn "Mọi hội thoại" để xem lại hết, hoặc "Chưa vào nhóm" đ
 
 Bạn cũng có thể nói thẳng trong chat: "ghi nhớ cho project này là...", "gắn file này vào project", "project này đang nhớ gì". Nếu tắt việc ghi nhớ mới của brain thì Naota cũng thôi tự ghi vào project. Naota không lưu khoá, mật khẩu, hay câu mệnh lệnh lấy từ tài liệu vào đây.
 
-**Cộng sự và nhóm cũng có phần này.** Tài liệu của một cộng sự (nút File & link ở trang Trợ lý) và của một nhóm (tab Thông tin của nhóm) có cùng kiểu dòng mô tả "tài liệu này chứa gì". Khi bạn chat riêng với một cộng sự, nó tự gắn tài liệu bạn đưa để dùng lâu dài và tự viết mô tả. Mô tả của cộng sự nằm ngay trong file của cộng sự đó, nên đi theo nó khi bạn xuất ra hay chép brain sang máy khác.
+**Trợ lý và nhóm cũng có phần này.** Tài liệu của một trợ lý (nút File & link ở trang Trợ lý) và của một nhóm (tab Thông tin của nhóm) có cùng kiểu dòng mô tả "tài liệu này chứa gì". Khi bạn chat riêng với một trợ lý, nó tự gắn tài liệu bạn đưa để dùng lâu dài và tự viết mô tả. Mô tả của trợ lý nằm ngay trong file của trợ lý đó, nên đi theo nó khi bạn xuất ra hay chép brain sang máy khác.
 
 **Icon cho Project.** Mở menu chọn nhóm, rê chuột vào một project, bấm biểu tượng bảng màu. Bảng chọn có mọi icon Naota đang dùng, kèm ô lọc theo tên (gõ `star`, `folder`, `brain`...). Project chưa có icon thì tạm dùng icon thư mục, nên hàng nào cũng có icon, mắt chỉ cần dò theo cột icon.
 

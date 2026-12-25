@@ -25,7 +25,7 @@ DESCRIPTION = (
     "lên trước, lọc theo slug nếu truyền, limit mặc định 10. op=show: toàn bộ một lần chạy (đầu "
     "vào, từng bước, kết quả) theo id. Gọi khi người dùng hỏi quy trình vừa chạy thế nào, kết "
     "quả lần trước ra sao, hay quy trình nào đang đợi duyệt. Chỉ đọc; muốn chạy quy trình thì "
-    "dùng naota_task với route wf:<slug> hoặc vào trang Cộng sự."
+    "dùng naota_task với route wf:<slug> hoặc vào trang Trợ lý."
 )
 
 RUNS_DEFAULT = 10

@@ -196,7 +196,7 @@ const team = {
 };
 // 17/11/2026 (owner): "chữ điều phối đổi thành phó nhóm và người tạo ra nhóm mặc định là trưởng nhóm".
 check(
-  "đầu nhóm: 'Bạn + 2 cộng sự · Phó nhóm Lan'",
+  "đầu nhóm: 'Bạn + 2 trợ lý · Phó nhóm Lan'",
   TM.headLine(team) ===
     vi['teams.head_people'].replace('{n}', '2') +
       ' · ' +

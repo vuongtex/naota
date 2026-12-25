@@ -996,7 +996,7 @@ async def _chat_socket(ws):
 
         async def _resume_cut_turns():
             """Answer once more the chat turns the last restart cut off (owner, 16/11/2026: "việc
-            nào đang dang dở kể cả ở cộng sự, ở chat ... khởi động lại server sau khi update cũng
+            nào đang dang dở kể cả ở trợ lý, ở chat ... khởi động lại server sau khi update cũng
             phải khởi động lại").
 
             A chat turn is made of this handler's closures, so this runs when a page connects: the

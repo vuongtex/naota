@@ -237,8 +237,8 @@ check(
     .join(', '),
 );
 check(
-  'the card says cộng sự, never trợ lý',
-  !/trợ lý/i.test(
+  'the card says trợ lý, never cộng sự',
+  !/cộng sự/i.test(
     ['teams.ap.prose', 'teams.ap.reject_prompt', 'teams.ap.st.approved']
       .map(function (k) {
         return vi[k];

@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.186.0] - 2026-12-25
+### Improved
+- **One name for assistants in Vietnamese.** The menu and the page used two different words for assistants; now they match. Only the wording changed.
+
 ## [1.185.0] - 2026-12-25
 ### Improved
 - **The command line, Plugins and Integrations are right on the left menu**, no longer inside Advanced. The command line sits next to the web browser; Plugins and Integrations are under Connections. Everything else stays where it was.

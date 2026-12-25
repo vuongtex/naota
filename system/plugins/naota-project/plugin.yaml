@@ -10,7 +10,7 @@ tools:
 hooks: []
 description: >-
   Cho Naota tự ghi lại điều rút ra về một project trong lúc làm, gắn file và link kèm một dòng mô
-  tả vào project, cộng sự hoặc nhóm, và viết lại hướng dẫn riêng của project khi người dùng bảo.
+  tả vào project, trợ lý hoặc nhóm, và viết lại hướng dẫn riêng của project khi người dùng bảo.
   Tool này chỉ có trong phiên của chủ.
 description_en: >-
   Lets Naota jot down what it picks up about a project as it works, pin files and links with a

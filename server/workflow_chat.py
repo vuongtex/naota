@@ -1,4 +1,4 @@
-"""The I/O-free half of chatting with a teammate (the Cộng sự page): agents and workflows.
+"""The I/O-free half of chatting with a teammate (the Trợ lý page): agents and workflows.
 
 What lives here, so main.py can stay thin and the tests need no engine:
 1. `persona_cua_phien` reads a session's `channel` ("agent:<slug>" or "workflow:<slug>"). The turn
@@ -422,7 +422,7 @@ def khoi_quy_trinh_dang_mo(
     "can some steps be merged" should not cost every answer an extra round of reading the file.
     """
     lines = [
-        f'[QUY TRÌNH ĐANG MỞ trong trang Cộng sự: {ten} (slug: {slug}, {int(so_buoc)} bước)',
+        f'[QUY TRÌNH ĐANG MỞ trong trang Trợ lý: {ten} (slug: {slug}, {int(so_buoc)} bước)',
         f'File quy trình: {duong_dan}',
     ]
     for number, step in enumerate(buoc or [], start=1):
