@@ -38,7 +38,7 @@ def check_prompt_text():
         partner_prompt.startswith('# Bạn là ai trong cuộc gọi này\n'),
     )
     persona_intro = partner_prompt.index('Bạn là **Milo**')
-    generic_intro = partner_prompt.index('Bạn là Milo, một cộng sự')
+    generic_intro = partner_prompt.index('Bạn là Milo, một trợ lý')
     check(
         'agent is identified before the generic Naota instructions', persona_intro < generic_intro
     )

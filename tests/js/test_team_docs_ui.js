@@ -276,7 +276,7 @@ check(
   'typing strip folded: one row, both pictures, a count, no per-member lines, a toggle that is closed',
   !ty.includes('doi-go2-ai') &&
     (ty.match(/tm-ava /g) || []).length === 2 &&
-    ty.includes('2 cộng sự đang làm việc') &&
+    ty.includes('2 trợ lý đang làm việc') &&
     ty.includes('data-typing-toggle="1"') &&
     ty.includes('aria-expanded="false"') &&
     T.typingHtml([], mem) === '',

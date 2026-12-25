@@ -225,7 +225,7 @@ for provider in ('grok-cli', 'antigravity-cli'):
     except team_engine.TeamEngineUnavailable as err:
         check(
             f'{provider}: chưa có cơ chế chỉ chữ, báo rõ thay vì chạy',
-            provider in err.reason and 'Cộng sự' in err.reason,
+            provider in err.reason and 'Trợ lý' in err.reason,
         )
 try:
     with patch.object(aux_engine, 'availability', return_value=(False, 'Chưa cài Codex CLI')):

@@ -148,7 +148,7 @@ def _description() -> str:
         "Việc', 'mở file X', 'cho xem việc vừa giao', 'cuộn xuống'. "
         "action=open_page (target: id trang - " + ", ".join(PAGES) + " - hoặc ĐÚNG tên tiếng "
         "Việt đang hiện trên thanh bên: 'việc', 'tệp tin', 'cài đặt', 'trợ lý' và 'quy trình' "
-        "= workspace (trang Cộng sự), 'kỹ năng' = skills, 'công cụ' = plugins); "
+        "= workspace (trang Trợ lý), 'kỹ năng' = skills, 'công cụ' = plugins); "
         "open_file (target: đường dẫn tương đối trong brain); "
         "open_task (target: mã việc Kanban); "
         "scroll (cuộn THỨ NGƯỜI DÙNG ĐANG XEM - target: top | bottom để dashboard tự chọn theo "

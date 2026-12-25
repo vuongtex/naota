@@ -409,13 +409,13 @@ _OWNER_CHANNEL_WORDS = {
     'telegram': 'on Telegram',
     'inbox': 'in the "Bàn với Agent" panel of the Conversations page (Hội thoại) on the Naota '
              'dashboard, right next to the chat with one customer you answer through the chatbot',
-    'voice': 'in a voice call on the Naota dashboard (your chat on the Partners page, Cộng sự); '
+    'voice': 'in a voice call on the Naota dashboard (your chat on the Partners page, Trợ lý); '
              'what you write is read aloud, so keep it short and use no tables',
 }
 
 
 def _owner_channel_phrase(channel) -> str:
-    return _OWNER_CHANNEL_WORDS.get(channel, 'on the Naota dashboard (the Partners page, Cộng sự)')
+    return _OWNER_CHANNEL_WORDS.get(channel, 'on the Naota dashboard (the Partners page, Trợ lý)')
 
 
 def _agent_chat_prompt(brain, slug, channel='dashboard', conv_sid='', skill_served=False) -> str:
@@ -1608,7 +1608,7 @@ async def _execute_workflow_raw(brain, slug, input='', tools=None, session_id=''
         # Used to end as done with an empty result, as if the work had been carried out.
         title = meta.get('name', slug)
         yield {'type': 'error', 'needs_input': True, 'content': localefmt.chu(
-            f"Quy trình '{title}' chưa có bước nào nên chưa chạy gì. Thêm bước ở trang Cộng sự rồi chạy lại.",
+            f"Quy trình '{title}' chưa có bước nào nên chưa chạy gì. Thêm bước ở trang Trợ lý rồi chạy lại.",
             f"The workflow '{title}' has no step yet, so nothing ran. Add a step in Studio, then run it again.")}
         return
     _prepare_vault_skills(str(host._brain_root(brain)))
@@ -1744,7 +1744,7 @@ async def run_and_record(brain, slug, input, tools, session_id, source, stored_i
         # The status was never read here before, so a workflow the owner had switched off still
         # ran from Kanban or a reminder.
         refusal = localefmt.chu(
-            f"Quy trình '{title}' đang tắt nên không chạy nền. Bật nó ở trang Cộng sự rồi chạy lại"
+            f"Quy trình '{title}' đang tắt nên không chạy nền. Bật nó ở trang Trợ lý rồi chạy lại"
             ' việc này.',
             f"The workflow '{title}' is switched off, so it does not run in the background. Switch"
             ' it on in Studio, then rerun this job.')

@@ -495,7 +495,7 @@ async def _turn_pick_route(t):
     if t.agent_chat and not (host._agents_dir(t.brain) / f"{t.persona[1]}.md").exists():
         slug = t.persona[1]
         await t.send({"type": "error", "content": localefmt.chu(
-            f"Trợ lý '{slug}' không còn trong brain này. Mở trang Cộng sự để chọn trợ lý khác.",
+            f"Trợ lý '{slug}' không còn trong brain này. Mở trang Trợ lý để chọn trợ lý khác.",
             f"Assistant '{slug}' is no longer in this brain. Open the Partners page to pick another one.")})
         return False
     # 2026-11-15: the GitHub repos of the chat's project or assistant join the chat before an engine reads its

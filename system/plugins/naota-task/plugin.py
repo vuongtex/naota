@@ -229,7 +229,7 @@ def _check_route(route, wfs, title, intent):
     shown, state = wfs[slug]
     warning = "" if state == "active" else (
         f"LƯU Ý: quy trình '{shown}' đang TẮT, nên việc này sẽ dừng chờ ngay khi tới lượt chạy. "
-        "Bảo người dùng bật quy trình ở trang Cộng sự, rồi chạy lại việc ở trang Nhiệm vụ."
+        "Bảo người dùng bật quy trình ở trang Trợ lý, rồi chạy lại việc ở trang Nhiệm vụ."
     )
     return f"wf:{slug}", warning, ""
 

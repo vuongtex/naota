@@ -57,7 +57,7 @@ Bấm lần nữa để tắt. Trạng thái tắt được lưu ngay, không c�
 - **Ghi nhớ**, mặc định bật. Học sự thật lâu dài về bạn và doanh nghiệp của bạn, ghi thành file trong `memory/facts/` và thêm một dòng vào `MEMORY.md`.
 - **Tài liệu kiến thức**, mặc định bật. Học khái niệm, framework, quy trình dùng lại được, ghi thành note trong thư mục Wiki của brain.
 - **Kỹ năng**, mặc định **tắt**. Học quy trình nhiều bước Naota vừa tự làm và thấy lặp lại được, ghi thành `skills/<slug>/SKILL.md`. Skill đã có mà vừa lộ chỗ sai thì **sửa ngay trong file đó**, không đẻ bản sao. Mặc định tắt từ 11/2026, vì học skill mở thêm một lượt phản biện mỗi mẻ và kéo theo phần chấm điểm skill chạy ngầm, là chỗ tốn hạn mức nhất. Máy đã cài trước đó cũng được tắt một lần. Cần thì bật lại ở đây.
-- **Cộng sự**, mặc định **tắt**. Học vai chuyên môn bạn nhờ đi nhờ lại, ghi thành `agents/<slug>.md`. Vai đã có mà cần sửa thì **sửa ngay trong file đó**.
+- **Trợ lý**, mặc định **tắt**. Học vai chuyên môn bạn nhờ đi nhờ lại, ghi thành `agents/<slug>.md`. Vai đã có mà cần sửa thì **sửa ngay trong file đó**.
 - **Quy trình**, mặc định **tắt**. Học chuỗi từ 2 bước nhiều vai mà bạn làm lặp lại, ghi thành `workflows/<slug>.md` ở trạng thái tắt để bạn xem trước rồi tự bật. Chuỗi đã có mà thiếu bước, thừa bước hay sai thứ tự thì **sửa ngay trong file đó**.
 - **Bảng việc**, mặc định **tắt**. Đề xuất việc nền, đưa vào bảng ở trang **Việc cần làm**.
 

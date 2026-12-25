@@ -27,7 +27,7 @@ DEFAULT_NAME = "Naota Core"
 
 DESCRIPTION = (
     "Tên riêng và cách nói chuyện của Naota Core trong brain này, do NGƯỜI DÙNG chọn. Tên này "
-    "hiện trên trang Cộng sự và Naota Core dùng nó để tự xưng. op=get: xem hiện tại. "
+    "hiện trên trang Trợ lý và Naota Core dùng nó để tự xưng. op=get: xem hiện tại. "
     "op=set name=... (và/hoặc style=..., một câu ngắn tả giọng điệu người dùng thích): lưu lại; "
     "name rỗng là trở về Naota Core. op=asked: ghi nhận đã hỏi tên rồi để lần sau không hỏi "
     "nữa. op=reset: bỏ cả tên lẫn phong cách riêng. Chỉ đổi khi người dùng chọn hoặc đồng ý, "

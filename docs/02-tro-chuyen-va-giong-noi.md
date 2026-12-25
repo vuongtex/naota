@@ -827,7 +827,7 @@ khoá API trong thẻ được che đi trước khi vẽ.
 
 Mở chat mới mà nhắc chuyện cũ ("làm tiếp landing page nước mắm hôm trước"), Naota tự tìm trong các chat
 khác của chính bạn ở brain này, rồi đưa tối đa 3 đoạn trích ngắn đi kèm câu hỏi để hiểu ngữ cảnh. Chỉ chat
-của chủ (khung chính, chat với cộng sự, Naota Core) mới được tìm. Chat Team, chatbot và hội thoại với
+của chủ (khung chính, chat với trợ lý, Naota Core) mới được tìm. Chat Team, chatbot và hội thoại với
 khách không bao giờ được đưa vào. Đoạn trích không lưu vào lịch sử chat. Muốn tắt thì đặt
 `recall.enabled` thành `false` trong cài đặt.
 

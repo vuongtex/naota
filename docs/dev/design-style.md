@@ -115,7 +115,7 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
   chạm. Nút X luôn hiện (nền tròn nhạt), không đợi rê chuột, kể cả khi hai viên chỉ còn icon. Trang Nhóm
   làm theo cùng kiểu.
 - **Nút mục lục "≡ n/m" không được che tin nhắn.** Trên điện thoại nó đứng ở một hàng nhãn có sẵn: cạnh
-  nút phóng to ở màn Naota, cuối thanh của trang Trò chuyện, cuối hàng tên cộng sự ở trang Cộng sự. Màn
+  nút phóng to ở màn Naota, cuối thanh của trang Trò chuyện, cuối hàng tên trợ lý ở trang Trợ lý. Màn
   nào có khung chat mới thì chừa chỗ cho nó ở hàng đầu (`chat-marks.js`, `choNut`).
 - **Nút cài app:** trong menu luôn có nút "Cài lên điện thoại"; cài rồi thì nút ẩn đi.
 
@@ -179,15 +179,15 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
   loại rồi, nên mục Tất cả là một danh sách liền, xếp theo tên. Nguồn của mỗi dòng là một tag nhỏ; loại
   mặc định (có sẵn) thì không cần tag.
 - **Nhiều người cùng làm thì gộp vào một hàng.** Từ hai người trở lên thì ảnh xếp chồng sát nhau, một
-  câu đếm ("3 cộng sự đang làm việc") và một mũi tên lên ở cuối hàng. Bấm vào mới xổ danh sách từng
+  câu đếm ("3 trợ lý đang làm việc") và một mũi tên lên ở cuối hàng. Bấm vào mới xổ danh sách từng
   người lên phía trên. Chỉ một người thì giữ một dòng có tên. Mẫu ở `teams.js`, `typingHtml`.
 - **Trên điện thoại, khung trang bám theo chiều cao đo được, không bám `bottom: 0`,** để không thừa
   khoảng trắng ở dưới. `.cview` dùng `--app-h` giống khung chat chính, nên ô nhập luôn nằm sát vạch
   Home.
-- **Mọi cột lịch sử dùng chung một khuôn project** (một cộng sự làm được nhiều dự án). Tab Lịch sử của
-  cộng sự có đúng thanh project của trang Trò chuyện (cùng bảng chọn, cùng menu "...", cùng nút tạo),
+- **Mọi cột lịch sử dùng chung một khuôn project** (một trợ lý làm được nhiều dự án). Tab Lịch sử của
+  trợ lý có đúng thanh project của trang Trò chuyện (cùng bảng chọn, cùng menu "...", cùng nút tạo),
   không dựng một bản thứ hai. Mỗi cột nhớ riêng project đang chọn, và số đếm là của chính danh sách đó.
-  Khung chat của cộng sự hiện chip project ở thanh trên, cạnh nút mở cột phải. Lịch sử của quy trình thì
+  Khung chat của trợ lý hiện chip project ở thanh trên, cạnh nút mở cột phải. Lịch sử của quy trình thì
   không có project.
 - **Tiêu đề nhóm trong danh sách không được trông giống một dòng mục.** Tiêu đề là một dải nền nhạt, có
   khoảng trống phía trên, tên in đậm kèm số mục. Ô tích "chọn cả nhóm" nằm ở mép phải, còn ô tích của
@@ -195,7 +195,7 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
 - **Hội thoại bình luận ghi tên khách.** Mỗi bình luận hiện tên người viết. Bên dưới mỗi bình luận là
   hàng nút **Trả lời** và **Nhắn riêng**, lúc nào cũng hiện. Nhắn riêng thì mở chat riêng với khách,
   không ghi vào hội thoại bình luận.
-- **Bàn với cộng sự ngay bên cạnh việc đang làm.** Cột phải có hai tab đặt ở chỗ tiêu đề cũ (Thông tin,
+- **Bàn với trợ lý ngay bên cạnh việc đang làm.** Cột phải có hai tab đặt ở chỗ tiêu đề cũ (Thông tin,
   Bàn với Agent), và đầu cuộc chat có một nút mở nhanh. Tab chat rộng hơn tab thông tin. Những gì Agent
   đề xuất (tin gửi khách, bài học) hiện thành thẻ có nút; người bấm vẫn là chủ.
 - **Đặt chỗ theo cách dùng:** thứ hay bấm ở trên, thứ nguy hiểm ở cuối. Khung viết bài và khung bình
@@ -254,8 +254,8 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
 - **Dùng từ trung tính,** không gắn với một nghề nào. Ví dụ đừng mặc định dùng chữ tiền, đơn, đăng bài:
   nghe như chỉ viết cho một người.
 - **Những tên gọi đã chốt:**
-  - Cộng sự (không gọi là trợ lý);
-  - trong team, **Trưởng nhóm** là bạn, tức người tạo team; **Phó nhóm** là cộng sự dẫn dắt team
+  - Trợ lý (chủ repo đổi từ "Cộng sự" ngày 03/11/2026; không dùng lại tên cũ);
+  - trong team, **Trưởng nhóm** là bạn, tức người tạo team; **Phó nhóm** là trợ lý dẫn dắt team
     (không gọi là "điều phối");
   - Mạng nơ-ron (không gọi là đồ thị);
   - Node, Link;
@@ -279,14 +279,14 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
   Nút mở đúng chỗ cần sửa, và nút Thử lại phải chạy thật. Nút chỉ hiện khi bấm vào có ý nghĩa, và mang
   tên theo việc người dùng nhờ ("Nhờ kiểm tra lại"). Việc kẹt ở chỗ Naota không tự gỡ được thì sau vài
   ngày tự đóng kèm một tin báo, không nằm mãi trên màn hình.
-- **Thẻ "Cần bạn" mở đầu bằng quyết định** (tab Công việc của cộng sự). Dòng đầu gọi tên việc phải làm
+- **Thẻ "Cần bạn" mở đầu bằng quyết định** (tab Công việc của trợ lý). Dòng đầu gọi tên việc phải làm
   ("Trả lời để chạy tiếp", "Nhận kết quả hay sửa lại", "Duyệt kết quả", "Cho phép làm thật") kèm đã chờ
-  bao lâu. Thân thẻ kể ai nói gì (nguyên câu hỏi của cộng sự, từng chỗ máy tự kiểm thấy chưa đạt), rồi
+  bao lâu. Thân thẻ kể ai nói gì (nguyên câu hỏi của trợ lý, từng chỗ máy tự kiểm thấy chưa đạt), rồi
   tới "Đã làm", để quyết được mà không cần mở việc ra. Nút giải quyết nằm ngay trên thẻ, với một nút
   chính nền cam đặc. Nút Mở và Huỷ việc ở chân thẻ, Huỷ đứng cuối và màu đỏ. Không lặp nhãn trạng thái
-  mà tiêu đề khu đã nói, không có chip vai mặc định, không ghi tên cộng sự trong tab của chính cộng sự
+  mà tiêu đề khu đã nói, không có chip vai mặc định, không ghi tên trợ lý trong tab của chính trợ lý
   đó, đường dẫn file rút gọn thành tên file. Mẫu ở `dashboard/agent-jobs.js`, `askHtml`.
-- **Thẻ "Đang chờ" nói rõ chờ cái gì** (tab Công việc của cộng sự). Không có nhãn trạng thái màu (tiêu
+- **Thẻ "Đang chờ" nói rõ chờ cái gì** (tab Công việc của trợ lý). Không có nhãn trạng thái màu (tiêu
   đề khu đã nói rồi), viền xám vì chưa cần người dùng. Dòng lý do gọi tên việc đang chắn phía trước nếu
   có; chân thẻ ghi đã vào hàng bao lâu. Việc sẽ không tự chạy (khi AI tự vận hành đang tắt) thì không
   được trông như đang chờ bình thường: viền cam, nói rõ lý do, có nút gỡ ngay trên thẻ. Mẫu ở
@@ -314,9 +314,9 @@ Chủ dùng Naota trên iPhone, iPad và bản app thêm ra màn hình chính, v
   Thanh chọn dự án và các dòng trong bộ chọn chỉ báo đỏ cho dự án KHÁC đang có câu trả lời chưa đọc. Dự
   án đang xem thì dùng chấm đỏ ở từng chat, không báo lặp ở thư mục. Mở một dự án không làm các chat
   trong đó thành đã đọc.
-- **Chuông chỉ giữ những gì cần bạn; câu trả lời thì là chấm đỏ trên menu.** Câu trả lời của cộng sự,
+- **Chuông chỉ giữ những gì cần bạn; câu trả lời thì là chấm đỏ trên menu.** Câu trả lời của trợ lý,
   của trò chuyện và của team không cần thông báo riêng. Câu trả lời nằm trong cuộc chat đã có chấm đỏ
-  riêng (Trò chuyện, Cộng sự, Team) thì không vào chuông. Mục đó trên menu có chấm đỏ
+  riêng (Trò chuyện, Trợ lý, Team) thì không vào chuông. Mục đó trên menu có chấm đỏ
   (`dashboard/rail-unread.js`), và nhóm menu đang gập cũng có chấm. Chuông chỉ còn: câu hỏi, xin duyệt,
   nhắc hẹn do chủ tự đặt, lỗi chủ phải sửa, và lần chạy tự báo có chuyện cần chủ ra tay. Việc chạy theo
   lịch mà trót lọt thì không báo. Tiêu đề thông báo nói KẾT QUẢ trong một dòng ngắn, không kể lại việc
@@ -404,7 +404,7 @@ Mọi lời giải thích nằm sau nút (i), đóng sẵn.
 - **Ngôn ngữ giao diện:** chỉ tiếng Việt và tiếng Anh.
 - **Sao ưu tiên:** 1 sao mỗi ngày.
 - **Dải công cụ cạnh nút chọn model:** chỉ còn 3 công cụ dùng gần nhất.
-- **Tên vai trong team:** phó nhóm cho cộng sự dẫn team, trưởng nhóm là bạn. Không gọi là "điều phối".
+- **Tên vai trong team:** phó nhóm cho trợ lý dẫn team, trưởng nhóm là bạn. Không gọi là "điều phối".
 - **Model, mức suy nghĩ, hạn mức ở khung chat trên điện thoại:** 3 nút riêng giống máy tính, nút nào mở
   bảng của nút đó, chữ nhỏ hơn. Không gộp vào một viên.
 - **Khung chat trên điện thoại:** hai dòng, ô chữ ở trên; dưới là + bên trái, ghi âm và gửi bên phải.

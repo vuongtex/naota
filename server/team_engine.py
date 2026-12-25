@@ -164,7 +164,7 @@ def build(spec: dict, base: Any, tag: str, settings: Optional[dict] = None) -> A
         return engine
     message = (
         f'{provider} chưa chạy được lượt nhóm chỉ chữ (còn công cụ native không tắt riêng cho '
-        'lượt này được). Đổi model của trợ lý ở trang Cộng sự sang Claude, ChatGPT (Codex) hay '
+        'lượt này được). Đổi model của trợ lý ở trang Trợ lý sang Claude, ChatGPT (Codex) hay '
         'một model API'
     )
     raise TeamEngineUnavailable(message, provider)

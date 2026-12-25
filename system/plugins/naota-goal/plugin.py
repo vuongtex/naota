@@ -228,7 +228,7 @@ def _turn(vault_root):
     if not agent.get('key'):
         return (
             'ERROR: Cộng hưởng chỉ dùng trong cuộc trò chuyện với một trợ lý đã bật Cộng hưởng '
-            '(trang Cộng sự).' + _PLAIN
+            '(trang Trợ lý).' + _PLAIN
         )
     session = str(turn.get('session_id') or '')
     message = int(turn.get('message_id') or 0)
@@ -243,7 +243,7 @@ def _turn(vault_root):
     if why:
         return (
             f'ERROR: Cộng hưởng của trợ lý này đang tắt hoặc vừa đổi ({why}). Chủ dự án bật '
-            'lại ở trang Cộng sự rồi gửi lại tin.' + _PLAIN
+            'lại ở trang Trợ lý rồi gửi lại tin.' + _PLAIN
         )
     text = loi_cua_luot(f'web:{session}', message, vault_root)
     if text is None:

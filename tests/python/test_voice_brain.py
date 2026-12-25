@@ -178,7 +178,7 @@ def check_ui_shortcut():
         'prompt pairs page ids with their Vietnamese labels',
         'plugins (công cụ)' in vb.SYSTEM_PROMPT
         and 'skills (kỹ năng)' in vb.SYSTEM_PROMPT
-        and 'workspace (cộng sự, trợ lý, quy trình)' in vb.SYSTEM_PROMPT,
+        and 'workspace (trợ lý, quy trình)' in vb.SYSTEM_PROMPT,
     )
 
 

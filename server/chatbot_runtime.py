@@ -5161,7 +5161,7 @@ def _start_one(bot_id: str, cfg: BotRecord, account: dict, token: str, label: st
     if token == _admin_token(channel):
         return None, localefmt.chu(
             f'Token {label} này đang là bot của Kênh Admin, bot chuyên trách không dùng chung được. '
-            'Tạo một bot riêng, hoặc gọi cộng sự ngay trong chat admin bằng /agent <tên>.',
+            'Tạo một bot riêng, hoặc gọi trợ lý ngay trong chat admin bằng /agent <tên>.',
             f"This {label} token is the Admin channel's bot, a dedicated bot cannot share it. "
             'Create a separate bot, or call a partner in the admin chat with /agent <name>.',
         )
