@@ -27,7 +27,7 @@ def _notice_body(streak: int, error: str) -> str:
         f'Đồng bộ brain với GitHub đã lỗi {streak} lần liên tiếp, '
         'bản sao lưu đang không được cập nhật. '
         f'Lỗi gần nhất: {error}\n'
-        'Mở trang Tự học, khung Đồng bộ brain với GitHub, để xem và bấm Đồng bộ ngay.'
+        'Mở trang Ghi nhớ, khung Đồng bộ brain với GitHub, để xem và bấm Đồng bộ ngay.'
     )
     english = (
         f'Syncing brains with GitHub failed {streak} times in a row, '

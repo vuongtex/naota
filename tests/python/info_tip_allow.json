@@ -21,7 +21,6 @@
  "settings.c2pa_desc": "content: chữ gập sau nút (i), settings-general.js đưa vào NaotaInfo qua card() và field()",
  "settings.migrate_desc": "content: chữ gập sau nút (i), settings-general.js đưa vào NaotaInfo qua card() và field()",
  "settings.tz.hint": "content: chữ gập sau nút (i), settings-general.js đưa vào NaotaInfo qua card() và field()",
- "settings.ui_lang.beta": "content: chữ gập sau nút (i), settings-general.js đưa vào NaotaInfo qua card() và field()",
  "settings.ui_lang.hint": "content: chữ gập sau nút (i), settings-general.js đưa vào NaotaInfo qua card() và field()",
  "store.conn.gone_body": "confirm: hộp hỏi khi gỡ kết nối",
  "store.inspect.code.body": "confirm: cảnh báo rủi ro mã trong hộp xác nhận cài",

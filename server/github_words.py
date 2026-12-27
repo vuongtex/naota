@@ -89,7 +89,7 @@ def push_reason(kind, err, pick, guard=""):
                     "GitHub is signed out or the session expired. Reconnect on Data connections and Naota pushes again.")
     if kind == "perm":
         if "workflow" in err:
-            return pick("Tài khoản GitHub thiếu quyền Workflows nên không đẩy được file CI. Cấp thêm quyền rồi bấm Đẩy lần nữa.",
+            return pick("Tài khoản GitHub thiếu quyền Workflows nên không đẩy được file CI. Cấp thêm quyền rồi bấm Đẩy lại.",
                         "The GitHub account lacks the Workflows permission, needed for CI files. Grant it, then press Push once more.")
         return pick("Tài khoản GitHub không có quyền ghi vào kho này. Nhờ chủ kho cấp quyền ghi, hoặc nối tài khoản khác.",
                     "The GitHub account may not write to this repository. Ask its owner for write access or connect another.")

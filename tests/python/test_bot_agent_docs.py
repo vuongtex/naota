@@ -109,7 +109,7 @@ def test_doc_tools_use_the_turns_bot_and_share_nothing_without_one(tmp_path, mon
         partners_asked.append(partner)
         return ('sources/bang-gia.md',) if bot_id == 'b1' else ()
 
-    monkeypatch.setattr(chatbot_runtime, 'bot_doc_files_by_id', files_for_bot)
+    monkeypatch.setattr(chatbot_runtime._rest, 'bot_doc_files_by_id', files_for_bot)
 
     def run_tool(name, args, bot_id, partner=''):
         context = turn_context.make('zalo_personal', chat_id='5')

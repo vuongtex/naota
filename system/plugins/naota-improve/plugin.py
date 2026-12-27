@@ -291,7 +291,7 @@ async def _update(args, ctx, turn) -> str:
         )
     return (
         f"Đã có bản v{latest}, máy đang chạy v{current}. Chỉ CHỦ mới cập nhật được: mở trang "
-        "Có gì mới (Releases), bấm Cập nhật luôn (Update). Không tự chạy cập nhật bằng cách khác, "
+        "Có gì mới (Releases), bấm Cập nhật ngay (Update). Không tự chạy cập nhật bằng cách khác, "
         "kể cả dòng lệnh."
     )
 

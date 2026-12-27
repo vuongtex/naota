@@ -26,7 +26,7 @@ try:
 except Exception:
     pass
 
-import chatbot_store, conversations# noqa: E401,E402
+import bot_bells, chatbot_store, conversations# noqa: E401,E402
 import _bot_harness as chatbot_runtime  # noqa: E402
 
 failures = []
@@ -133,7 +133,8 @@ def gap_ends_in(chat, seconds=0.3):
 
 def held_by(chat):
     """What the bells remember about one private Telegram chat of the bot."""
-    return chatbot_runtime.bot_glue.bells._held[(bot_id, 'telegram', bot_id, chat)]
+    key = (bot_id, 'telegram', bot_id, chat)
+    return chatbot_runtime.bot_glue.bells._held.setdefault(key, bot_bells._Held())
 
 
 async def held_then_rung():

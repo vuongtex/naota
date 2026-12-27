@@ -286,7 +286,7 @@ class Writing(unittest.TestCase):
 
     def test_H10_H19_every_kind_and_act_in_both_languages(self):
         verbs = {"new": ("Đã tạo", "Created"), "updated": ("Đã sửa", "Edited"), "removed": ("Đã gỡ", "Removed")}
-        nouns = {"reminder": ("lịch", "schedule"), "loop": ("việc lặp", "loop"), "agent": ("cộng sự", "assistant"),
+        nouns = {"reminder": ("lịch", "schedule"), "loop": ("việc lặp", "loop"), "agent": ("trợ lý", "assistant"),
                  "workflow": ("quy trình", "workflow"), "skill": ("kỹ năng", "skill")}
         for kind, noun in nouns.items():
             for act, verb in verbs.items():
@@ -295,7 +295,7 @@ class Writing(unittest.TestCase):
 
     def test_H19_three_changes_one_exact_line(self):
         items = [row(), row("agent", "vy", "Vy lễ tân", "updated"), row("skill", "viet-email", "viet-email", "removed")]
-        self.assertEqual(tc.plain(items, vi), "Đã tạo lịch: gọi xưởng \u00b7 Đã sửa cộng sự: Vy lễ tân \u00b7 Đã gỡ kỹ năng: viet-email")
+        self.assertEqual(tc.plain(items, vi), "Đã tạo lịch: gọi xưởng \u00b7 Đã sửa trợ lý: Vy lễ tân \u00b7 Đã gỡ kỹ năng: viet-email")
         self.assertEqual(tc.plain(items, en), "Created schedule: gọi xưởng \u00b7 Edited assistant: Vy lễ tân \u00b7 Removed skill: viet-email")
         self.assertEqual(tc.message("b", items, en), tc.block("b", items) + "\n" + tc.plain(items, en))
         self.assertEqual(tc.plain([], vi), "")
@@ -322,8 +322,8 @@ class Writing(unittest.TestCase):
         self.assertEqual((items[2]["title"], items[3]["title"]), (long[:120], long[:120]))
         self.assertEqual((items[4]["id"], items[4]["act"]), (long[:120], "updated"))  # cut id: no undo
         self.assertEqual((items[5]["id"], items[5]["act"]), (long[:120], "new"))
-        self.assertEqual(tc.plain([row("agent", "vy", "  ")], vi), "Đã tạo cộng sự: vy")
-        self.assertEqual(tc.plain([row("agent", "vy", "Vy (claude-fable-5-2)")], vi), "Đã tạo cộng sự: Vy (claude-fable-5-2)")
+        self.assertEqual(tc.plain([row("agent", "vy", "  ")], vi), "Đã tạo trợ lý: vy")
+        self.assertEqual(tc.plain([row("agent", "vy", "Vy (claude-fable-5-2)")], vi), "Đã tạo trợ lý: Vy (claude-fable-5-2)")
 
     def test_contract_six_rows_at_most_when_writing(self):
         many = [row(ident="r%d" % n) for n in range(7)]

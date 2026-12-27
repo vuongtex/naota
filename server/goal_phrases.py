@@ -71,7 +71,7 @@ PHRASES = {
                       "đăng và không báo xong. Bạn kiểm giúp điều kiện này.",
                       "A safeguard of “{name}” could not be checked. Until it is known, Naota "
                       "neither publishes nor reports success. Please look at it."),
-    "blocked_engine": ("“{name}” dừng vì model việc nền không chạy được. Vào trang Mô hình đổi "
+    "blocked_engine": ("“{name}” dừng vì model việc nền không chạy được. Vào trang Model đổi "
                        "model việc nền rồi bấm Thử lại. Để vậy thì mục tiêu tự đóng sau 3 ngày.",
                        "“{name}” stopped: the background model cannot run. Change it on the Models "
                        "page, then press Retry. Left alone, the goal closes after 3 days."),

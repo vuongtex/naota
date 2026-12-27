@@ -1429,8 +1429,8 @@ def server_sentences_use_the_names_on_the_page(w):
     w.connect()
     w.deps.pick = lambda vi, en: vi
     error = w.refresh()["error"]
-    assert "Đăng nhập lại hoặc đổi key" in error and "Link tài liệu hoặc file OpenAPI/Postman" in error
-    assert "làm mới sơ đồ api" in vietnamese
+    assert "Kết nối lại (đăng nhập / đổi key)" in error and "Link tài liệu hoặc file OpenAPI/Postman" in error
+    assert "làm mới bản đồ api" in vietnamese
 
 
 @case("M-5", "M-4", "L2-7", "5.2-2", "item 18")
@@ -1585,7 +1585,7 @@ def error_sentences_fit_a_phone(w):
     assert len(host) == 24
     for number, pick in enumerate((lambda vi, en: vi, lambda vi, en: en)):
         w.deps.pick = pick
-        button, field = (("Đăng nhập lại hoặc đổi key", "Link tài liệu hoặc file OpenAPI/Postman"),
+        button, field = (("Kết nối lại (đăng nhập / đổi key)", "Link tài liệu hoặc file OpenAPI/Postman"),
                          ("Sign in again or change key", "Link to the docs or an OpenAPI/Postman file"))[number]
         w.connect(base=f"https://{host}/v1")
         none = w.refresh()["error"]
@@ -1610,7 +1610,7 @@ def long_host_names_are_shortened_in_sentences_only(w):
             for port in ("", ":65535"):
                 w.connect(base=f"https://{host}{port}/v1")
                 said = w.refresh()["error"]
-                assert len(said) <= 150 and pick("Đăng nhập lại hoặc đổi key", "Sign in again or change key") in said, (len(said), said)
+                assert len(said) <= 150 and pick("Kết nối lại (đăng nhập / đổi key)", "Sign in again or change key") in said, (len(said), said)
                 assert pick("Link tài liệu hoặc file OpenAPI/Postman", "Link to the docs or an OpenAPI/Postman file") in said
                 assert w.maps.status("kho")["host"] == host + port and ("…" in said or host + port in said and len(host + port) <= 27)
                 if "…" in said:

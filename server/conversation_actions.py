@@ -361,7 +361,7 @@ def _explain_zalo_delete(problem: str) -> str:
         return localefmt.chu(
             'Chưa xoá được bên Zalo. Muốn xoá, Zalo cần biết tin mới nhất của cuộc chat, mà công cụ '
             'Zalo trên máy này chỉ nhớ tin trong khoảng 30 ngày gần đây. Cuộc chat trong Naota vẫn '
-            'còn nguyên. Bạn xoá trong app Zalo rồi bấm Ẩn cuộc chat ở đây, hoặc đợi có tin mới rồi '
+            'còn nguyên. Bạn xoá trong app Zalo rồi bấm Ẩn trò chuyện ở đây, hoặc đợi có tin mới rồi '
             'xoá lại.',
             'Not deleted on Zalo. To delete a chat Zalo needs its newest message, and the Zalo tool on '
             'this machine only remembers about the last 30 days. The chat in Naota is untouched. Delete '

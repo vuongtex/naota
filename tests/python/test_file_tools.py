@@ -297,7 +297,7 @@ def _(w):
     w.room.put("duan/a.py", "x = 1\n")
     for level in (READ_ONLY, "la"):
         for said in (w.write("moi/a.md", "x", level=level), w.edit("a.py", "1", "2", level=level)):
-            has(refused(said), "mức chỉ đọc", "không phải lỗi ổ đĩa", "không phải lỗi sandbox", "Đừng thử ghi lại", "trọn nội dung", "trang Việc", "Viết nháp")
+            has(refused(said), "mức chỉ đọc", "không phải lỗi ổ đĩa", "không phải lỗi sandbox", "Đừng thử ghi lại", "trọn nội dung", "trang Việc", "Ghi nháp")
     has(w.write("a", "x", level=READ_ONLY, pick=lambda a, b: b), "read-only", "neither a disk error nor a sandbox error", "Do not try to write")
     same(w.room.get("duan/a.py"), b"x = 1\n")
     assert not os.path.exists(w.room("nao/moi")) and not w.log

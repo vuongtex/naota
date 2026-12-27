@@ -356,7 +356,7 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
             ig.get('error', '') or localefmt.chu('chưa gắn', 'none linked'),
             (
                 'Gắn tài khoản Instagram chuyên nghiệp vào Trang (Cài đặt Trang, Tài khoản liên kết), rồi bấm '
-                'lại Đăng nhập Facebook ở thẻ Nối với Meta và tick Instagram.',
+                'lại Đăng nhập Facebook ở thẻ Kết nối Meta và tick Instagram.',
                 'Link an Instagram professional account to the Page (Page settings, Linked accounts), then sign in '
                 'with Facebook again on the Meta card and tick Instagram.',
             ),
@@ -372,7 +372,7 @@ def instagram_item(ig: dict, scopes, wh: dict) -> dict:
         ('Nhận tin và bình luận Instagram', 'Receives Instagram messages and comments'),
         detail,
         (
-            'Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta, tick Instagram, cấp đủ quyền rồi bấm Tự sửa.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Kết nối Meta, tick Instagram, cấp đủ quyền rồi bấm Sửa tự động.',
             'Sign in with Facebook again on the Meta card, tick Instagram, grant every permission, then click Auto fix.',
         ),
         auto=True,
@@ -413,7 +413,7 @@ def echoes_item(app_fields) -> dict:
         ('Bot thấy tin nhân viên gửi từ Trang', 'The bot sees what staff send from the Page'),
         ECHO_FIELD,
         (
-            'Bấm Tự sửa để Naota bật message_echoes, bot mới đọc được file nhân viên gửi cho khách.',
+            'Bấm Sửa tự động để Naota bật message_echoes, bot mới đọc được file nhân viên gửi cho khách.',
             'Click Auto fix so Naota turns on message_echoes and the bot can read the files staff send customers.',
         ),
         auto=True,
@@ -431,7 +431,7 @@ def comments_item(scopes, page_fields) -> dict:
         lacking,
         ('Nhận bình luận Trang', 'Receives Page comments'),
         (
-            'Bấm lại Đăng nhập Facebook ở thẻ Messenger, cấp đủ quyền, rồi bấm Tự sửa.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Messenger, cấp đủ quyền, rồi bấm Sửa tự động.',
             'Sign in with Facebook again on the Messenger card, grant every permission, then click Auto fix.',
         ),
     )
@@ -457,7 +457,7 @@ def insights_item(scopes) -> dict:
         _missing(INSIGHTS_SCOPES, scopes),
         ('Đọc số liệu bài viết', 'Reads post insights'),
         (
-            'Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta và tick Đọc số liệu bài viết.',
+            'Bấm lại Đăng nhập Facebook ở thẻ Kết nối Meta và tick Đọc số liệu bài viết.',
             'Sign in with Facebook again on the Meta card and tick Read post insights.',
         ),
     )
@@ -606,14 +606,14 @@ CLOCK_FIX = (
     'sudo timedatectl set-ntp true.',
 )
 _REPAIR_MISSED = (
-    'Bấm Tự sửa để đưa các tin này vào Hộp thư (bot không tự trả lời tin cũ). ',
+    'Bấm Sửa tự động để đưa các tin này vào Hộp thư (bot không tự trả lời tin cũ). ',
     'Click Auto fix to bring these messages into the inbox (the bot does not answer old messages). ',
 )
 MISSED_FIX = tuple(lead + cause for lead, cause in zip(_REPAIR_MISSED, CAUSES_FIX))
 
 _INBOUND_LABEL = ('Tin khách vào tới Naota', 'Customer messages reach Naota')
 _INBOX_UNREADABLE_FIX = (
-    'Naota chưa đọc được hộp thư của Trang để đối chiếu. Bấm lại Đăng nhập Facebook ở thẻ Nối với Meta và cấp '
+    'Naota chưa đọc được hộp thư của Trang để đối chiếu. Bấm lại Đăng nhập Facebook ở thẻ Kết nối Meta và cấp '
     'đủ quyền.',
     "Naota could not read the Page's inbox to compare. Sign in with Facebook again on the "
     'Meta card and grant every permission.',
@@ -720,7 +720,7 @@ async def inbound_check(
 
 
 _TOKEN_LABEL = ('Token hợp lệ', 'Token is valid')
-_REPAIR_ONLY = ('Bấm Tự sửa.', 'Click Auto fix.')
+_REPAIR_ONLY = ('Bấm Sửa tự động.', 'Click Auto fix.')
 
 
 def _token_rows(info: dict, page_id: str) -> list:
@@ -826,7 +826,7 @@ def _webhook_rows(wh: dict, webhook_url: str) -> list:
             ('Webhook của app trỏ về Naota', 'App webhook points at Naota'),
             callback,
             (
-                'Bấm Tự sửa để Naota khai lại webhook.',
+                'Bấm Sửa tự động để Naota khai lại webhook.',
                 'Click Auto fix and Naota registers the webhook again.',
             ),
             auto=True,
@@ -837,7 +837,7 @@ def _webhook_rows(wh: dict, webhook_url: str) -> list:
             ('Webhook nhận tin nhắn', 'Webhook receives messages'),
             ', '.join(lacking or WEBHOOK_FIELDS),
             (
-                'Meta chưa gửi tin sang Naota. Bấm Tự sửa.',
+                'Meta chưa gửi tin sang Naota. Bấm Sửa tự động.',
                 'Meta does not forward messages yet. Click Auto fix.',
             ),
             auto=True,

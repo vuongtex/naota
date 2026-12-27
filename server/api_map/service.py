@@ -274,7 +274,7 @@ class ApiMap:
             return {"ok": False, "error": str(error)}
         except asyncio.TimeoutError:
             return {"ok": False, "error": self._say(
-                "Đọc file mô tả quá lâu nên đã dừng. Thử bấm Làm mới sơ đồ API lại.",
+                "Đọc file mô tả quá lâu nên đã dừng. Thử bấm Làm mới bản đồ API lại.",
                 "Reading the description file took too long and was stopped. Try Refresh API map again.")}
         except Exception as error:   # L2-21: nothing may escape
             return {"ok": False, "error": self._unreadable(type(error).__name__)}
@@ -387,7 +387,7 @@ class ApiMap:
     def _not_found(self, docs_problem: str, origin) -> str:
         """Every sentence fits 150 characters (L2-43). Saving the docs link rereads the map, so none asks for a refresh too."""
         paste = self._say(
-            " Bấm Đăng nhập lại hoặc đổi key, dán link file vào ô Link tài liệu hoặc file OpenAPI/Postman.",
+            " Dán link file ở Kết nối lại (đăng nhập / đổi key), ô Link tài liệu hoặc file OpenAPI/Postman.",
             " Press Sign in again or change key, paste its link into Link to the docs or an OpenAPI/Postman file.")
         if docs_problem in ("page", "other"):
             return self._say("Link tài liệu là trang web, không phải file mô tả API.",
@@ -401,7 +401,7 @@ class ApiMap:
         if docs_problem.startswith("broken:"):
             return self._unreadable(docs_problem.split(":", 1)[1])
         if docs_problem:
-            return self._say("Không tải được link tài liệu. Kiểm tra lại link rồi bấm Làm mới sơ đồ API.",
+            return self._say("Không tải được link tài liệu. Kiểm tra lại link rồi bấm Làm mới bản đồ API.",
                              "Could not download the docs link. Check the link, then press Refresh API map.")
         text = self._say("Không thấy file mô tả API ở {}.", "No API description at {}.") + paste
         port = origin_text(origin).split("://", 1)[1][len(origin[1]):]

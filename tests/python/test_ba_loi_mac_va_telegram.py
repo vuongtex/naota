@@ -245,7 +245,7 @@ check(
 )
 check(
     'the Chatbot page reports it too',
-    'loi_menu_lenh' in (SERVER / 'chatbot_runtime.py').read_text(encoding='utf-8'),
+    'loi_menu_lenh' in (SERVER / 'bot_runner.py').read_text(encoding='utf-8'),
 )
 app_js = (ROOT / 'dashboard' / 'app.js').read_text(encoding='utf-8')
 check('the Telegram block in Settings shows that error', 'loi_menu_lenh' in app_js)

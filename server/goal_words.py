@@ -44,7 +44,7 @@ KNOWN = {
                                                  "The goal changed, please review the card"),
     # commands of the card
     "AI đang chọn cho việc nền chưa chạy được. Bạn vào trang Models chọn AI khác rồi bấm lại.": (
-        "Bộ não việc nền vẫn chưa chạy được việc Auto. Ở trang Mô hình, đổi bộ não việc nền sang "
+        "Bộ não việc nền vẫn chưa chạy được việc Auto. Ở trang Model, đổi bộ não việc nền sang "
         "Claude Code, ChatGPT (Codex) hoặc một bộ não API rồi thử lại.",
         "The background engine still cannot run Auto work. On the Models page, switch the background "
         "engine to Claude Code, ChatGPT (Codex) or an API engine, then retry."),
@@ -90,7 +90,7 @@ def say(vi, en):
 # ---------------------------------------------------------------- notices
 
 _ENGINE = (
-    "bộ não chạy việc nền đang chọn chưa làm được việc Auto. Vào trang Mô hình, đổi bộ não việc nền sang "
+    "bộ não chạy việc nền đang chọn chưa làm được việc Auto. Vào trang Model, đổi bộ não việc nền sang "
     "Claude Code, ChatGPT (Codex) hoặc một bộ não API, rồi bấm Thử lại trên thẻ việc. "
     "Chưa gỡ thì Naota tự đóng việc này sau 3 ngày",
     "the selected background engine cannot run Auto work. On the Models page, switch the background engine to "

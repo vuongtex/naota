@@ -24,7 +24,7 @@ VERDICTS = {'ring': 'loud', 'filter': 'quiet', 'drop': 'drop'}
 RECENT_NOTICES = 300  # how far back "mute the notice about ..." looks
 
 # Where a change is taken back, with the bell's own names for the menu entry and the button.
-UNDO_HINT = (' Muốn như cũ thì vào Chỉnh bộ lọc ở chuông, bấm Lấy lại.',
+UNDO_HINT = (' Muốn như cũ thì vào Cài đặt bộ lọc ở chuông, bấm Hoàn tác.',
              ' To go back, open Adjust the filter in the bell and press Take back.')
 
 rules: RuleBook

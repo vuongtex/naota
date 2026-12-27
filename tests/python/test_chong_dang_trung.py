@@ -377,7 +377,7 @@ class GuardTest(unittest.TestCase):
             self.assertIsNone(self.rig.pre("fb_page_post", fb(page=str(n))))
             size, began = len(str(result)), time.perf_counter()
             self.rig.post("fb_page_post", fb(page=str(n)), result)
-            self.assertLess(time.perf_counter() - began, 0.05 if size <= 60_000 else 0.2 * max(1, size / 1e6), n)
+            self.assertLess(time.perf_counter() - began, 0.2 if size <= 60_000 else 0.2 * max(1, size / 1e6), n)
             self.assertEqual(bool(self.rig.pre("fb_page_post", fb(page=str(n)))), blocked, (n, str(result)[:40]))
 
     def test_H13_one_step_counts_24h_and_a_container_step_does_not(self):

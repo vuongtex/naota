@@ -729,7 +729,7 @@ vietnamese(
         'Token: 5000',
         'token bí mật: tôi không nói',
         'Token là đơn vị tính chữ của AI',
-        'khoá API: chưa có, anh vào trang Mô hình để thêm',
+        'khoá API: chưa có, anh vào trang Model để thêm',
         'Khóa API là chuỗi ký tự dùng để kết nối',
         'mã bí mật: anh giữ kỹ nhé',
         'Kết quả kiểm thử: pass: 12, fail: 3',

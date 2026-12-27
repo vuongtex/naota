@@ -24,6 +24,7 @@ Only scripted engines, no model is called.
 from _paths import ROOT, SERVER  # also puts server/ on sys.path; must precede tempfile
 import asyncio, json, os, tempfile, threading, types
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-team-steer-')
 STATE = Path(os.environ['NAOTA_STATE_DIR'])
@@ -278,9 +279,10 @@ def steer_section():
     engines = main._TEAM_API.room.kit.ports.engines
     folder = str(STATE)
     os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '0'  # building the engine object calls no model
-    step_engine = engines.build_tools(
-        'anthropic-cli', '', 'SYS', 'tu_steer', cwd=folder, brain=folder, steerable=True
-    ).engine
+    with patch('claude_cli.find_claude_cli', return_value='claude'):  # the machine may have no Claude
+        step_engine = engines.build_tools(
+            'anthropic-cli', '', 'SYS', 'tu_steer', cwd=folder, brain=folder, steerable=True
+        ).engine
     before_open = step_engine._steer_on()
     token = steer_inbox.INBOX.open('team:t:a', tag='tu_steer')
     check(

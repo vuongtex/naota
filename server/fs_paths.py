@@ -189,8 +189,17 @@ class Places:
             return spot
         return None
 
+    def _under_known_folder(self, spots, path):
+        """New folders inside `src/` go to the workspace that has `src/`, unless the brain has one too."""
+        first = next((p for p in re.split(r"[\\/]", path) if p not in ("", ".")), "")
+        if first in ("", "..") or os.path.isdir(long_path(os.path.join(self.brain, first))):
+            return None
+        return next((s for s in spots if s.pinned and s.area == "work"
+                     and any(inside(s.real, w) and os.path.isdir(long_path(os.path.join(w, first))) for w in self.work)), None)
+
     def for_write(self, path, outside=False):
-        """Where writing `path` lands: an existing file as in find(), else next to an existing parent folder."""
+        """Where writing `path` lands: an existing file as in find(), else next to an existing parent folder,
+        else in the workspace that already has the first folder of `path`, else in the brain."""
         try:
             return self.find(path)
         except Refused as e:
@@ -198,7 +207,7 @@ class Places:
                 raise
         spots = self._candidates(path)
         at = next((s for s in spots if s.pinned and os.path.isdir(long_path(os.path.dirname(s.real)))), None) \
-            or (spots[0] if spots else None)
+            or self._under_known_folder(spots, path) or (spots[0] if spots else None)
         # A link that leads out is refused here, not silently replaced by a folder of the same name elsewhere.
         if not at or (at.area == "outside" and (not outside or (self.uploads and inside(at.real, self.uploads)))):
             raise Refused("outside")

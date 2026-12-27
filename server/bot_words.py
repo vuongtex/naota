@@ -75,7 +75,7 @@ WORDS = {
 
     # Bells for the owner
     'bell': (
-        'Bot {bot} cần người thật: {who}\n\n{reason}\n\nMở trang Chatbot, thẻ Hòm thư bot để đọc và '
+        'Bot {bot} cần người thật: {who}\n\n{reason}\n\nMở trang Chatbot, thẻ Xem hội thoại để đọc và '
         'trả lời tay.',
         'Bot {bot} needs a human: {who}\n\n{reason}\n\nOpen the Chatbot page, Bot inbox tab, to read '
         'and reply by hand.',

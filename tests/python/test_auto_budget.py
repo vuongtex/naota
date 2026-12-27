@@ -109,7 +109,7 @@ def test_B4_days_of_23_and_25_hours():
             "for d in ((2027, 3, 14), (2027, 11, 7)):\n"
             "    m = int(datetime(*d).timestamp())\n"
             "    print(ab.day_start(m + 25 * 3600) - m, ab.day_start(m + 3600) - m)")
-    out = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, TZ="EST5EDT"),
+    out = subprocess.run([sys.executable, "-c", code], env=dict(os.environ, TZ="EST5EDT,M3.2.0,M11.1.0"),
                          capture_output=True, text=True, check=True).stdout.split()
     if out[0] == out[2]:
         return "SKIP: this platform ignores TZ, season change not exercised"

@@ -269,7 +269,8 @@ allowed = patch.dict(os.environ, {'NAOTA_NO_REAL_TEAM_ENGINE': '0'})
 
 def tool_engine(provider, model):
     """A tool engine as a full-mode step gets it; constructing it calls no model."""
-    return engines.build_tools(provider, model, 'SYS', 't', cwd=brain_folder, brain=brain_folder).engine
+    with patch('claude_cli.find_claude_cli', return_value='claude'):  # the machine may have no Claude
+        return engines.build_tools(provider, model, 'SYS', 't', cwd=brain_folder, brain=brain_folder).engine
 
 
 with ready, allowed:

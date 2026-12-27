@@ -338,6 +338,8 @@ class PlanBreaker:
             stamp = self._stamp(self._path)
             if stamp == known.stamp:
                 return known
+            if stamp is None and not known.saved:
+                return known  # nothing on disk to read, and ours was never written there
             state = _parse(self._path.read_bytes()) if stamp else {}
         except OSError:
             return known  # busy or unreachable: keep what we know and look again next time
@@ -352,7 +354,7 @@ class PlanBreaker:
     def _stamp(path: Path) -> tuple[int, int, int] | None:
         try:
             info = os.stat(path)
-        except FileNotFoundError:
+        except (FileNotFoundError, NotADirectoryError):
             return None
         return info.st_mtime_ns, info.st_size, info.st_ino
 

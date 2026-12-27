@@ -61,8 +61,8 @@ def message(bot: dict) -> str:
     return localefmt.chu(
         f'Bot {name} đang tắt mà khách vẫn nhắn\n\n'
         f'Khách vừa nhắn vào {page} nhưng bot đang tắt, nên chưa ai trả lời và tin chưa vào Hộp thư.\n\n'
-        'Mở trang Chatbot, tab Các bot, bật lại bot. Muốn lấy lại tin của 24 giờ qua thì bấm Tự sửa ở '
-        'thẻ Nối với Meta.',
+        'Mở trang Chatbot, tab Bot, bật lại bot. Muốn lấy lại tin của 24 giờ qua thì bấm Sửa tự động ở '
+        'thẻ Kết nối Meta.',
         f'Bot {name} is off while customers are writing\n\n'
         f'A customer just wrote to {page}, but the bot is off, so nobody answered and the message is '
         'not in the Inbox.\n\n'

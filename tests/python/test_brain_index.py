@@ -470,10 +470,10 @@ def test_H40_all_frame_words_follow_the_language(tmp):
         assert not re.search(r"(?i)\b(the|none|no|not|on|off|enabled|disabled|active|running|blocked|error|from|every|steps?|goal|"
                              r"mode|model|agents?|skills?|workflows?|loops?|plugins|hooks|tools|overview|index)\b", frame), frame
     assert section(full, "Agents")[0] == "- **Hạ** (`ha`): Bán hoa | mô hình AI: opus | kỹ năng: viet-email, seo | tags: Bán hàng, Chăm khách"
-    assert "Tổng quan: 2 cộng sự, 3 kỹ năng (2 đang bật), 2 quy trình (1 đang bật), 3 việc lặp (2 đang bật), 4 plugin (1 đang chạy)." in full
+    assert "Tổng quan: 2 trợ lý, 3 kỹ năng (2 đang bật), 2 quy trình (1 đang bật), 3 việc lặp (2 đang bật), 4 plugin (1 đang chạy)." in full
     assert section(empty, "Workflows") == ["Chưa có gì. Bộ não này chưa có quy trình nào, không phải kê thiếu."]
     assert section(broken, "Loops") == ["Lần này không đọc được phần việc lặp. Đừng coi là bộ não này chưa có việc lặp nào."]
-    assert "- Quy trình gọi cộng sự không tồn tại: ma (gọi từ: w)\n- Cộng sự chưa quy trình nào dùng: an, ha" in broken
+    assert "- Quy trình gọi trợ lý không tồn tại: ma (gọi từ: w)\n- Trợ lý chưa quy trình nào dùng: an, ha" in broken
     for words in ("[đang bật]: số bước: 4", "[đang tắt]", "[ĐANG TẮT]", "[tự tạm dừng vì lỗi]: mức quyền auto, 5 phút chạy một lần. Mục tiêu: g",
                   "[đang chạy] của system", f"[bị chặn bởi cài đặt máy chủ {bi.GATE_ENV}]", "[bị lỗi]", "Đừng sửa tay", "\n## Chỗ cần xem\n"):
         assert words in full, words

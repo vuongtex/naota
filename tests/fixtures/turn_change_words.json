@@ -80,7 +80,7 @@
     "act": "new"
    }
   ],
-  "vi": "Đã tạo cộng sự: Gọi xưởng",
+  "vi": "Đã tạo trợ lý: Gọi xưởng",
   "en": "Created assistant: Gọi xưởng"
  },
  {
@@ -92,7 +92,7 @@
     "act": "updated"
    }
   ],
-  "vi": "Đã sửa cộng sự: Gọi xưởng",
+  "vi": "Đã sửa trợ lý: Gọi xưởng",
   "en": "Edited assistant: Gọi xưởng"
  },
  {
@@ -104,7 +104,7 @@
     "act": "removed"
    }
   ],
-  "vi": "Đã gỡ cộng sự: Gọi xưởng",
+  "vi": "Đã gỡ trợ lý: Gọi xưởng",
   "en": "Removed assistant: Gọi xưởng"
  },
  {
@@ -218,7 +218,7 @@
     "act": "removed"
    }
   ],
-  "vi": "Đã tạo cộng sự: Vy · claude-sonnet-5-5 · Đã gỡ quy trình: chot-don",
+  "vi": "Đã tạo trợ lý: Vy · claude-sonnet-5-5 · Đã gỡ quy trình: chot-don",
   "en": "Created assistant: Vy · claude-sonnet-5-5 · Removed workflow: chot-don"
  }
 ]

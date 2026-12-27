@@ -270,7 +270,8 @@ class WithWatcher(StoreCase):
             self.assertEqual((got["node"]["id"], got["isNew"], got["linkTargets"]), ("mới", True, ["trang chủ"]))
             self.assertEqual(receive(second), got)
             fake.events.put({(MODIFIED, path)})  # an echo without a real change stays silent
-            write(self.brain, "Mới.md", "[[Trang chủ]] và [[Đất phèn]]")
+            draft = write(self.brain, "moi.tmp", "[[Trang chủ]] và [[Đất phèn]]")
+            os.replace(draft, path)  # whole at once: the echo above may be read at this moment
             fake.events.put({(ADDED, path)})  # editors save by renaming a temp file over the note
             got = receive(socket)
             self.assertEqual((got["isNew"], got["linkTargets"]), (False, ["trang chủ", "đất phèn"]))
