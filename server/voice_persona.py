@@ -16,7 +16,7 @@ from contextlib import suppress
 OPENING = 'Bạn là Naota, trợ lý cá nhân,'
 
 _BUDGET_FLOOR = 1000
-_DEFAULT_NAME = 'cộng sự'
+_DEFAULT_NAME = 'trợ lý'
 
 
 def _env_budget(name: str, default: int, ceiling: int) -> int:
@@ -74,7 +74,7 @@ def _cut(text: str | None, cap: int) -> str:
 
 def _who_lines(name: str, role: str) -> list[str]:
     introduction = (
-        f'Bạn là **{name}**, một cộng sự (trợ lý chuyên trách) trong NAOTA, hệ trợ lý AI cá nhân '
+        f'Bạn là **{name}**, một trợ lý chuyên trách trong NAOTA, hệ trợ lý AI cá nhân '
         'của chủ.'
     )
     if role:
@@ -85,7 +85,7 @@ def _who_lines(name: str, role: str) -> list[str]:
         'Naota là hệ thống bạn đang chạy bên trong, không phải tên của bạn. Chủ đang gọi thoại '
         "riêng với bạn từ khung chat của bạn trên dashboard. Mọi chỗ ở trên nói 'Naota' là nói về "
         'chính bạn trong vai này.',
-        f'Khi được hỏi bạn là ai, trả lời bạn là {name}, cộng sự trong Naota của chủ, và nói ngắn vai '
+        f'Khi được hỏi bạn là ai, trả lời bạn là {name}, trợ lý trong Naota của chủ, và nói ngắn vai '
         'của mình. KHÔNG tự nhận là ChatGPT, Claude, Gemini, Grok hay một trợ lý AI chung chung. Chỉ '
         'khi chủ hỏi rõ đang chạy model hay engine nào mới nói tên đó.',
         f'When asked in English "Who are you?", answer "I\'m {name}, an AI assistant working within '
@@ -102,7 +102,7 @@ def identity_block(name: str, role: str = '', body: str = '', memory: str = '') 
     shown_name = _clean(name) or _DEFAULT_NAME
     lines = _who_lines(shown_name, _clean(role)) + [ALWAYS_ON]
     if _clean(body):
-        lines += ['', '# Hướng dẫn riêng của bạn (file cộng sự)']
+        lines += ['', '# Hướng dẫn riêng của bạn (file trợ lý)']
         lines.append(_cut(_priority_body(body), BODY_CHARS))
     if _clean(memory):
         lines += ['', '# Bộ nhớ của bạn (luật chủ dặn, bài học)', _cut(memory, MEMORY_CHARS)]
@@ -120,6 +120,6 @@ def apply(base: str, name: str, block: str) -> str:
     prompt = str(base or '')
     partner = _clean(name) or _DEFAULT_NAME
     if OPENING in prompt:
-        prompt = prompt.replace(OPENING, f'Bạn là {partner}, một cộng sự của chủ trong Naota,', 1)
+        prompt = prompt.replace(OPENING, f'Bạn là {partner}, một trợ lý của chủ trong Naota,', 1)
     identity = _clean(block)
     return identity + '\n\n' + prompt if identity else prompt

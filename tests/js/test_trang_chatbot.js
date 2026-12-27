@@ -755,8 +755,7 @@ check(
   ) &&
     /const fullyAutomatic = bot\.audience === 'all' && bot\.reply_when === 'auto'/.test(CB) &&
     /!fullyAutomatic/.test(CB) &&
-    // the card names the mode with the same words as the picker card, lowercased
-    String(VI['cb2.tt_auto'] || '').toLowerCase() === String(VI['cb2.aud_auto_t'] || '').toLowerCase(),
+    VI['cb2.tt_auto'] === 'tự động hóa tất cả',
 );
 check(
   'chữ mô tả Tự đánh giá không còn nói về cửa từ khoá cũ',

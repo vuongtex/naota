@@ -2,7 +2,7 @@
 
 *Bạn đang đọc bản tiếng Việt. Bản tiếng Anh: [English](en/27-code-terminal.md)*
 
-**Dòng lệnh** (Terminal) là một mục trong nhóm **Nâng cao** trên thanh điều hướng. Đó là dòng lệnh thật của chính máy đang chạy Naota, mở ngay trong trình duyệt, nên bạn không phải mở SSH ở cửa sổ khác. Nhóm Code riêng đã bỏ, vì khung chat nào cũng gắn được thư mục và viết code được.
+**Terminal** (Terminal) là một mục trong nhóm **Nâng cao** trên thanh điều hướng. Đó là dòng lệnh thật của chính máy đang chạy Naota, mở ngay trong trình duyệt, nên bạn không phải mở SSH ở cửa sổ khác. Nhóm Code riêng đã bỏ, vì khung chat nào cũng gắn được thư mục và viết code được.
 
 ## Terminal này là gì
 
@@ -18,7 +18,7 @@ Muốn viết code thì không cần trang riêng: gắn một thư mục vào k
 ## Mở ở đâu
 
 1. Mở dashboard Naota (mặc định cổng 7777).
-2. Ở thanh điều hướng bên trái, mở nhóm **Nâng cao**, bấm **Dòng lệnh**.
+2. Ở thanh điều hướng bên trái, trong nhóm **Đội ngũ**, bấm **Terminal**.
 3. Terminal tự mở và tự kết nối. Bấm vào khung đen rồi gõ như terminal bình thường.
 
 Shell mở sẵn ở **thư mục HOME của user đang chạy Naota**, giống một terminal thường của máy. Như vậy hợp nhất với việc chính của trang này là cài và đăng nhập các CLI (`agy`, `codex login`...). Cần vào brain thì gõ `cd "$NAOTA_BRAIN"`. Biến này luôn trỏ tới gốc của brain đang chọn.
@@ -38,13 +38,13 @@ Ngay trên khung terminal có một dãy tab, giống tab trình duyệt:
 - **Chấm tròn và chữ trạng thái**: của tab đang xem. Xanh là đang chạy. Đỏ là mất kết nối (Naota tự nối lại). Xám là shell đã thoát.
 - **Đường dẫn**: thư mục shell đứng lúc mở. Màn hình hẹp thì ẩn đi để chừa chỗ cho nút.
 - **Xoá sạch**: xoá màn hình của tab đang xem, như lệnh `clear`.
-- **Chạy lại**: đóng hẳn phiên của tab đang xem (tắt shell) rồi mở phiên mới sạch trong cùng tab. Dùng khi shell bị treo hoặc muốn làm lại từ đầu.
+- **Khởi động lại**: đóng hẳn phiên của tab đang xem (tắt shell) rồi mở phiên mới sạch trong cùng tab. Dùng khi shell bị treo hoặc muốn làm lại từ đầu.
 
 ## Rời trang thì phiên vẫn chạy
 
 Đây là điều quan trọng nhất khi dùng hằng ngày: **sang trang khác hay tải lại trang KHÔNG tắt shell.**
 
-- Đang `npm install` mà bấm sang trang Nói chuyện: lệnh vẫn chạy, ở MỌI tab chứ không riêng tab đang xem. Quay lại trang Dòng lệnh là thấy nguyên dãy tab cũ, chạy tới đâu hiện tới đó.
+- Đang `npm install` mà bấm sang trang Trò chuyện: lệnh vẫn chạy, ở MỌI tab chứ không riêng tab đang xem. Quay lại trang Terminal là thấy nguyên dãy tab cũ, chạy tới đâu hiện tới đó.
 - Mất mạng, gập máy, bấm F5: Naota tự nối lại đúng các phiên đó.
 - Phải **30 phút** không ai quay lại thì Naota mới đóng phiên, để không có tiến trình bị bỏ quên chạy mãi.
 - Muốn đóng ngay thì bấm dấu **x** trên tab, bấm **Chạy lại**, hoặc gõ `exit`.
@@ -56,7 +56,7 @@ Cùng lúc mở tối đa **4 phiên**, tính chung mọi cửa sổ trình duy�
 Python trên Windows không có pseudo-terminal, nên ở đó Terminal chạy **chế độ đơn giản**, và tự hiện một dòng cảnh báo ngay trên khung:
 
 - Gõ cả dòng rồi Enter, lệnh chạy và kết quả hiện ra dần. Backspace sửa được, `Ctrl+C` dừng được lệnh đang chạy.
-- **Không** có gợi ý bằng phím Tab, **không** có lịch sử lệnh bằng mũi tên, **không** chạy được chương trình toàn màn hình (`vim`, `htop`).
+- **Tắt** có gợi ý bằng phím Tab, **không** có lịch sử lệnh bằng mũi tên, **không** chạy được chương trình toàn màn hình (`vim`, `htop`).
 
 Linux, macOS và mọi bản Docker đều chạy chế độ đầy đủ.
 
@@ -67,7 +67,7 @@ Terminal cho chạy lệnh bất kỳ trên máy chủ, tức là quyền cao nh
 - Chỉ **trình duyệt đã đăng nhập** mới vào được. Token API (loại `nts_...` dùng cho script và CLI) **không** mở được terminal, kể cả token quyền `full`.
 - Khi Naota chạy công khai (VPS, Docker) thì bắt buộc đăng nhập, nên terminal cũng nằm sau đúng lớp rào đó. Xem [Bảo mật & tài khoản](14-bao-mat-tai-khoan.md).
 - Shell nhận các biến môi trường của máy chủ, trong đó có các khoá trong `.env`. Giống terminal của chủ máy, nhưng nên nhớ điều này khi cho người khác dùng nhờ màn hình.
-- Muốn tắt hẳn tính năng: đặt `NAOTA_TERMINAL=0` rồi khởi động lại Naota. Mở trang Dòng lệnh sẽ thấy thông báo đã tắt thay vì khung trống.
+- Muốn tắt hẳn tính năng: đặt `NAOTA_TERMINAL=0` rồi khởi động lại Naota. Mở trang Terminal sẽ thấy thông báo đã tắt thay vì khung trống.
 
 ## Biến môi trường
 
@@ -80,7 +80,7 @@ Cách đặt biến xem ở [Cấu hình .env](16-cau-hinh-env.md).
 
 ## Khi gặp trục trặc
 
-**Mở trang Dòng lệnh thì thấy "Trên máy này, Terminal đang bị tắt."** Máy chủ đang đặt `NAOTA_TERMINAL=0`. Bỏ biến đó trong `.env` rồi khởi động lại Naota.
+**Mở trang Terminal thì thấy "Trên máy này, Terminal đang bị tắt."** Máy chủ đang đặt `NAOTA_TERMINAL=0`. Bỏ biến đó trong `.env` rồi khởi động lại Naota.
 
 **Báo "Đang mở 4 phiên terminal rồi".** Giới hạn 4 phiên tính chung mọi cửa sổ trình duyệt. Đóng bớt một tab (dấu **x**) ở cửa sổ đang mở nó, hoặc đợi 30 phút để Naota tự dọn phiên không ai xem.
 

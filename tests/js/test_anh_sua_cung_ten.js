@@ -10,6 +10,8 @@
 
    Ghi chú: KHÔNG dùng ký tự em dash. */
 'use strict';
+// An outside picture waits for a tap unless its site is trusted on this device.
+globalThis.localStorage = { getItem: () => JSON.stringify(['vi.du']), setItem() {} };
 const { mdToHtml } = require('../../dashboard/chat-render.js');
 const { wiredTab } = require('./chat_wiring_kit.js');
 

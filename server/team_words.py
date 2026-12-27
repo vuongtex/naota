@@ -91,10 +91,10 @@ WORDS = {
         'engine gọi công cụ trong lượt chỉ chữ',
         'the engine called a tool in a text-only turn'),
     'gate_ask_others': (
-        'Bước này chưa chạy. Ở trang Cộng sự, đổi model của {name} sang {others} rồi bấm Thử lại. Lý do: nhóm ở quyền \'cần duyệt\' mà {why}.',
+        'Bước này chưa chạy. Ở trang Trợ lý, đổi model của {name} sang {others} rồi bấm Thử lại. Lý do: nhóm ở quyền \'cần duyệt\' mà {why}.',
         'This step did not run. On the Partners page, switch {name} to one of {others}, then press Try again. Why: the team needs approvals and {why}.'),
     'gate_ask_none': (
-        'Bước này chưa chạy. Chưa có model nào đã kết nối chạy được quyền này: kết nối Claude Code hoặc một API key ở trang Models, rồi đổi model của {name} ở trang Cộng sự và bấm Thử lại. Lý do: nhóm ở quyền \'cần duyệt\' mà {why}.',
+        'Bước này chưa chạy. Chưa có model nào đã kết nối chạy được quyền này: kết nối Claude Code hoặc một API key ở trang Models, rồi đổi model của {name} ở trang Trợ lý và bấm Thử lại. Lý do: nhóm ở quyền \'cần duyệt\' mà {why}.',
         'This step did not run. No connected model can run it with approvals: connect Claude Code or an API key on the Models page, switch {name} on the Partners page, then press Try again. Why: the team needs approvals and {why}.'),
     "gate_nobody": ("chưa có model nào đang nối", "none connected"),
     'gate_failed': (

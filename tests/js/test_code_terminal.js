@@ -49,15 +49,15 @@ const CON_CODE = withoutComments(CON);
 const CODE_CODE = withoutComments(CODE);
 
 // The ids listed in a rail group, found by the group's dictionary KEY (labels are getters).
-const advancedGroup = /nav\.group\.nang_cao['"]\)[\s\S]{0,140}?ids:\s*\[([^\]]*)\]/.exec(CON_CODE);
+const terminalGroup = /nav\.group\.nang_luc['"]\)[\s\S]{0,140}?ids:\s*\[([^\]]*)\]/.exec(CON_CODE);
 const brainGroup = /nav\.group\.bo_nao['"]\)[\s\S]{0,140}?ids:\s*\[([^\]]*)\]/.exec(CON_CODE);
 
-// ---- 1. Terminal lives in the folded Advanced group ------------------------------------
-// The separate "Code" group is gone; Terminal is a rarely used page.
+// ---- 1. Terminal sits next to the web browser ----------------------------------------
+// The separate "Code" group is gone; Terminal sits by the web browser.
 runRows([
   [
-    'Terminal is an item of the Advanced group',
-    () => !!advancedGroup && /['"]terminal['"]/.test(advancedGroup[1]),
+    'Terminal is an item of the group with the web browser',
+    () => !!terminalGroup && /['"]terminal['"]/.test(terminalGroup[1]),
   ],
   [
     'the Code group is gone from the rail, its key and its icon',

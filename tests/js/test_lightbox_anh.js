@@ -18,6 +18,9 @@ const fs = require('fs');
 const path = require('path');
 
 global.currentBrainPath = () => 'brains/B';
+// An outside picture waits for a tap unless its site is trusted on this device
+// (test_outside_images.js); the checks here are about a picture allowed to show.
+globalThis.localStorage = { getItem: () => JSON.stringify(['e.com']), setItem() {} };
 const { mdToHtml } = require('../../dashboard/chat-render.js');
 
 const readDashboard = (name) =>

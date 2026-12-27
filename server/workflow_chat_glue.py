@@ -54,7 +54,7 @@ def route(message: str, workflow_name: str = '', run_button: bool = False) -> De
 
 
 def _run_button_place() -> str:
-    return _pick('ở cột bên phải của trang Cộng sự', 'in the right column of the Assistants page')
+    return _pick('ở cột bên phải của trang Trợ lý', 'in the right column of the Assistants page')
 
 
 def not_run_notice(decision: Decision, workflow_name: str = '') -> str:
@@ -75,7 +75,7 @@ async def follow(events, send: Callable[[dict], Awaitable[Any]]) -> Outcome:
 
 
 def _approve_place() -> str:
-    return _pick('cột bên phải của trang Cộng sự, nút Duyệt',
+    return _pick('cột bên phải của trang Trợ lý, nút Duyệt',
                  'the right column of the Assistants page, the Approve button')
 
 

@@ -105,7 +105,7 @@ _PROMPT_TEMPLATE = (
     'hãy trả lời một câu ngắn xác nhận rồi xuống dòng ghi {ui} kèm lệnh:\n'
     '  {ui} open_page <id trang>   (mở một tab. Viết ID tiếng Anh; trong ngoặc là nhãn người '
     'dùng nhìn thấy và hay đọc lên: home (Naota), chat (trò chuyện), files (tệp tin), learn '
-    '(tự học), terminal, workspace (cộng sự, trợ lý, quy trình), chatbots (chatbot), skills '
+    '(tự học), terminal, workspace (trợ lý, quy trình), chatbots (chatbot), skills '
     '(kỹ năng), plugins (công cụ), tasks (nhiệm vụ: việc, việc định kỳ, nhắc hẹn), mcp (kết '
     'nối), packs (Naota Store), channels (kênh), models, usage (mức dùng), settings (cài '
     'đặt), pet (linh vật), logs (cập nhật), account (tài khoản))\n'

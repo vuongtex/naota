@@ -967,7 +967,7 @@ def unsupported_text(reason: str, *, assistant: str = '', choices: tuple = ()) -
     if not names:
         return chu(
             'Bước này chưa chạy. Chưa có model nào đã kết nối chạy được quyền này: kết nối Claude Code hoặc một API key ở '
-            'trang Models, rồi đổi model của {vi_who} ở trang Cộng sự và bấm Thử lại. '
+            'trang Models, rồi đổi model của {vi_who} ở trang Trợ lý và bấm Thử lại. '
             "Lý do: nhóm ở quyền 'cần duyệt' mà {reason}.",
             'This step did not run. No connected model can run it with approvals: connect Claude Code or an API key on the '
             'Models page, switch {en_who} on the Partners page, then press Try again. '
@@ -977,7 +977,7 @@ def unsupported_text(reason: str, *, assistant: str = '', choices: tuple = ()) -
             reason=reason,
         )
     return chu(
-        'Bước này chưa chạy. Ở trang Cộng sự, đổi model của {vi_who} sang {vi_or} rồi bấm Thử lại. '
+        'Bước này chưa chạy. Ở trang Trợ lý, đổi model của {vi_who} sang {vi_or} rồi bấm Thử lại. '
         "Lý do: nhóm ở quyền 'cần duyệt' mà {reason}.",
         'This step did not run. On the Partners page, switch {en_who} to {en_or}, then press Try again. '
         'Why: the team needs approvals and {reason}.',

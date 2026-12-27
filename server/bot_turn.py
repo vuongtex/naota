@@ -6,6 +6,7 @@ import time
 from collections import OrderedDict
 
 import bot_money as money
+import stock_check
 from bot_bells import may_leave_to_owner
 from bot_marks import has_media, is_stuck
 from bot_profile import (SPEAK_AUTO, ZALO_PERSONAL, chat_type_of, docs_only, field, is_above, level_of, place_of,
@@ -56,6 +57,10 @@ class TurnParts(Parts):
         # choose_images(text, who) -> (text without embeds, files) (t).
         "split_text", "split_mark", "is_plan_notice", "take_private", "take_reaction", "choose_images",
         "not_sent_yet", "disclose", "server_folders",
+        # customer_words(answer) -> what in it is meant for the customer; holding_line(bot, place, count)
+        # -> "we are checking" or "". sold_out(bot, place, text, since) -> items called in stock though
+        # the tools showed none. All plain.
+        "customer_words", "holding_line", "sold_out",
         # emoji_of(reaction) -> emoji, reason_words(code) -> text: for the log, plain.
         # delay_range(bot, place) -> (low, high) seconds. note_answer(bot_id), uniform(low, high): plain.
         "emoji_of", "reason_words", "delay_range", "note_answer", "clock", "sleep", "uniform", "pick")
@@ -291,7 +296,8 @@ class TurnEngine:
             await attempt("orders", parts.save_orders, t.place, orders)
         reply = await self.reader.read(
             t.bot, t.place, raw, question=t.text, scopes=t.scopes, links=as_list(as_dict(t.docs).get("links")),
-            split=t.split, private_ok=bool(t.meta.get("private_reply_allowed")), sends=list(sends))
+            split=t.split, private_ok=bool(t.meta.get("private_reply_allowed")), sends=list(sends),
+            hold="try" if t.trial else "" if t.draft else "send")
         reply.warnings = [as_text(w) for w in reply.warnings] + t.notes
         reply.sources = [as_text(name) for name in as_list(as_dict(t.docs).get("nguon")) if as_text(name)]
         return reply
@@ -304,17 +310,22 @@ class TurnEngine:
         return await attempt("price check", money.unseen_prices, t.bot, reply.text, t.sources, t.chat, figures,
                              default=[], heavy=True)
 
+    async def _sold_out(self, t, reply):
+        if reply.error or not reply.text or not self.parts.sold_out:
+            return []
+        return as_list(await attempt("stock check", self.parts.sold_out, t.bot, t.place, reply.text, t.start, default=[]))
+
     # Ending the turn: the one place that decides what leaves
 
     async def _finish(self, t, raw):
         parts, place = self.parts, t.place
         reply = await self._read(t, raw)
-        reply.prices = await self._prices(t, reply)
+        reply.prices, reply.sold_out = await self._prices(t, reply), await self._sold_out(t, reply)
         if reply.error:
             return await self._broken(t, reply)
         parts.bells.healthy(place.bot_id)
         speaks, by_tool = bool(reply.text or reply.files) and not reply.kind, self._by_tool(reply)
-        if speaks and reply.text and not reply.prices and await self._mode(t) != "draft":
+        if speaks and reply.text and not reply.doubtful and await self._mode(t) != "draft":
             await self._pace(t)
         need_rang, end = False, await self._overtaken(t, speaks)
         if not end and reply.need is not None and (speaks or by_tool):
@@ -324,9 +335,9 @@ class TurnEngine:
         draft = not end and await self._mode(t) == "draft"
         if end:
             return await self._dropped(t, reply, end)
-        if draft or reply.prices:
+        if draft or reply.doubtful:
             reply.reaction = reply.private = ""
-        if speaks and (draft or reply.prices):
+        if speaks and (draft or reply.doubtful):
             return await self._held(t, reply, draft, need_rang)
         if speaks or by_tool:
             return await self._sent(t, reply, need_rang, by_tool)
@@ -412,12 +423,20 @@ class TurnEngine:
         parts, rang = self.parts, need_rang
         self.reader.disclose(t.bot, t.place, t.said, reply, False)
         await attempt("draft", parts.set_draft, t.place, reply.text, as_text(t.meta.get("message_id")))
-        if reply.prices:
-            words = money.alert(t.place.customer, reply.prices, parts.pick)
+        if reply.doubtful:
+            words = self.held_words(t.place.customer, reply)
             rang = await attempt("bell", parts.bells.ring, t.bot, t.place, words, default=False) or rang
         self._log(t, reply, dap=reply.text, chuyen_nguoi=rang, bi=self._is_stuck(t, reply))
         await self._not_said(t, reply, "owner_review")
-        return _nothing(**({"price_held": True} if reply.prices else {"draft": True}))
+        why = {k: True for k, found in (("price_held", reply.prices), ("stock_held", reply.sold_out)) if found}
+        return _nothing(**(why or {"draft": True}))
+
+    def held_words(self, customer, reply):
+        """The owner's bell for a reply that waits."""
+        notes = [money.alert(customer, reply.prices, self.parts.pick)] if reply.prices else []
+        if reply.sold_out:
+            notes.append(stock_check.owner_note(reply.sold_out, customer))
+        return "\n".join(notes)
 
     async def _quiet(self, t, reply):
         """Nothing in words for the customer, on purpose."""
@@ -531,7 +550,8 @@ class TurnEngine:
         t.order, t.staff_answer, t.asked = as_text(order), as_text(staff_answer), as_text(asked)
         t.recent = recent if isinstance(recent, str) else "\n".join(as_text(x) for x in recent or ())
         reply = await self._read(t, await self._ask(t, progress))
-        reply.prices = await self._prices(t, reply) if staff_answer else []
+        if staff_answer:
+            reply.prices, reply.sold_out = await self._prices(t, reply), await self._sold_out(t, reply)
         return reply
 
     def finish(self, bot_id, meta, reply, reached, question="", bot=None):

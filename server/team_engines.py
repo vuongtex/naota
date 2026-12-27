@@ -71,7 +71,7 @@ def text_engine(provider, model, sandbox, tag, settings):
     if not text_only_supported(provider):
         raise EngineUnavailable(localefmt.chu(
             '{p} chưa chạy được lượt nhóm chỉ chữ (còn công cụ native không tắt riêng cho lượt này được). Đổi model '
-            'của trợ lý ở trang Cộng sự sang Claude, ChatGPT (Codex) hay một model API',
+            'của trợ lý ở trang Trợ lý sang Claude, ChatGPT (Codex) hay một model API',
             '{p} cannot run text-only team turns (some of its own tools cannot be switched off). Switch this '
             'assistant to Claude, ChatGPT (Codex) or an API model on the Partners page', p=provider))
     _require_ready(provider, model, settings)

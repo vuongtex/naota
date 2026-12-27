@@ -111,7 +111,7 @@ class FileGuard:
         if turn.level not in (DRAFT, FULL):
             raise Stop("ERROR: " + pick(
                 "Chủ đang đặt mức chỉ đọc cho cuộc này nên không ghi được; đây không phải lỗi ổ đĩa, cũng không phải lỗi sandbox. "
-                "Đừng thử ghi lại, hãy đưa trọn nội dung vào câu trả lời. Muốn ghi thẳng vào file thì nói chủ nâng mức: trang Việc, mức của việc đó, chọn Viết nháp trở lên.",
+                "Đừng thử ghi lại, hãy đưa trọn nội dung vào câu trả lời. Muốn ghi thẳng vào file thì nói chủ nâng mức: trang Việc, mức của việc đó, chọn Ghi nháp trở lên.",
                 "The owner set this chat to read-only, so nothing can be written; this is neither a disk error nor a sandbox "
                 "error. Do not try to write again, put the full content in your answer. To write files directly the owner can raise the level: Tasks page, the level of that task, "
                 "\"Drafts only\" or higher."))

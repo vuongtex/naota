@@ -540,12 +540,12 @@ def check_prompt_parity():
     )
     check(
         'parity: the CLI agent prompt names the CLI, not the Partners page',
-        'Partners page, Cộng sự). Answer' not in cli_prompt
+        'Partners page, Trợ lý). Answer' not in cli_prompt
         and 'through the Naota CLI' in cli_prompt,
     )
     check(
         'parity: the dashboard agent prompt still names the Partners page',
-        'on the Naota dashboard (the Partners page, Cộng sự). Answer' in dashboard_prompt,
+        'on the Naota dashboard (the Partners page, Trợ lý). Answer' in dashboard_prompt,
     )
 
 

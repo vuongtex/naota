@@ -78,7 +78,7 @@ def roots_of(engine) -> list:
 def _message(path: str, reason: str) -> str:
     return (
         f"Naota CHẶN ghi vào '{path}': {reason}. "
-        'Việc này đang chạy dưới mức Được làm hết nên chỉ ghi được file thường trong bộ não đang làm '
+        'Việc này đang chạy dưới mức Toàn quyền nên chỉ ghi được file thường trong bộ não đang làm '
         'việc. Đây là rào bảo mật, không phải lỗi ổ đĩa hay sandbox. Ghi nội dung vào chỗ khác '
         'trong bộ não (ví dụ drafts/), hoặc đưa nội dung vào câu trả lời để chủ tự lưu.'
     )

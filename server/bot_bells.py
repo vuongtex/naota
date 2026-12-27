@@ -23,8 +23,8 @@ def may_leave_to_owner(bot, meta):
     """May this turn stay silent on a hard question and tell the owner instead?"""
     if not is_private(meta):
         return False
-    choice = as_dict(bot).get("escalate_private")
-    return speak_when(bot) == SPEAK_AUTO if choice is None or choice == "" else choice is True
+    # Off until the owner ticks it: a bot that goes quiet in the middle of a sale costs the shop the order.
+    return as_dict(bot).get("escalate_private") is True
 
 
 class _Held:

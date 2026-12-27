@@ -16,7 +16,7 @@ import project_context
 
 _ABOUT = (
     "Quản lý ngữ cảnh của một PROJECT (nhóm hội thoại có hướng dẫn, file và link riêng) và tài "
-    "liệu của một TRỢ LÝ (cộng sự) hay một NHÓM. Naota tự ghi lại điều học được khi đang làm, "
+    "liệu của một TRỢ LÝ hay một NHÓM. Naota tự ghi lại điều học được khi đang làm, "
     "và thêm hay bớt theo lời người dùng. Nơi áp dụng lấy theo cuộc đang chat: chat riêng với "
     "trợ lý thì là trợ lý đó, lượt của nhóm thì là nhóm đó, còn lại là project của cuộc chat; "
     "muốn nói về nơi khác thì truyền project, agent (slug hay tên trợ lý) hoặc team (mã hay tên "
@@ -54,7 +54,7 @@ _SOURCES = ("naota", "owner")
 # Free-text arguments, each with the hint the engine reads.
 _TEXT_ARGS = {
     "project": "id hay tên project; bỏ trống là theo cuộc chat này",
-    "agent": "slug hay tên trợ lý (cộng sự) có tài liệu cần đổi",
+    "agent": "slug hay tên trợ lý có tài liệu cần đổi",
     "team": "mã hay tên nhóm có tài liệu cần đổi",
     "text": "nội dung ghi chú, hoặc toàn bộ hướng dẫn mới",
     "id": "mã ghi chú (lấy ở op=get)",

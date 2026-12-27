@@ -212,7 +212,7 @@ def register(ctx: Any) -> None:
         "naota_workflow",
         "Look back at workflow runs of the current brain: what ran, how far it got, which step failed, what it "
         "produced, what is waiting for approval. op=runs lists recent runs (optional slug, limit); op=show gives "
-        "one run by id. Read only: to start a workflow use naota_task with wf:<name>, or the Cộng sự page.",
+        "one run by id. Read only: to start a workflow use naota_task with wf:<name>, or the Trợ lý page.",
         naota_workflow,
         schema={"type": "object", "required": ["op"], "properties": {
             "op": {"type": "string", "enum": ["runs", "show"]},

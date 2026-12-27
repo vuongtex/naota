@@ -107,9 +107,8 @@ GROUP_ALIASES = {
     # keep working.
     "tro ly": "bo_nao", "assistant": "bo_nao", "bo nao": "bo_nao",
     "second brain": "bo_nao", "brain": "bo_nao",
-    # The "Code" group left the rail and Terminal moved to Advanced, so those words open
-    # Advanced instead of failing.
-    "code": "nang_cao", "lap trinh": "nang_cao", "nang cao": "nang_cao",
+    # The "Code" group left the rail; its words point to the group that holds Terminal now.
+    "code": "nang_luc", "lap trinh": "nang_luc", "nang cao": "nang_cao",
     "advanced": "nang_cao", "mo rong": "nang_cao",
     "nang luc": "nang_luc", "kha nang": "nang_luc", "capability": "nang_luc",
     "doi ngu": "nang_luc",

@@ -17,7 +17,7 @@ from __future__ import annotations
 import json, os, re, threading, time, uuid  # noqa: E401
 from typing import Any
 
-import ai_disclosure  # "I am an AI assistant" settings (Vietnam AI Law)
+import ai_disclosure, bot_always_answers  # noqa: E401 # "I am an AI assistant" settings (Vietnam AI Law)
 import bot_rules  # per-bot switches for NAOTA's built-in bot rules
 import brain_ident  # the same brain may be written several ways
 import channel_accounts  # token accounts: a bot points at them and never holds a token itself
@@ -780,8 +780,8 @@ def reply_delay_of(cfg: dict[str, Any], channel: str = '') -> tuple[int, int]:
 
 
 def clean_escalate_private(v: Any) -> bool | None:
-    """ "Hard question in a private chat: keep quiet and tell me." None means never set, and the bot keeps the old
-    rule (only in "Tự đánh giá", `reply_when == "auto"`); otherwise the form's True or False."""
+    """ "Hard question in a private chat: keep quiet and tell me." None means never set, which
+    counts as off: the bot answers."""
     if v is None or not str(v).strip():
         return None
     return clean_bat(v)
@@ -994,6 +994,15 @@ def _public(b: dict[str, Any]) -> dict[str, Any]:
     view['blocked'] = _clean_groups(view.get('blocked'))
     # Labels to stay out of; an older record has none and answers everywhere as before.
     view['skip_labels'] = clean_skip_labels(view.get('skip_labels'))
+    # The form used to tick "keep quiet and tell me" by itself for "automate everything". A bot saved that way
+    # before 1.183.0 (no `holding_text` key yet) never had it chosen by the owner, so it reads as off.
+    if (
+        'holding_text' not in view
+        and view.get('audience') == 'all'
+        and view.get('reply_when') == 'auto'
+    ):
+        view['escalate_private'] = False
+    view['holding_text'] = bot_always_answers.clean_text(view.get('holding_text'))
     # Missing or broken hours read as all day (see `trong_gio_truc`).
     view['gio_truc'] = parse_gio_truc(view.get('gio_truc'))[0] or {}
     # Missing or broken exceptions read as none, the narrowest reading.
@@ -1414,12 +1423,17 @@ def create_bot(data: dict[str, Any]) -> tuple[str | None, str]:
             'group_typing': group_typing_on(data),
             # Hard private question: stay quiet and ring the owner. None keeps the old rule.
             'escalate_private': clean_escalate_private(field('escalate_private')),
+            # What a customer reads while the shop checks a hard question (bot_always_answers.py).
+            'holding_text': bot_always_answers.clean_text(field('holding_text')),
             # Out of quota: answer on the next model of the Models order. Off by default.
             'quota_fallback': clean_bat(field('quota_fallback')),
             # A customer who settles in chat gets a draft order filled in (order_draft.py part C). Off by default.
             'auto_order_draft': clean_bat(field('auto_order_draft')),
             # A reply quoting a price the bot never saw waits for the owner (bot_money.py). Off by default.
             'price_check': clean_bat(field('price_check')),
+            # A reply calling an item in stock that the POS showed sold out waits for the owner
+            # (stock_check.py). Off by default.
+            'stock_check': clean_bat(field('stock_check')),
             # Seconds to let a private-chat customer finish typing, on every channel.
             'quiet_wait_s': clean_quiet_wait(field('quiet_wait_s')),
             # Random reply time [low, high] in seconds; None means 3 to 10 (`reply_delay_of`).
@@ -1513,11 +1527,13 @@ _PATCHABLE = (
     'bell_gap_min',
     'staff_contact',
     'escalate_private',
+    'holding_text',
     'quiet_wait_s',
     'quota_fallback',
     'reply_delay_s',
     'auto_order_draft',
     'price_check',
+    'stock_check',
     'ai_disclosure',
     'ai_disclosure_text',
     'privacy_link',
@@ -1570,6 +1586,11 @@ def _set_with(field_name: str, cleaner):
         record[field_name] = cleaner(value)
 
     return apply
+
+
+def _set_escalate(record: dict, value: Any, patch: dict) -> None:
+    record['escalate_private'] = clean_escalate_private(value)
+    record.setdefault('holding_text', '')  # from now on the tick is the owner's own choice (`_public`)
 
 
 def _switch(field_name: str):
@@ -1700,10 +1721,12 @@ _FIELD_SETTERS = {
     'ngoai_le': _set_parsed('ngoai_le'),
     'nhan_ket_ban': _switch('nhan_ket_ban'),
     'group_typing': _set_typing,
-    'escalate_private': _set_with('escalate_private', clean_escalate_private),
+    'escalate_private': _set_escalate,
+    'holding_text': _set_with('holding_text', lambda value: bot_always_answers.clean_text(value)),
     'quota_fallback': _switch('quota_fallback'),
     'auto_order_draft': _switch('auto_order_draft'),
     'price_check': _switch('price_check'),
+    'stock_check': _switch('stock_check'),
     'ai_disclosure': _set_with('ai_disclosure', lambda value: clean_ai_disclosure(value)),
     'ai_disclosure_text': _set_with('ai_disclosure_text', ai_disclosure.clean_text),
     'privacy_link': _set_with('privacy_link', ai_disclosure.clean_link),

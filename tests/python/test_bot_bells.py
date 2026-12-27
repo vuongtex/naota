@@ -208,7 +208,7 @@ class Hard(unittest.TestCase):
     def test_h7_l3_1_who_may_stay_silent(self):
         private, group = {"chat_type": "private"}, {"chat_type": "group"}
         auto = {FIELD["speak_when"]: "auto"}
-        self.assertTrue(may_leave_to_owner(auto, private))
+        self.assertFalse(may_leave_to_owner(auto, private))  # off until the owner ticks it (1.183.0)
         self.assertFalse(may_leave_to_owner({}, private))
         self.assertTrue(may_leave_to_owner({"escalate_private": True}, private))
         self.assertFalse(may_leave_to_owner({**auto, "escalate_private": False}, private))

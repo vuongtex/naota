@@ -217,7 +217,7 @@ def _fail(state: str, message: str) -> dict:
 
 def _expired_message() -> str:
     return _say(
-        'Phiên đăng nhập đã hết hạn. Quay lại Naota bấm Vào bằng Facebook lần nữa.',
+        'Phiên đăng nhập đã hết hạn. Quay lại Naota bấm Đăng nhập Facebook lần nữa.',
         'This sign-in expired. Go back to Naota and click Sign in with Facebook again.',
     )
 
@@ -329,7 +329,7 @@ async def callback(
             state,
             _say(
                 'Tài khoản này không quản lý Fanpage nào, hoặc bạn chưa tick Trang nào lúc đăng nhập. '
-                'Bấm lại Vào bằng Facebook và chọn đúng Trang.',
+                'Bấm lại Đăng nhập Facebook và chọn đúng Trang.',
                 'This account manages no Page, or no Page was ticked while signing in. '
                 'Sign in with Facebook again and pick the right Pages.',
             ),
@@ -345,7 +345,7 @@ def result(state: str) -> dict:
         entry = _pending.get(str(state or ''))
         if not entry:
             gone = _say(
-                'Phiên đăng nhập đã hết hạn, bấm Vào bằng Facebook lần nữa.',
+                'Phiên đăng nhập đã hết hạn, bấm Đăng nhập Facebook lần nữa.',
                 'This sign-in expired, click Sign in with Facebook again.',
             )
             return {'ok': False, 'status': 'expired', 'error': gone}

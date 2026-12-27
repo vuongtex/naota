@@ -18,7 +18,6 @@ from typing import Any, Dict, Optional
 # What one reply carries, and the documents behind it.
 import ai_disclosure, bot_gateway, bot_glue, bot_linked_docs, bot_reaction  # noqa: E401
 import channel_accounts, channels, chat_files, message_split  # noqa: E401
-from bot_money import alert as price_alert
 from bot_profile import chat_in, group_allowed, scope_of
 from bot_text import attempt_now
 
@@ -1589,7 +1588,7 @@ async def _relay_staff_answer(req: dict) -> dict:
     if not reply.text:
         return fail(localefmt.chu('bot không viết câu trả lời', 'the bot wrote no reply'))
     conversation = conversations.conversation_id_of(channel, account, chat)
-    drafting = bool(reply.prices) or conversations.che_do(channel, account, chat) in ('human', 'draft')
+    drafting = reply.doubtful or conversations.che_do(channel, account, chat) in ('human', 'draft')
     bare = reply.text
     outgoing = bot_glue.finish(cfg, meta, reply, not drafting)
     entry = {
@@ -1606,8 +1605,8 @@ async def _relay_staff_answer(req: dict) -> dict:
             conversations.save_draft(
                 conversation, reply.text, conversations.last_customer_message_id(conversation)
             )
-        if reply.prices:
-            words = price_alert(meta['user_name'] or chat, reply.prices, localefmt.chu)
+        if reply.doubtful:
+            words = bot_glue.engine.held_words(meta['user_name'] or chat, reply)
             bot_glue.ring_soon(cfg, meta, words)
         return {**result, 'ok': True, 'draft': True}
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
@@ -1860,6 +1859,8 @@ async def try_message(
         out.update(stage='agent_silent', code='agent_silent', reason=chose)
     else:
         out.update(stage='answered', would_reply=True, text=reply.text)
+        if reply.need is not None:  # the customer is answered and the owner is told
+            out.update(escalate=True, reason=reply.need)
     return out
 
 

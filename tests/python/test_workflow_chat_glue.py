@@ -130,7 +130,7 @@ class RunOrAnswer(unittest.TestCase):
         vi = in_language('vi', glue.not_run_notice, decision, 'Viết bài Facebook')
         en = in_language('en', glue.not_run_notice, decision, 'Viết bài Facebook')
         self.assertIn('quy trình “Viết bài Facebook”', vi)  # release 1.176.0 named it, in quotes
-        self.assertIn('nút Chạy (ở cột bên phải của trang Cộng sự)', vi)  # and said: in the right column
+        self.assertIn('nút Chạy (ở cột bên phải của trang Trợ lý)', vi)  # and said: in the right column
         self.assertIn('workflow “Viết bài Facebook”', en)
         self.assertIn('Run button (in the right column of the Assistants page)', en)
         bare = in_language('vi', glue.not_run_notice, decision)
@@ -250,7 +250,7 @@ class RunToReply(unittest.TestCase):
         self.assertEqual(outcome.state, 'waiting')
         self.assertTrue(any(f['type'] == 'wf_event' and f['event'].get('code') == 'ZZ' for f in frames))
         vi = in_language('vi', glue.reply, outcome, 1, 3)
-        for piece in ('dang', 'đăng bài?', 'trang Cộng sự', 'nút Duyệt'):
+        for piece in ('dang', 'đăng bài?', 'trang Trợ lý', 'nút Duyệt'):
             self.assertIn(piece, vi)
         self.assertIn('Assistants page', in_language('en', glue.reply, outcome, 1, 3))
 

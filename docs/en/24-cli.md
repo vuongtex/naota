@@ -32,7 +32,7 @@ You now have a `naota` command. Run `naota --help` to check.
 
 The server only listens to outside programs that show a token. **A new Naota has no tokens at all.** So nobody gets in this way until you make one.
 
-1. Open the account menu at the bottom of the left rail. Under **Advanced**, open **Integrations**. Pick the **API token to use the CLI** tab. It sits next to webhooks, because both let another program talk to Naota.
+1. In the left rail, under **Connections**, open **Integrations**. Pick the **API token to use the CLI** tab. It sits next to webhooks, because both let another program talk to Naota.
 2. Give the token a name you will know later, like "my laptop". If you ever turn it off, you will know which one it is.
 3. Pick **What it can do**:
    - **Just for chat**: the token can reach `/chat`, `/version`, `/health` and `/sessions`. That is enough to ask questions and read past chats. Pick this if you only want to ask.

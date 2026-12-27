@@ -645,6 +645,105 @@
 		}
 		return size && size.alias ? ` data-img-alias="${escapeHtml(size.alias)}"` : '';
 	};
+	// ---- pictures from outside sites ----
+	// A picture loads the moment it is drawn, so a web address the AI was led to write (by a web
+	// page, an email or a customer message it read) could carry words of the chat to that site.
+	// Pictures from the brain, this server, data: and blob: show at once. One from another site
+	// waits for a tap; the tap also trusts that site on this device. An address that carries a
+	// lot of data in its query or fragment asks every time, even on a trusted site, and is never
+	// remembered. Outside pictures never send which page asked for them (no referrer).
+	var TRUSTED_IMAGE_HOSTS_KEY = 'naota.image_hosts_ok';
+	var TRUSTED_IMAGE_HOSTS_MAX = 200;
+	var IMAGE_QUERY_DATA_MAX = 100;
+	const pageOrigin = () =>
+		typeof location !== 'undefined' && location.origin && location.origin !== 'null'
+			? location.origin
+			: '';
+	// Host name of a picture from another site, '' for one from here (or not a web address).
+	const outsideImageHost = (url) => {
+		var text = String(url || '').trim();
+		if (!/^(https?:)?\/\//i.test(text)) return '';
+		var origin = pageOrigin();
+		try {
+			var parsed = new URL(text, origin || 'https://naota.invalid');
+			if (origin && parsed.origin === origin) return '';
+			return parsed.hostname.toLowerCase() || '?';
+		} catch {
+			return '?';
+		}
+	};
+	const imageCarriesData = (url) => {
+		try {
+			var parsed = new URL(String(url || '').trim(), 'https://naota.invalid');
+			return parsed.search.length + parsed.hash.length > IMAGE_QUERY_DATA_MAX;
+		} catch {
+			return true;
+		}
+	};
+	const trustedImageHosts = () => {
+		try {
+			var list = JSON.parse(localStorage.getItem(TRUSTED_IMAGE_HOSTS_KEY) || '[]');
+			return Array.isArray(list) ? list.filter((item) => typeof item === 'string') : [];
+		} catch {
+			return [];
+		}
+	};
+	const trustImageHost = (host) => {
+		if (!host || host === '?') return;
+		var list = trustedImageHosts().filter((item) => item !== host);
+		list.push(host);
+		try {
+			localStorage.setItem(
+				TRUSTED_IMAGE_HOSTS_KEY,
+				JSON.stringify(list.slice(-TRUSTED_IMAGE_HOSTS_MAX)),
+			);
+		} catch {}
+	};
+	// Whether an outside picture must wait for a tap.
+	const imageMustWait = (host, url) =>
+		!!host && (imageCarriesData(url) || !trustedImageHosts().includes(host));
+	const waitingImageHtml = (url, alt, host) => {
+		var heavy = imageCarriesData(url);
+		var label = heavy
+			? tw('crender.img_outside_data', { host })
+			: tw('crender.img_outside', { host });
+		return (
+			`<button type="button" class="nt-img-wait" data-img-src="${escapeHtml(url)}"` +
+			` data-img-alt="${escapeHtml(alt || '')}" data-img-host="${escapeHtml(host)}"` +
+			`${heavy ? ' data-img-heavy="1"' : ''} title="${escapeHtml(url)}">` +
+			`${icon('image')} <span>${escapeHtml(label)}</span></button>`
+		);
+	};
+	// A tap on a waiting picture shows it, and every other waiting picture of the same site that
+	// carries no data. The site is remembered only when the tapped address carries no data.
+	const waitingImageClicked = (event) => {
+		var button = event.target && event.target.closest && event.target.closest('.nt-img-wait');
+		if (!button) return false;
+		event.preventDefault();
+		event.stopPropagation();
+		var host = button.getAttribute('data-img-host') || '';
+		var heavy = button.getAttribute('data-img-heavy') === '1';
+		if (!heavy) trustImageHost(host);
+		var shown = [button];
+		if (!heavy)
+			document.querySelectorAll('.nt-img-wait:not([data-img-heavy])').forEach((other) => {
+				if (other !== button && other.getAttribute('data-img-host') === host) shown.push(other);
+			});
+		for (var item of shown) {
+			var html = imageHtml(
+				item.getAttribute('data-img-src') || '',
+				item.getAttribute('data-img-alt') || '',
+				'',
+				[],
+				{ outsideOk: true },
+			);
+			var holder = document.createElement('span');
+			holder.innerHTML = html;
+			item.replaceWith(...holder.childNodes);
+		}
+		return true;
+	};
+
 	// options.wiki / options.size describe ![[..]]. data-vault-path sits on the <img> so the editor
 	// saves the original ![[..]] or ![](..) instead of a /files/raw URL with the brain baked in.
 	// The picture is wrapped in a link to itself: a plain click opens the lightbox, ctrl-click a
@@ -652,6 +751,9 @@
 	const imageHtml = (src, alt, path, fallbacks, options) => {
 		var url = withImageVersion(src);
 		var opts = options || {};
+		var outsideHost = outsideImageHost(url);
+		if (!forEditor && !opts.outsideOk && imageMustWait(outsideHost, url))
+			return waitingImageHtml(url, alt, outsideHost);
 		var rest = (fallbacks || [])
 			.map(withImageVersion)
 			.filter((candidate) => candidate && candidate !== url);
@@ -663,7 +765,7 @@
 		var retry = rest.length ? ` data-nt-thu="${escapeHtml(rest.join('|'))}"` : '';
 		var tag =
 			`<img class="tro-anh" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}"${extraAttrs}${retry}` +
-			' loading="lazy" onerror="ntImgGone(this)">';
+			`${outsideHost ? ' referrerpolicy="no-referrer"' : ''} loading="lazy" onerror="ntImgGone(this)">`;
 		var href = allowedHref(url);
 		if (!href) return tag;
 		var zoomTip = escapeHtml(tw('chat.att_zoom'));
@@ -2443,6 +2545,7 @@
 			closeOverlay();
 		});
 		// Capture phase, registered first, so no vault link handler takes picture clicks.
+		document.addEventListener('click', waitingImageClicked, true);
 		document.addEventListener('click', pictureClicked, true);
 		document.addEventListener('click', appleDownload, true);
 		document.addEventListener('click', taskBoxClicked);
@@ -2516,6 +2619,9 @@
 			},
 			isDownloadFile: downloadsOnClick,
 			imageSize: parseImageSize,
+			outsideImageHost,
+			imageCarriesData,
+			showWaitingImage: waitingImageClicked,
 			laLinkTaiFile: isDownloadLink,
 			laIOS: isAppleMobile,
 			// The picture fallback chain, run for real by the tests.

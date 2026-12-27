@@ -14,7 +14,8 @@ from dataclasses import dataclass, field
 
 from note_names import extract_link_targets, folder_label, is_note_file, name_key, nfc, note_stem
 
-DEFAULT_MAX_NOTES = 2000  # contract: the customer documentation promises 2,000
+DEFAULT_MAX_NOTES = 50_000  # a runaway folder stops here; a real brain is read whole
+DRAWN_NOTES = 2000        # dots a browser moves smoothly
 MAX_CATEGORIES = 8        # contract: labels around the map
 NODE_COLOR = "#7a8ba3"    # mid-tone, readable on light and dark until the UI recolours
 CACHE_VERSION = 1         # bump when link extraction changes meaning
@@ -267,11 +268,21 @@ class NoteGraph:
         first, edges, degree = self._assemble(scan)
         # A store without any link would be an empty picture; show its dots instead.
         keep_all = show_orphans or not edges
-        nodes = []
+        nodes, chosen = [], []
         folders: Counter = Counter()
         for key, note in first.items():
             if not keep_all and not degree[key]:
                 continue
+            chosen.append(key)
+        whole, whole_links = len(chosen), len(edges)
+        if whole > DRAWN_NOTES:
+            # Too many dots to move: the best connected stay, then the newest, then by name.
+            chosen.sort(key=lambda key: (-degree[key], -first[key].born, key))
+            stay = set(chosen[:DRAWN_NOTES])
+            chosen = [key for key in first if key in stay]
+            edges = [e for e in edges if e["source"] in stay and e["target"] in stay]
+        for key in chosen:
+            note = first[key]
             nodes.append(make_node(note.root.name, note.rel, note.born, degree[key]))
             parent = note.rel.rsplit("/", 2)[-2] if "/" in note.rel else note.root.name
             folders[folder_label(parent)] += 1
@@ -284,7 +295,12 @@ class NoteGraph:
                 "total_notes": len(nodes),
                 "total_links": len(edges),
                 "orphans": sum(1 for key in first if not degree[key]),
-                "hidden": len(first) - len(nodes),
+                "hidden": len(first) - whole,
+                # total_* are the drawn numbers; these are the brain's own.
+                "all_notes": whole,
+                "all_links": whole_links,
+                "left_out": whole - len(nodes),
+                "scan_capped": scan.capped,
             },
         }
 

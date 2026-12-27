@@ -518,8 +518,9 @@ def side_bar_entry():
         and '"packs"' not in hidden.group(1)
         and "'packs'" not in hidden.group(1),
     )
-    # The Login vault moved into the folded Advanced group, so Connections ends at Channels.
-    check('và nằm trong nhóm Kết nối', console_word_run('mcp', 'packs', 'channels', tail=r'\]'))
+    # The Login vault moved into the folded Advanced group, and Plugins and Integrations
+    # joined Connections (1.185.0).
+    check('và nằm trong nhóm Kết nối', console_word_run('mcp', 'channels', 'packs', 'plugins', 'webhooks', tail=r'\]'))
     check(
         'vẫn giữ trong danh sách trang (nguồn icon và nhãn)',
         console_word_run('packs', 'logs', 'account', 'usage', tail=','),

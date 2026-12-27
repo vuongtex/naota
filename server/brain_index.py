@@ -22,7 +22,7 @@ KINDS = ("agents", "skills", "workflows", "loops", "plugins")
 HEADINGS = {"agents": "## Agents", "skills": "## Skills", "workflows": "## Workflows",
             "loops": "## Loops", "plugins": "## Plugins"}
 # What the owner calls each kind, as (vi, en).
-KIND_WORDS = {"agents": ("cộng sự", "agents"), "skills": ("kỹ năng", "skills"),
+KIND_WORDS = {"agents": ("trợ lý", "agents"), "skills": ("kỹ năng", "skills"),
               "workflows": ("quy trình", "workflows"), "loops": ("việc lặp", "loops"),
               "plugins": ("plugin", "plugins")}
 GATE_ENV = "NAOTA_ENABLE_USER_PLUGINS"   # name set on customer servers, printed verbatim
@@ -260,12 +260,12 @@ def _attention(parts: dict, unread: set, pick: Pick) -> list[str]:
                 callers.setdefault(who, set()).add(_slug(workflow))
         missing = sorted(set(callers) - have)
         if missing:
-            label = pick("Quy trình gọi cộng sự không tồn tại",
+            label = pick("Quy trình gọi trợ lý không tồn tại",
                          "Workflows call agents that do not exist")
             source = ", ".join(sorted(set().union(*(callers[m] for m in missing)) - {""}))
             out.append(f"- {label}: {', '.join(missing)} ({pick('gọi từ', 'called from')}: {source})")
         if have - set(callers):
-            label = pick("Cộng sự chưa quy trình nào dùng", "Agents no workflow uses")
+            label = pick("Trợ lý chưa quy trình nào dùng", "Agents no workflow uses")
             out.append(f"- {label}: {', '.join(sorted(have - set(callers)))}")
     for kind, label, test in (
             ("skills", pick("Kỹ năng đang tắt", "Skills that are disabled"),
@@ -315,7 +315,7 @@ def render(inventory: Any, default_group: str = "Chung", *, pick: Pick) -> str:
                          " lần viết lại sau sẽ ghi đè lên.",
                          "Written by the Naota software from this brain's files. Do not edit by hand:"
                          " every rebuild overwrites this file."),
-             "> " + pick("Hãy đọc trước khi tạo cộng sự, kỹ năng, quy trình, việc lặp hay plugin,"
+             "> " + pick("Hãy đọc trước khi tạo trợ lý, kỹ năng, quy trình, việc lặp hay plugin,"
                          " để không tạo trùng.",
                          "Read it before creating an agent, skill, workflow, loop or plugin,"
                          " so nothing is created twice."), "", _overview(parts, unread, pick)]

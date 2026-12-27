@@ -1,6 +1,6 @@
-"""An assistant's Learned tab on the Cộng sự page (2026-11-16).
+"""An assistant's Learned tab on the Trợ lý page (2026-11-16).
 
-On 16/11/2026 the owner asked for the project's self-learning on the Cộng sự page: the documents
+On 16/11/2026 the owner asked for the project's self-learning on the Trợ lý page: the documents
 button renamed "Tài liệu & Đã học", with a new tab behind it. Assistants already learn by
 themselves (`NAOTA_LESSON` lines land in `agent_lessons`), yet for a while nothing on screen showed
 what they had picked up. This tab is that list, as bare as the project's Learned tab: a row per

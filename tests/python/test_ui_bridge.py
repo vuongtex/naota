@@ -138,11 +138,11 @@ def plugin_target_checks(plugin):
         "resolve_group: 'mở mục Năng lực' -> nang_luc",
         plugin.resolve_group('mở mục Năng lực') == 'nang_luc',
     )
-    # The Code group was removed and Terminal moved to Advanced, so the old words lead there.
+    # The Code group was removed ; its old words lead to the group that holds Terminal.
     expect(
-        "resolve_group: 'nhóm code' / 'lập trình' -> nang_cao (Code group removed)",
-        plugin.resolve_group('nhóm code') == 'nang_cao'
-        and plugin.resolve_group('lập trình') == 'nang_cao'
+        "resolve_group: 'nhóm code' / 'lập trình' -> nang_luc (Code group removed)",
+        plugin.resolve_group('nhóm code') == 'nang_luc'
+        and plugin.resolve_group('lập trình') == 'nang_luc'
         and 'code' not in plugin.GROUPS,
     )
     expect(

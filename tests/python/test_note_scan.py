@@ -26,7 +26,8 @@ class MapData(StoreCase):
         self.assertEqual(ids(body), ["kich-ban", "trang chủ", "tưới nhỏ giọt", "đất phèn"])
         # H5: mutual links are one line, a self link and a missing target are none.
         self.assertEqual(body["edges"], [{"source": "trang chủ", "target": "tưới nhỏ giọt"}])
-        self.assertEqual(body["stats"], {"total_notes": 4, "total_links": 1, "orphans": 2, "hidden": 0})
+        self.assertEqual(body["stats"], {"total_notes": 4, "total_links": 1, "orphans": 2, "hidden": 0, "all_notes": 4,
+                                         "all_links": 1, "left_out": 0, "scan_capped": False})
         self.assertEqual(set(body), {"nodes", "edges", "categories", "stats"})
 
     def test_h1_follows_folder_shortcuts_without_looping(self):
@@ -81,7 +82,8 @@ class MapData(StoreCase):
         client = self.serve()
         body = client.get("/graph?orphans=0").json()
         self.assertEqual(ids(body), ["trang chủ", "tưới nhỏ giọt"])
-        self.assertEqual(body["stats"], {"total_notes": 2, "total_links": 1, "orphans": 2, "hidden": 2})
+        self.assertEqual(body["stats"], {"total_notes": 2, "total_links": 1, "orphans": 2, "hidden": 2, "all_notes": 2,
+                                         "all_links": 1, "left_out": 0, "scan_capped": False})
         # H28: labels count only the dots sent; "Đất phèn" is hidden here.
         self.assertEqual(body["categories"], [{"name": "Kỹ thuật", "count": 1}, {"name": "Vườn", "count": 1}])
         self.assertEqual(client.get("/graph").json(), body)  # default hides lone dots
@@ -93,7 +95,8 @@ class MapData(StoreCase):
         write(self.brain, "B.md", "[[Không có]]")
         body = self.serve().get("/graph?orphans=0").json()
         self.assertEqual(ids(body), ["a", "b"])
-        self.assertEqual(body["stats"], {"total_notes": 2, "total_links": 0, "orphans": 2, "hidden": 0})
+        self.assertEqual(body["stats"], {"total_notes": 2, "total_links": 0, "orphans": 2, "hidden": 0, "all_notes": 2,
+                                         "all_links": 0, "left_out": 0, "scan_capped": False})
 
     def test_h8_h29_folder_labels_example_13(self):
         for i in range(3):
@@ -338,7 +341,8 @@ class Failures(StoreCase):
         client = self.serve()
         body = client.get("/graph?orphans=1").json()
         self.assertEqual((body["nodes"], body["edges"], body["categories"]), ([], [], []))
-        self.assertEqual(body["stats"], {"total_notes": 0, "total_links": 0, "orphans": 0, "hidden": 0})
+        self.assertEqual(body["stats"], {"total_notes": 0, "total_links": 0, "orphans": 0, "hidden": 0, "all_notes": 0,
+                                         "all_links": 0, "left_out": 0, "scan_capped": False})
         self.assertEqual(client.get("/graph/counts").json(), {"nodes": 0, "links": 0, "capped": False})
         self.assertEqual(client.get("/graph/counts?path=Z:/nowhere/at/all").json()["nodes"], 0)
 

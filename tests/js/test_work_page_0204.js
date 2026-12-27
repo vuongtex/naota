@@ -20,8 +20,8 @@ function check(name, ok) {
 }
 
 check(
-  'webhooks in the Advanced group',
-  /ids: \[['"]terminal['"],\s*['"]plugins['"],\s*['"]webhooks['"],\s*['"]logins['"],\s*['"]share['"]\]/.test(
+  'webhooks in the Connections group',
+  /ids: \[['"]mcp['"],\s*['"]channels['"],\s*['"]packs['"],\s*['"]plugins['"],\s*['"]webhooks['"]\]/.test(
     cons,
   ),
 );

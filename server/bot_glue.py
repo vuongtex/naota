@@ -19,6 +19,7 @@ from pathlib import Path
 
 import agent_rules
 import ai_disclosure
+import bot_always_answers
 import bot_images
 import bot_marks
 import bot_private_reply
@@ -48,7 +49,8 @@ import plugins_host
 import send_receipt
 import signin_loss
 import staff_requests
-from bot_bells import Bells
+import stock_check
+from bot_bells import Bells, may_leave_to_owner
 from bot_figures import FIGURES
 from bot_gate import Gate
 from bot_ledger import TurnLog
@@ -820,6 +822,19 @@ prompts = _Prompts(
 )
 memory = ChatMemory(recent=_recent, after=_after, clean=_clean, pick=_pick)
 runner = Runner(gate)
+
+
+def _holding_line(bot, place, count):
+    if may_leave_to_owner(bot, place.meta):
+        return ''  # the owner asked for silence
+    return bot_always_answers.holding_line(bot, place.channel, place.chat, note=count)
+
+
+def _sold_out(bot, place, text, since):
+    rows = stock_check.take(place.bot_id, place.chat, since)
+    return stock_check.sold_out_claims(text, rows) if rows and stock_check.on(bot) else []
+
+
 engine = TurnEngine(
     gate=gate,
     prompts=prompts,
@@ -865,6 +880,9 @@ engine = TurnEngine(
     not_sent_yet=_not_sent_yet,
     disclose=_disclose,
     server_folders=_server_folders,
+    customer_words=bot_always_answers.for_customer,
+    holding_line=_holding_line,
+    sold_out=_sold_out,
     emoji_of=bot_reaction.emoji_of,
     reason_words=lambda code: chatbot_tu_dong.ly_do_de_doc(code),
     delay_range=lambda bot, place: chatbot_store.reply_delay_of(bot, place.channel),

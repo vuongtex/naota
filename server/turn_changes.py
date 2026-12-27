@@ -38,7 +38,7 @@ _VERBS = {  # imposed wording, with _NOUNS: customers already read these words
 _NOUNS = {
     "reminder": ("lịch", "schedule"),
     "loop": ("việc lặp", "loop"),
-    "agent": ("cộng sự", "assistant"),
+    "agent": ("trợ lý", "assistant"),
     "workflow": ("quy trình", "workflow"),
     "skill": ("kỹ năng", "skill"),
 }

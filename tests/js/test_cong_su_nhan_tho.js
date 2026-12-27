@@ -173,13 +173,13 @@ const statsWrites = APP_JS.match(/graphStats\.textContent = window\.t\('app\.gra
 check('app.graph_stats chỉ được ghi ở một chỗ: showGraphStats', statsWrites.length === 1);
 check(
   'drawGraphStats giữ lại bộ số vừa vẽ rồi mới vẽ',
-  /function drawGraphStats\(brainValue, num, linkCount\) \{[^}]*lastGraphStats = \{ brain: brainValue, n: num, l: linkCount, capped: capped \};\s*showGraphStats\(\);/.test(
+  /function drawGraphStats\(brainValue, num, linkCount, whole\) \{[^}]*lastGraphStats = \{ brain: brainValue, n: num, l: linkCount, capped: capped, whole: whole \|\| null \};\s*showGraphStats\(\);/.test(
     APP_JS,
   ),
 );
 const viaGraphLoad =
-  /drawGraphStats\(selectVal, statNums\.total_notes, statNums\.total_links\)/.test(APP_JS);
-const viaNewNote = /drawGraphStats\(selectVal, str\.nodes, str\.links\)/.test(APP_JS);
+  /drawGraphStats\(selectVal, statNums\.total_notes, statNums\.total_links, whole\)/.test(APP_JS);
+const viaNewNote = /drawGraphStats\(selectVal, str\.nodes, str\.links, whole\)/.test(APP_JS);
 check('tải đồ thị và note mới sinh đều vẽ số qua drawGraphStats', viaGraphLoad && viaNewNote);
 check(
   'bộ chữ về thì vẽ lại bộ số đã giữ',

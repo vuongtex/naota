@@ -38,7 +38,7 @@ for label, base in (
     out = voice_persona.apply(base, 'Người viết', 'BLOCK')
     check(
         f'{label} front-loads partner identity before the generic voice prompt',
-        out.startswith('BLOCK\n\nBạn là Người viết, một cộng sự của chủ trong Naota,')
+        out.startswith('BLOCK\n\nBạn là Người viết, một trợ lý của chủ trong Naota,')
         and voice_persona.OPENING not in out,
     )
 
@@ -130,7 +130,7 @@ prov.system = voice_persona.apply(prov.system, 'Người viết', block)
 check(
     'Live provider prompt speaks as the partner, identity first',
     prov.system.startswith(block + '\n\n')
-    and 'Bạn là Người viết, một cộng sự của chủ trong Naota,' in prov.system
+    and 'Bạn là Người viết, một trợ lý của chủ trong Naota,' in prov.system
     and voice_persona.OPENING not in prov.system,
 )
 
@@ -189,7 +189,7 @@ fast = main._voice_brain_conf({'provider': 'openai'}, sid_agent, 'brain')
 check(
     'fast lane conf of a partner chat speaks as the partner',
     fast.get('system', '').startswith(persona[1] + '\n\n')
-    and 'Bạn là Người viết, một cộng sự của chủ trong Naota,' in fast.get('system', '')
+    and 'Bạn là Người viết, một trợ lý của chủ trong Naota,' in fast.get('system', '')
     and fast['provider'] == 'openai',
 )
 check(
@@ -205,7 +205,7 @@ check(
 )
 check(
     'partner chat prompt says who it is inside Naota',
-    'cộng sự (trợ lý chuyên trách) trong NAOTA' in p and 'KHÔNG tự nhận là' in p,
+    'một trợ lý chuyên trách trong NAOTA' in p and 'KHÔNG tự nhận là' in p,
 )
 
 # --- every call path reads it (code reading: these paths run engines) ---

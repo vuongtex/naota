@@ -1635,9 +1635,10 @@ async def chatbots_create(
     friend_requests: str = Form('', alias='nhan_ket_ban'), skip_labels: str = Form(''),
     group_typing: str = Form(''), bell_gap_min: str = Form(''),
     staff_contact: str = Form(''), escalate_private: str = Form(''),
+    holding_text: str = Form(''),
     quiet_wait_s: str = Form(''), quota_fallback: str = Form(''),
     reply_delay_s: str = Form(''), auto_order_draft: str = Form(''),
-    price_check: str = Form(''),
+    price_check: str = Form(''), stock_check: str = Form(''),
 ):
     # A bot lives in one brain with its agent and its documents; either field name is accepted.
     home = (brain or agent_brain or '').strip()
@@ -1663,9 +1664,11 @@ async def chatbots_create(
         'xac_nhan_ngoai_le': exceptions_ok,
         'nhan_ket_ban': friend_requests, 'skip_labels': skip_labels, 'group_typing': group_typing,
         'bell_gap_min': bell_gap_min, 'staff_contact': staff_contact,
+        'holding_text': holding_text,
         'escalate_private': escalate_private, 'quiet_wait_s': quiet_wait_s,
         'reply_delay_s': reply_delay_s, 'quota_fallback': quota_fallback,
         'auto_order_draft': auto_order_draft, 'price_check': price_check,
+        'stock_check': stock_check,
     }
     bot_id, problem = chatbot_store.create_bot(spec)
     if problem:

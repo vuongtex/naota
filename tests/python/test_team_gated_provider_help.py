@@ -71,7 +71,7 @@ def test_suggests_only_the_given_providers_and_never_full_mode():
 
 def test_without_choices_points_to_models_page():
     text = team_gate.unsupported_text('x')
-    assert 'trang Models' in text and 'Thử lại' in text and 'Cộng sự' in text
+    assert 'trang Models' in text and 'Thử lại' in text and 'Trợ lý' in text
 
 
 def test_lists_three_providers_at_most():

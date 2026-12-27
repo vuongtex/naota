@@ -1470,15 +1470,26 @@ const graphStats = document.getElementById('graphStats');
 let lastGraphStats = null;
 function showGraphStats() {
 	if (!lastGraphStats) return;
-	const { n, l, capped } = lastGraphStats;
+	const { n, l, capped, whole } = lastGraphStats;
+	if (whole) {
+		const more = whole.plus ? '+' : '';
+		graphStats.textContent = window.t('app.graph_stats_partial', {
+			n: n,
+			l: l,
+			total: whole.notes + more,
+			links: whole.links + more,
+		});
+		return;
+	}
 	graphStats.textContent = window.t('app.graph_stats', { n: capped ? n + '+' : n, l: l });
 }
-function drawGraphStats(brainValue, num, linkCount) {
+// `whole`: the brain's own {notes, links, plus} when only a part of it is drawn.
+function drawGraphStats(brainValue, num, linkCount, whole) {
 	const before = lastGraphStats;
 	const capped = !!(before && before.brain === brainValue && before.capped);
-	lastGraphStats = { brain: brainValue, n: num, l: linkCount, capped: capped };
+	lastGraphStats = { brain: brainValue, n: num, l: linkCount, capped: capped, whole: whole || null };
 	showGraphStats();
-	window.NaotaMapCounts = { value: brainValue, nodes: num || 0, links: linkCount || 0 };
+	window.NaotaMapCounts = { value: brainValue, nodes: (whole && whole.notes) || num || 0, links: (whole && whole.links) || linkCount || 0 };
 	window.dispatchEvent(new CustomEvent('naota:map-counts', { detail: window.NaotaMapCounts }));
 }
 window.addEventListener('naota:i18n', showGraphStats);
@@ -1673,7 +1684,10 @@ async function rebuildGraph() {
 	try {
 		const pkt = await graphInstance.load(searchQuery);
 		const statNums = pkt.stats || {};
-		drawGraphStats(selectVal, statNums.total_notes, statNums.total_links);
+		const whole = statNums.left_out > 0
+			? { notes: statNums.all_notes, links: statNums.all_links, plus: !!statNums.scan_capped }
+			: null;
+		drawGraphStats(selectVal, statNums.total_notes, statNums.total_links, whole);
 		drawConceptLabels(pkt.categories || [], statNums.total_notes || 0);
 	} catch (err) {
 		lastGraphStats = null;
@@ -1777,10 +1791,16 @@ function watchGraph() {
 			return;
 		}
 		if (msg.type !== 'graph_add' || !graphInstance) return;
+		const before = graphInstance.nodeStats();
 		const resp2 = graphInstance.addOrUpdate(msg.node, msg.linkTargets, msg.isNew);
 		if (resp2 && resp2.created) {
 			const str = graphInstance.nodeStats();
-			drawGraphStats(selectVal, str.nodes, str.links);
+			const whole = lastGraphStats && lastGraphStats.whole;
+			if (whole) {
+				whole.notes += str.nodes - before.nodes;
+				whole.links += Math.max(0, str.links - before.links);
+			}
+			drawGraphStats(selectVal, str.nodes, str.links, whole);
 			// Briefly pulse the label to signal a new note
 			graphStats.classList.add('pulse');
 			setTimeout(() => graphStats.classList.remove('pulse'), 700);

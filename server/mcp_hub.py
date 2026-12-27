@@ -21,7 +21,7 @@ from urllib.parse import quote, unquote
 import agent_recall, chatbot_doc_tools, code_mode, file_tool_desk  # noqa: E401
 
 # NAOTA modules, grouped by area
-import bot_figures, config, default_brain, delivery_ledger, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout  # noqa: E401
+import bot_figures, config, stock_check, default_brain, delivery_ledger, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, undo_desk, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -400,6 +400,15 @@ def add_price_evidence(route: dict) -> dict:
     for ent in route.values():
         if callable(ent.get('call')):
             ent['call'] = bot_figures.wrap(ent['call'])
+    return route
+
+
+def add_stock_evidence(route: dict) -> dict:
+    """Let every tool note the stock figures it returned in a bot turn, so a reply saying an item is
+    in stock can be checked against what the POS showed (stock_check). Results are left unchanged."""
+    for ent in route.values():
+        if callable(ent.get('call')):
+            ent['call'] = stock_check.wrap(ent['call'])
     return route
 
 
@@ -1710,7 +1719,7 @@ def _where_to_raise(info) -> str:
     that runs below what its connection allows."""
     if info.get('by_job'):
         return 'nâng mức của việc nền hay bot đang chạy (kết nối đã cho phép cao hơn)'
-    return "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Sửa quyền'"
+    return "mở trang Kết nối dữ liệu, bấm vào tên tài khoản rồi chọn 'Đổi quyền'"
 
 
 def _hidden_hint(hidden, only_ns=None) -> str:
@@ -2548,6 +2557,7 @@ def _finish_routes(route, brain) -> None:
     add_send_receipts(route)
     add_order_receipts(route)
     add_price_evidence(route)
+    add_stock_evidence(route)
 
 
 def _cache_entry(tools_spec, route, skipped, previous, stamp, epoch, inventory):

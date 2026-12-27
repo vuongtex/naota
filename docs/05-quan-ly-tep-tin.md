@@ -8,7 +8,7 @@ Trang "Tài liệu" là trình quản lý file nằm ngay trong dashboard Naota.
 
 Mỗi brain thật ra là một thư mục trên máy hoặc VPS, chứa toàn bộ tri thức: ghi chú nguồn, Wiki, bộ nhớ, agents, workflows... Trang "Tài liệu" cho bạn xem và sửa các file đó bằng mắt:
 
-- tìm file trong cả brain theo **tên** hoặc theo **nội dung**;
+- tìm file trong cả brain theo **tên** hoặc theo **chữ**;
 - đi qua cây thư mục (bấm vào thư mục để vào sâu, có thanh đường dẫn để quay ra);
 - mở file để đọc: trình sửa mở **ngay trong trang**, thế chỗ danh sách file, không phải cửa sổ bật lên. Đây chính là trình sửa ở khung chat, nên file .md có soạn trực quan, thanh định dạng, nút Lùi/Tiến giữa các note; ảnh và PDF xem tại chỗ;
 - sửa file chữ (.md, .txt, .json...) rồi lưu;
@@ -65,7 +65,7 @@ Ba điều cần nhớ về nút 🗑:
 **Hàng trên cùng: tìm kiếm.**
 
 - Ô tìm có biểu tượng 🔍, chữ mờ **Tìm file trong cả bộ não...**. Có chữ rồi thì hiện nút **✕** (rê chuột thấy "Xoá chữ tìm").
-- Hai chip chọn cách tìm: **Theo tên** ("Tìm bằng tên file") và **Theo chữ bên trong** ("Tìm chữ bên trong file text"). Mặc định là **Theo tên**.
+- Hai chip chọn cách tìm: **Tên** ("Tìm bằng tên file") và **Nội dung** ("Tìm chữ bên trong file text"). Mặc định là **Tên**.
 - Dòng chữ nhỏ bên phải cho biết trạng thái. Lúc rảnh ghi "Tìm trong cả bộ não" (hoặc "Dò chữ bên trong các file text" khi đang ở chip Theo chữ bên trong). Có kết quả thì ghi kiểu "Có 12 kết quả · ở tên file".
 
 **Hàng thứ hai: thanh công cụ.**
@@ -86,20 +86,20 @@ Dưới cùng là danh sách. Mỗi dòng có biểu tượng loại file, tên,
 ### Tìm file trong cả brain
 
 1. Bấm vào ô **Tìm file trong cả bộ não...** trên cùng.
-2. Chọn cách tìm: chip **Theo tên** để khớp tên file, chip **Theo chữ bên trong** để tìm chữ bên trong file.
+2. Chọn cách tìm: chip **Tên** để khớp tên file, chip **Nội dung** để tìm chữ bên trong file.
 3. Gõ từ cần tìm. Ngừng gõ một chút là Naota tự tìm. Muốn tìm ngay thì bấm **Enter**.
-4. Danh sách đổi thành kết quả. Mỗi dòng có: tên file, đường dẫn, đoạn trích (khi tìm theo nội dung), và nhãn cho biết khớp ở đâu: **Khớp tên file** hoặc **Có trong nội dung · ở dòng 42**.
+4. Danh sách đổi thành kết quả. Mỗi dòng có: tên file, đường dẫn, đoạn trích (khi tìm theo nội dung), và nhãn cho biết khớp ở đâu: **Tên file** hoặc **Có trong nội dung · ở dòng 42**.
 5. Bấm **Mở ra** (hoặc bấm thẳng vào tên file) để mở file.
 6. Bấm **⤓ Tải xuống** để tải file đó về luôn, khỏi vào thư mục chứa nó.
-7. Bấm **Nằm ở** để về thư mục chứa file. Naota cuộn tới đúng dòng và tô sáng nó.
+7. Bấm **Vị trí** để về thư mục chứa file. Naota cuộn tới đúng dòng và tô sáng nó.
 8. Xoá chữ trong ô tìm (hoặc bấm **✕**, hoặc bấm **Esc**) để quay lại danh sách thư mục.
 
 Vài điều cần biết khi tìm:
 
 - Naota luôn tìm từ **gốc brain**, kể cả khi bạn đang mở được tới cả ổ đĩa. Cố ý không quét cả ổ đĩa vì sẽ rất chậm.
 - Tìm theo **tên** không phân biệt dấu tiếng Việt: gõ `bao cao` vẫn ra `báo-cáo.md`. Áp cho mọi loại file.
-- Tìm theo **nội dung** chỉ đọc file chữ (.md, .txt, .json, .yaml, .csv, .py, .js...), bỏ qua file nặng hơn 1MB, bỏ qua các thư mục kỹ thuật `.git`, `node_modules`, `__pycache__`, `.obsidian`, `.trash`, `.venv` và mọi thư mục ẩn.
-- Chế độ **Theo chữ bên trong** cần ít nhất 2 ký tự. Gõ 1 ký tự thì Naota nhắc "Muốn tìm trong nội dung thì gõ từ 2 ký tự trở lên."
+- Tìm theo **chữ** chỉ đọc file chữ (.md, .txt, .json, .yaml, .csv, .py, .js...), bỏ qua file nặng hơn 1MB, bỏ qua các thư mục kỹ thuật `.git`, `node_modules`, `__pycache__`, `.obsidian`, `.trash`, `.venv` và mọi thư mục ẩn.
+- Chế độ **Nội dung** cần ít nhất 2 ký tự. Gõ 1 ký tự thì Naota nhắc "Muốn tìm trong nội dung thì gõ từ 2 ký tự trở lên."
 - Không có kết quả thì hiện `Không có file nào hợp với "<từ khoá>".`
 - Ô **Tìm ghi chú...** ở cột BỘ NÃO bên trái dùng chung cách tìm này. Trước đây ô đó tự dò cả vault từ trình duyệt, mỗi thư mục hỏi máy chủ một lần, nên khi qua mạng tới VPS thì chậm hơn hẳn ô tìm ở trang này. Nay hai ô nhanh như nhau.
 
@@ -112,10 +112,10 @@ Vài điều cần biết khi tìm:
 
 ### Mở và sửa file chữ
 
-1. Rê chuột vào dòng file, bấm **Chỉnh**. Hoặc bấm thẳng vào tên file.
+1. Rê chuột vào dòng file, bấm **Sửa**. Hoặc bấm thẳng vào tên file.
 2. Trình sửa mở **ngay trong trang**, thế chỗ danh sách file, không phải cửa sổ bật lên đè lên màn hình. Đây đúng là trình sửa bạn dùng khi mở file từ khung chat, nên mọi thứ y hệt.
    - File chữ (.md, .txt, .json, .yaml, .yml, .csv, .js, .ts, .py, .html, .css, .toml, .ini, .log, .sh, .bat, .xml, .svg, .env) có ô soạn thảo.
-   - File .md có thêm hai chế độ **Chỉnh** (soạn trực quan như Word) và **Mã gốc** (markdown thô), kèm thanh định dạng.
+   - File .md có thêm hai chế độ **Sửa** (soạn trực quan như Word) và **Mã gốc** (markdown thô), kèm thanh định dạng.
    - File `.html` mở ở chế độ **Xem thử**: trang chạy thật như mở bằng trình duyệt. Ảnh, CSS, JS đặt cạnh file theo đường dẫn tương đối vẫn hiện đủ. Bấm **Mã gốc** để xem và sửa code. Sửa xong bấm lại Xem thử là thấy ngay, chưa cần lưu. Trang chạy trong một khung cách ly nên không đọc được dữ liệu của Naota. Trang nào lúc chạy tự tải file dữ liệu (kiểu `fetch("./data.json")`) thì dùng nút **↗** mở tab mới, hoặc dùng link Chia sẻ.
 3. Sửa xong bấm **💾 Lưu** (hoặc `Ctrl` + `S`). Lưu được thì nút đổi thành **✓ Đã lưu** rồi trở lại như cũ.
 4. Bấm **✕** (hoặc `Esc`) để đóng và về danh sách file. Danh sách tự nạp lại, nên file vừa đổi tên hay xoá ngay trong trình sửa hiện đúng trạng thái mới.
@@ -149,7 +149,7 @@ Muốn bỏ ghim thì bấm **✕** trên thẻ. Ghim cũng tự bỏ khi bạn 
 
 Lưu ý:
 
-- Nút **Chỉnh** chỉ có ở các loại file chữ kể trên.
+- Nút **Sửa** chỉ có ở các loại file chữ kể trên.
 - File lớn hơn 2MB không mở xem trong trình duyệt. Naota bảo bạn tải về.
 - File không phải dạng chữ thì trình sửa mời bạn **⤓ Tải** về, không hiện ô soạn thảo.
 
@@ -187,7 +187,7 @@ Các loại file khác (video, file nén, file dữ liệu...) không có nút C
 
 1. Bấm **+ File** trên thanh công cụ.
 2. Nhập tên file, nhớ có đuôi. Ví dụ: `ghi-chu.md`.
-3. Naota tạo file rỗng ngay trong thư mục đang mở. Bấm **Chỉnh** để viết nội dung.
+3. Naota tạo file rỗng ngay trong thư mục đang mở. Bấm **Sửa** để viết nội dung.
 
 ### Tạo thư mục mới
 
@@ -231,7 +231,7 @@ Cây file ở trang ghi chú cũng có nút **⤓** y như vậy: đứng ở fi
 
 ### Đổi tên
 
-1. Rê chuột vào dòng file hay thư mục, bấm **Đặt lại tên**.
+1. Rê chuột vào dòng file hay thư mục, bấm **Đổi tên**.
 2. Nhập tên mới rồi xác nhận. Để trống hoặc giữ tên cũ thì không có gì thay đổi.
 
 Ký tự lạ trong tên được Naota thay bằng dấu gạch dưới cho an toàn, nên tên thật có thể hơi khác tên bạn gõ. Chữ tiếng Việt có dấu, dấu chấm, gạch ngang, gạch dưới, khoảng trắng và ngoặc đơn thì giữ nguyên.
@@ -256,7 +256,7 @@ Trang chia sẻ chạy trong một hộp cách ly: code trong đó không đọc
 
 Thu hồi link: bấm lại nút Chia sẻ, chọn thu hồi. Link chết ngay, mọi file đi kèm cũng thôi phục vụ.
 
-Mọi link đang dùng được nằm ở trang **Link gửi người khác**. Mỗi link có một **tên**, tự lấy theo tiêu đề file: thẻ `<title>` của trang `.html`, hoặc `title:` hay dòng `#` đầu tiên của ghi chú `.md`. File không có tiêu đề thì lấy tên file. Riêng `index.html` lấy tên thư mục chứa nó, nên năm app nhỏ không còn cùng hiện là "index.html". Bấm **Đổi tên** để đặt tên khác, để trống là quay về tên theo tiêu đề. Đổi tên không đổi đường link đã gửi. Ô tìm kiếm tìm theo tên link, tên file và thư mục.
+Mọi link đang dùng được nằm ở trang **Link chia sẻ**. Mỗi link có một **tên**, tự lấy theo tiêu đề file: thẻ `<title>` của trang `.html`, hoặc `title:` hay dòng `#` đầu tiên của ghi chú `.md`. File không có tiêu đề thì lấy tên file. Riêng `index.html` lấy tên thư mục chứa nó, nên năm app nhỏ không còn cùng hiện là "index.html". Bấm **Đổi tên** để đặt tên khác, để trống là quay về tên theo tiêu đề. Đổi tên không đổi đường link đã gửi. Ô tìm kiếm tìm theo tên link, tên file và thư mục.
 
 ## Hai thư mục chỉ để chứa tạm, đừng để dữ liệu quý ở đó
 
@@ -272,19 +272,19 @@ Tóm lại: tài liệu muốn giữ lâu thì chuyển sang thư mục nguồn 
 ## Muốn làm gì thì bấm gì
 
 - **Tìm file theo tên**: ô tìm với chip `Theo tên`. Không phân biệt dấu tiếng Việt.
-- **Tìm chữ trong file**: ô tìm với chip `Theo chữ bên trong`. Chỉ file chữ, bỏ file trên 1MB, cần từ 2 ký tự.
+- **Tìm trong file**: ô tìm với chip `Theo chữ bên trong`. Chỉ file chữ, bỏ file trên 1MB, cần từ 2 ký tự.
 - **Mở kết quả tìm**: `Mở ra`, hoặc bấm thẳng vào tên.
 - **Về thư mục chứa file**: `Nằm ở`. Naota cuộn tới và tô sáng dòng đó.
 - **Thoát tìm kiếm**: `✕` hoặc phím `Esc`.
 - **Vào thư mục**: bấm tên thư mục (📁). Có thanh đường dẫn để quay ra.
-- **Lên một cấp**: ↑ Lên một cấp. Tự ẩn khi đã ở mức cao nhất.
+- **Lên**: ↑ Lên một cấp. Tự ẩn khi đã ở mức cao nhất.
 - **Về gốc brain**: ⌂ Bộ não. Cần khi bạn đi lạc ra ngoài brain.
 - **Làm mới danh sách**: ↻. Đổi brain thì tự làm mới.
 - **Đọc hay sửa file chữ**: Chỉnh rồi 💾 Lưu. Chỉ file chữ dưới 2MB.
 - **Xem ảnh hay PDF**: Mở xem. Có nút ↗ mở tab mới và ⤓ Tải.
 - **Mở file loại khác**: Mở ra, ở tab mới.
 - **Tạo file rỗng**: + File. Nhớ gõ đuôi, ví dụ `.md`.
-- **Tạo thư mục**: + Thư mục mới.
+- **Thư mục mới**: + Thư mục mới.
 - **Đưa file từ máy vào**: ⤒ Đưa file lên. Chọn được nhiều file.
 - **Lấy file về máy**: ⤓ Tải xuống. Có ở MỌI loại file, cả trong kết quả tìm.
 - **Lấy cả thư mục về máy**: ⤓ Zip (ở dòng thư mục) hoặc ⤓ Tải cả thư mục (thanh công cụ). Nén .zip, tối đa 20.000 file hoặc 2GB.
@@ -293,7 +293,7 @@ Tóm lại: tài liệu muốn giữ lâu thì chuyển sang thư mục nguồn 
 
 ## Mẹo dùng
 
-- Không nhớ file nằm đâu thì đừng tự lần: gõ vào ô tìm là nhanh nhất. Chỉ nhớ mang máng nội dung thì chuyển sang chip **Theo chữ bên trong**, nó tìm cả trong thân file.
+- Không nhớ file nằm đâu thì đừng tự lần: gõ vào ô tìm là nhanh nhất. Chỉ nhớ mang máng nội dung thì chuyển sang chip **Nội dung**, nó tìm cả trong thân file.
 - File Wiki và ghi chú trong vault đều là .md, nên sửa nhanh ngay ở đây được, không cần mở app khác. Nhưng nếu chỉ chỉnh nội dung tri thức, thường để Naota làm qua trò chuyện sẽ tiện hơn. Xem [Trò chuyện & giọng nói](02-tro-chuyen-va-giong-noi.md) và [Second Brain: bộ nhớ, Wiki, INGEST](13-second-brain-bo-nho-wiki.md).
 - Đặt tên file nói rõ ý chính, tránh tên chung chung. Bạn và Naota đều dễ tìm lại hơn.
 - Muốn đưa một bài viết, ảnh chụp kiến thức hay tài liệu cho Naota tiêu hoá, hãy tải lên thư mục nguồn của brain rồi nhờ Naota xử lý trong khung trò chuyện.
@@ -310,9 +310,9 @@ Tóm lại: tài liệu muốn giữ lâu thì chuyển sang thư mục nguồn 
 
 **Đi lạc ra ngoài brain, không biết đường về.** Bấm **⌂ Bộ não**. Khi chạy trên máy mình, Naota cố ý cho đi lên tới ổ đĩa chứ không chỉ trong brain. Muốn khoá cứng trong brain thì đặt `NAOTA_FILES_ROOT=brain` rồi khởi động lại server.
 
-**Tìm không ra file mà bạn biết chắc là có.** Ba lý do hay gặp: file nằm ngoài gốc brain (ô tìm chỉ tìm trong brain); file nằm trong thư mục bị bỏ qua như `.git`, `node_modules`, `.trash`; hoặc bạn đang ở chip **Theo chữ bên trong** mà file đó không phải file chữ hay nặng hơn 1MB. Thử đổi sang chip **Theo tên**.
+**Tìm không ra file mà bạn biết chắc là có.** Ba lý do hay gặp: file nằm ngoài gốc brain (ô tìm chỉ tìm trong brain); file nằm trong thư mục bị bỏ qua như `.git`, `node_modules`, `.trash`; hoặc bạn đang ở chip **Nội dung** mà file đó không phải file chữ hay nặng hơn 1MB. Thử đổi sang chip **Tên**.
 
-**Ô tìm báo "Gõ từ 2 ký tự trở lên".** Chế độ **Theo chữ bên trong** cần từ dài ít nhất 2 ký tự. Gõ thêm một ký tự, hoặc chuyển sang chip **Theo tên**.
+**Ô tìm báo "Gõ từ 2 ký tự trở lên".** Chế độ **Nội dung** cần từ dài ít nhất 2 ký tự. Gõ thêm một ký tự, hoặc chuyển sang chip **Tên**.
 
 **Mở file báo "File quá lớn để xem (>2MB) - hãy tải về".** File vượt giới hạn xem trực tiếp. Bấm **Tải** về máy rồi mở bằng phần mềm hợp với nó.
 

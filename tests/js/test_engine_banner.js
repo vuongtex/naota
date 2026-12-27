@@ -82,7 +82,7 @@ function checkTooltip() {
   check('chi tiết kỹ thuật còn trong tooltip', has(bannerFn, bannerVar + '.title'));
   check(
     'tooltip chỉ sang trang Models',
-    keyCarries(bannerFn, 'cs.eng_gotomodels', 'trang Chọn Models'),
+    keyCarries(bannerFn, 'cs.eng_gotomodels', 'trang Models'),
   );
 }
 

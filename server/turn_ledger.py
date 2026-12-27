@@ -2,7 +2,7 @@
 
 Why
 ===
-The owner asked on 16/11/2026: "Những việc nào đang dang dở kể cả ở cộng sự, ở chat hay team và
+The owner asked on 16/11/2026: "Những việc nào đang dang dở kể cả ở trợ lý, ở chat hay team và
 workflow, khởi động lại server sau khi update cũng phải khởi động lại tất cả các tiến trình".
 Until then a chat turn still answering when the server stopped left no trace: the question was
 saved, the answer was not, nothing recorded that a turn had been running, and after the restart
