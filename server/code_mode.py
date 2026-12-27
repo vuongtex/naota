@@ -478,14 +478,14 @@ def _fit_answer(answer: str, scope: str) -> str:
 
 
 async def _skill_search(scope: str, call_args: dict) -> tuple:
-    # Reads this brain's skill index (skill_finder): descriptions only, never a skill's body.
+    # Reads this brain's skill index (skill_hints): descriptions only, never a skill's body.
     if not scope:
         return (False, 'find_skills is not available here (no brain).')
-    import skill_finder
+    import skill_hints
 
     how_many = _clamped(call_args.get('limit') or 5, 1, 10, 5)
     query = str(call_args.get('query') or '')
-    hits = await asyncio.to_thread(skill_finder.search, scope, query, how_many)
+    hits = await asyncio.to_thread(skill_hints.find, scope, query, how_many)
     encoded = json.dumps(hits, ensure_ascii=False)
     return True, encoded
 

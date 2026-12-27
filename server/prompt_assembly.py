@@ -29,7 +29,7 @@ import main_attachment_rendering   # pure templates for attached documents
 import memory_control              # the profile, the learning switch
 import project_context             # what Naota learnt about a project
 import share_render                # what the person really typed
-import skill_finder                # skills that fit this turn, by their whole text
+import skill_hints                 # skills that fit this turn, by their whole text
 import skill_router                # the brain's skills
 import system_sync                 # system skills and the .claude/skills mirror
 import usage_store                 # today's token counts
@@ -545,7 +545,7 @@ def _routing_descriptions(root):
 def _skill_turn_head(brain: str, session_id: str, message, history=None, *,
                      exclude=(), overlays: bool = False) -> str:
     """Skills that may fit this owner turn, with their whole descriptions, to open the message the
-    engine receives (skill_finder). "" for an empty message, when nothing fits well enough, or on
+    engine receives (skill_hints). "" for an empty message, when nothing fits well enough, or on
     any error.
 
     They go at the head of the MESSAGE, never into the system prompt: that one is cached (and on
@@ -561,13 +561,10 @@ def _skill_turn_head(brain: str, session_id: str, message, history=None, *,
         recent = _recent_user_messages(message, history)
         root = host._brain_root(brain)
         descriptions = _routing_descriptions(root) if overlays else None
-        sid = session_id or ""
-        hits = skill_finder.suggest(root, typed, recent, sid, exclude=exclude,
-                                    descriptions=descriptions)
-        skill_finder.note_suggested(root, sid, [hit.slug for hit in hits], typed)
-        return skill_finder.render_suggestions(hits)
+        return skill_hints.suggest(root, typed, recent, session_id or "", skip=exclude,
+                                   descriptions=descriptions)
     except Exception as exc:  # noqa: BLE001 - hints never break a chat turn
-        _log(f"[skill_finder] turn head: {type(exc).__name__}: {exc}")
+        _log(f"[skill_hints] turn head: {type(exc).__name__}: {exc}")
         return ""
 
 

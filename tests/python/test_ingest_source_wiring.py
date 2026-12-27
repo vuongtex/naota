@@ -26,7 +26,7 @@ except Exception:
     pass
 
 import fastyaml  # noqa: E402
-import skill_finder  # noqa: E402
+import skill_match  # noqa: E402
 import system_sync  # noqa: E402
 
 RELEASE_1_176 = '441a0d43'
@@ -105,7 +105,7 @@ check('the app\'s front matter reader reads the document', isinstance(front, dic
 for field in ('description', 'description_en'):
     value = str((front or {}).get(field) or '')
     check(f'{field} fits the 150 characters the mirror keeps', 0 < len(value) <= 150, len(value))
-when, _headings = skill_finder._when_and_headings(pieces[1] if pieces and len(pieces) > 1 else current)
+when = skill_match.parts_of_body(pieces[1] if pieces and len(pieces) > 1 else current)[0]
 check('the skill picker finds the usage section', '/ingest-source' in when and 'PDF' in when, when[:200])
 check('no long dash in the document', chr(0x2014) not in current)
 

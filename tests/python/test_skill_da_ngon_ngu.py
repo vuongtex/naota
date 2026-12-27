@@ -158,7 +158,7 @@ check(
 )
 
 # ---- 3b. Phase 8: skill scoring is WORD OVERLAP, so here language changes BEHAVIOUR ----
-# The Phase 8 source ranks with skill_finder, which compares the words of the request with the
+# The Phase 8 source ranks with skill_hints, which compares the words of the request with the
 # skill's text; no model reads it. An English request against a Vietnamese description scores far
 # lower, so the description in the request's language (`description_<lang>`) is what makes the
 # skill found.

@@ -22,7 +22,7 @@ import agent_recall, chatbot_doc_tools, code_mode, file_tool_desk  # noqa: E401
 
 # NAOTA modules, grouped by area
 import bot_figures, config, stock_check, default_brain, delivery_ledger, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, result_reader, result_shaping, scout  # noqa: E401
-import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, undo_desk, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
+import section_select, send_receipt, skill_hints, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_results, turn_context, turn_ledger, undo_desk, wiki_hub, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
 
@@ -976,8 +976,8 @@ def _skill_hit_line(hit) -> str:
 
 def _skill_search_text(vault_root, query: str, lang: str = '') -> str:
     """Answer for naota_use_skill(find=...) or an unknown name: the best fitting skills with their
-    full descriptions (skill_finder.search). Blocking, so run it in a thread."""
-    found = skill_finder.search(vault_root, query, limit=SKILL_SEARCH_LIMIT, lang=lang)
+    full descriptions (skill_hints). Blocking, so run it in a thread."""
+    found = skill_hints.find(vault_root, query, SKILL_SEARCH_LIMIT, lang)
     if found:
         header = (
             f"Skills for '{query}', best first. "
@@ -1142,7 +1142,7 @@ class _BuiltinKit:
         await asyncio.to_thread(skill_usage.bump, vault_root, asset.slug)
         # skill routing learns from what was loaded after a suggestion (owner turns only)
         if chat_key:
-            await asyncio.to_thread(skill_finder.note_load, vault_root, asset.slug, chat_key)
+            await asyncio.to_thread(skill_hints.loaded, vault_root, asset.slug, chat_key)
         with contextlib.suppress(Exception):
             # automatic learning remembers which skill this chat turn used
             import auto_learning as learner
@@ -2033,12 +2033,7 @@ class _LazyTier:
         skill_hits = []
         if self.scope and 'naota_use_skill' in self.full_route and str(query).strip():
             skill_hits = await asyncio.to_thread(
-                skill_finder.search,
-                self.scope,
-                str(query),
-                _SEARCH_SKILLS,
-                '',
-                skill_finder.SUGGEST_MIN_UNITS,
+                skill_hints.find, self.scope, str(query), _SEARCH_SKILLS, '', True
             )
         if not (hits or matched_native or gateways):
             if skill_hits:

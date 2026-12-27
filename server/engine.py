@@ -2397,7 +2397,7 @@ def _text_parts(content):
 
 def _note_question(messages):
     """Store this turn's request (the latest user message, text only) for section_select, which
-    picks the parts of a long skill the request needs. Skill suggestions that skill_finder may
+    picks the parts of a long skill the request needs. Skill suggestions that skill_hints may
     have put in front of the message are removed first."""
     latest = next(
         (m for m in reversed(messages or []) if isinstance(m, dict) and m.get('role') == 'user'),
@@ -2407,9 +2407,9 @@ def _note_question(messages):
         return
     text = _text_parts(latest.get('content'))
     if isinstance(text, str) and text.strip():
-        import skill_finder
+        import skill_hints
 
-        section_select.QUESTION.set(skill_finder.strip_suggestions(text)[-2000:])
+        section_select.QUESTION.set(skill_hints.strip_block(text)[-2000:])
 
 
 def _clip_name(fn, args) -> str:

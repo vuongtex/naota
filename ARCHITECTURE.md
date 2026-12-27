@@ -626,7 +626,7 @@ Easy first areas, from the smallest to the largest:
    `register(ctx)`. User guide: [docs/en/20-plugins.md](docs/en/20-plugins.md).
 4. **A skill.** System skills sit in `.claude/skills/<slug>/SKILL.md` and `system_sync.py`
    copies them into every brain. Keep `description` below 1,024 characters (the Agent Skills
-   standard; `skill_finder` ranks skills on their whole text). User guide:
+   standard; `skill_hints` ranks skills on their whole text). User guide:
    [docs/en/06-skills.md](docs/en/06-skills.md).
 
 ## More to read

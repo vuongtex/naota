@@ -46,7 +46,7 @@ _DEFAULT_GROUP = 'Chung'
 # A description may be up to 1,024 characters, as in the Agent Skills standard; skills imported
 # from Anthropic or other stores are written to that size, and the earlier cap of 150 cut most of
 # them. That cap existed because every description used to be pasted into the system prompt. Now
-# the prompt lists slugs only and `skill_finder` ranks skills by their full description each turn,
+# the prompt lists slugs only and `skill_hints` ranks skills by their full description each turn,
 # so the whole text is useful. The limit is still checked on every write (POST /skills, learn.py),
 # so nothing longer is ever stored and then silently shortened.
 SKILL_DESC_MAX = 1024

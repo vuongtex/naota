@@ -1,4 +1,4 @@
-"""Benchmark how well NAOTA finds the right skill for a request: the old router vs skill_finder.
+"""Benchmark how well NAOTA finds the right skill for a request: the old router vs skill_hints.
 
     python tools/skill_routing_bench.py                       # the tests' synthetic 44-skill brain
     python tools/skill_routing_bench.py --cases <cases.json> --brain <brain dir>
@@ -12,7 +12,7 @@ For requests that have a right skill it counts:
   old list    the skill was in the old router list at all (40 entries, 4,000 characters,
               descriptions cut at 150, alphabetical as on a brain where nothing was used yet)
   old pick    the old Phase 8 selector (word overlap over 150-char descriptions) loaded it
-  new top     skill_finder ranks it first
+  new top     skill_hints ranks it first
   new shown   it is among the turn's suggestions
 For requests no skill fits it counts how often something was suggested anyway (false)."""
 
@@ -134,10 +134,9 @@ def _right_answers(expect) -> set:
 
 
 def evaluate(brain: Path, cases: list, verbose: bool = False, old: bool = True) -> dict:
-    """Run every case through skill_finder (and the old router unless `old` is False)."""
-    import skill_finder
+    """Run every case through skill_hints (and the old router unless `old` is False)."""
+    import skill_hints
 
-    skill_finder.reset_memory()
     visible, old_select = set(), None
     if old:
         visible = _old_router_slugs(brain)
@@ -151,10 +150,10 @@ def evaluate(brain: Path, cases: list, verbose: bool = False, old: bool = True) 
     for case in cases:
         query, expect = case['q'], case.get('expect')
         right = _right_answers(expect)
-        suggestions = skill_finder.suggest(brain, query, case.get('recent') or [])
-        ranked = [item.slug for item in suggestions]
+        choice = skill_hints.decide(brain, query, case.get('recent') or [])
+        ranked = choice['suggested']
         top = ranked[0] if ranked else None
-        sure = skill_finder.confident(suggestions)
+        sure = choice['action'] == 'load'
         old_choice = old_select(query) if old_select else None
         if right:
             positives += 1
@@ -172,9 +171,7 @@ def evaluate(brain: Path, cases: list, verbose: bool = False, old: bool = True) 
             tally['false_load'] += sure
             tally['old_false_pick'] += bool(old_choice)
             passed = not ranked
-        detail = [
-            (item.slug, round(item.score, 2), round(item.coverage, 2)) for item in suggestions
-        ]
+        detail = (ranked, round(choice['score'], 2), round(choice['coverage'], 2))
         lines.append((passed, query, expect, detail, old_choice))
     if verbose:
         for passed, query, expect, detail, old_choice in lines:

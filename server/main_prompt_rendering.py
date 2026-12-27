@@ -249,7 +249,7 @@ def render_skill_router(
 
     This list once carried descriptions cut at 150 characters, at most 40 entries and 4,000 characters, so a brain
     with 44 skills showed 21 and hid the rest. Descriptions now reach the model through the turn's suggestions
-    (skill_finder: the few that fit, in full) and through the skill search, so the list only has to say what exists,
+    (skill_hints: the few that fit, in full) and through the skill search, so the list only has to say what exists,
     about 25 characters a skill. `description_max` stays for callers of the old signature and is not used. Past
     `char_budget` (about 150 skills) the rest is counted, and the search finds them."""
     if not visible_metas and hidden_count <= 0:

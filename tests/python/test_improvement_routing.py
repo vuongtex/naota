@@ -2,7 +2,7 @@
 
 Two pieces are covered: the patcher that rewrites nothing but the `description:` line of a skill,
 and the evaluator that answers "which skill would the main chat load for this request" by asking
-skill_finder the very same question.
+skill_hints the very same question.
 """
 
 import unittest
@@ -77,13 +77,13 @@ class RoutingEvaluatorTests(unittest.TestCase):
         weather = routing.route('thoi tiet hom nay the nao', skill_manifests())
         self.assertEqual(weather['action'], 'none')
 
-    def test_route_is_the_main_chat_decision_of_skill_finder(self):
-        import skill_finder
+    def test_route_is_the_main_chat_decision_of_skill_hints(self):
+        import skill_hints
 
-        finder_index = skill_finder.index_from_manifests(skill_manifests())
         for query in (EMAIL_QUERY, 'doi soat cong no khach hang', 'thoi tiet hom nay'):
-            main_chat = skill_finder.decision(skill_finder.choose(finder_index, query))
-            self.assertEqual(routing.route(query, skill_manifests()), main_chat)
+            main_chat = skill_hints.judge(skill_manifests(), query)
+            got = routing.route(query, skill_manifests())
+            self.assertEqual(got, {key: main_chat[key] for key in got})
         # The evaluator reads descriptions only, so adding a body must not move the decision.
         plain = routing.route(EMAIL_QUERY, skill_manifests())
         with_body = routing.route(EMAIL_QUERY, [{**m, 'body': 'x'} for m in skill_manifests()])

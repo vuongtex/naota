@@ -14,7 +14,7 @@ from pathlib import Path
 
 import capability_registry
 import context_compiler
-import skill_finder
+import skill_hints
 import skill_router
 
 SKILL_SOURCE_POLICY_VERSION = 'lazy-skill-source-v2'
@@ -157,7 +157,7 @@ class LazySkillSource:
         descriptions: dict | None = None,
         session_key: str = '',
     ) -> SkillSelection:
-        """Preload the body of the skill this request clearly needs, as ranked by skill_finder.
+        """Preload the body of the skill this request clearly needs, as chosen by skill_hints.
 
         `descriptions` are owner-applied routing descriptions (M4) for this chat, {slug: text},
         scored instead of the file's own. `min_score` and `ambiguity_margin` belonged to the
@@ -189,46 +189,40 @@ class LazySkillSource:
                 # legacy router; a dead bound owner has to suppress exactly that.
                 return unavailable
         manifests, revision, pool = view or (*self._unbound_view(brain, lang, descriptions), None)
-        # skill_finder ranks over the WHOLE text of every skill (description, "When to use",
-        # learned requests) rather than word overlap with a description cut at 150 characters. A
-        # body is loaded here only when the first match is clearly the one
-        # (skill_finder.confident); otherwise nothing loads and the turn's suggestions
-        # (main._skill_turn_head) put the few that fit in front of the model. An empty or missing
-        # description no longer sends the turn back to the old router, since the finder reads
-        # bodies too.
-        ranked = skill_finder.suggest(
+        # A body is loaded here only when the choice is sure; otherwise the turn's suggestions
+        # (_skill_turn_head) put the few skills that fit in front of the model.
+        choice = skill_hints.decide(
             brain, query, (), session_key, lang, descriptions=None if bound else descriptions
         )
-        if not ranked:
+        if choice['action'] == 'none':
             return SkillSelection('none', 'no_skill_needed', registry_revision=revision)
-        best = ranked[0]
-        runner_up = best.score / best.margin if best.margin else 0.0
-        if not skill_finder.confident(ranked):
+        best_slug, best_score, runner_up = choice['slug'], choice['score'], choice['second_score']
+        if choice['action'] != 'load':
             return SkillSelection(
                 'none',
                 'not_confident',
-                score=round(best.score, 6),
-                runner_up_score=round(runner_up, 6),
+                score=best_score,
+                runner_up_score=runner_up,
                 registry_revision=revision,
             )
         refusal = 'none' if bound else 'fallback'
         if pool is None:
-            manifest = next((item for item in manifests if item.get('slug') == best.slug), None)
+            manifest = next((item for item in manifests if item.get('slug') == best_slug), None)
             pool = [] if not manifest else _task_candidates(brain, [manifest])
         chosen = None
         for candidate in pool:
-            if (candidate.get('metadata') or {}).get('slug') == best.slug:
+            if (candidate.get('metadata') or {}).get('slug') == best_slug:
                 chosen = candidate
                 break
         if chosen is None:
             return SkillSelection(
                 refusal,
                 'source_unreadable',
-                slug=best.slug,
-                score=round(best.score, 6),
+                slug=best_slug,
+                score=best_score,
                 registry_revision=revision,
             )
-        score = best.score
+        score = best_score
         meta = chosen.get('metadata') or {}
         slug = str(meta.get('slug') or chosen.get('name') or '')
         capability = chosen['capability_id']

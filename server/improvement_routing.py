@@ -4,11 +4,11 @@ Spec 9.2 and 16.1 treat a skill's `description` as a behaviour surface of its ow
 candidate rewrites that one value; the body, every other frontmatter key, the name, the enabled
 flag and the group must stay byte-for-byte the same.
 
-The evaluator replays Naota's main-chat skill routing (`skill_finder`) twice per request: once over
+The evaluator replays Naota's main-chat skill routing (`skill_hints`) twice per request: once over
 the skills as they are, once with the target skill wearing the candidate description. For a
 request the router either preloads the body of a skill it is confident about ("load"), lists the
 few that fit with their descriptions for the model to choose from ("suggest"), or offers nothing
-("none"); `skill_finder.decision` reports which. With a live registry (`Routing`) the brain's own
+("none"); `skill_hints.decide` reports which. With a live registry (`Routing`) the brain's own
 index is used, including the bodies' "When to use" sections and learned requests; without one,
 `route()` decides from descriptions alone, deterministically. CLI engines also pick skills by
 model judgement from their own native list. That path is not measured here, and reports have to
@@ -112,12 +112,16 @@ def route(
     query: str, manifests: list, *, min_score: float = 0.0, ambiguity_margin: float = 0.0
 ) -> dict:
     """What the main chat would decide if it only had these manifests' descriptions
-    (skill_finder.decision over a description-only index). `min_score` and `ambiguity_margin`
+    (skill_hints.judge). `min_score` and `ambiguity_margin`
     were knobs of the older word-overlap router and are accepted but unused."""
-    import skill_finder
+    import skill_hints
 
-    index = skill_finder.index_from_manifests(manifests)
-    return skill_finder.decision(skill_finder.choose(index, query))
+    return _reported(skill_hints.judge(manifests, query))
+
+
+def _reported(choice: dict) -> dict:
+    """The part of a routing decision that a report keeps."""
+    return {key: choice[key] for key in ('action', 'slug', 'suggested', 'score')}
 
 
 def label(case: dict, decision: dict) -> str:
@@ -196,7 +200,7 @@ def evaluate(
     """Paired routing report for one candidate description. The manifests are read by the host,
     never supplied by a client.
 
-    `decide(query, descriptions)` is the real decision (skill_finder over the brain's own index,
+    `decide(query, descriptions)` is the real decision (skill_hints over the brain's own index,
     with or without the overlay). Without it, the pure description-only `route()` over the given
     manifests stands in."""
     slugs = {manifest['slug'] for manifest in baseline}
@@ -332,7 +336,7 @@ class Routing:
         self.registry = registry
 
     def _decider(self, brain_id):
-        """Decision function for this brain's main chat as it runs live (skill_finder over the
+        """Decision function for this brain's main chat as it runs live (skill_hints over the
         brain's own index of descriptions, "When to use" sections and learned requests), with or
         without the overlay. Each distinct view is indexed once per evaluation."""
         if self.registry is not None:
@@ -341,18 +345,10 @@ class Routing:
 
     @staticmethod
     def _live_decision(root: Path):
-        import skill_finder
-
-        by_view = {}
+        import skill_hints
 
         def live_decision(query, descriptions):
-            view_key = json.dumps(descriptions or {}, sort_keys=True, ensure_ascii=False)
-            index = by_view.get(view_key)
-            if index is None:
-                index = by_view[view_key] = skill_finder.index_for(
-                    root, descriptions=descriptions or None
-                )
-            return skill_finder.decision(skill_finder.choose(index, query, root=root))
+            return _reported(skill_hints.decide(root, query, descriptions=descriptions or None))
 
         return live_decision
 

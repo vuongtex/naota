@@ -466,7 +466,7 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
 
     engine_prompt = text
     if owner_voice and not bot:
-        # The owner's turns open with the skills that fit (skill_finder), as on the dashboard.
+        # The owner's turns open with the skills that fit (skill_hints), as on the dashboard.
         skill_head = await channel_skill_head(brain, store, conv_sid, channel, chat_id, text,
                                               curated, kind)
         if skill_head:
@@ -568,7 +568,7 @@ def agent_surface(channel, meta) -> str:
 
 
 async def channel_skill_head(brain, store, conv_sid, channel, chat_id, text, curated, kind) -> str:
-    """Skill suggestions opening an owner turn (skill_finder). The key is the one the hub's
+    """Skill suggestions opening an owner turn (skill_hints). The key is the one the hub's
     naota_use_skill sees for this turn (section_select.session_key), so a later skill load is
     matched to them and routing learns from it."""
     history = []

@@ -1,0 +1,976 @@
+{
+ "skills": [
+  {
+   "slug": "bcl-chan-dung-hoc-vien",
+   "group": "Bếp Cô Lành",
+   "description": "Vẽ chân dung học viên của Bếp Cô Lành: họ là ai, sợ gì, mong gì, vì sao chưa đăng ký khoá học. Bước 1 của dây chuyền bcl. Đọc bình luận, tin nhắn, phiếu góp ý mà chủ dán vào rồi xếp từng câu thành nỗi lo, điều ước, rào cản, giữ nguyên lời khách. Ra một bản chân dung ngắn để các bước sau như phễu, video, nội dung, trang bán dùng chung. Dùng khi chủ nói \"khách của lớp này là ai\", \"người ta ngại điều gì\", \"đọc đống bình luận này rồi rút ra họ cần gì\", \"vẽ chân dung người học\", hoặc sắp mở sản phẩm mới mà chưa rõ bán cho ai. Có thể làm từ trí nhớ của chủ bằng cách hỏi từng câu. Mỗi nhận định phải kèm câu gốc của khách làm bằng chứng, không có thì ghi là đoán. KHÔNG dùng cho: soạn phiếu hỏi học viên sau lớp (dùng bcl-khao-sat-sau-lop), soi đối thủ (dùng bcl-doi-thu), chọn chủ đề khoá học (dùng bcl-chon-chu-de-lop).",
+   "body": "# bcl chan dung hoc vien\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Đầu vào\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Các bước\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Kiểm tra\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Lưu ý\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau."
+  },
+  {
+   "slug": "bcl-chon-chu-de-lop",
+   "group": "Bếp Cô Lành",
+   "description": "Chọn chủ đề khoá học tiếp theo cho Bếp Cô Lành, bước 2 sau bcl-chan-dung-hoc-vien. Lấy tay nghề của cô, nhu cầu trong chân dung, độ đông của thị trường rồi chấm điểm từng ý, giữ lại ba ý đáng mở nhất kèm lý do. Đọc kết quả của bcl-chan-dung-hoc-vien và bcl-doi-thu, rồi giao cho bcl-khung-bai-giang. Dùng khi chủ phân vân \"nên mở lớp gì\", \"dạy bánh mì hay bánh kem trước\", \"ngách nào còn trống\", \"ý này có ai chịu trả tiền không\". Có bước thử nhanh bằng một bài đăng hỏi khách trên fanpage trước khi làm sản phẩm. Luôn nói rõ số nào là đo được, số nào là ước lượng. Không viết nội dung bài học, không dựng phễu, không quay video. KHÔNG dùng cho: đặt giá khoá học (dùng bcl-gia-va-goi), viết sườn bài (dùng bcl-khung-bai-giang).",
+   "body": "# bcl chon chu de lop\n\n## Bối cảnh\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Đầu vào\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Các bước\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Kiểm tra\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Lưu ý\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách."
+  },
+  {
+   "slug": "bcl-khung-bai-giang",
+   "group": "Bếp Cô Lành",
+   "description": "Dựng khung bài giảng cho một khoá học làm bánh online: chia chương, chia buổi, mỗi buổi một kết quả ăn được. Bước 3 dây chuyền Bếp Cô Lành, đọc chủ đề từ bcl-chon-chu-de-lop rồi giao cho bcl-kich-ban-quay. Mỗi bài có mục tiêu, nguyên liệu, lỗi hay gặp, bài tập nộp ảnh. Dùng khi chủ nói \"chia khoá này thành mấy buổi\", \"lên đề cương lớp bánh mì\", \"bài nào trước bài nào sau\", \"khoá dài quá, cắt bớt giúp\". Có mẫu cho lớp một ngày, lớp bốn tuần, thử thách bảy ngày. Tính cả sức của khách bận con nhỏ: mỗi video không quá mười hai phút, mỗi tuần không quá hai bài. Ra bảng nội dung để chủ duyệt trước khi quay. KHÔNG dùng cho: lời nói trước máy quay (dùng bcl-kich-ban-quay), trang bán sản phẩm (dùng bcl-trang-ban-lop), quà đầu phễu (dùng bcl-qua-dau-pheu).",
+   "body": "# bcl khung bai giang\n\n## Bối cảnh\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Đầu vào\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Các bước\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Kiểm tra\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Lưu ý\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa."
+  },
+  {
+   "slug": "bcl-kich-ban-quay",
+   "group": "Bếp Cô Lành",
+   "description": "Viết lời thoại và danh sách cảnh cho từng video bài học của Bếp Cô Lành: cô nói gì, tay làm gì, máy đặt ở đâu. Bước 4, đọc khung từ bcl-khung-bai-giang. Lời nói ngắn, đúng giọng cô, có chỗ dừng để cận cảnh bột, chỗ nhắc lỗi hay gặp, chỗ mời khách nộp bài. Dùng khi chủ nói \"mai quay bài ủ bột, viết lời giúp cô\", \"quay cảnh nào trước\", \"bài này nói sao cho dễ hiểu\", \"cô hay nói vấp, viết ngắn lại\". Kèm danh sách dụng cụ, nguyên liệu phải chuẩn bị sẵn cho buổi quay và bản chữ to để đọc trên màn nhắc. Không đụng tới phễu, nội dung fanpage hay sản phẩm khác của khoá học. KHÔNG dùng cho: clip dưới một phút để câu người xem (dùng bcl-video-ngan), buổi bán trực tiếp (dùng bcl-livestream-ban), chạy chữ dưới video (dùng phu-de-video).",
+   "body": "# bcl kich ban quay\n\n## Bối cảnh\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Đầu vào\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Các bước\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Kiểm tra\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Lưu ý\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày."
+  },
+  {
+   "slug": "bcl-trang-ban-lop",
+   "group": "Bếp Cô Lành",
+   "description": "Viết trang bán khoá học cho Bếp Cô Lành theo mười hai khối: lời hứa, câu chuyện, bằng chứng, nội dung lớp, quà kèm, giá, cam kết, hỏi đáp, nút đăng ký. Đọc chân dung khách, khung bài, bảng giá của các bước trước rồi ra bản chữ và bản HTML một trang. Dùng khi chủ nói \"viết trang để người ta đăng ký lớp\", \"trang bán đọc chán quá, sửa giúp\", \"cần chỗ gửi link cho khách xem rồi mua\", \"trang này nhiều người xem mà không ai mua\". Có phần chấm điểm trang đang chạy: chỗ nào khách bỏ đi, câu nào hứa quá, thiếu bằng chứng gì. Không bịa số học viên, không bịa lời khen. Video, sản phẩm và phễu được nhắc trên trang phải có thật. KHÔNG dùng cho: trang xin email tặng quà (dùng bcl-qua-dau-pheu), chọn mức giá (dùng bcl-gia-va-goi), chuỗi thư sau khi mua (dùng bcl-chuoi-thu).",
+   "body": "# bcl trang ban lop\n\n## Bối cảnh\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Đầu vào\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Các bước\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Kiểm tra\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Lưu ý\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà."
+  },
+  {
+   "slug": "bcl-qua-dau-pheu",
+   "group": "Bếp Cô Lành",
+   "description": "Làm món quà miễn phí đặt ở đầu phễu của Bếp Cô Lành để đổi lấy email hay Zalo của khách: sổ công thức, bảng quy đổi, bài học thử, danh sách lỗi hay gặp. Kèm trang nhận quà một màn hình và câu cảm ơn sau khi nhận. Dùng khi chủ nói \"tặng gì để người ta để lại số\", \"làm cái gì miễn phí kéo người mới\", \"trang tải công thức\", \"quà cũ hết người tải rồi\". Mỗi món quà giải một việc nhỏ xong ngay trong một buổi và dẫn tới một khoá học đang bán. Chấm quà theo ba câu: dùng được ngay không, có liên quan sản phẩm không, làm trong hai ngày nổi không. Bàn giao danh sách người nhận cho bcl-chuoi-thu. KHÔNG dùng cho: quà tặng kèm khi mua (dùng bcl-gia-va-goi), chạy tiền kéo người vào trang (dùng bcl-quang-cao), video và nội dung hằng ngày (dùng bcl-bai-fanpage).",
+   "body": "# bcl qua dau pheu\n\n## Bối cảnh\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Đầu vào\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Các bước\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Kiểm tra\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Lưu ý\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán."
+  },
+  {
+   "slug": "bcl-chuoi-thu",
+   "group": "Bếp Cô Lành",
+   "description": "Viết chuỗi email tự gửi cho người vừa nhận quà hay vừa mua khoá học của Bếp Cô Lành: thư chào, thư kể chuyện, thư chỉ mẹo, thư mời mua, thư nhắc hạn. Mỗi thư một ý, tiêu đề dưới bốn mươi chữ, có câu mời bấm. Đứng sau bcl-qua-dau-pheu trong phễu, trước bcl-cham-hoc-vien. Dùng khi chủ nói \"soạn mấy lá thư gửi dần cho người mới\", \"gửi mail mà chẳng ai mở\", \"sau khi tải quà thì gửi gì\", \"thư mời mua lớp lần cuối\". Ra bảng ngày gửi, tiêu đề, nội dung, đích của từng thư. Kiểm chữ dễ vào thùng rác, kiểm luật chống thư rác, luôn có dòng từ chối nhận. Nhắc tới sản phẩm, video nào thì phải đúng link đang chạy. KHÔNG dùng cho: tin Zalo nhắc học (dùng bcl-cham-hoc-vien), bài đăng (dùng bcl-bai-fanpage), thư đòi tiền (dùng nhac-no).",
+   "body": "# bcl chuoi thu\n\n## Bối cảnh\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Đầu vào\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Các bước\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Kiểm tra\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Lưu ý\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ."
+  },
+  {
+   "slug": "bcl-livestream-ban",
+   "group": "Bếp Cô Lành",
+   "description": "Soạn kịch bản một buổi livestream bán khoá học và dụng cụ của Bếp Cô Lành: mở màn, trò chơi giữ người xem, làm bánh tại chỗ, tung ưu đãi, chốt đơn, trả lời câu khó. Có mốc phút cho từng đoạn, người phụ phải làm gì, ghim bình luận nào. Dùng khi chủ nói \"tối nay lên sóng nói gì\", \"live mà vắng quá\", \"đang phát thì hết chuyện để nói\", \"bán khuôn bánh trực tiếp\". Kèm danh sách chuẩn bị ánh sáng, mạng, sản phẩm bày trên bàn và bảng ghi số người xem theo phút để lần sau sửa. Sau buổi thì cắt ý cho bcl-video-ngan. Khách, phễu, nội dung lấy từ các bước trước. KHÔNG dùng cho: video bài học quay sẵn (dùng bcl-kich-ban-quay), lớp học tại chỗ có học viên tới (dùng bcl-lop-tai-bep).",
+   "body": "# bcl livestream ban\n\n## Bối cảnh\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Đầu vào\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Các bước\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Kiểm tra\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Lưu ý\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không."
+  },
+  {
+   "slug": "bcl-quang-cao",
+   "group": "Bếp Cô Lành",
+   "description": "Lập kế hoạch chạy quảng cáo trả tiền trên Facebook, Google, TikTok cho khoá học và sản phẩm của Bếp Cô Lành: nhắm ai, chia tiền ra sao, mẫu chữ mẫu ảnh nào, khi nào tắt. Chỉ đổ tiền vào bài fanpage hay video đã tự có người thích. Dùng khi chủ nói \"có 5 triệu chạy thì chia sao\", \"đốt tiền mà không ra khách\", \"tệp giống người đã mua\", \"bám lại người đã xem trang\". Đọc số liệu ba ngày gần nhất rồi nói giữ, tăng hay tắt từng mẫu, kèm giá một khách để lại số và giá một đơn. Có bảng cảnh báo khi tiền tiêu vượt lãi. Không tự bấm chạy, không tự nâng tiền, chủ duyệt mới làm. Đích của quảng cáo là trang trong phễu do bước khác dựng. KHÔNG dùng cho: viết bài đăng thường (dùng bcl-bai-fanpage), soi quảng cáo người khác (dùng bcl-doi-thu).",
+   "body": "# bcl quang cao\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Đầu vào\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Các bước\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Kiểm tra\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Lưu ý\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau."
+  },
+  {
+   "slug": "bcl-bai-fanpage",
+   "group": "Bếp Cô Lành",
+   "description": "Viết bài đăng fanpage hằng ngày cho Bếp Cô Lành: chuyện bếp, mẹo nhỏ, ảnh học viên, bài hỏi cho người ta bình luận, bài mời vào lớp. Theo giọng trong bcl-giong-van. Mỗi bài mở bằng một câu có chuyện, thân ngắn, cuối có một câu hỏi. Dùng khi chủ nói \"hôm nay đăng gì\", \"viết cái gì cho trang đỡ im\", \"bài hôm qua chẳng ai tương tác\", \"lên bài về mẻ bánh cháy sáng nay\". Có lịch tuần xen kẽ bài cho giá trị với bài bán khoá học, tỷ lệ bốn một. Chấm bài cũ rồi viết lại đoạn yếu. Không chép bài người khác, không bịa chuyện khách, không hứa kết quả. Nội dung có thể dẫn từ video, sản phẩm, phễu đã có. KHÔNG dùng cho: bài dài lên trang web (dùng bcl-blog-cong-thuc), trả lời người bình luận (dùng tra-loi-binh-luan), quảng cáo tốn tiền (dùng bcl-quang-cao).",
+   "body": "# bcl bai fanpage\n\n## Bối cảnh\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Đầu vào\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Các bước\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Kiểm tra\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Lưu ý\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách."
+  },
+  {
+   "slug": "bcl-dat-tieu-de",
+   "group": "Bếp Cô Lành",
+   "description": "Nghĩ tiêu đề và câu mở đầu cho video, email, bài đăng, trang bán của Bếp Cô Lành. Mỗi lần ra hai mươi câu theo tám kiểu: con số, câu hỏi, ngược đời, lỗi hay gặp, trước và sau, bí mật nghề, lời khách, thời hạn. Chấm điểm từng câu rồi chọn ba câu nên thử. Dùng khi chủ nói \"giật tít giúp cô\", \"tên video này nhạt quá\", \"câu đầu nói gì cho người ta dừng lại\". Không câu nào được hứa điều nội dung bên trong không có. Giữ dưới sáu mươi chữ để không bị cắt trên điện thoại. Các bước khác trong phễu gọi kỹ năng này khi cần dòng đầu cho khoá học hay sản phẩm. KHÔNG dùng cho: viết cả bài (dùng bcl-bai-fanpage), cả thư (dùng bcl-chuoi-thu), chữ trên hình (dùng anh-bia-video).",
+   "body": "# bcl dat tieu de\n\n## Bối cảnh\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Đầu vào\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Các bước\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Kiểm tra\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Lưu ý\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa."
+  },
+  {
+   "slug": "bcl-gia-va-goi",
+   "group": "Bếp Cô Lành",
+   "description": "Đặt giá và gói cho khoá học, sản phẩm của Bếp Cô Lành: gói lẻ, gói trọn, gói kèm cô, quà tặng khi mua, trả góp, giá mở bán sớm. Tính từ giá vốn, công cô bỏ ra, giá bên khác và số khách cần có để hoà vốn. Dùng khi chủ nói \"lớp này lấy bao nhiêu là vừa\", \"có nên giảm giá không\", \"bán kèm khuôn thì tính sao\", \"người ta kêu mắc\". Đưa ba phương án giá, mỗi phương án kèm số đơn phải bán mỗi tuần, điều dễ hỏng, câu trả lời khi khách chê đắt. Không tự đổi giá trên trang, chủ chốt rồi mới ghi vào bảng giá chung cho phễu, video và nội dung dùng. KHÔNG dùng cho: tính nguyên liệu một mẻ bánh (dùng nhan-cong-thuc), báo cáo lời lỗ (dùng so-thu-chi).",
+   "body": "# bcl gia va goi\n\n## Bối cảnh\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Đầu vào\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Các bước\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Kiểm tra\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Lưu ý\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày."
+  },
+  {
+   "slug": "bcl-cham-hoc-vien",
+   "group": "Bếp Cô Lành",
+   "description": "Giữ học viên học tới cùng: nhắc người bỏ dở, khen người nộp bài, gỡ rối khi bánh hỏng, mời lên lớp cao hơn. Soạn tin Zalo riêng theo từng chặng của khoá học Bếp Cô Lành: ngày đầu, ngày ba chưa mở bài, giữa khoá, cuối khoá, một tháng sau. Dùng khi chủ nói \"mấy bạn đăng ký rồi mất hút\", \"nhắn sao cho họ chịu học tiếp\", \"ai chưa nộp bài\", \"học xong rồi thì mời gì nữa\". Đọc bảng tiến độ rồi chia người học thành đang học, chững, bỏ hẳn, mỗi nhóm một lời khác nhau. Không gửi quá hai tin một tuần. Chỉ soạn, chủ bấm gửi. Video, nội dung, sản phẩm nhắc trong tin lấy từ bài đã có trong phễu. KHÔNG dùng cho: thư email hàng loạt (dùng bcl-chuoi-thu), trong nhóm kín trả phí hằng tháng (dùng bcl-nhom-kin), khách đòi trả hàng (dùng doi-tra-hang).",
+   "body": "# bcl cham hoc vien\n\n## Bối cảnh\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Đầu vào\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Các bước\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Kiểm tra\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Lưu ý\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà."
+  },
+  {
+   "slug": "bcl-nhom-kin",
+   "group": "Bếp Cô Lành",
+   "description": "Dựng và nuôi nhóm thành viên trả phí hằng tháng của Bếp Cô Lành: hứa gì mỗi tháng, lịch sinh hoạt, luật nhóm, cách đón người mới, cách giữ người cũ khỏi huỷ. Đứng cuối phễu, sau khi khách đã học một khoá học. Dùng khi chủ nói \"mở câu lạc bộ thu tiền tháng\", \"nhóm lặng như tờ\", \"tháng nào cũng có người rút\", \"đón thành viên mới sao cho ấm\". Ra lịch bốn tuần gồm một buổi gặp trực tuyến, một thử thách, một công thức mới, một buổi hỏi đáp. Có bảng theo dõi số người vào, người ra, lý do ra. Nội dung và video trong nhóm không đăng lại ra ngoài. Sản phẩm giảm giá cho thành viên phải có giới hạn. KHÔNG dùng cho: nhắn riêng học viên bỏ dở (dùng bcl-cham-hoc-vien), bài fanpage (dùng bcl-bai-fanpage).",
+   "body": "# bcl nhom kin\n\n## Bối cảnh\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Đầu vào\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Các bước\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Kiểm tra\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Lưu ý\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán."
+  },
+  {
+   "slug": "bcl-khao-sat-sau-lop",
+   "group": "Bếp Cô Lành",
+   "description": "Soạn phiếu hỏi ý kiến học viên khi xong một khoá học của Bếp Cô Lành và đọc kết quả. Tối đa bảy câu, câu nào cũng phải dẫn tới một việc sửa được. Có mẫu cho lớp online, lớp tại bếp, buổi live. Dùng khi chủ nói \"hỏi xem họ thấy lớp thế nào\", \"làm cái phiếu góp ý\", \"gom ý kiến lại xem nên sửa gì\", \"xin lời khen có tên có ảnh\". Đếm điểm, nhóm lời chê theo việc, chọn ba câu khen xin phép dùng trên trang bán. Luôn xin phép trước khi đăng tên, hình của khách. Kết quả giao lại cho bcl-khung-bai-giang để sửa nội dung, video và cho phễu, sản phẩm sau. KHÔNG dùng cho: vẽ chân dung người học (dùng bcl-chan-dung-hoc-vien), trả lời lời chê công khai (dùng tra-loi-binh-luan).",
+   "body": "# bcl khao sat sau lop\n\n## Bối cảnh\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Đầu vào\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Các bước\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Kiểm tra\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Lưu ý\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ."
+  },
+  {
+   "slug": "bcl-cong-tac-vien",
+   "group": "Bếp Cô Lành",
+   "description": "Tuyển và nuôi người giới thiệu bán khoá học, sản phẩm Bếp Cô Lành ăn hoa hồng: chọn ai, chia bao nhiêu phần trăm, link riêng, bộ chữ và ảnh đưa sẵn, cách trả tiền cuối tháng. Dùng khi chủ nói \"cho người khác bán giùm rồi chia tiền\", \"học viên cũ giới thiệu bạn thì được gì\", \"ai giới thiệu nhiều nhất tháng này\", \"soạn lời rủ người ta bán chung\". Có bản thoả thuận một trang, bảng đối chiếu đơn theo link, luật cấm nói quá và cấm phá giá. Tính hoa hồng sau khi trừ đơn hoàn. Không hứa thu nhập, không bắt nộp tiền trước. Lấy video, nội dung, trang trong phễu có sẵn làm bộ quà bán cho họ. KHÔNG dùng cho: tuyển trợ giảng ăn lương (dùng tuyen-tro-giang), chạy quảng cáo (dùng bcl-quang-cao), thoả thuận dài với công ty (dùng hop-dong-mau).",
+   "body": "# bcl cong tac vien\n\n## Bối cảnh\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Đầu vào\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Các bước\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Kiểm tra\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Lưu ý\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không."
+  },
+  {
+   "slug": "bcl-bao-cao-tuan",
+   "group": "Bếp Cô Lành",
+   "description": "Gom số cả tuần của Bếp Cô Lành thành một trang: bán được mấy khoá học, mấy sản phẩm, bao nhiêu khách mới vào phễu, video nào nhiều người xem, tiền quảng cáo, việc nào trễ. So với tuần trước và nói một câu vì sao. Dùng khi chủ nói \"tuần rồi làm ăn sao\", \"tổng kết thứ hai\", \"số nào tụt\", \"gửi cho anh chồng xem tình hình\". Mỗi số ghi lấy từ đâu, thiếu nguồn thì để trống chứ không đoán. Cuối trang có ba việc nên làm tuần tới, xếp theo tiền mang về. Bản ngắn đọc trong một phút, bản dài có bảng. Không phân tích từng nội dung, từng mẫu quảng cáo. KHÔNG dùng cho: tin buổi sáng (dùng diem-tin-sang), sổ tiền vào ra từng khoản (dùng so-thu-chi), quyết định tắt mẫu quảng cáo (dùng bcl-quang-cao).",
+   "body": "# bcl bao cao tuan\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Đầu vào\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Các bước\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Kiểm tra\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Lưu ý\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau."
+  },
+  {
+   "slug": "bcl-doi-thu",
+   "group": "Bếp Cô Lành",
+   "description": "Soi các bếp khác cũng dạy làm bánh: họ bán khoá học gì, giá mấy, quảng cáo câu nào, khách khen gì, chê gì, chỗ nào họ bỏ trống cho Bếp Cô Lành chen vào. Tìm trên web, fanpage, chợ khoá học, kho quảng cáo công khai rồi lập bảng từng bên. Dùng khi chủ nói \"bên kia đang bán gì mà đông thế\", \"coi giùm mấy trang dạy bánh khác\", \"mình khác họ chỗ nào\", \"có ai làm lớp này chưa\". Chỉ lấy thứ ai cũng xem được, không giả làm khách, không chép nội dung, video. Mỗi nhận định kèm đường dẫn và ngày xem. Kết quả giao cho bcl-chon-chu-de-lop và bcl-gia-va-goi, giúp chỉnh phễu, sản phẩm. KHÔNG dùng cho: hỏi ý khách của mình (dùng bcl-khao-sat-sau-lop), viết quảng cáo (dùng bcl-quang-cao).",
+   "body": "# bcl doi thu\n\n## Bối cảnh\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Đầu vào\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Các bước\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Kiểm tra\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Lưu ý\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách."
+  },
+  {
+   "slug": "bcl-blog-cong-thuc",
+   "group": "Bếp Cô Lành",
+   "description": "Viết bài dài lên trang web Bếp Cô Lành để người ta tìm Google mà thấy: công thức, mẹo chữa bánh hỏng, so sánh loại bột. Tìm từ khoá, xếp cụm bài, viết từng bài một nghìn chữ, gắn link qua lại, viết dòng tóm hiện trên Google. Dùng khi chủ nói \"viết bài cho web\", \"gõ tên bánh lên mạng không thấy mình đâu\", \"lên mười bài về bánh mì\", \"bài cũ tụt hạng\". Mỗi bài có câu trả lời ngay đầu bài, ảnh từng bước, bảng nguyên liệu, một lời mời nhận quà. Không nhồi từ khoá, không chép công thức của người khác. Cuối bài dẫn về khoá học, sản phẩm, video hợp chủ đề trong phễu. KHÔNG dùng cho: bài ngắn trên mạng xã hội (dùng bcl-bai-fanpage), dịch công thức nước ngoài (dùng dich-cong-thuc).",
+   "body": "# bcl blog cong thuc\n\n## Bối cảnh\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Đầu vào\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Các bước\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Kiểm tra\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Lưu ý\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa."
+  },
+  {
+   "slug": "bcl-video-ngan",
+   "group": "Bếp Cô Lành",
+   "description": "Viết kịch bản clip dưới sáu mươi giây cho TikTok, Reels, Shorts của Bếp Cô Lành: ba giây đầu, ba cảnh tay làm, câu chốt, dòng mời. Mỗi clip một mẹo hay một lỗi. Dùng khi chủ nói \"làm cái clip tóp tóp về bơ chảy\", \"clip hôm trước lèo tèo vài người xem\", \"cắt buổi live ra mấy đoạn ngắn\", \"tuần này quay năm cái ngắn\". Có mười khuôn kịch bản đã thử và bảng ghi giữ chân người xem để biết sửa đoạn nào. Quay bằng điện thoại, một người làm được. Dòng mời dẫn về quà ở đầu phễu hoặc khoá học, sản phẩm đang bán. Nội dung lấy từ bài blog, bài học đã có thì ghi nguồn. KHÔNG dùng cho: bài học dài trong lớp (dùng bcl-kich-ban-quay), phát trực tiếp (dùng bcl-livestream-ban), hình đại diện của video (dùng anh-bia-video).",
+   "body": "# bcl video ngan\n\n## Bối cảnh\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Đầu vào\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Các bước\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Kiểm tra\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Lưu ý\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày."
+  },
+  {
+   "slug": "bcl-giong-van",
+   "group": "Bếp Cô Lành",
+   "description": "Giữ giọng viết của cô Lành cho mọi nội dung: xưng hô, từ hay dùng, từ cấm, nhịp câu, chuyện đời thật được phép kể. Mỗi bước trong dây chuyền Bếp Cô Lành đọc file này trước khi viết. Dùng khi chủ nói \"nghe như máy viết\", \"sửa cho giống cô nói\", \"chữ này cô không bao giờ dùng\", \"học cách viết từ mấy bài cũ\". Nhận năm tới mười bài cũ rồi rút ra bảng giọng, sau đó sửa bản nháp theo bảng, tô chỗ đã đổi. Không thêm ý mới, không đổi số, không đổi tên khoá học, sản phẩm. Dùng được cho video, thư, trang trong phễu, tin nhắn khách. KHÔNG dùng cho: viết bài từ đầu (dùng bcl-bai-fanpage), nghĩ tít (dùng bcl-dat-tieu-de), dịch (dùng dich-cong-thuc).",
+   "body": "# bcl giong van\n\n## Bối cảnh\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Đầu vào\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Các bước\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Kiểm tra\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Lưu ý\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà."
+  },
+  {
+   "slug": "bcl-lop-tai-bep",
+   "group": "Bếp Cô Lành",
+   "description": "Tổ chức lớp học tại bếp cho Bếp Cô Lành: chỗ ngồi, số bếp, người phụ, nguyên liệu theo đầu người, lịch từng giờ, đón khách, dọn dẹp. Dùng khi chủ nói \"chủ nhật này mười hai người tới học\", \"lớp trẻ em cần chuẩn bị gì\", \"mưa thì dời lớp sao\", \"lo cho buổi học tận nơi\". Ra danh sách việc ba ngày trước, một ngày trước, trong ngày, sau lớp, mỗi việc có tên người. Có mẫu tin nhắn chỉ đường, giấy đồng ý chụp ảnh, phương án mất điện. Tính tiền nguyên liệu để biết lớp có lãi không. Sau lớp gửi phiếu góp ý, mời mua khoá học online, sản phẩm. Video, nội dung quay trong lớp giao cho bước khác trong phễu. KHÔNG dùng cho: buổi phát trên mạng (dùng bcl-livestream-ban), chia chương bài học (dùng bcl-khung-bai-giang).",
+   "body": "# bcl lop tai bep\n\n## Bối cảnh\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Đầu vào\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Các bước\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Kiểm tra\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Lưu ý\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán."
+  },
+  {
+   "slug": "phu-de-video",
+   "group": "Video",
+   "description": "Chạy chữ dưới video bằng tiếng Việt: nghe lời nói, chép ra chữ, chia dòng, căn đúng nhịp miệng, tô màu chữ quan trọng, xuất video có chữ hoặc file srt. Hợp cả khung dọc lẫn khung ngang. Dùng khi chủ nói \"làm chữ chạy cho clip này\", \"người ta xem tắt tiếng không hiểu\", \"chữ bị lệch với lời\", \"xuất file chữ để đưa lên youtube\". Tự sửa tên món, tên thương hiệu Bếp Cô Lành hay nghe nhầm theo bảng từ riêng. Có ba kiểu chữ dựng sẵn, chữ không che mặt, không che nút trên TikTok. Chạy trên máy, không gửi video đi đâu. Thời gian làm khoảng gấp đôi độ dài clip. Không cắt ghép, không thêm nhạc, không viết lại nội dung khoá học, sản phẩm. KHÔNG dùng cho: viết kịch bản (dùng bcl-video-ngan), chữ to trên hình đại diện (dùng anh-bia-video), dịch lời sang tiếng khác (dùng dich-cong-thuc).",
+   "body": "# phu de video\n\n## Bối cảnh\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Đầu vào\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Các bước\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Kiểm tra\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Lưu ý\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ."
+  },
+  {
+   "slug": "anh-bia-video",
+   "group": "Thiết kế",
+   "description": "Làm hình đại diện cho video youtube và khoá học: chọn khung mặt có cảm xúc, tách nền, đặt ba tới năm chữ lớn, kiểm lại ở cỡ nhỏ như trên điện thoại. Mỗi lần ra ba mẫu khác hẳn nhau để thử. Dùng khi chủ nói \"cái hình ngoài của clip xấu quá\", \"làm thumbnail\", \"không ai bấm vào video\", \"đổi hình khác xem sao\". Theo màu của Bếp Cô Lành, chữ đậm, chừa góc phải cho số phút. Có bảng chấm năm điểm: đọc được không, có một ý thôi không, mặt có rõ không, khác các hình bên cạnh không, đúng với nội dung không. Không dùng hình của người khác, không vẽ thêm người. Ảnh gốc của khách phải xin phép. KHÔNG dùng cho: ảnh sản phẩm lên sàn (dùng anh-san-pham), nghĩ tiêu đề (dùng bcl-dat-tieu-de).",
+   "body": "# anh bia video\n\n## Bối cảnh\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Đầu vào\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Các bước\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Kiểm tra\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Lưu ý\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không."
+  },
+  {
+   "slug": "anh-san-pham",
+   "group": "Thiết kế",
+   "description": "Sửa ảnh chụp bánh, khuôn, dụng cụ để đăng bán: xoá nền, chỉnh sáng, cắt vuông, thêm bóng, xuất đủ cỡ cho Shopee, web, fanpage. Giữ màu thật của bánh, không làm sai hàng. Dùng khi chủ nói \"tấm này chụp tối thui\", \"bỏ cái bàn lộn xộn đằng sau đi\", \"cần nền trắng để lên sàn\", \"ảnh nặng quá tải không lên\". Làm một tấm hay cả thư mục, giữ bản gốc riêng, tên file theo mã sản phẩm. Có bản kèm khung giá theo màu thương hiệu Bếp Cô Lành. Báo tấm nào quá mờ phải chụp lại. Khách, khoá học, phễu, nội dung bài đăng không thuộc việc này. KHÔNG dùng cho: hình ngoài của video (dùng anh-bia-video), viết lời giới thiệu món hàng (dùng mo-ta-hang).",
+   "body": "# anh san pham\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Đầu vào\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Các bước\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Kiểm tra\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Lưu ý\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau."
+  },
+  {
+   "slug": "mo-ta-hang",
+   "group": "Bán hàng",
+   "description": "Viết lời giới thiệu cho khuôn, bột, dụng cụ bán trên Shopee, web: tên hàng dễ tìm, năm gạch lợi ích, thông số, cách dùng, câu hỏi hay gặp. Đúng giọng Bếp Cô Lành, không khen quá, không hứa điều không kiểm được. Dùng khi chủ nói \"đăng cái máy đánh trứng này lên sàn\", \"viết mấy dòng cho cái khuôn mới\", \"hàng này nhiều người hỏi mà không ai mua\", \"tả bột này sao cho dễ hiểu\". Hỏi đủ chất liệu, kích thước, bảo hành rồi mới viết. Có bản ngắn cho điện thoại và bản dài cho web. Kiểm từ cấm của sàn, kiểm luật nhãn hàng. Khoá học, video, phễu, nội dung khác không làm ở đây. KHÔNG dùng cho: sửa ảnh (dùng anh-san-pham), trang bán khoá học (dùng bcl-trang-ban-lop), đặt giá (dùng bcl-gia-va-goi).",
+   "body": "# mo ta hang\n\n## Bối cảnh\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Đầu vào\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Các bước\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Kiểm tra\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Lưu ý\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách."
+  },
+  {
+   "slug": "tra-loi-binh-luan",
+   "group": "Chăm khách",
+   "description": "Soạn câu trả lời bình luận và tin nhắn công khai: người khen, người chê, người hỏi giá, người phá. Giọng cô Lành, ngắn, không cãi, việc khó thì mời qua tin riêng. Dùng khi chủ nói \"có người vô chê bánh dở\", \"ai đó để lại một sao\", \"bình luận nhiều quá trả lời không xuể\", \"người này nói xấu mình\". Xếp bình luận theo gấp hay không gấp, gộp câu giống nhau, đưa hai cách trả lời cho câu khó. Không hứa hoàn tiền thay chủ, không đưa số điện thoại khách ra ngoài. Lời chê đúng thì ghi lại cho lần sửa khoá học, sản phẩm, video. Chỉ soạn, không tự đăng. KHÔNG dùng cho: khách đòi đổi trả hàng (dùng doi-tra-hang), phân tích hàng trăm bình luận để hiểu khách (dùng bcl-chan-dung-hoc-vien).",
+   "body": "# tra loi binh luan\n\n## Bối cảnh\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Đầu vào\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Các bước\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Kiểm tra\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Lưu ý\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa."
+  },
+  {
+   "slug": "doi-tra-hang",
+   "group": "Chăm khách",
+   "description": "Xử lý khách đòi đổi, trả, hoàn tiền: hỏi mã đơn, xem còn hạn không, xin ảnh lỗi, chọn đổi mới hay trả tiền, soạn lời nhắn cho khách. Theo chính sách bảy ngày của Bếp Cô Lành cho sản phẩm, ba ngày cho khoá học chưa xem quá hai video. Dùng khi chủ nói \"khách bảo máy đánh trứng về bị móp\", \"người ta đòi lại tiền lớp\", \"hàng gửi nhầm màu\", \"quá hạn rồi mà vẫn đòi\". Ghi một dòng vào sổ đơn hoàn để cuối tháng biết hàng nào hay lỗi. Không tự chuyển tiền, chủ duyệt từng đơn. Lời nhắn mềm, xin lỗi trước, nói rõ ngày nhận lại tiền. KHÔNG dùng cho: chê công khai trên fanpage (dùng tra-loi-binh-luan), đòi nợ (dùng nhac-no).",
+   "body": "# doi tra hang\n\n## Bối cảnh\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Đầu vào\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Các bước\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Kiểm tra\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Lưu ý\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày."
+  },
+  {
+   "slug": "dong-goi-gui-hang",
+   "group": "Vận hành",
+   "description": "Lo khâu đóng gói và gửi hàng cho đơn khuôn, bột, dụng cụ: chọn thùng, lót chống vỡ, in phiếu, so giá các hãng chuyển phát, theo dõi đơn chậm. Dùng khi chủ nói \"gửi máy đánh trứng ra Hà Nội bên nào rẻ\", \"đơn này ba ngày chưa tới\", \"bọc sao cho khỏi bể\", \"hôm nay phải gửi mấy đơn\". Ra danh sách nhặt hàng theo kệ, phiếu gửi, tin báo mã vận đơn cho khách. Đơn chậm quá hai ngày thì soạn sẵn lời hỏi hãng và lời xin lỗi khách của Bếp Cô Lành. Ghi phí thật để so cuối tháng. Không gồm sản phẩm số như khoá học, video. KHÔNG dùng cho: khách trả hàng (dùng doi-tra-hang), đếm hàng trong kho (dùng dem-kho).",
+   "body": "# dong goi gui hang\n\n## Bối cảnh\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Đầu vào\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Các bước\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Kiểm tra\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Lưu ý\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà."
+  },
+  {
+   "slug": "so-thu-chi",
+   "group": "Tiền bạc",
+   "description": "Ghi sổ tiền vào tiền ra của Bếp Cô Lành: đọc tin ngân hàng, hoá đơn chụp, đơn hàng, xếp vào loại, cộng cuối tháng, nói lời hay lỗ. Dùng khi chủ nói \"tháng này còn lại bao nhiêu\", \"mua bột hết 2 triệu ghi giúp\", \"tiền đi đâu hết rồi\", \"khoá học với bán hàng cái nào lời hơn\". Tách tiền nhà với tiền tiệm, đánh dấu khoản lạ, nhắc khoản đến hạn như tiền thuê, tiền điện. Có bảng cho kế toán khai thuế hộ kinh doanh. Không chuyển tiền, không đoán khoản thiếu chứng từ. Doanh thu lấy từ đơn thật, không lấy từ quảng cáo báo về. KHÔNG dùng cho: báo cáo chung cả tuần (dùng bcl-bao-cao-tuan), đòi người ta trả tiền (dùng nhac-no), đặt giá (dùng bcl-gia-va-goi).",
+   "body": "# so thu chi\n\n## Bối cảnh\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Đầu vào\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Các bước\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Kiểm tra\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Lưu ý\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán."
+  },
+  {
+   "slug": "kho-kien-thuc",
+   "group": "Bộ não",
+   "description": "Nuôi wiki nội bộ của tiệm: nhận bài đọc, bản ghi buổi học, ghi chú rồi chưng thành trang kiến thức có nguồn, nối các trang liên quan, trả lời câu hỏi từ những gì đã lưu. Dùng khi chủ nói \"cất bài này vào kho\", \"trong wiki mình có ghi gì về men tự nhiên\", \"nối mấy trang này lại\", \"trang nào mâu thuẫn nhau\". Mỗi trang một ý, có ngày, có nguồn, có mục chưa rõ. Kiểm định kỳ trang mồ côi, trang cũ, link hỏng. Không bịa điều nguồn không nói. Nội dung khoá học, video, sản phẩm, khách của Bếp Cô Lành cũng cất ở đây để kỹ năng khác đọc. KHÔNG dùng cho: ghi nhanh một câu (dùng notes), viết sách (dùng viet-sach-nghe).",
+   "body": "# kho kien thuc\n\n## Bối cảnh\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Đầu vào\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Các bước\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau.\n\n## Kiểm tra\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Lưu ý\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ."
+  },
+  {
+   "slug": "diem-tin-sang",
+   "group": "Cá nhân",
+   "description": "Bản tin mỗi sáng cho chủ: lịch hôm nay, thời tiết, đơn mới qua đêm, tin nhắn khách chưa trả lời, việc trễ, một tin trong ngành bánh. Đọc trong hai phút, chuyện gấp nằm trên cùng. Dùng khi chủ nói \"sáng nay có gì\", \"điểm tin đi\", \"hôm nay phải lo việc gì trước\". Lấy lịch, đơn, hộp thư từ các nguồn đã nối, nguồn nào hỏng thì nói một dòng. Có bản đọc thành tiếng lúc chủ đang nhào bột. Không kể lại hết, chỉ nêu thứ cần chủ quyết. Số của khoá học, sản phẩm Bếp Cô Lành chỉ nêu một dòng, không phân tích phễu, video, nội dung. KHÔNG dùng cho: tổng kết cả tuần (dùng bcl-bao-cao-tuan), đặt nhắc việc (dùng notes).",
+   "body": "# diem tin sang\n\n## Bối cảnh\nVí dụ đầu vào: một đoạn chữ, một link, một ảnh chụp màn hình, một file ghi âm. Ví dụ đầu ra: bảng, bài viết, danh sách việc theo ngày.\n\n## Đầu vào\nKết quả lưu thành file trong thư mục của dự án, tên file có ngày. Báo chủ đường dẫn và ba dòng tóm tắt. Không gửi, không đăng thay chủ.\n\n## Các bước\nNếu chủ đang vội thì đưa bản ngắn trước. Có ảnh thì đọc ảnh. Có bảng tính thì đọc cột ngày, cột tiền, cột tên khách.\n\n## Kiểm tra\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Lưu ý\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không."
+  },
+  {
+   "slug": "viet-sach-nghe",
+   "group": "Viết",
+   "description": "Cùng cô Lành viết một cuốn sách về nghề bánh: ý chính của sách, mục lục, phỏng vấn cô để lấy chuyện, viết từng chương, giữ mạch, soát lặp, dàn trang gửi nhà in. Dùng khi chủ nói \"cô muốn ra sách\", \"chương ba đang bí\", \"gom mấy bài cũ thành sách được không\", \"đọc lại bản thảo\". Mỗi buổi làm một mục, ghi chỗ dừng để hôm sau tiếp. Mỗi chuyện kể phải do cô xác nhận. Có bảng theo dõi số chữ, chương xong, ảnh còn thiếu. Không viết thay chuyện chưa có thật. Khoá học, sản phẩm, video được nhắc cuối chương nhưng không biến sách thành tờ quảng cáo. KHÔNG dùng cho: bài web (dùng bcl-blog-cong-thuc), giáo án lớp (dùng bcl-khung-bai-giang).",
+   "body": "# viet sach nghe\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá. Khách phần lớn là mẹ bỉm và người muốn bán bánh tại nhà.\n\n## Đầu vào\nKiểm lại lần cuối: số có nguồn chưa, link có mở được không, có nhắc sai tên khoá học không, video có đúng bản mới nhất không.\n\n## Các bước\nLỗi hay gặp: viết quá dài, dùng từ chuyên môn, quên lời mời, quên hỏi ngân sách, lấy số của tháng trước. Sửa trước khi đưa.\n\n## Kiểm tra\nTrước khi làm, đọc hồ sơ thương hiệu, bảng giá đang chạy và danh sách sản phẩm. Thiếu file nào thì hỏi chủ một câu, đừng tự đoán.\n\n## Lưu ý\nPhễu gồm quà miễn phí, chuỗi thư, trang bán, buổi live, nhóm kín. Kỹ năng này chỉ làm phần của mình rồi giao cho bước sau."
+  },
+  {
+   "slug": "nhan-cong-thuc",
+   "group": "Bếp",
+   "description": "Nhân, chia công thức theo số người hay cỡ khuôn, đổi cốc sang gam, tính tiền nguyên liệu một mẻ.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "dich-cong-thuc",
+   "group": "Bếp",
+   "description": "Dịch công thức tiếng Anh, Pháp, Nhật sang tiếng Việt, đổi tên nguyên liệu cho dễ mua.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "notes",
+   "group": "Cá nhân",
+   "description": "Ghi lại điều chủ dặn, nguyên văn.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "dem-kho",
+   "group": "Vận hành",
+   "description": "Đếm bột, bơ, khuôn trong kho, báo món sắp hết, soạn đơn nhập.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "nhac-no",
+   "group": "Tiền bạc",
+   "description": "Soạn tin nhắc đại lý và khách sỉ trả tiền còn thiếu, nhẹ trước cứng sau.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "tuyen-tro-giang",
+   "group": "Nhân sự",
+   "description": "Viết tin tuyển trợ giảng và phụ bếp, lọc hồ sơ, câu hỏi phỏng vấn.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "hop-dong-mau",
+   "group": "Giấy tờ",
+   "description": "Soạn, soi hợp đồng thuê bếp, thuê chỗ, hợp tác.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "pdf-tools",
+   "group": "Documents",
+   "description": "Merge, split, compress and sign PDF files.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "slide-deck",
+   "group": "Documents",
+   "description": "Build presentation decks from an outline.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "server-watch",
+   "group": "Dev",
+   "description": "Watch a Linux server: disk, memory, restarts, alerts.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "page-builder-export",
+   "group": "Dev",
+   "description": "Convert a finished HTML page into a file the drag-and-drop page builder can open.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "trending-repos",
+   "group": "Dev",
+   "description": "Find rising GitHub repositories and explain what each one is good for.",
+   "body": "# Steps\nRead the request, do the work, show the result."
+  },
+  {
+   "slug": "bcl-con-so-muc-tieu",
+   "group": "Bếp Cô Lành",
+   "description": "Bóc một con số lớn thành việc mỗi ngày cho Bếp Cô Lành: muốn có triệu đô hay vài tỷ một năm thì mỗi tháng, mỗi tuần, mỗi ngày phải bán mấy khoá học, mấy cái khuôn. Tính theo tiền lời chứ không theo tiền thu, làm tròn lên. Dùng khi chủ nói \"bài toán triệu đô\", \"muốn kiếm một tỷ thì mỗi ngày bán mấy cái\", \"con số này có nổi không\", \"chia chỉ tiêu ra từng ngày\". Kèm bảng đổi giá: tăng giá thì bớt được bao nhiêu đơn. Cuối cùng nói thẳng là làm được hay không. Không bàn phễu, video, nội dung. KHÔNG dùng cho: đặt giá khoá học (dùng bcl-gia-va-goi), xem số tuần rồi (dùng bcl-bao-cao-tuan).",
+   "body": "# bcl-con-so-muc-tieu\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá.\n\n## Các bước\n1. Đọc yêu cầu của chủ, hỏi lại nếu thiếu.\n2. Làm bản nháp, tự chấm.\n3. Đưa chủ duyệt rồi mới xuất file.\n"
+  },
+  {
+   "slug": "bcl-hop-tac-bep",
+   "group": "Bếp Cô Lành",
+   "description": "Tìm bên khác để liên kết làm ăn với Bếp Cô Lành: tiệm cà phê, lò bánh, nhãn bột, người có sẵn khách mà không cạnh tranh. Lập danh sách, chấm điểm từng bên, soạn lời ngỏ, chia phần việc và chia tiền. Dùng khi chủ nói \"rủ ai làm chung lớp này\", \"đi chung với hãng bột được không\", \"mượn khách của họ\", \"soạn lời ngỏ hợp tác\". Có mẫu thoả thuận miệng một trang và cách gọi điện lần đầu, nhắn tin lần hai. Bán hàng, sản phẩm, khoá học của hai bên bày cạnh nhau. Không hứa thay chủ. KHÔNG dùng cho: người bán ăn hoa hồng (dùng bcl-cong-tac-vien), giấy tờ ký kết (dùng hop-dong-mau).",
+   "body": "# bcl-hop-tac-bep\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá.\n\n## Các bước\n1. Đọc yêu cầu của chủ, hỏi lại nếu thiếu.\n2. Làm bản nháp, tự chấm.\n3. Đưa chủ duyệt rồi mới xuất file.\n"
+  },
+  {
+   "slug": "hinh-dong-chu",
+   "group": "Video",
+   "description": "Phủ chữ và hiệu ứng lên video đã cắt xong: tiêu đề bay vào, con số chạy, mũi tên, lower third, motion graphics theo màu Bếp Cô Lành, tiếng động nhẹ. Hợp khung dọc 9:16 và khung ngang 16:9. Dùng khi chủ nói \"thêm hiệu ứng cho clip đỡ trơ\", \"cho mấy con số nhảy ra\", \"chữ nằm sau lưng cô\", \"làm giống mẫu này\". Cứ tám giây có một điểm nhấn, không che mặt, không che tay đang làm bánh. Xuất thử mười giây cho chủ coi trước, bật tắt từng lớp được. KHÔNG dùng cho: chữ chạy theo lời nói (dùng phu-de-video), hình ngoài của video (dùng anh-bia-video), cảnh vẽ tay (dùng video-nguoi-que).",
+   "body": "# hinh-dong-chu\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá.\n\n## Các bước\n1. Đọc yêu cầu của chủ, hỏi lại nếu thiếu.\n2. Làm bản nháp, tự chấm.\n3. Đưa chủ duyệt rồi mới xuất file.\n"
+  },
+  {
+   "slug": "video-nguoi-que",
+   "group": "Video",
+   "description": "Dựng video hoạt hình người que kể một câu chuyện ngắn: chia cảnh, vẽ nhân vật nét đơn trên nền trắng, lời dẫn, nhịp chuyển cảnh, nhạc nền. Dùng khi chủ nói \"làm video người que\", \"vẽ hoạt hình kể chuyện cô khởi nghiệp\", \"clip vẽ tay giải thích vì sao bánh xẹp\". Mỗi cảnh tối đa sáu giây, một ý. Nhân vật cô Lành luôn đội nón bếp, khách thì không vẽ mặt. Kể chuyện bán hàng, sản phẩm mới, mẹo bếp, chuyện đời đều được. Xuất khung dọc hay ngang, kèm bảng cảnh để sửa. KHÔNG dùng cho: clip quay thật (dùng bcl-video-ngan), hiệu ứng lên video quay thật (dùng hinh-dong-chu).",
+   "body": "# video-nguoi-que\n\n## Bối cảnh\nBếp Cô Lành bán khoá học làm bánh online, khuôn, bột và dụng cụ. Mọi nội dung phải đúng giọng cô, có nguồn, không hứa quá.\n\n## Các bước\n1. Đọc yêu cầu của chủ, hỏi lại nếu thiếu.\n2. Làm bản nháp, tự chấm.\n3. Đưa chủ duyệt rồi mới xuất file.\n"
+  }
+ ],
+ "tune": {
+  "asks": [
+   [
+    "nên bày lớp bánh trung thu hay lớp bánh mì trước hả em",
+    "bcl-chon-chu-de-lop"
+   ],
+   [
+    "mấy mẹ bỉm hay lo gì nhất trước khi xuống tiền học",
+    "bcl-chan-dung-hoc-vien"
+   ],
+   [
+    "soạn đề cương cho lớp làm bánh bông lan bốn tuần",
+    "bcl-khung-bai-giang"
+   ],
+   [
+    "viết lời cho cô đọc trước máy quay bài 5",
+    "bcl-kich-ban-quay"
+   ],
+   [
+    "làm trang bán cho khoá bánh mì mới",
+    "bcl-trang-ban-lop"
+   ],
+   [
+    "người ta tải sổ công thức xong thì mình gửi email gì tiếp",
+    "bcl-chuoi-thu"
+   ],
+   [
+    "tối thứ bảy cô live bán khuôn, dàn ý giùm",
+    "bcl-livestream-ban"
+   ],
+   [
+    "200 nghìn một ngày chạy facebook thì nhắm vào ai",
+    "bcl-quang-cao"
+   ],
+   [
+    "viết một bài đăng về mẻ bánh su bị xẹp hồi sáng",
+    "bcl-bai-fanpage"
+   ],
+   [
+    "cho cô vài cái tít hay hơn cho video ủ bột",
+    "bcl-dat-tieu-de"
+   ],
+   [
+    "khách kêu lớp mắc quá, có nên bớt không",
+    "bcl-gia-va-goi"
+   ],
+   [
+    "tháng này lại có bốn thành viên huỷ nhóm",
+    "bcl-nhom-kin"
+   ],
+   [
+    "làm phiếu hỏi ý kiến lớp vừa xong",
+    "bcl-khao-sat-sau-lop"
+   ],
+   [
+    "học viên cũ rủ bạn vào học thì thưởng sao",
+    "bcl-cong-tac-vien"
+   ],
+   [
+    "bếp của chị Ngân dạy bánh mà sao đông học viên ghê, coi họ làm gì",
+    "bcl-doi-thu"
+   ],
+   [
+    "tìm google chữ bột mì số 13 không ra trang mình",
+    "bcl-blog-cong-thuc"
+   ],
+   [
+    "cắt buổi live hôm qua thành mấy clip ngắn",
+    "bcl-video-ngan"
+   ],
+   [
+    "sáng chủ nhật có 15 bé tới bếp học, chuẩn bị gì",
+    "bcl-lop-tai-bep"
+   ],
+   [
+    "làm giúp cái thumbnail cho bài bánh su kem",
+    "anh-bia-video"
+   ],
+   [
+    "xoá cái nền lộn xộn trong ảnh khuôn này",
+    "anh-san-pham"
+   ],
+   [
+    "viết phần giới thiệu cho máy trộn bột để lên shopee",
+    "mo-ta-hang"
+   ],
+   [
+    "khách nói thế này thì trả lời sao: bánh gì mà ngọt gắt",
+    "tra-loi-binh-luan"
+   ],
+   [
+    "gửi hai thùng bột đi Cần Thơ hãng nào rẻ hơn",
+    "dong-goi-gui-hang"
+   ],
+   [
+    "ghi vào sổ: mua bơ 1 triệu 2",
+    "so-thu-chi"
+   ],
+   [
+    "trong wiki có trang nào nói về men nở không",
+    "kho-kien-thuc"
+   ],
+   [
+    "sáng nay có gì cần cô quyết không",
+    "diem-tin-sang"
+   ],
+   [
+    "công thức này cho 4 người, nhân lên cho 30 người",
+    "nhan-cong-thuc"
+   ],
+   [
+    "bơ trong kho còn mấy ký",
+    "dem-kho"
+   ],
+   [
+    "cần thêm một bạn trợ giảng cuối tuần, viết tin tuyển",
+    "tuyen-tro-giang"
+   ],
+   [
+    "ghép hai file pdf này lại",
+    "pdf-tools"
+   ],
+   [
+    "máy chủ sắp đầy ổ cứng, để ý giùm",
+    "server-watch"
+   ],
+   [
+    "tuần này github có kho nào đang nổi",
+    "trending-repos"
+   ],
+   [
+    "chia khoa hoc nay thanh may buoi",
+    "bcl-khung-bai-giang"
+   ],
+   [
+    "khach doi tra hang vi khuon bi mop",
+    "doi-tra-hang"
+   ],
+   [
+    "tinh hoa hong cho cong tac vien thang nay",
+    "bcl-cong-tac-vien"
+   ],
+   [
+    "xoa nen anh may danh trung",
+    "anh-san-pham"
+   ],
+   [
+    "viết kịch bản clip ngắn từ bài blog bánh mì cho người mới",
+    "bcl-video-ngan"
+   ],
+   [
+    "đặt giá cho gói sách kèm khuôn",
+    "bcl-gia-va-goi"
+   ],
+   [
+    "email nhắc khách sỉ trả tiền",
+    "nhac-no"
+   ],
+   [
+    "dùng bcl-doi-thu cho lớp bánh kem",
+    "bcl-doi-thu"
+   ]
+  ],
+  "none": [
+   "trời hôm nay mưa không em",
+   "em ăn cơm chưa",
+   "con cô thi đậu đại học rồi",
+   "cảm ơn em nha, được việc lắm",
+   "ai hát bài Diễm xưa",
+   "nước Nhật có bao nhiêu người",
+   "em làm được những gì",
+   "cô để quên điện thoại ở nhà"
+  ]
+ },
+ "held": {
+  "asks": [
+   [
+    "đọc giúp hai trăm tin nhắn này xem người học đang vướng ở đâu",
+    "bcl-chan-dung-hoc-vien"
+   ],
+   [
+    "khoá bánh kem 20 bài thì chia làm mấy chương",
+    "bcl-khung-bai-giang"
+   ],
+   [
+    "ngày mai quay bài nhào bột, cô cần nói những gì",
+    "bcl-kich-ban-quay"
+   ],
+   [
+    "trang đăng ký lớp có 900 người xem mà được 2 đơn",
+    "bcl-trang-ban-lop"
+   ],
+   [
+    "nghĩ món quà miễn phí để xin zalo người mới",
+    "bcl-qua-dau-pheu"
+   ],
+   [
+    "viết 5 email mời mua lớp cho người đã nhận quà",
+    "bcl-chuoi-thu"
+   ],
+   [
+    "livestream được 10 phút là người xem bỏ đi hết",
+    "bcl-livestream-ban"
+   ],
+   [
+    "mẫu quảng cáo này nên giữ hay tắt",
+    "bcl-quang-cao"
+   ],
+   [
+    "fanpage cả tuần nay chẳng có gì mới",
+    "bcl-bai-fanpage"
+   ],
+   [
+    "lớp bốn tuần thu 499 hay 699 nghìn thì ổn",
+    "bcl-gia-va-goi"
+   ],
+   [
+    "chị Thu đăng ký hai tuần rồi mà chưa mở bài nào",
+    "bcl-cham-hoc-vien"
+   ],
+   [
+    "muốn lập câu lạc bộ đóng phí hằng tháng",
+    "bcl-nhom-kin"
+   ],
+   [
+    "tính hoa hồng cho mấy người giới thiệu tháng rồi",
+    "bcl-cong-tac-vien"
+   ],
+   [
+    "tuần vừa rồi bán được không em, so với tuần trước",
+    "bcl-bao-cao-tuan"
+   ],
+   [
+    "viết bài lên web về cách chữa bánh bông lan bị xẹp",
+    "bcl-blog-cong-thuc"
+   ],
+   [
+    "kịch bản tiktok 30 giây mẹo tách lòng trắng trứng",
+    "bcl-video-ngan"
+   ],
+   [
+    "đoạn này đọc cứng đơ, sửa lại cho ra giọng cô",
+    "bcl-giong-van"
+   ],
+   [
+    "gắn chữ chạy vào clip này để ai tắt tiếng vẫn hiểu",
+    "phu-de-video"
+   ],
+   [
+    "hình ngoài video này mờ nhạt quá không ai bấm",
+    "anh-bia-video"
+   ],
+   [
+    "ảnh bột chụp tối quá, làm sáng lên rồi cắt vuông",
+    "anh-san-pham"
+   ],
+   [
+    "có người vào trang chê bánh cô khô, đáp lại sao",
+    "tra-loi-binh-luan"
+   ],
+   [
+    "khách nhận cái khuôn bị méo, đòi hoàn tiền",
+    "doi-tra-hang"
+   ],
+   [
+    "đơn của chị Lan bốn ngày rồi chưa tới nơi",
+    "dong-goi-gui-hang"
+   ],
+   [
+    "tháng rồi tiệm lời hay lỗ",
+    "so-thu-chi"
+   ],
+   [
+    "cất bài đọc này vào wiki giúp",
+    "kho-kien-thuc"
+   ],
+   [
+    "viết tiếp chương hai cuốn sách của cô",
+    "viet-sach-nghe"
+   ],
+   [
+    "dịch công thức bánh croissant tiếng Pháp này",
+    "dich-cong-thuc"
+   ],
+   [
+    "đại lý nào còn thiếu tiền mình",
+    "nhac-no"
+   ],
+   [
+    "xem giùm hợp đồng thuê căn bếp mới",
+    "hop-dong-mau"
+   ],
+   [
+    "làm slide giới thiệu tiệm cho nhà đầu tư",
+    "slide-deck"
+   ],
+   [
+    "chuyển trang html này sang file kéo thả",
+    "page-builder-export"
+   ],
+   [
+    "viet bai dang fanpage ve lop banh mi moi",
+    "bcl-bai-fanpage"
+   ],
+   [
+    "lam phieu gop y cho lop vua roi",
+    "bcl-khao-sat-sau-lop"
+   ],
+   [
+    "hom nay dang gi len trang day em",
+    "bcl-bai-fanpage"
+   ],
+   [
+    "soan kich ban livestream toi nay",
+    "bcl-livestream-ban"
+   ],
+   [
+    "lam chu chay cho video nay",
+    "phu-de-video"
+   ],
+   [
+    "từ mấy câu khách hỏi làm ra một bài đăng fanpage",
+    "bcl-bai-fanpage"
+   ],
+   [
+    "viết trang bán cho buổi học tại bếp",
+    "bcl-trang-ban-lop"
+   ],
+   [
+    "soạn tin zalo mời học viên cũ quay lại học tiếp",
+    "bcl-cham-hoc-vien"
+   ],
+   [
+    "chạy so-thu-chi giúp cô",
+    "so-thu-chi"
+   ]
+  ],
+  "none": [
+   "cô mệt quá, nghỉ chút đã",
+   "giá vàng hôm nay bao nhiêu",
+   "mấy giờ rồi em",
+   "sao em trả lời chậm vậy",
+   "xe cô hư giữa đường rồi",
+   "để cô suy nghĩ thêm",
+   "đội tuyển đá mấy giờ",
+   "sao hôm qua mất điện hoài vậy"
+  ]
+ },
+ "tune2": {
+  "asks": [
+   [
+    "thêm liên kết giữa hai trang wiki về men",
+    "kho-kien-thuc"
+   ],
+   [
+    "mời tiệm cà phê gần nhà liên kết bán chung bánh",
+    "bcl-hop-tac-bep"
+   ],
+   [
+    "chương hai của cuốn sách viết mở đầu sao",
+    "viet-sach-nghe"
+   ],
+   [
+    "viết mấy email cho người mới nhận quà mà chưa mua",
+    "bcl-chuoi-thu"
+   ],
+   [
+    "soạn hợp đồng cho khách mới thuê bếp cuối tuần",
+    "hop-dong-mau"
+   ],
+   [
+    "viết sách cho khách mới tập làm bánh",
+    "viet-sach-nghe"
+   ],
+   [
+    "làm video người que giới thiệu sản phẩm mới",
+    "video-nguoi-que"
+   ],
+   [
+    "viet email cho khach chua mua",
+    "bcl-chuoi-thu"
+   ],
+   [
+    "làm đoạn motion graphics mở đầu kênh",
+    "hinh-dong-chu"
+   ],
+   [
+    "chèn lower third lúc cô giới thiệu tên",
+    "hinh-dong-chu"
+   ],
+   [
+    "một triệu đô thì mỗi tuần bán mấy khoá",
+    "bcl-con-so-muc-tieu"
+   ],
+   [
+    "muốn kiếm ba tỷ thì mỗi ngày bán mấy cái khuôn",
+    "bcl-con-so-muc-tieu"
+   ],
+   [
+    "soạn kịch bản livestream tối mai",
+    "bcl-livestream-ban"
+   ],
+   [
+    "nhân công thức này lên cho 40 người",
+    "nhan-cong-thuc"
+   ],
+   [
+    "tổng kết tuần rồi giúp cô",
+    "bcl-bao-cao-tuan"
+   ]
+  ],
+  "none": [
+   "bật đèn phòng khách lên",
+   "gọi cho chị Lan giúp anh",
+   "nhắn vợ anh là tối về trễ",
+   "đặt báo thức 5 giờ sáng",
+   "mở bài nào vui vui nghe đi",
+   "tài khoản còn bao nhiêu tiền",
+   "mai có mưa không",
+   "con anh sốt cả đêm qua",
+   "có mấy người đang online",
+   "tăng âm lượng lên chút",
+   "điện thoại anh sắp hết pin",
+   "tắt màn hình",
+   "anh để quên cái bàn ủi ở bếp",
+   "tối nay cả nhà ăn lẩu",
+   "em mở bản đồ coi kẹt xe không",
+   "bat den len",
+   "goi cho me anh",
+   "nay la thu may",
+   "con anh dau bung",
+   "nhan tin cho ba xa",
+   "bức tường này sơn màu gì đẹp",
+   "anh vừa cắt tóc xong",
+   "chìa khoá xe anh đâu",
+   "mấy giờ đá banh",
+   "con mèo làm bể cái ly rồi",
+   "anh buồn quá em ơi",
+   "hàng xóm mới dọn tới",
+   "giảm độ sáng màn hình",
+   "trường con anh thứ mấy họp phụ huynh",
+   "chụp cho anh tấm hình đi"
+  ]
+ },
+ "held2": {
+  "asks": [
+   [
+    "trong wiki trang nào chưa có liên kết tới trang khác",
+    "kho-kien-thuc"
+   ],
+   [
+    "rủ hãng khuôn liên kết mở chung một lớp",
+    "bcl-hop-tac-bep"
+   ],
+   [
+    "ghép mấy trang pdf hoá đơn bán hàng tháng này",
+    "pdf-tools"
+   ],
+   [
+    "soạn email bán hàng gửi khách cũ",
+    "bcl-chuoi-thu"
+   ],
+   [
+    "hợp đồng bán hàng với khách sỉ thiếu điều gì",
+    "hop-dong-mau"
+   ],
+   [
+    "đưa ghi chú buổi bán hàng hôm qua vào wiki",
+    "kho-kien-thuc"
+   ],
+   [
+    "vẽ người que kể chuyện một khách mua bột",
+    "video-nguoi-que"
+   ],
+   [
+    "lam slide gioi thieu san pham cho khach si",
+    "slide-deck"
+   ],
+   [
+    "clip này cần motion graphics cho mấy con số",
+    "hinh-dong-chu"
+   ],
+   [
+    "đổi trang html này để page builder mở được",
+    "page-builder-export"
+   ],
+   [
+    "trieu do mot nam thi moi thang ban may khoa",
+    "bcl-con-so-muc-tieu"
+   ],
+   [
+    "bài toán triệu đô của cô có nổi không",
+    "bcl-con-so-muc-tieu"
+   ],
+   [
+    "dịch công thức bánh này từ tiếng Nhật",
+    "dich-cong-thuc"
+   ],
+   [
+    "soi đối thủ dạy bánh kem",
+    "bcl-doi-thu"
+   ],
+   [
+    "viết tin tuyển phụ bếp",
+    "tuyen-tro-giang"
+   ]
+  ],
+  "none": [
+   "tắt máy lạnh giùm anh",
+   "gọi điện cho mẹ anh đi",
+   "nhắn tin cho thằng Tí ra mở cửa",
+   "hẹn giờ 10 phút",
+   "mở nhạc Trịnh nhỏ nhỏ thôi",
+   "số dư ngân hàng của anh còn nhiêu",
+   "thời tiết Đà Lạt cuối tuần này sao",
+   "bé nhà anh ho hoài không hết",
+   "bao nhiêu người đang trực tuyến vậy",
+   "chuyển kênh khác đi",
+   "mạng yếu quá",
+   "khoá cửa chưa",
+   "hôm qua đi chơi với bạn vui ghê",
+   "xe anh bị xẹp bánh giữa đường",
+   "gọi taxi ra sân bay",
+   "mo nhac di em",
+   "troi hom nay nong qua",
+   "tat may di",
+   "con bao nhieu pin",
+   "mai co lanh khong",
+   "quán phở nào ngon gần đây",
+   "nhà hàng xóm ồn quá",
+   "vé số chiều nay ra số mấy",
+   "bà nội mới gửi trứng gà lên",
+   "mua giùm anh ổ bánh mì",
+   "chị giúp việc hôm nay nghỉ",
+   "học bài với con mệt ghê",
+   "khách sạn anh ở tuần trước chán lắm",
+   "máy giặt kêu to quá",
+   "đọc tin nhắn mới nhất"
+  ]
+ },
+ "shop": [
+  "wiki-hoi | Bộ não | Trả lời câu hỏi từ những gì đã có trong wiki, kèm trang nguồn.",
+  "wiki-nap | Bộ não | Nạp bài viết, file, ghi âm vào wiki thành trang có nguồn.",
+  "wiki-soat | Bộ não | Soát wiki: trang mồ côi, liên kết gãy, ý mâu thuẫn, trang trùng nhau.",
+  "email-writer | Writing | Write clear emails to customers, partners and suppliers.",
+  "tin-theo-duoi | Bán hàng | Soạn tin nhắn theo đuổi khách đã hỏi mà chưa mua.",
+  "viec-trong-ngay | Cá nhân | Tóm việc hôm nay: lịch hẹn, việc trễ hạn, tin chưa trả lời.",
+  "du-tinh-thu-chi | Tiền bạc | Lập bảng dự tính thu chi, dòng tiền ba tháng tới.",
+  "bao-cao-ban | Bán hàng | Báo cáo doanh thu theo ngày, theo tuần, so với kỳ trước.",
+  "trip-planner | Personal | Plan trips day by day: route, hotels, packing list.",
+  "bua-an-gia-dinh | Sức khoẻ | Lên thực đơn bữa ăn trong tuần cho gia đình, kèm danh sách đi chợ.",
+  "dich-tai-lieu | Ngôn ngữ | Dịch tài liệu Anh Việt, giữ nguyên định dạng.",
+  "video-script | Video | Write scripts for long YouTube videos: hook, sections, call to action.",
+  "clip-doc | Video | Kịch bản clip dọc dưới một phút cho TikTok, Reels.",
+  "bai-facebook | Nội dung | Viết bài đăng Facebook kể chuyện, bán hàng nhẹ.",
+  "blog-seo | Nội dung | Viết bài blog chuẩn SEO theo từ khoá.",
+  "tra-loi-khach | Chăm khách | Trả lời câu hỏi của khách về giá, cách dùng, giao hàng.",
+  "gia-ban | Tiền bạc | Tính giá vốn và đề xuất giá bán.",
+  "tuyen-nguoi | Nhân sự | Viết tin tuyển dụng và câu hỏi phỏng vấn.",
+  "quy-trinh | Vận hành | Viết quy trình từng bước cho nhân viên.",
+  "kiem-hang | Kho | Đối chiếu số tồn kho với sổ, báo món sắp hết.",
+  "link-checker | Dev | Check a website for broken links and missing pages.",
+  "price-page | Web | Build a pricing page for a website.",
+  "web-fixer | Dev | Fix layout and loading problems on web pages.",
+  "invoice-maker | Finance | Create invoices and receipts for customers.",
+  "mind-map | Learning | Turn a topic into a mind map."
+ ],
+ "tune4": {
+   "1": [
+    ["long", "nên viết blog hay quay clip ngắn cho mẹo ủ bột", "?"],
+    ["shop", "nên gửi email hay nhắn tin cho khách hỏi giá", "?"],
+    ["shop", "chọn làm bài facebook hay bài blog cho món mới", "?"],
+    ["long", "nên soạn hợp đồng hay viết quy định thuê bếp", "?"]
+   ],
+   "2": [
+    ["shop", "kiểm tra email chưa đọc giúp anh", "?"],
+    ["long", "xem có email nào mới không", "?"],
+    ["own", "kiểm tra hộp thư còn tin nào chưa đọc", "?"],
+    ["shop", "coi hoá đơn nào chưa trả", "?"],
+    ["sample", "xem hợp đồng đã ký chưa", "?"],
+    ["shop", "check my inbox for unread mail", "?"]
+   ],
+   "3": [
+    ["long", "ok làm tiếp đi", "bcl-video-ngan", "viết kịch bản clip tiktok 45 giây về mẹo giữ kem không chảy, giọng vui"],
+    ["shop", "ok viết tiếp đi em", "video-script", "viết kịch bản video youtube dài 12 phút kể chuyện ông chủ xưởng gỗ ở Biên Hoà"],
+    ["shop", "ừ tiếp đi", "trip-planner", "lên lịch trình đi Phú Quốc bốn ngày cho hai ông bà lớn tuổi, thích yên tĩnh"],
+    ["long", "rồi làm tiếp phần còn lại nhé", "viet-sach-nghe", "viết chương mở đầu cuốn sách nghề bánh khoảng hai nghìn chữ, kể hồi cô bán bánh ở ga"],
+    ["own", "ok làm luôn đi", "speech-writer", "viết bài phát biểu cho giám đốc năm phút ở tiệc tất niên có đối tác Nhật"]
+   ],
+   "4": [
+    ["shop", "tháng tới có thiếu tiền không, lập bảng dự tính thu chi giúp anh", "du-tinh-thu-chi"],
+    ["shop", "hàng trong kho còn nhiều không, viết bài facebook đẩy bớt đi", "bai-facebook"],
+    ["own", "web dạo này có ai vào không, lập chiến dịch quảng cáo facebook giúp", "quang-cao-facebook"],
+    ["long", "lớp bánh mì đủ người chưa, viết bài đăng fanpage mời thêm giúp cô", "bcl-bai-fanpage"],
+    ["shop", "doanh thu tuần rồi có tụt không? soạn email báo cho đối tác", "email-writer"]
+   ],
+   "5": [
+    ["shop", "lịch trình đi Huế 3 ngày 2 đêm", "trip-planner"],
+    ["shop", "thực đơn tuần cho nhà có ông bà ăn nhạt", "bua-an-gia-dinh"],
+    ["own", "thực đơn tuần cho người tiểu đường", "meal-planner"],
+    ["shop", "kịch bản video youtube giới thiệu xưởng gỗ", "video-script"],
+    ["own", "lịch trình Hội An 4 ngày", "travel-planner"],
+    ["shop", "quy trình đóng cửa quán buổi tối", "quy-trinh"],
+    ["own", "bài phát biểu khai trương chi nhánh", "speech-writer"]
+   ],
+   "6": [
+    ["shop", "hôm nay anh có hẹn ai không, có việc nào quá hạn không", "viec-trong-ngay"],
+    ["long", "hôm nay cô phải làm những việc gì", "diem-tin-sang"],
+    ["shop", "chiều nay có lịch gì không em", "viec-trong-ngay"],
+    ["shop", "sang nay co viec gi gap khong", "viec-trong-ngay"],
+    ["long", "sáng nay có lịch hẹn nào không em", "diem-tin-sang"]
+   ],
+   "7": [
+    ["shop", "khách hỏi giá xong im luôn, nhắn lại sao cho khéo", "tin-theo-duoi"],
+    ["shop", "nhắc mấy khách cũ lâu rồi không ghé", "tin-theo-duoi"],
+    ["shop", "khách xem hàng rồi biến mất cả tuần, soạn câu nhắn lại", "tin-theo-duoi"],
+    ["shop", "khach hoi xong khong tra loi nua, nhan gi bay gio", "tin-theo-duoi"]
+   ],
+   "9": [
+    ["shop", "tìm trong wiki xem có gì về giá vốn", "wiki-hoi"],
+    ["shop", "lưu bài này vào wiki giúp anh", "wiki-nap"],
+    ["shop", "dọn lại mấy trang trùng trong wiki", "wiki-soat"],
+    ["shop", "trong brain có nói gì về cách tính giá không", "wiki-hoi"],
+    ["shop", "bỏ file báo giá này vào brain", "wiki-nap"],
+    ["shop", "soát lỗi liên kết trong wiki", "wiki-soat"],
+    ["shop", "hỏi wiki coi quy trình giao hàng ghi sao", "wiki-hoi"],
+    ["shop", "nap trang web nay vao wiki", "wiki-nap"]
+   ]
+  },
+ "held4": {
+   "1": [
+    ["shop", "nên viết quy trình hay tuyển thêm người", "?"],
+    ["own", "nên giảm giá hay chạy quảng cáo facebook", "?"],
+    ["sample", "nên làm logo hay thiết kế ảnh bìa trước", "?"]
+   ],
+   "2": [
+    ["own", "xem mail có thư nào của ngân hàng không", "?"],
+    ["shop", "kiểm tra lịch đăng bài hôm qua lên chưa", "?"],
+    ["long", "coi hợp đồng ký chưa", "?"],
+    ["sample", "kiểm tra thực đơn in xong chưa", "?"]
+   ],
+   "3": [
+    ["long", "ừ làm tiếp đi em", "bcl-chuoi-thu", "viết 4 email mời học viên mới mua lớp bánh kem, mỗi thư chừng trăm chữ, có mẹo giữ kem"],
+    ["shop", "ok tiếp tục đi", "bai-facebook", "viết bài facebook chừng 300 chữ kể chuyện chị khách mua bàn gỗ lim tặng ba"],
+    ["own", "được đó, làm tiếp nha", "tiktok-script", "viết kịch bản tiktok 40 giây món gà nướng lu, có cảnh cận da giòn"],
+    ["shop", "ok lam tiep di", "blog-seo", "viết bài blog chuẩn seo 1500 chữ về cách chọn gỗ óc chó cho phòng ngủ"]
+   ],
+   "4": [
+    ["shop", "kho còn đủ gỗ không, tính giá bán bộ bàn mới giúp anh", "gia-ban"],
+    ["own", "khách có phàn nàn gì không, viết quy trình làm việc cho nhân viên giao đồ", "quy-trinh-sop"],
+    ["sample", "quán tháng này đông không, xếp ca tuần sau giúp anh", "xep-ca-lam"],
+    ["long", "video hôm qua mấy người xem rồi, viết mấy email nhắc người bỏ dở mua lớp", "bcl-chuoi-thu"]
+   ],
+   "5": [
+    ["shop", "lịch trình Quy Nhơn hai ngày cho nhóm sáu người", "trip-planner"],
+    ["own", "thực đơn giảm cân 7 ngày", "meal-planner"],
+    ["shop", "thực đơn cho bé 3 tuổi biếng ăn", "bua-an-gia-dinh"],
+    ["sample", "thiệp mời tân gia nhà mới", "thiep-moi"],
+    ["own", "báo giá 20 bộ rèm cho khách sạn", "bao-gia"]
+   ],
+   "6": [
+    ["shop", "hôm nay có gì cần làm không", "viec-trong-ngay"],
+    ["shop", "hôm nay lịch anh thế nào, việc nào đang trễ", "viec-trong-ngay"],
+    ["long", "nay có hẹn với ai, có gì gấp không", "diem-tin-sang"]
+   ],
+   "7": [
+    ["shop", "có ông khách hỏi báo giá rồi mất hút, nhắn sao đây", "tin-theo-duoi"],
+    ["shop", "soạn tin nhắc khách cũ quay lại mua", "tin-theo-duoi"],
+    ["shop", "khách nhận báo giá ba hôm chưa thấy hồi âm, nhắn thử một câu", "tin-theo-duoi"]
+   ],
+   "9": [
+    ["shop", "wiki mình có trang nào nói về bảo hành không", "wiki-hoi"],
+    ["shop", "cất trang web này vào wiki", "wiki-nap"],
+    ["shop", "kiểm tra wiki có trang nào mồ côi không", "wiki-soat"],
+    ["shop", "đưa ghi chú giá hôm nay vào brain", "wiki-nap"],
+    ["shop", "tra trong bộ não coi khách sỉ được giảm mấy phần trăm", "wiki-hoi"]
+   ]
+  }
+}

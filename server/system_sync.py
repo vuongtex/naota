@@ -421,7 +421,7 @@ def _copy_skill_md_shortened(src: Path, dst: Path) -> None:
 
         # skill_router.SKILL_SUMMARY_MAX, the short form: Claude Code lists every mirrored
         # skill with its description at the start of each session, while Naota's own router
-        # reads the full text from `skills/` (skill_finder).
+        # reads the full text from `skills/` (skill_hints).
         shortened = _cap_desc(src.read_text(encoding='utf-8'), skill_router.SKILL_SUMMARY_MAX)
         if shortened is not None:
             dst.write_text(shortened, encoding='utf-8')

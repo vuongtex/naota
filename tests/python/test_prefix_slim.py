@@ -63,7 +63,7 @@ def body_of(text):
 
 
 # The mirror's limit is the short summary length: Naota's own router reads the whole
-# description (skill_finder), while Claude Code lists every mirrored skill with its
+# description (skill_hints), while Claude Code lists every mirrored skill with its
 # description at the top of each session.
 CAP = skill_router.SKILL_SUMMARY_MAX
 expect('mirror cap comes from skill_router (one source of truth)', CAP == 150)

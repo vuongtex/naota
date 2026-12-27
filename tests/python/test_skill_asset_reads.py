@@ -219,11 +219,11 @@ class SkillAssetReadTests(unittest.TestCase):
         path = self.write()
         lazy = self.lazy()
         self.assertEqual(lazy.resolve(self.root, self.slug).action, 'load')
-        # skill_finder scores the skill, then its description is edited before the body is read.
+        # skill_hints scores the skill, then its description is edited before the body is read.
         import lazy_skill_runtime
 
-        finder = lazy_skill_runtime.skill_finder
-        scored = finder.suggest
+        finder = lazy_skill_runtime.skill_hints
+        scored = finder.decide
 
         def rank_then_edit(*args, **kwargs):
             ranking = scored(*args, **kwargs)
@@ -235,7 +235,7 @@ class SkillAssetReadTests(unittest.TestCase):
             )
             return ranking
 
-        with patch.object(finder, 'suggest', rank_then_edit):
+        with patch.object(finder, 'decide', rank_then_edit):
             outcome = lazy.resolve(self.root, self.slug)
         self.assertEqual(
             (outcome.action, outcome.reason, outcome.context_item),
