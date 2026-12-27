@@ -70,6 +70,8 @@ STAGING_TTL = 30 * 60  # an inspected pack nobody installed is cleared after 30 
 _ALLOWED_TOP_FOLDERS = ('connectors', 'plugins', 'assets', 'pages', 'docs')
 _FORBIDDEN_NAMES = ('.env', '.git', 'id_rsa', 'id_dsa', 'id_ecdsa', 'id_ed25519')
 _FORBIDDEN_SUFFIXES = ('.pem', '.p12', '.pfx', '.key', '.ppk')
+# Code nobody can read before installing it: the consent screen shows sources only.
+_COMPILED_SUFFIXES = ('.pyc', '.pyo', '.pyd', '.so', '.dll', '.dylib', '.exe', '.com', '.scr', '.msi')
 
 _PLUGIN_ENTRY_FILES = ('plugin.py', '__init__.py')
 
@@ -216,6 +218,10 @@ def _forbidden_piece(piece: str) -> str:
     if lowered.endswith(_FORBIDDEN_SUFFIXES):
         return _say(
             f'tệp khoá riêng không cho phép: {piece}', f'private key file not allowed: {piece}'
+        )
+    if lowered == '__pycache__' or lowered.endswith(_COMPILED_SUFFIXES) or '.so.' in lowered:
+        return _say(
+            f'không nhận mã đã biên dịch: {piece}', f'compiled code is not accepted: {piece}'
         )
     return ''
 

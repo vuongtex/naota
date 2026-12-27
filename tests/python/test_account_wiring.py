@@ -128,6 +128,26 @@ def test_password_change_keeps_the_second_factor_and_ends_other_devices():
     assert changer.get('/settings').status_code == 401
 
 
+def test_a_crowd_of_networks_is_braked_but_the_owner_gets_in():
+    from routes import owner_auth
+    main._LOGIN_FAILS.clear()
+    owner_auth._CROWD.clear()
+    try:
+        assert sign_in(browser(ip='192.0.2.10'), password='sai').status_code == 401
+        for _ in range(owner_auth.guess_brake.CROWD):
+            owner_auth._CROWD.wrong()
+        while owner_auth._CROWD.turn() is not None:      # the attackers fill the queue
+            pass
+        assert sign_in(browser(ip='192.0.2.20'), password='sai').status_code == 429
+        # A try from the network of a signed-in device is judged at once.
+        shop = PARTS.sessions.open(ip='198.51.100.7')
+        assert sign_in(browser(ip='198.51.100.90'), password='sai').status_code == 401
+        PARTS.sessions.end(shop)
+    finally:
+        owner_auth._CROWD.clear()
+        main._LOGIN_FAILS.clear()
+
+
 def test_guessing_the_password_at_turn_off_is_braked():
     main._LOGIN_FAILS.clear()
     client = browser(ip='198.51.100.50')

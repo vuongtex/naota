@@ -38,6 +38,7 @@ import tinh_gon
 import webpush
 from account_wiring import parts
 from client_address import real_ip
+import guess_brake
 from login_sessions import COOKIE
 from security_log import log
 
@@ -403,14 +404,16 @@ async def auth_setup(request: Request, username: str = Form(...), password: str 
 # is locked for a while. The limit, _LOGIN_MAX_FAILS, stays in main.py (tests change it).
 _LOGIN_FAILS = {}        # address -> [failures so far, locked until (epoch seconds)]
 _LOGIN_LOCK_SEC = 5 * 60
+_CROWD = guess_brake.CrowdBrake()   # wrong tries of all strangers together
 
 
 def _login_locked(visitor):
-    entry = _LOGIN_FAILS.get(visitor)
+    entry = _LOGIN_FAILS.get(guess_brake.key_of(visitor))
     return bool(entry) and entry[1] > time.time()
 
 
 def _login_fail(visitor):
+    visitor = guess_brake.key_of(visitor)
     failures, locked_until = _LOGIN_FAILS.get(visitor) or [0, 0.0]
     failures += 1
     if failures >= _main().login_max_fails():
@@ -418,9 +421,15 @@ def _login_fail(visitor):
     _LOGIN_FAILS[visitor] = [failures, locked_until]
 
 
+def _is_stranger(visitor):
+    return not guess_brake.is_known(visitor, parts().sessions.devices())
+
+
 async def _failed_try(visitor) -> None:
     """Count one failed try against this address, then wait: online guessing gets slow."""
     _login_fail(visitor)
+    if _is_stranger(visitor):
+        _CROWD.wrong()
     await asyncio.sleep(0.5)   # makes guessing online slow
 
 
@@ -499,6 +508,12 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
     if _login_locked(visitor):
         _sec(request, 'login_locked', user=username)
         return _too_many_attempts()
+    if not _main().on_this_machine(request) and _is_stranger(visitor):
+        wait = _CROWD.turn()
+        if wait is None:
+            _sec(request, 'login_locked', user=username, detail='many networks')
+            return _too_many_attempts()
+        await asyncio.sleep(wait)
     settings = _settings_with_env_admin()
     if not cfgmod.auth_enabled(settings):
         return {"ok": True, "note": localefmt.chu('auth chưa bật', 'auth is not enabled')}
@@ -515,7 +530,7 @@ async def auth_login(request: Request, username: str = Form(...), password: str 
                                                key_broken)
         if refusal is not None:
             return refusal
-    _LOGIN_FAILS.pop(visitor, None)
+    _LOGIN_FAILS.pop(guess_brake.key_of(visitor), None)
     keep = str(remember or '').strip().lower() not in ('0', 'false', 'no', 'off')
     how = 'password+2fa' if two_factor else 'password'
     token = parts().sessions.open_after_login(request, username.strip(), how, keep)
@@ -692,7 +707,7 @@ async def auth_disable(request: Request, password: str = Form(""), code: str = F
             return refusal
         # Checking the code saved its step or spent a recovery code, so read the file again.
         settings = cfgmod.read_settings()
-    _LOGIN_FAILS.pop(visitor, None)
+    _LOGIN_FAILS.pop(guess_brake.key_of(visitor), None)
     _wipe_account(settings)
     _sec(request, 'login_disabled')
     return {"ok": True}

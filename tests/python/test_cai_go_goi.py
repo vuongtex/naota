@@ -251,6 +251,20 @@ with tempfile.TemporaryDirectory() as work_dir:
                 raw_zip({'naota-pack.yaml': plain_manifest, 'khoa.pem': 'x'}),
                 'khoá riêng',
             ),
+            *(
+                (
+                    f'mang theo mã đã biên dịch {name}',
+                    raw_zip({'naota-pack.yaml': plain_manifest, name: 'x'}),
+                    'đã biên dịch',
+                )
+                for name in (
+                    'plugins/a/tool.pyc',
+                    'plugins/a/__pycache__/tool.txt',
+                    'plugins/a/fast.PYD',
+                    'connectors/libz.so.1',
+                    'assets/setup.exe',
+                )
+            ),
             ('không phải zip', b'khong phai zip', 'hợp lệ'),
         ]
         for problem, archive_bytes, expected_words in hostile_archives:
