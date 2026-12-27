@@ -189,12 +189,13 @@ def cap_nhat(ly_do: str = 'tay', target: str = '') -> dict:
     with _RUN_LOCK:
         before = phien_ban(binary)
         code, output = _run_update(binary)
-        after = phien_ban(binary) or before
+        # Asked twice: the first start after an update can be slow.
+        after = phien_ban(binary) or phien_ban(binary)
     # The binary may be a new one now: read its version afresh next time.
     _VERSION_CACHE.update(key=None, ver='', ts=0.0)
     npm_latest.forget(NPM_PACKAGE)
     result = {
-        'ok': code == 0,
+        'ok': code == 0 and not (before and not after),
         'truoc': before,
         'sau': after,
         'doi': bool(after and after != before),
@@ -202,7 +203,12 @@ def cap_nhat(ly_do: str = 'tay', target: str = '') -> dict:
         'ly_do': ly_do,
         'for_latest': target,
     }
-    if code != 0:
+    if before and not after:
+        result['error'] = localefmt.chu(
+            f'Cập nhật xong nhưng Claude Code không chạy được. Cài lại bản cũ: npm install -g {NPM_PACKAGE}@{before}',
+            f'Updated, but Claude Code does not start. Install the old one again: npm install -g {NPM_PACKAGE}@{before}',
+        )
+    elif code != 0:
         # The CLI's last line explains itself (e.g. "managed by Homebrew"), which is enough to read.
         lines = [line for line in output.splitlines() if line.strip()]
         last = lines[-1] if lines else localefmt.chu('không rõ lỗi', 'unknown error')

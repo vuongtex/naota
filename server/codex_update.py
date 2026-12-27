@@ -207,7 +207,25 @@ def _first_error_lines(output: str) -> str:
     return summary[:300]
 
 
-def _install_plan(cli: str | None) -> tuple:
+def _version_after(tries: int = 2) -> str:
+    """The version that runs now; asked twice, since the first start after an install can be slow."""
+    for _ in range(tries):
+        version = installed_version(claude_cli.find_codex_cli())
+        if version:
+            return version
+    return ''
+
+
+def _put_back(cli: str | None, version: str) -> str:
+    """Install `version` again after an update left a Codex that does not start. '' when that failed too."""
+    if cli and _from_homebrew(cli):
+        return ''  # Homebrew keeps no older version to go back to
+    plan, blocked = _install_plan(None, f'{PACKAGE}@{version}')
+    code, _output = _run_plan(plan, blocked)
+    return _version_after() if code == 0 else ''
+
+
+def _install_plan(cli: str | None, spec: str = _LATEST_SPEC) -> tuple:
     """(commands to try, in order; reason text when no command can run)."""
     brew_bin = shutil.which('brew') if cli and _from_homebrew(cli) else None
     if brew_bin:
@@ -219,11 +237,11 @@ def _install_plan(cli: str | None) -> tuple:
             'This machine has no npm (Node.js), so Naota cannot update Codex by itself.',
         )
         return [], no_npm
-    into_home = [*launcher, 'install', '-g', '--prefix', str(user_prefix()), _LATEST_SPEC]
+    into_home = [*launcher, 'install', '-g', '--prefix', str(user_prefix()), spec]
     if deploy_info.deploy_mode() == 'docker':
         # The image's npm folder belongs to root; ~/.local is Naota's own and on the data volume.
         return [into_home], ''
-    commands = [[*launcher, 'install', '-g', _LATEST_SPEC]]
+    commands = [[*launcher, 'install', '-g', spec]]
     if os.name != 'nt':
         # Used only when the global install is refused for lack of permission.
         commands.append(into_home)
@@ -253,6 +271,18 @@ def _in_use_message() -> str:
     )
 
 
+def _broken_message(old: str, back: str) -> str:
+    if back:
+        return localefmt.chu(
+            f'Bản Codex mới không chạy được, Naota đã cài lại bản {back}.',
+            f'The new Codex does not start, so Naota installed version {back} again.',
+        )
+    return localefmt.chu(
+        f'Bản Codex mới không chạy được và chưa cài lại được bản {old}.',
+        f'The new Codex does not start, and version {old} could not be installed again.',
+    )
+
+
 def update(reason: str = 'manual', target: str = '') -> dict:
     """Install the newest Codex right away and report the outcome. Never raises.
 
@@ -268,12 +298,15 @@ def update(reason: str = 'manual', target: str = '') -> dict:
         code, output = _run_plan(plan, blocked)
         # Drop the cached registry answer so the card reflects the new state at once.
         npm_latest.forget(PACKAGE)
+        new_version = _version_after()
+        broken = bool(old_version) and not new_version
+        if broken:
+            new_version = _put_back(old_cli, old_version)
         new_cli = claude_cli.find_codex_cli()
-        new_version = installed_version(new_cli) or old_version
 
     moved = bool(new_version) and new_version != old_version
     outcome = {
-        'ok': code == 0,
+        'ok': code == 0 and not broken,
         'from': old_version,
         'to': new_version,
         'changed': moved,
@@ -282,7 +315,10 @@ def update(reason: str = 'manual', target: str = '') -> dict:
         'for_latest': target,
         'path': new_cli or '',
     }
-    if code != 0:
+    if broken:
+        outcome['error'] = _broken_message(old_version, new_version)
+        outcome['manual'] = f'npm install -g {PACKAGE}@{old_version}'
+    elif code != 0:
         outcome['error'] = blocked or _first_error_lines(output)
         outcome['manual'] = manual_command(old_cli)
         if _says(output, _FILES_LOCKED):
