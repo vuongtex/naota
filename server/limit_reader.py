@@ -22,6 +22,8 @@ from datetime import date, datetime, time as clock_time, timedelta, timezone, tz
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
 
+import limit_footer
+
 # Sizes of real input come from the table in mo-ta 5A; quyet-dinh.md derives each number.
 SENTENCE_CHARS = 200       # a bare provider sentence runs to "nearly two hundred" characters
 URL_CHARS = 2_000          # an address with parameters: "a few hundred", doubled past 999
@@ -1058,7 +1060,21 @@ class PlanReader:
         return first
 
     def is_only_notice(self, text: Any) -> bool:
-        """Is this whole text the refusal itself, rather than content quoting one? Walks left to right:
+        """Is this whole text the refusal itself, rather than content quoting one?"""
+        return self._all_known(text) or self._notice_with_footer(text)
+
+    def _notice_with_footer(self, text: Any) -> bool:
+        """The notice first, then only remarks of the tool about the plan, in words not listed here."""
+        clean = _same_length(_as_text(text)).strip()
+        if len(clean) > 2 * SENTENCE_CHARS + limit_footer.LONGEST:
+            return False
+        notices = _notices(clean)
+        if not notices or notices[0][0] != 0 or not _NOTICE.match(clean):
+            return False
+        return limit_footer.is_footer(clean[self._tail(clean, notices[0][1], self._now(None)):])
+
+    def _all_known(self, text: Any) -> bool:
+        """Walks left to right:
         each piece must be the notice with its own tail, machine print or provider advice (D1), and
         the first piece of unknown origin says no (D2)."""
         clean = _same_length(_as_text(text)).replace("\u2139", "*").strip()  # the "i" sign counts as a letter

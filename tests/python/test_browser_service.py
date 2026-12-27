@@ -150,13 +150,13 @@ class Bench:
         self.viewer = self.service.attach(self.wire, brain, wake)
         return self.wire
 
-    async def on(self):
+    async def on(self, limit=5.0):
         self.connect()
-        await self.ready()
+        await self.ready(limit)
         return self
 
-    async def ready(self):
-        await until(lambda: self.state.get("power") == "on" and (self.tab() and self.live()))
+    async def ready(self, limit=5.0):
+        await until(lambda: self.state.get("power") == "on" and (self.tab() and self.live()), limit)
 
     def live(self):
         return self.service.strip.current.session
@@ -1347,7 +1347,7 @@ async def _(folder):
     real_needs(bench)
     bench.service.needs.command = lambda _path: [path]
     bench.service.needs.own_port = lambda: naota
-    await asyncio.wait_for(bench.on(), 40)
+    await asyncio.wait_for(bench.on(35), 40)  # a real Chrome on a cold machine is slow to start
     await bench.go(f"127.0.0.1:{web.sockets[0].getsockname()[1]}")
     await until(lambda: bench.tab()["title"] == "SHUT", 15)
     await until(lambda: bench.wire.pictures, 10)
