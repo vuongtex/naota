@@ -478,7 +478,7 @@ for label, turn in (
     reply = call({'op': 'update'}, turn)
     check(
         f'tool: op=update từ {label} chỉ báo có bản mới và chỉ nút bấm',
-        'v0.563.0' in reply and 'Cập nhật luôn' in reply and 'Sẽ cập nhật' not in reply,
+        'v0.563.0' in reply and 'Cập nhật ngay' in reply and 'Sẽ cập nhật' not in reply,
         reply,
     )
 SU.wire(versions=lambda: version_pair('0.563.0', '0.563.0'))

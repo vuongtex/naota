@@ -63,7 +63,8 @@ function cardButton(reply, where) {
     parentNode: { querySelectorAll: () => [] },
     classList: { add() {} },
     getAttribute: (name) => (name === 'data-reply' ? reply : null),
-    closest: (selector) => (selector === '.nt-card-btn' ? button : null),
+    closest: (selector) =>
+      selector === '.nt-card-btn' ? button : selector === '.msg-naota' ? {} : null,
   };
   return button;
 }

@@ -274,17 +274,17 @@ class ChatTool:
         try:
             sid = await jobs._run(self._sid, brain, chat_id)
             if op == "status":
-                return self._status(sid)
+                return await jobs.ledger(self._status, sid)
             if op == "next":
-                item = await jobs._run(jobs.queue_add, sid, text)
+                item = await jobs.ledger(jobs.queue_add, sid, text)
                 return pick("Đã xếp việc kế số {i}. Naota tự làm khi mọi PR của cuộc đã gộp.",
                             "Lined up as job {i}. Naota starts it once every PR of this chat is merged.").replace("{i}", str(item))
             if op == "cancel":
-                return pick("Đã bỏ việc kế.", "Dropped.") if jobs.queue_cancel(sid, id) else pick(
+                return pick("Đã bỏ việc kế.", "Dropped.") if await jobs.ledger(jobs.queue_cancel, sid, id) else pick(
                     "Không bỏ được: việc này đã bắt đầu, đã bỏ, hoặc không có.", "Not dropped: it has started, is gone, or never was.")
             if op not in ("review", "review_skip", "rerun"):
                 return pick("op phải là một trong: ", "op must be one of: ") + ", ".join(TOOL_PARAMS["properties"]["op"]["enum"])
-            name = self._repo(sid, repo)["full_name"]
+            name = (await jobs.ledger(self._repo, sid, repo))["full_name"]
             if op == "review":
                 out = await self.reviewer.start(sid, name, provider)
                 return pick("{r} đang đọc phần thay đổi của {n}. Kết quả tự hiện trong chat.",

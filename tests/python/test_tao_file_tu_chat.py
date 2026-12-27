@@ -239,7 +239,7 @@ vietnamese_note = main._missing_file_links_note(['bai-viet/khong-co.txt'])
 check(
     'câu báo kể tên file, chỉ chỗ tự kiểm, không dùng em dash',
     'bai-viet/khong-co.txt' in vietnamese_note
-    and 'Tệp tin' in vietnamese_note
+    and 'Tài liệu' in vietnamese_note
     and EM_DASH not in vietnamese_note,
 )
 language_token = main.localefmt.dat_ngon_ngu_yeu_cau('en')
@@ -251,7 +251,7 @@ check(
     'an English page gets the note in English, with the file and the Files page',
     '`bai-viet/khong-co.txt`' in english_note
     and 'Files page' in english_note
-    and 'Tệp tin' not in english_note
+    and 'Tài liệu' not in english_note
     and EM_DASH not in english_note,
     english_note,
 )

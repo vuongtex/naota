@@ -232,16 +232,24 @@
 		return null;
 	};
 
+	/* A press speaks as the owner, so it counts only in an answer NAOTA itself wrote in the chat. The same
+     block in a file, a web page or a customer's message is text somebody else chose. */
+	const isAnswer = (button) => Boolean(button.closest('.msg-naota'));
+
 	const onCardClick = (event) => {
 		const button = event.target.closest ? event.target.closest('.nt-card-btn') : null;
 		if (!button || button.disabled) return;
 		event.preventDefault();
+		const own = senderFor(button);
+		if (!own && !isAnswer(button)) {
+			button.disabled = true;
+			return;
+		}
 		// One answer per card: every button of the row is locked once one is pressed.
 		for (const sibling of Array.from(button.parentNode.querySelectorAll('.nt-card-btn')))
 			sibling.disabled = true;
 		button.classList.add('nt-ask-picked');
 		const reply = button.getAttribute('data-reply');
-		const own = senderFor(button);
 		if (own) own(reply, button);
 		else if (typeof window.NaotaSend === 'function') window.NaotaSend(reply);
 	};

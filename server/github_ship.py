@@ -184,8 +184,7 @@ class Ship:
         if report["empty"]:
             await self.ledger(self.store.save, sid, name, exec="idle")
             return report, ""
-        extra = {p: self._file_mark(tree, p) for p in [
-            p for _c, p in await self._run(self._changed_paths, tree) if p not in state["paths"]][:MADE_KEPT]}
+        extra = await self._run(self._marks_beside, tree, state["paths"])
         made = dict(list({**made, **extra}.items())[-MADE_KEPT:])
         try:
             head = await self._run(self._commit, tree, state["paths"], row["title"])
@@ -203,6 +202,11 @@ class Ship:
                        "merge_block": report["merge_block"], "too_big": report["too_big"],
                        "diff_lines": report["diff_lines"], "text": self.checker.summary(report)}})
         return report, head
+
+    def _marks_beside(self, tree, known):
+        """Marks of the files the checks themselves changed."""
+        beside = [p for _c, p in self._changed_paths(tree) if p not in known]
+        return {p: self._file_mark(tree, p) for p in beside[:MADE_KEPT]}
 
     def _have_base_files(self, tree, base):
         """The comparison needs files of the common commit; a partial download may not have them yet."""
