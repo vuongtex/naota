@@ -282,7 +282,7 @@ def render_skill_router(
             f'{_ELLIPSIS}(+{unnamed} more skills not named here; `naota_use_skill(find=...)` finds them)'
         )
     lines.append(
-        'HOW TO USE: a turn may open with "[Skills that may fit this request...": the skills Naota ranked best for '
+        'HOW TO USE: a turn may open with a "<naota_skill_hints>" block: the skills Naota ranked best for '
         'it, with their whole description. When the request MATCHES a skill (there, or by its name here), LOAD it '
         'and FOLLOW it - call tool `naota_use_skill(name=<slug>)` if the engine has it; otherwise open '
         f'`{skills_dir}/<slug>/SKILL.md` with a file-reading tool and follow its instructions. To find a skill for a '

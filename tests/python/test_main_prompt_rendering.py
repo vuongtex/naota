@@ -316,7 +316,7 @@ def _skill_router_block(brain, root, skills=None):
             f"…(+{skipped} more skills not named here; `naota_use_skill(find=...)` finds them)"
         )
     lines.append(
-        'HOW TO USE: a turn may open with "[Skills that may fit this request...": the skills'
+        'HOW TO USE: a turn may open with a "<naota_skill_hints>" block: the skills'
         " Naota ranked best for it, with their whole description. When the request MATCHES a"
         " skill (there, or by its name here), LOAD it and FOLLOW it - call tool"
         " `naota_use_skill(name=<slug>)` if the engine has it; otherwise open"

@@ -2454,10 +2454,16 @@ def _fold_vietnamese(text):
 
 
 def _last_user_text(messages):
-    """Content of the latest user message ('' when there is none)."""
+    """What the owner said last ('' when there is nothing), without the skill hints Naota put in
+    front of it: their words must not decide which tool the turn has to call."""
+    import skill_hints
+
     for message in reversed(messages or []):
         if message.get('role') == 'user':
-            return message.get('content') or ''
+            content = message.get('content') or ''
+            if isinstance(content, list):  # text next to images
+                content = vision_input.content_text(content)
+            return skill_hints.strip_block(content)
     return ''
 
 

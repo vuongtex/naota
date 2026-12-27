@@ -195,6 +195,33 @@ class TurnTests(unittest.TestCase):
         engine._note_question([{'role': 'user', 'content': f'{head}\n\n{SUMMARISE}'}])
         self.assertEqual(section_select.QUESTION.get(), SUMMARISE)
 
+    def test_the_words_of_the_block_never_force_a_tool(self):
+        import engine
+
+        tools = [{'fn': 'naota_use_skill'}, {'fn': 'naota_schedule'}]
+
+        def forced(text, image=False):
+            head = self.head(str(BRAIN), 's', SUMMARISE)
+            self.assertTrue(head)
+            whole = f'{head}\n\n{text}'
+            content = [{'type': 'text', 'text': whole}] if image else whole
+            return engine._tool_requirement([{'role': 'user', 'content': content}], tools)
+
+        for image in (False, True):
+            self.assertIsNone(forced('Viết lại trang chủ.', image))
+            self.assertEqual(forced('xem doanh thu hôm nay', image), 'required')
+            self.assertEqual(forced('huỷ hết lịch nhắc uống thuốc', image), 'naota_schedule')
+
+    def test_the_system_prompt_names_the_block(self):
+        import main_prompt_rendering
+        import skill_picker
+
+        listed = main_prompt_rendering.render_skill_router(
+            [{'slug': 'a', 'name': 'A', 'group': 'Chung', 'description': 'x'}], skills_dir='skills'
+        )
+        self.assertIn(skill_picker.OPEN, listed)
+        self.assertTrue(self.head(str(BRAIN), 's', SUMMARISE).startswith(skill_picker.OPEN))
+
     def test_every_lane_opens_the_turn_with_the_head(self):
         source = main_family_source()
 
