@@ -236,5 +236,15 @@
 		return out.join("");
 	};
 
-	window.NaotaModelList = { models, peek, refresh, why, render, clearCache };
+	// Whether a freshly opened list may take the cursor into its search box. On a touch screen that raises the
+	// keyboard over half the list, while most people only tap a model.
+	const mayFocusSearch = () => {
+		try {
+			return !window.matchMedia("(pointer: coarse)").matches;
+		} catch (e) {
+			return true;
+		}
+	};
+
+	window.NaotaModelList = { models, peek, refresh, why, render, clearCache, mayFocusSearch };
 })();

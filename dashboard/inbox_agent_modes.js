@@ -171,7 +171,7 @@
       waited = new Set();
       open = new Set([talk.mode.provider]);
       hooks.paint();
-      if (name === 'model') { const box = find('#' + SEARCH_ID); if (box) box.focus(); } else if (slider && slider.made && slider.made.focus) slider.made.focus();
+      if (name === 'model') { const box = find('#' + SEARCH_ID); if (box && !(ports.touch && ports.touch())) box.focus(); } else if (slider && slider.made && slider.made.focus) slider.made.focus();
     }
 
     function close(back) {

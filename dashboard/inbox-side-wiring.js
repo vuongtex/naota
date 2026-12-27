@@ -172,6 +172,7 @@
     enterSends: (e) => I.ports.enter.sends(e),
     shortModel, effort,
     modelList: root.NaotaModelList ? modelLists() : undefined,
+    touch: () => Boolean(root.NaotaModelList && root.NaotaModelList.mayFocusSearch && !root.NaotaModelList.mayFocusSearch()),
     dictation: wiring.dictation || undefined,
     voice: root.NaotaVoice ? { create: engine } : undefined,
     voiceSettings, stopMainCall,

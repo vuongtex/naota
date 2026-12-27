@@ -1221,7 +1221,9 @@
 				extraTop: defaultRow,
 			};
 			const typed = choice.filter;
-			pop.innerHTML = await window.NaotaModelList.render(request);
+			const markup = await window.NaotaModelList.render(request);
+			const typing = !!document.activeElement && document.activeElement.id === 'agModelSearch';
+			pop.innerHTML = markup;
 			// Search covers every provider; ones still loading come back as promises in
 			// `request.cho`, and the list redraws when they land unless the user typed on.
 			if (request.cho.length) {
@@ -1235,8 +1237,11 @@
 					choice.filter = search.value;
 					drawPop();
 				};
-				search.focus();
-				search.selectionStart = search.selectionEnd = search.value.length;
+				const mayFocus = window.NaotaModelList.mayFocusSearch;
+				if (typing || !mayFocus || mayFocus()) {
+					search.focus();
+					search.selectionStart = search.selectionEnd = search.value.length;
+				}
 			}
 		}
 
