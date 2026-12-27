@@ -38,8 +38,8 @@ class _Held:
 class BellParts(Parts):
     # notify(text, link): the owner's bell. False or an error means not received.
     # find_conversation(channel, account, chat): inbox id. recent(id): newest rows with
-    # sender_type, ts, metadata. is_login_error(text). exists(bot_id).
-    NAMES = ("notify", "find_conversation", "recent", "is_login_error", "exists", "pick", "clock", "sleep")
+    # sender_type, ts, metadata. trouble(text): "login", "quota", "model" or "". exists(bot_id).
+    NAMES = ("notify", "find_conversation", "recent", "trouble", "exists", "pick", "clock", "sleep")
     REQUIRED = ("notify",)
 
 
@@ -92,10 +92,10 @@ class Bells:
             return False
         self._down.add(place.bot_id)
         name, who, where = self._names(bot, place)
-        login = attempt_now("login check", self.parts.is_login_error, as_text(error), default=False)
+        trouble = as_text(attempt_now("error kind", self.parts.trouble, as_text(error), default=""))
         rang = await self._notify(place, self._say(
             "broken", bot=name, who=who, where=where, error=one_line(error, 300),
-            nothing="" if reached else self._say("broken_nothing"), fix=self._say("broken_fix_login") if login else ""))
+            nothing="" if reached else self._say("broken_nothing"), fix=self._say("broken_fix_" + trouble) if trouble else ""))
         if not rang:
             self._down.discard(place.bot_id)
         return rang

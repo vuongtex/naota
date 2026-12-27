@@ -25,6 +25,7 @@ import bot_marks
 import bot_private_reply
 import bot_reaction
 import bot_rules
+import bot_trouble
 import bot_staff
 import channel_accounts
 import channels
@@ -767,7 +768,7 @@ bells = Bells(
     notify=_notify,
     find_conversation=lambda *key: conversations.conversation_id_of(*key),
     recent=_last_rows,
-    is_login_error=lambda text: signin_loss.is_signin_error(text),
+    trouble=lambda text: bot_trouble.kind(text),
     exists=lambda bot_id: get_bot(bot_id) is not None,
     pick=_pick,
 )

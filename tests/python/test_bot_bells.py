@@ -15,7 +15,7 @@ class World:
         self.gate = Gate(self.clock)
         self.bells = Bells(**{**dict(
             notify=self.notify, find_conversation=lambda ch, acc, chat: f"c{chat}", recent=lambda i: self.rows,
-            is_login_error=lambda e: "login" in e, exists=lambda b: b not in self.gone, pick=vi, clock=self.clock, sleep=self.gate.sleep), **more})
+            trouble=lambda e: "login" if "login" in e else "", exists=lambda b: b not in self.gone, pick=vi, clock=self.clock, sleep=self.gate.sleep), **more})
 
     async def notify(self, text, link):
         if self.up is None:
@@ -81,6 +81,17 @@ class Broken(unittest.TestCase):
         self.assertEqual(w.rung[0][0], told("broken", bot="Mây", who="Vy", where="", error=("hết hạn mức " + "x" * 400)[:300], nothing=told("broken_nothing"), fix=""))
         self.assertNotIn("x" * 300, w.rung[0][0])
         self.assertEqual(w.rung[1][0], told("broken", bot="Bot", who="Vy", where="", error="please login", nothing="", fix=told("broken_fix_login")))
+
+    def test_the_bell_names_the_right_fix(self):
+        import bot_trouble
+        for error, kind in (("Not logged in · Please run /login", "login"), ("HTTP 429: rate limit reached", "quota"),
+                            ("You have hit your usage limit", "quota"), ("Bạn đã hết lượt hôm nay", "quota"),
+                            ("The model `gpt-x` does not exist or you do not have access", "model"), ("model_not_found", "model"),
+                            ("Connection reset by peer", ""), ("AI trả về câu trống.", ""), (None, "")):
+            self.assertEqual(bot_trouble.kind(error), kind, error)
+        w = World(trouble=bot_trouble.kind)
+        run(w.bells.failed(BOT, place(), "HTTP 429"))
+        self.assertIn(told("broken_fix_quota"), w.rung[0][0])
 
     def test_h15_bell_failed_first_time(self):
         w = World()

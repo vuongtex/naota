@@ -12,7 +12,7 @@ PLACES = {
     "log_skipped": "reason", "leak": "folder", "no_key": "channel", "owner_key": "channel", "no_connector": "channel",
     "start_failed": "channel", "staff_image": "app path", "staff_file": "app path"}
 PLAIN = """menu_help menu_person menu_id no_name other_command person_told person_not_told person_reason group_not_enabled group_open
-    group_closed no_identity privacy_on privacy_fix someone broken_nothing broken_fix_login log_left log_silent log_taken log_typed_more
+    group_closed no_identity privacy_on privacy_fix someone broken_nothing broken_fix_login broken_fix_quota broken_fix_model log_left log_silent log_taken log_typed_more
     log_broken log_broken_auto empty_reply already_sent no_bot not_ready key_in_use old_not_stopped staff_name""".split()
 
 

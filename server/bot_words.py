@@ -119,6 +119,14 @@ WORDS = {
         'Model của bot mất đăng nhập: vào trang Models đăng nhập lại. ',
         "The bot's model lost its sign-in: sign in again on the Models page. ",
     ),
+    'broken_fix_quota': (
+        'Model của bot đã hết lượt: chờ có lượt lại, hoặc chọn model khác cho bot. ',
+        "The bot's model has used up its limit: wait for it to reset, or pick another model for the bot. ",
+    ),
+    'broken_fix_model': (
+        'Model của bot không dùng được nữa: chọn model khác cho bot. ',
+        "The bot's model is no longer available: pick another model for the bot. ",
+    ),
     'price_held': (
         'Bot định báo giá {amounts}{who} nhưng không thấy số này trong tài liệu, công cụ hay tin '
         'nhắn trước. Câu trả lời đang chờ bạn duyệt trong Hộp thư.',
