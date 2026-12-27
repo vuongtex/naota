@@ -349,11 +349,14 @@ check(
 
 # A budget warning is Naota speaking for ITSELF, not answering anyone; inbox.py has a "system" label
 # for exactly this case, and that label is what the user reads on the card to know where it came from.
-main_source = main_family_source()
+# The usage group sends it, and the glue has to pass the label on unchanged.
+usage_money = (ROOT / 'server' / 'usage_money.py').read_text(encoding='utf-8')
+usage_glue = (ROOT / 'server' / 'usage_glue.py').read_text(encoding='utf-8')
 check(
     'budget warnings go to the inbox with the system label',
-    '"", _budget_message(state, spent, cap, braking), kind="system", source="cost",' in main_source,
-)  # includes its group for Naota Core
+    'self.host.notify(text, kind="system", source="cost",' in usage_money
+    and 'deps.notify_owner(to or "", text, kind=kind, source=source, level=level)' in usage_glue,
+)
 
 tasks_source = (ROOT / 'server' / 'tasks.py').read_text(encoding='utf-8')
 # A finished job that leaves steps for the owner ("Left for you", `handoff`) rings like a review.

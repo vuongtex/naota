@@ -35,8 +35,8 @@ OPERATION_VERIFY = 'improvement_operation_adapter.ClaudeOperationAdapter.verify'
 # Module globals the borrowed fixtures swap out; scratch() insists each one comes back.
 FIXTURE_PATCHED = (
     (subprocess, ('run', 'Popen')),
-    (operation_fixtures.US, ('_PATH', '_EVENTS_PATH', '_TELEMETRY_ERRORS')),
-    (operation_fixtures.UI, ('_EVENTS_PATH', 'DB_PATH', '_claude_dir', '_codex_dir')),
+    # The ledger, the index and the marks all live beside this one path.
+    (operation_fixtures.US, ('_PATH',)),
 )
 
 
