@@ -25,7 +25,7 @@ plan_accounts):
   anything other than a regular `rollout-*` file under `sessions/` or `archived_sessions/`
   (config, logins, Codex's own databases), symlinks included.
 
-Main refreshes the token statistics (usage_index) just before each run, because they are read
+Main refreshes the token statistics (usage_scan) just before each run, because they are read
 from these files; rows indexed already survive the file's removal.
 
 `NAOTA_CODEX_LOG_CLEANUP=0` disables the whole thing; `NAOTA_CODEX_LOG_DAYS=0` or

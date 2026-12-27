@@ -14,7 +14,7 @@ import test_improvement_preparation as F
 import improvement_store as IM
 from improvement_operation_records import OperationRecords
 from improvement_trial_service import OwnerTrialService
-import usage_index as UI
+import usage_probe as UI
 import usage_store as US
 import test_improvement_operation_workspace as W
 
@@ -46,15 +46,8 @@ def acl_only(original):
 
 def usage_redirects(folder):
     """Where usage files and native session folders point during a test: all under `folder`."""
-    events_file = folder / 'operation-events.jsonl'
     return (
         (US, '_PATH', folder / 'operation-usage.json'),
-        (US, '_EVENTS_PATH', events_file),
-        (US, '_TELEMETRY_ERRORS', {}),
-        (UI, '_EVENTS_PATH', events_file),
-        (UI, 'DB_PATH', folder / 'operation-usage-index.db'),
-        (UI, '_claude_dir', lambda: str(folder / 'empty-native')),
-        (UI, '_codex_dir', lambda: str(folder / 'empty-codex')),
     )
 
 

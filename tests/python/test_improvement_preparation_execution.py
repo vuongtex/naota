@@ -20,7 +20,7 @@ from improvement_trial_views import read_trial
 import improvement_store as store_module
 from improvement_trial_runner import TrialRunner
 from improvement_trial_tasks import TrialTasks
-import usage_index as UI
+import usage_probe as UI
 import usage_store as US
 
 PLAN_ID = 'association-experiment'
@@ -34,15 +34,8 @@ COMPLETE_KEY = 'owner-complete-baseline-preparation'
 
 def _usage_redirects(state_dir):
     """Each usage-ledger global, sent to a folder private to one test."""
-    events_file = state_dir / 'events.jsonl'
     return (
         (US, '_PATH', state_dir / 'usage.json'),
-        (US, '_EVENTS_PATH', events_file),
-        (US, '_TELEMETRY_ERRORS', {}),
-        (UI, '_EVENTS_PATH', events_file),
-        (UI, 'DB_PATH', state_dir / 'index.db'),
-        (UI, '_claude_dir', lambda: str(state_dir / 'empty-native')),
-        (UI, '_codex_dir', lambda: str(state_dir / 'empty-codex')),
     )
 
 

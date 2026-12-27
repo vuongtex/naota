@@ -365,9 +365,9 @@ def read_spec(settings: dict | None = None, tag: str | None = None) -> dict:
     if spec['provider'] not in API_PROVIDERS:
         return spec  # plans cost the same whatever they run, so the brake leaves them alone
     try:
-        import usage_saving
+        import usage_glue
 
-        braking = usage_saving.dang_phanh().get('bat')
+        braking = usage_glue.paid_work_on_hold()
     except Exception:  # noqa: BLE001 - without the module, run as before
         braking = False
     return _cheap_spec(current, spec) if braking else spec

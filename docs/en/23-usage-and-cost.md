@@ -168,7 +168,7 @@ So the converted figure is always an estimate, and it is always too low if you u
 
 ## Saving suggestions
 
-These are worked out from the figures of the period you are looking at. The thresholds are set in `server/usage_index.py`:
+These are worked out from the figures of the period you are looking at. The thresholds are set in `server/usage_reports.py`:
 
 | Suggestion | Shown when | Level |
 |---|---|---|

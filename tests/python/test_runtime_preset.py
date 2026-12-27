@@ -154,19 +154,19 @@ asyncio.run(exercise_endpoint())
 # ---- 5. The page really draws the three buttons ----
 # A correct backend the UI never uses is as good as missing; tpm_window fell into that once.
 # The buttons sit at the top of the Usage page, no longer on a page of their own in the rail.
-usage_js = (ROOT / 'dashboard' / 'usage.js').read_text(encoding='utf-8')
-check('giao diện có dùng danh sách mức', 'd.danh_sach' in usage_js)
+usage_js = (ROOT / 'dashboard' / 'usage_page.js').read_text(encoding='utf-8')
+check('giao diện có dùng danh sách mức', 'list(data.danh_sach)' in usage_js)
 check(
     'giao diện tô đậm mức đang dùng',
-    'preset.id === d.muc' in usage_js and "(isCurrent ? ' on' : '')" in usage_js,
+    'on = level.id === data.muc' in usage_js and '${on ? " ud-on" : ""}' in usage_js,
 )
 check(
     'có gắn sự kiện bấm mức',
-    'function wireLevelPicker(' in usage_js and "querySelectorAll('[data-muc]')" in usage_js,
+    'async level(target)' in usage_js and 'data-act="level"' in usage_js,
 )
 check(
     'bấm xong có phản hồi nhìn thấy được (không im lặng như bản cũ)',
-    'tk-muc-toast' in usage_js and 'view.levelToast = toastHtml(' in usage_js,
+    'say("level", "ok"' in usage_js and 'say("level", "bad"' in usage_js,
 )
 # The raw canary table (allocations in basis points, path names, quotas, allowlists) is gone
 # from the screen, not just collapsed: that is operator language. Operators still have

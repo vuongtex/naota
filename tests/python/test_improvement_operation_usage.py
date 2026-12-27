@@ -15,7 +15,7 @@ import test_improvement_usage as fixtures
 import improvement_usage as IU
 import resonance_store as RS
 import turn_context as TC
-import usage_index as UI
+import usage_probe as UI
 import usage_store as US
 from agent_ledger import CallLedger
 
@@ -163,7 +163,7 @@ class OperationUsageIndexTests(_IsolatedUsageStore):
         record_cli_usage(identity, f'request:{operation}', tokens_in, tokens_out)
 
     def _events(self, *args, **kwargs):
-        rows, _ = UI.improvement_events(EXPERIMENT, *args, **kwargs)
+        rows, _ = US.experiment_runs(EXPERIMENT, *args, **kwargs)
         return rows
 
     def test_filter_by_operation_keeps_roles_and_solver_apart(self):
@@ -184,7 +184,7 @@ class OperationUsageIndexTests(_IsolatedUsageStore):
         trials = [row['execution']['trial_id'] for row in self._events()]
         self.assertEqual(trials, ['trial-1'])
         with self.assertRaises(ValueError):
-            UI.improvement_events(EXPERIMENT, 'trial-1', operation_id='proposal-1')
+            US.experiment_runs(EXPERIMENT, 'trial-1', operation_id='proposal-1')
 
     def test_usage_summary_dedupes_replays_and_leaves_trials_empty(self):
         usage_of = getattr(IU, 'operation_usage', None)

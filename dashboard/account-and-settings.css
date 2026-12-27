@@ -23,6 +23,10 @@
 .cds-tab[aria-selected="true"] { color: var(--accent-ink); background: var(--accent-wash-2); border-color: var(--accent-line); }
 .cds-page .cds-tab:focus-visible { outline-offset: -2px; }
 .cds-page > .cds-panel { display: flex; flex-direction: column; gap: 14px; max-width: 960px; min-width: 0; margin: 0; }
+/* The Usage tab lays its cards out wider than the settings forms (its own cap is 1000px). */
+.cds-page > .cds-panel:has(> div > .ud-page) { width: 100%; max-width: none; }
+/* Warnings keep the colour every other warning sign has. */
+.cds-page .ud-page .ud-tip-icon.ic-warn { color: var(--warn-ink); }
 .cds-panel > * { min-width: 0; }
 .cds-panel > div:empty { display: none; }
 

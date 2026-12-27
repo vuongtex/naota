@@ -331,7 +331,7 @@ def bootstrap_prompt(
     recap = str(summary or '').strip()
     if not history:
         return current_prompt
-    # The bracketed tags must not change: usage_index.CHAT_RESUME_MARKER and antigravity_cli search
+    # The bracketed tags must not change: usage_sources.RESTORED_CHAT and antigravity_cli search
     # for them, and SUMMARY_HEADER is how a stored summary is detected. Only the instruction to the
     # model is written in English (since 2026-11-15).
     intro = (

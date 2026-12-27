@@ -32,7 +32,7 @@ from improvement_operation_tasks import OperationTasks
 from improvement_operation_runner import OperationRunner
 from improvement_operation_profile import OperationProfile
 import usage_store as US
-import usage_index as UI
+import usage_probe as UI
 
 COMPOSER_MODULE = 'improvement_compositions'
 INPUT_VERSION = 'improvement_native_formats.input_version'
@@ -49,17 +49,8 @@ MALFORMED_ANSWER = '```json\n{"version":1,"kind":"compose"}\n```'
 
 def isolated_usage(root):
     """Patch triples (module, attribute, value) keeping all usage bookkeeping under ``root``."""
-    journal = root / 'compose-usage.jsonl'
-    claude_logs = str(root / 'empty-claude')
-    codex_logs = str(root / 'empty-codex')
     return (
         (US, '_PATH', root / 'compose-usage.json'),
-        (US, '_EVENTS_PATH', journal),
-        (US, '_TELEMETRY_ERRORS', {}),
-        (UI, '_EVENTS_PATH', journal),
-        (UI, 'DB_PATH', root / 'compose-usage.db'),
-        (UI, '_claude_dir', lambda: claude_logs),
-        (UI, '_codex_dir', lambda: codex_logs),
     )
 
 

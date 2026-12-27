@@ -169,7 +169,7 @@ def format_ts(ts: float | str | None, fmt: str) -> str:
 
 
 def doi_mui(moc: datetime) -> datetime:
-    """Shift a datetime into the configured zone; a naive one is read as UTC (as usage_parsers)."""
+    """Shift a datetime into the configured zone; a naive one is read as UTC (as usage_common.parse_ts)."""
     aware = moc if moc.tzinfo is not None else moc.replace(tzinfo=timezone.utc)
     return aware.astimezone(tz())
 

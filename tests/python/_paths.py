@@ -200,6 +200,11 @@ def _claim_temp_folder():
 
 TEST_TMP, _OWNS_TEMP = _claim_temp_folder()
 
+# The usage index reads the raw logs of Claude Code and Codex, by default the ones of whoever runs
+# the tests. Both point at folders that do not exist; a test with logs of its own sets them again.
+os.environ['NAOTA_CLAUDE_PROJECTS_DIR'] = os.path.join(TEST_TMP, 'no-claude-logs')
+os.environ['NAOTA_CODEX_SESSIONS_DIR'] = os.path.join(TEST_TMP, 'no-codex-logs')
+
 
 @atexit.register
 def don_thu_muc_tam() -> None:
@@ -265,7 +270,8 @@ MAIN_PARTS = (
     'routes/brains.py',
     'routes/studio.py',
     'routes/notes_share.py',
-    'routes/usage_page.py',
+    'routes/usage.py',
+    'usage_glue.py',
     'workflow_runner.py',
     'routes/autostart.py',
     'routes/changelog.py',

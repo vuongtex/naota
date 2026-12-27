@@ -49,7 +49,7 @@ import muse
 import ollama_catalog
 import ollama_local
 import quota_scheduler
-import usage_saving
+import usage_glue
 import usage_store
 
 
@@ -1142,7 +1142,7 @@ QUOTA_OWNER_OF = {
 
 # The three saving LEVELS, so the owner picks "how much to save" instead of ten paths in basis
 # points. Each tuple: Vietnamese label and description (kept in the milestone log, see
-# `usage_saving.ghi_moc`), then the English pair. Only paths that work with default settings take
+# `usage_glue.note_change`), then the English pair. Only paths that work with default settings take
 # part (readonly, orchestrator, write... need an allowlist that starts empty). `mode` and `duong`
 # come from `cfgmod.PRESET_DUONG`: config needs that table too and cannot import this module, and
 # a copy would drift the next time a path joins a level. The Off text names "Đầy đủ" (Full), the
@@ -1408,7 +1408,7 @@ async def runtime_preset_set(level: str = Form(...)):
     # a level turned on yesterday.
     previous = current_preset(runtime_cfg)
     if previous != chosen:
-        usage_saving.ghi_moc("muc", chosen, previous, f"Đổi chế độ tiết kiệm sang {preset['nhan']}")
+        usage_glue.note_change("muc", previous, chosen, f"Đổi chế độ tiết kiệm sang {preset['nhan']}")
     runtime_cfg['mode'] = preset['mode']
     # Stamped before writing: from here on the level is the owner's and no update moves it.
     _stamp_preset_choice(runtime_cfg, chosen)

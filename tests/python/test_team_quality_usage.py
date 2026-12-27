@@ -22,7 +22,7 @@ os.environ['NAOTA_CLAUDE_PROJECTS_DIR'] = str(SCRATCH / 'claude')
 os.environ['NAOTA_CODEX_SESSIONS_DIR'] = str(SCRATCH / 'codex')
 os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 
-import usage_store, usage_index, turn_context, team_usage
+import usage_probe, usage_store, turn_context, team_usage
 
 CLI_MODEL = 'claude-sonnet-5'
 TEAM_ID = 'team-1'
@@ -126,13 +126,8 @@ def as_sse(result):
 class TeamUsageProjection(unittest.TestCase):
     def setUp(self):
         self.case_dir = Path(tempfile.mkdtemp(dir=SCRATCH))
-        events_path = self.case_dir / 'events.jsonl'
         self.patches = [
             patch.object(usage_store, '_PATH', self.case_dir / 'usage.json'),
-            patch.object(usage_store, '_TELEMETRY_ERRORS', {}),
-            patch.object(usage_store, '_EVENTS_PATH', events_path),
-            patch.object(usage_index, '_EVENTS_PATH', events_path),
-            patch.object(usage_index, 'DB_PATH', self.case_dir / 'index.db'),
         ]
         for started in self.patches:
             started.start()
@@ -192,10 +187,10 @@ class TeamUsageProjection(unittest.TestCase):
         self.assertEqual((totals['attempts'], totals['requests'], totals['tokens_in']), (2, 3, 250))
         self.assertEqual(totals['cost_behavior'], 'observe_only')
         self.assertEqual(totals['roles']['work']['requests'], 3)
-        usage_index.refresh()
+        usage_probe.refresh()
         self.assertEqual(self.task_totals()['tokens_in'], 250)
         self.assertEqual(usage_store.summary()['today']['total']['in'], 250)
-        self.assertEqual(usage_index.summary('today', provider='api')['kpi']['input'], 250)
+        self.assertEqual(usage_probe.summary('today', provider='api')['kpi']['input'], 250)
 
     def test_money_keeps_unknown_zero_and_plan_value_apart(self):
         self.record_api(cost=0.0, event_id='reported-zero')
@@ -302,9 +297,7 @@ class TeamUsageProjection(unittest.TestCase):
             ):
                 self.assertEqual(final_text(), 'Finished')
                 self.assertEqual(self.task_totals()['requests'], 2)
-                with patch.object(
-                    usage_store, '_append_event', side_effect=OSError('telemetry unavailable')
-                ):
+                with usage_probe.broken_ledger(OSError('telemetry unavailable')):
                     self.assertEqual(final_text(), 'Finished')
                 self.assertEqual(api_engine.model, 'deepseek-flash')
                 self.assertGreater(self.task_totals()['coverage']['telemetry_errors'], 0)
@@ -451,11 +444,11 @@ class TeamUsageProjection(unittest.TestCase):
             (projects / 'session.jsonl').write_text(
                 ''.join(json.dumps(line) + '\n' for line in lines), encoding='utf-8'
             )
-            usage_index.refresh()
+            usage_probe.refresh()
             totals = self.task_totals()
             self.assertEqual((totals['tokens_in'], totals['requests']), (300, 2))
             # Refreshing again must not count that transcript a second time.
-            usage_index.refresh()
+            usage_probe.refresh()
             self.assertEqual(self.task_totals()['tokens_in'], 300)
 
     def test_streamed_reply_keeps_reported_cost_and_unknown_output(self):
@@ -541,7 +534,7 @@ class TeamUsageProjection(unittest.TestCase):
             telemetry_errors=1,
         )
         # Drop the in-memory error count the way a process restart would.
-        usage_store._TELEMETRY_ERRORS.clear()
+        usage_probe.restart()
         totals = self.task_totals()
         self.assertIsNone(totals['requests'])
         self.assertEqual(totals['coverage']['missing_requests'], 1)
@@ -597,7 +590,7 @@ class TeamUsageProjection(unittest.TestCase):
                 'message': {'id': 'msg-1', 'model': CLI_MODEL, 'usage': usage},
             }
             (projects / 'session.jsonl').write_text(json.dumps(line) + '\n', encoding='utf-8')
-            usage_index.refresh()
+            usage_probe.refresh()
             totals = team_usage.task_usage(TEAM_ID, task_id)
         self.assertEqual((totals['tokens_in'], totals['requests']), (300, 1))
 

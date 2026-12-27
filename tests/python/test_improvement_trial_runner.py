@@ -418,7 +418,7 @@ class TrialRunnerTests(unittest.IsolatedAsyncioTestCase):
         captured = []
         telemetry = 'improvement_telemetry.'
         with (
-            patch(telemetry + 'usage_index.improvement_events', return_value=([], [])),
+            patch(telemetry + 'usage_store.experiment_runs', return_value=([], [])),
             patch(
                 telemetry + 'usage_store.record',
                 side_effect=lambda *args, **kwargs: captured.append((args, kwargs)),

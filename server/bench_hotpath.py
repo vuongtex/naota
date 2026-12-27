@@ -115,7 +115,7 @@ def _main() -> None:
     import main
     import plugins_host
     import skill_router
-    import usage_index
+    import usage_store
 
     print(f'  (lần nạp trong tiến trình này: {_ms_since(t0):.0f} ms)\n')
 
@@ -143,8 +143,8 @@ def _main() -> None:
     bench('GET /brains (_list_brains_sync)', lambda: main._list_brains_sync())
 
     print('\n== Truy vấn usage (chạy trong to_thread, KHÔNG còn chặn loop) ==')
-    bench('usage_index.summary()', lambda: usage_index.summary())
-    bench('usage_index.insights()', lambda: usage_index.insights())
+    bench('usage summary', lambda: usage_store.service().reports.summary())
+    bench('usage insights', lambda: usage_store.service().reports.insights())
 
     print('\n== Chi phí khởi động ==')
     bench_import_main()

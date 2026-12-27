@@ -25,7 +25,7 @@ import tempfile
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-gemini-new-'))
 import engine  # noqa: E402
-import usage_parsers  # noqa: E402
+import usage_store  # noqa: E402
 
 failures = []
 
@@ -145,11 +145,11 @@ check(
 
 
 # Part 3: the price table (usage_pricing.json) gives each newest model its own row.
-prices = usage_parsers.load_prices()
+prices = usage_store.service().prices
 
 
 def price_row(model):
-    return prices.get(usage_parsers._khoa_gia(model, prices), {})
+    return prices.rates(model) or {}
 
 
 hydrogen = price_row('gemini-4-hydrogen')
@@ -181,9 +181,8 @@ check(
     'older rows stay as they were: gemini-2.5-flash is still 0.30',
     price_row('gemini-2.5-flash').get('in') == 0.3,
 )
-usage = {'model': 'gemini-4-hydrogen', 'input': 1_000_000, 'output': 1_000_000}
-cost = usage_parsers.estimate_cost(usage, prices)
-check('estimate_cost: 1M in + 1M out on Hydrogen costs 9 USD', abs(cost - 9.0) < 1e-9, cost)
+cost = prices.cost('gemini-4-hydrogen', 1_000_000, 1_000_000)
+check('price table: 1M in + 1M out on Hydrogen costs 9 USD', abs(cost - 9.0) < 1e-9, cost)
 
 
 # Part 4: the input-price table behind the savings estimate (main._GIA_INPUT_1M) agrees with

@@ -117,7 +117,7 @@ class TrialViewTests(unittest.TestCase):
             'improvement_usage.trial_usage', side_effect=AssertionError('No usage refresh')
         )
         no_index = patch(
-            'usage_index.improvement_events', side_effect=AssertionError('No index ingestion')
+            'usage_store.experiment_runs', side_effect=AssertionError('No index ingestion')
         )
         with no_usage, no_index:
             page = self._page(trial, cold)

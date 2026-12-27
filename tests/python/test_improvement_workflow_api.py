@@ -130,15 +130,8 @@ class WorkflowApiTests(unittest.IsolatedAsyncioTestCase):
         self.owner, self.assets, self.host = preparation.owner, preparation.assets, preparation.host
         usage_dir = preparation.f.f.root / 'workflow-api-usage'
         usage_dir.mkdir()
-        events_file = usage_dir / 'events.jsonl'
         replacements = (
             (execution.US, '_PATH', usage_dir / 'usage.json'),
-            (execution.US, '_EVENTS_PATH', events_file),
-            (execution.US, '_TELEMETRY_ERRORS', {}),
-            (execution.UI, '_EVENTS_PATH', events_file),
-            (execution.UI, 'DB_PATH', usage_dir / 'index.db'),
-            (execution.UI, '_claude_dir', lambda: str(usage_dir / 'empty-native')),
-            (execution.UI, '_codex_dir', lambda: str(usage_dir / 'empty-codex')),
         )
         for module, attribute, value in replacements:
             self.enterContext(patch.object(module, attribute, value))

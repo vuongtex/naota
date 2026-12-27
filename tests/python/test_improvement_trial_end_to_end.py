@@ -22,7 +22,7 @@ import test_improvement_trial_service as fixtures
 import improvement_store as IM
 from resonance_store import Principal
 from improvement_trials import TrialStore
-import usage_index as UI
+import usage_probe as UI
 import usage_store as US
 
 SPLITS = ('tuning', 'qualification', 'regression')
@@ -159,12 +159,6 @@ class OwnerTrialEndToEndTests(unittest.IsolatedAsyncioTestCase):
             (self.main, '_IMPROVEMENT_TRIAL_SHUTTING_DOWN', False),
             (self.main.cfgmod, 'gate_active', lambda: False),
             (US, '_PATH', state / 'usage.json'),
-            (US, '_EVENTS_PATH', state / 'usage-events.jsonl'),
-            (US, '_TELEMETRY_ERRORS', {}),
-            (UI, '_EVENTS_PATH', state / 'usage-events.jsonl'),
-            (UI, 'DB_PATH', state / 'usage_index.db'),
-            (UI, '_claude_dir', lambda: str(state / 'empty-native')),
-            (UI, '_codex_dir', lambda: str(state / 'empty-codex')),
         )
         for holder, member, replacement in overrides:
             self.stack.enter_context(patch.object(holder, member, replacement))
@@ -338,10 +332,10 @@ class OwnerTrialEndToEndTests(unittest.IsolatedAsyncioTestCase):
 
         # Reading the finished trial must not pull or refresh usage on the way.
         no_ingest = patch.object(
-            UI, 'improvement_events', side_effect=AssertionError('Cold GET cannot ingest usage')
+            US, 'experiment_runs', side_effect=AssertionError('Cold GET cannot ingest usage')
         )
         no_refresh = patch.object(
-            UI, 'refresh', side_effect=AssertionError('Cold GET cannot refresh'), create=True
+            type(US.service().scanner), 'refresh', side_effect=AssertionError('Cold GET cannot refresh')
         )
         with no_ingest, no_refresh:
             view = (await self._call('GET', '/improvement-trials/' + trial_id))['trial']
@@ -375,7 +369,7 @@ class OwnerTrialEndToEndTests(unittest.IsolatedAsyncioTestCase):
         )
         self.assertEqual(self.execute_count, 1)
 
-        usage_lines = US._EVENTS_PATH.read_text(encoding='utf-8').splitlines()
+        usage_lines = UI.events_file().read_text(encoding='utf-8').splitlines()
         usage_events = [json.loads(line) for line in usage_lines]
         self.assertTrue(usage_events)
         for event in usage_events:

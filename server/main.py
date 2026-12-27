@@ -110,7 +110,7 @@ import ssl_shared   # noqa: E402  (one SSL context for every httpx client, built
 ssl_shared.install()
 # Public share links and their page, token and cost counts for every provider, the token dashboard, and savings,
 # milestones, forecast and budget.
-import share_render, usage_store, usage_index   # noqa: F401,E401,E402  (read as main.<name>)
+import share_render, usage_store, usage_glue   # noqa: F401,E401,E402  (read as main.<name>)
 
 # ---- The context runtime, phase by phase ----
 # Phase 0-8: the trace, the derived registry (not a source of truth), the deterministic resolver in shadow, the
@@ -1311,7 +1311,7 @@ model_signin_routes.register(app, model_signin_routes.ModelSigninDeps(
     health_cli=lambda: _HEALTH_CLI,
     migrate_reply_lang=lambda: migrate_reply_lang_to_profile(),
     default_brain_dir=_late("_default_brain_dir"),
-    usage_refresh_once=lambda: _usage_refresh_once(),
+    usage_refresh_once=lambda: usage_glue.scan(),
     brain_root=lambda brain: _brain_root(brain),
     apply_antigravity_hub=lambda *a, **k: _apply_antigravity_hub(*a, **k),
     apply_grok_hub=lambda *a, **k: _apply_grok_hub(*a, **k),
@@ -1914,50 +1914,24 @@ _get_workflow_canary = notes_share_routes.workflow_canary
 _openrouter_credits = notes_share_routes.openrouter_credits
 
 
-# Token dashboard: /usage/summary, /usage/insights, /usage/refresh (routes/file_manager.py).
-file_manager_routes.register_usage(app)
-_USAGE_REFRESH_LOCK = file_manager_routes._USAGE_REFRESH_LOCK
-_usage_refresh_once = file_manager_routes.refresh_usage_once
-_tool_result_insight = file_manager_routes.tool_output_insight
-
-
-# ---- Usage page header: "what am I spending, and is it worth it" ----------------------
-# The fixed per-turn cost of each saving preset is measured from the real prompt (about 20 ms
-# plus a pass over the tool catalogue). Cheap for a page load, too much for a background loop
-# that asks every 10 minutes, so the result is kept per brain for 10 minutes.
-# That cache, the three routes and the budget check live in routes/usage_page.py.
-import routes.usage_page as usage_page_routes  # noqa: E402
-
-usage_page_routes.register(app, usage_page_routes.UsagePageDeps(
-    refresh=lambda: _usage_refresh_once(),
+# Usage page: /usage/summary, /usage/insights, /usage/refresh, then the money routes (usage_glue.py).
+usage_glue.wire(usage_glue.UsageGlueDeps(
+    main_loop=lambda: _MAIN_LOOP[0],
+    tool_output_insight=lambda: _tool_result_insight(),
     estimate_savings=lambda brain: _uoc_tinh_tiet_kiem(brain),
     openrouter_credits=lambda model_cfg: _openrouter_credits(model_cfg),
     current_preset=lambda runtime_cfg: current_preset(runtime_cfg),
     presets=lambda: RUNTIME_PRESETS,
-    input_price=lambda model, model_cfg: _gia_input_1m(model, model_cfg),
     main_model_name=lambda model_cfg: _ten_model_chinh(model_cfg),
+    input_price=lambda model, model_cfg: _gia_input_1m(model, model_cfg),
     engine_view=lambda runtime_cfg: _engine_runtime_view(runtime_cfg),
     channel_gap=lambda: _kenh_con_thieu(),
     notify_owner=lambda *args, **kwargs: _notify_owner(*args, **kwargs),
 ))
-# Old names, read by the background loop below and by tests as main.<name>.
-_PHI_MUC_CACHE = usage_page_routes.turn_cost_cache
-_NGAN_SACH_LAST = usage_page_routes.last_budget_check
-_bao_cao_tuan_neu_toi_gio = usage_page_routes.weekly_report_if_due
-usage_tong_quan = usage_page_routes.usage_overview
-usage_bao_cao = usage_page_routes.token_report
-
-
-async def _kiem_ngan_sach(nhac: bool = True) -> dict:
-    """The budget check under its old name and keyword (usage_page.check_budget)."""
-    return await usage_page_routes.check_budget(remind=nhac)
-
-
-async def usage_ngan_sach(gia_goi_thang_usd="", ngan_sach_thang_usd="", tran_5h="", tu_phanh="",
-                          bao_cao_tuan=""):
-    """The budget form called with the field names the page posts (tests do this)."""
-    return await usage_page_routes.apply_budget_form(
-        gia_goi_thang_usd, ngan_sach_thang_usd, tran_5h, tu_phanh, bao_cao_tuan)
+_tool_result_insight = file_manager_routes.tool_output_insight
+usage_glue.mount_counting(app)
+usage_glue.mount_money(app)
+_LAST_BUDGET_CHECK = [0.0]   # scheduler_glue.budget_tick writes the time of its last round here
 
 
 # ---- WORKFLOW RUNNER: steps, verdicts, assistant prompts, run history, /workflows/* (workflow_runner.py) ----
@@ -2291,11 +2265,11 @@ scheduler_glue.configure(scheduler_glue.SchedulerDeps(
     execute_workflow=lambda *a, **k: execute_workflow(*a, **k),
     notify_owner=lambda *a, **k: _notify_owner(*a, **k),
     loop_mcp_allow=lambda: _loop_mcp_allow(),
-    budget_mark=lambda: _NGAN_SACH_LAST,
+    budget_mark=lambda: _LAST_BUDGET_CHECK,
     main_loop_slot=lambda: _MAIN_LOOP,
     improve_tick=lambda: _improve_tick(),
-    budget_check=lambda: _kiem_ngan_sach(nhac=True),
-    weekly_report=lambda: _bao_cao_tuan_neu_toi_gio(),
+    budget_check=lambda: usage_glue.check_budget(),
+    weekly_report=lambda: usage_glue.weekly_report(),
 ))
 # Old names of the scheduler glue, read as main.<name> by tests and by the code below.
 import schedule_overview_glue  # noqa: E402
@@ -3855,7 +3829,7 @@ async def _uoc_tinh_tiet_kiem(brain: str = "brain") -> dict:
     The kept base depends on the brain: an API engine keeps `build_adaptive_source_prompt` (no CLAUDE.md) plus the
     channel block, a subscription engine keeps CLAUDE.md on purpose (`_subscription_system_prompt`) and drops only the
     memory index and the skills. Counting the capsule alone once promised 84% on Claude Code, where a real turn cost
-    about as much as Off, and the running tally (`usage_saving.tiet_kiem`) multiplied that by every turn. Memory and
+    about as much as Off, and the running tally (`usage_money.UsageMoney.savings`) multiplied that by every turn. Memory and
     skills fetched per question are not counted. Characters per token is the runtime's own ratio, and the page calls
     the result an estimate, since every provider counts tokens its own way."""
     if not (isinstance(brain, str) and brain.strip()):
@@ -3924,7 +3898,7 @@ async def _uoc_tinh_tiet_kiem(brain: str = "brain") -> dict:
                         "phan_tram": max(0, min(99, round((1 - tokens / baseline) * 100))),
                         "ap_dung": fast_hop if name == "max" else True, "ghi_chu": notes[name]}
     detail = {"claude_md_va_bo_nho": full, "capsule": capsule, "nen_giu_lai": base, "mo_ta_cong_cu": tools}
-    # The per-turn cost of the running tally (usage_saving.tiet_kiem) prices Max like Optimized: only simple questions
+    # The per-turn cost of the running tally (usage_money.UsageMoney.savings) prices Max like Optimized: only simple questions
     # take the shortcut, how many is unknown here, and pricing every turn at the shortcut overstated the tally. The
     # measured section shows what the shortcut really saved.
     tally = {"off": baseline, "saving": optimized, "max": optimized}
@@ -5357,25 +5331,8 @@ import routes.star_nudge as star_nudge_routes   # noqa: E402
 star_nudge_routes.register(app, office_page_routes.star_nudge_deps(star_nudge_routes.StarNudgeDeps))
 
 
-# Usage page, hourly view: the last 24 hours, the 5-hour window over time and the busy hours of the last 7 days.
-# Registered LAST so route_table.json only grows at its end.
-@app.get("/usage/theo-gio")
-async def usage_theo_gio():
-    """The three hourly views of the Usage page (usage_index.theo_gio) plus the yardstick for the 5-hour window: the
-    cap the owner entered, otherwise the highest level reached in 60 days (as in /usage/tong-quan)."""
-    view = await asyncio.to_thread(usage_index.theo_gio, 5.0)
-    ceiling = int((cfgmod.read_settings().get("model", {}) or {}).get("tran_5h") or 0)
-    if ceiling:
-        view["moc"] = {"tokens": ceiling, "loai": "tran", "luc": ""}
-    else:
-        def highest_level():
-            peak = {}
-            with contextlib.suppress(Exception):  # no peak recorded yet: the mark reads 0
-                peak = usage_index.dinh_cua_so(5.0)
-            return {"tokens": int(peak.get("tokens") or 0), "loai": "dinh", "luc": peak.get("hour") or ""}
-
-        view["moc"] = await asyncio.to_thread(highest_level)
-    return view
+# Usage page, hourly view. Registered LAST so route_table.json only grows at its end.
+usage_glue.mount_hours(app)
 
 
 @app.get("/plan-limits")

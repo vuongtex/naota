@@ -14,7 +14,7 @@ import _paths  # noqa: F401  (puts server/ on sys.path)
 import test_improvement_operation_execution as execution_tests
 from improvement_operation_worker import run_request
 import improvement_store as store_module
-import usage_index, usage_store
+import usage_store
 
 CAPABILITY = {'supported': True, 'capability_hash': 'c' * 64}
 NATIVE_SESSION = 'runner-native'
@@ -64,15 +64,8 @@ def _scripted_messages(model, error_status, body):
 
 def _redirect_usage(case, folder):
     """Point the usage ledger globals at ``folder`` for the lifetime of ``case``."""
-    events_file = folder / 'runner-events.jsonl'
     redirects = {
         (usage_store, '_PATH'): folder / 'runner-usage.json',
-        (usage_store, '_EVENTS_PATH'): events_file,
-        (usage_store, '_TELEMETRY_ERRORS'): {},
-        (usage_index, '_EVENTS_PATH'): events_file,
-        (usage_index, 'DB_PATH'): folder / 'runner-usage-index.db',
-        (usage_index, '_claude_dir'): lambda: str(folder / 'empty-native'),
-        (usage_index, '_codex_dir'): lambda: str(folder / 'empty-codex'),
     }
     for (module, attribute), value in redirects.items():
         case.enterContext(patch.object(module, attribute, value))

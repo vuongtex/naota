@@ -1,45 +1,32 @@
-"""usage_index: caching the price lookup never changes an amount, and sqlite survives a reader
-running next to a writer.
+"""Usage numbers: remembering a model's price never changes an amount, and the index survives a
+reader running next to a writer.
 
     python tests/run.py usage_hotpath     (no network)
 
 Why this exists:
-- estimate_cost used to scan the full price table once per usage row. Real data showed 53,496
-  calls and 321,009 startswith checks across three summary+insights passes, while only 11 models
-  and 6 price keys were involved. The model -> price key answer is now remembered.
-- summary/insights run inside asyncio.to_thread, i.e. at the same moment refresh() may be
-  writing. Without WAL each side locks the other out and the owner gets "database is locked"
-  right as the Usage page opens.
-
-A wrong cache would bill the wrong AMOUNT without any error, so every case below is checked
-against a plain re-implementation of the original scan.
+- pricing used to walk the whole price table once per row. Real data showed 53,496 calls for only
+  11 models, so the model -> price row answer is remembered. A wrong memory would bill the wrong
+  AMOUNT without any error, so every case is compared with a plain scan of the table.
+- the page is computed on worker threads at the very moment a scan may be writing. Without WAL each
+  side locks the other out and the owner gets "database is locked" as the page opens.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
-import contextlib
+from _paths import SERVER  # noqa: E402  - puts server/ on sys.path (see tests/python/_paths.py)
+import json
 import os
 import sys
 import tempfile
 import threading
 import time
+from pathlib import Path
 
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-usagehot-'))
 
-with contextlib.suppress(Exception):
-    sys.stdout.reconfigure(encoding='utf-8')
+from usage_db import UsageStore  # noqa: E402
+from usage_pricing import PriceTable  # noqa: E402
 
-import usage_index as u  # noqa: E402
-import usage_parsers as up  # noqa: E402
-
+FIELDS = ('in', 'out', 'cache_read', 'cache_write')
 failures = []
-
-# Event field -> price field, in the order the original code added them up.
-PRICED = (
-    ('input', 'in'),
-    ('output', 'out'),
-    ('cache_read', 'cache_read'),
-    ('cache_create', 'cache_write'),
-)
 
 
 def check(label, passed):
@@ -48,159 +35,105 @@ def check(label, passed):
         failures.append(label)
 
 
-def reference_cost(event, price_table):
-    """Cost computed the slow way the code worked before the cache: the yardstick."""
-    model = event.get('model') or ''
-    longest = max((key for key in price_table if model.startswith(key)), key=len, default='')
-    # No usable key (an empty one included) leaves an empty rate card, so the cost is 0.0.
-    rate = price_table[longest] if longest else {}
-    parts = (int(event.get(field) or 0) * float(rate.get(price) or 0) for field, price in PRICED)
-    return sum(parts) / 1_000_000.0
+def slow_cost(model, mix, table):
+    """The yardstick: longest matching prefix, looked up from scratch. None without a match."""
+    if ':free' in model:
+        return 0.0
+    names = (model, model.rsplit('/', 1)[-1])
+    keys = [key for key in table if any(name.startswith(key) for name in names)]
+    if not keys:
+        return None
+    row = table[max(keys, key=len)]
+    return sum(tokens * float(row.get(field) or 0) for tokens, field in zip(mix, FIELDS)) / 1e6
 
 
-def token_event(model, input_tokens, output_tokens, cache_read=0, cache_create=0):
-    return {
-        'model': model,
-        'input': input_tokens,
-        'output': output_tokens,
-        'cache_read': cache_read,
-        'cache_create': cache_create,
-    }
+# 1. Same answer as the yardstick for every awkward model name, twice (the second is remembered).
+table = json.loads((SERVER / 'usage_pricing.json').read_text(encoding='utf-8'))['prices']
+table = {key: row for key, row in table.items() if not key.startswith('_')}
+check(f'the bundled price table loads ({len(table)} keys)', len(table) > 0)
+names = [*table, *(key + '-tail' for key in table), *(key[:-1] for key in table if len(key) > 1)]
+names += ['', 'no-such-model', 'claude', 'gpt-5-codex-high', 'x' * 200, 'deepseek/deepseek-r1']
+mixes = ((0, 0, 0, 0), (1000, 500, 0, 0), (0, 0, 12345, 6789), (10**9,) * 4)
+prices = PriceTable(SERVER / 'usage_pricing.json')
+wrong = []
+for name in names * 2:
+    for mix in mixes:
+        found, wanted = prices.cost(name, *mix), slow_cost(name.lower(), mix, table)
+        if (found is None) != (wanted is None) or abs((found or 0) - (wanted or 0)) > 1e-9:
+            wrong.append((name, found, wanted))
+check(f'{len(names)} models x {len(mixes)} amounts agree with a full scan {wrong[:3]}', not wrong)
+
+# 2. A changed price file is picked up without a restart; an empty one prices nothing.
+folder = Path(tempfile.mkdtemp(prefix='naota-usagehot-'))
+own_file = folder / 'prices.json'
 
 
-# 0. The bundled price table loads at all.
-price_table = up.load_prices()
-check(f'đọc được bảng giá ({len(price_table)} khoá)', len(price_table) > 0)
-
-# 1. Same answer as the yardstick for every awkward model name.
-ODD_MODEL_NAMES = [
-    '',
-    'khong-ton-tai',
-    'claude',
-    'claude-opus-5',
-    'claude-opus-5-20260101',
-    'gpt',
-    'gpt-5-codex',
-    'gpt-5-codex-high',
-    'x' * 200,
-]
-# Keys that are prefixes of each other are the easy place for a cache to slip: the LONGEST wins.
-with_suffix = [key + '-hau-to' for key in price_table]
-one_char_short = [key[:-1] for key in price_table if len(key) > 1]
-models_to_try = sorted(price_table) + ODD_MODEL_NAMES + with_suffix + one_char_short
-TOKEN_MIXES = ((0, 0, 0, 0), (1000, 500, 0, 0), (0, 0, 12345, 6789), (10**9, 10**9, 10**9, 10**9))
-
-mismatched = [
-    model
-    for model in models_to_try
-    for mix in TOKEN_MIXES
-    if up.estimate_cost(token_event(model, *mix), price_table)
-    != reference_cost(token_event(model, *mix), price_table)
-]
-check(
-    f'đối chiếu {len(models_to_try)} model x 4 mức token: khớp tuyệt đối'
-    + (f' (LỆCH: {mismatched[:4]})' if mismatched else ''),
-    not mismatched,
-)
-
-# 2. Handing over another table must drop the remembered keys, and going back must still work.
-cheap_table = {'claude-': {'in': 3.0, 'out': 15.0}}
-pricey_table = {'claude-': {'in': 999.0, 'out': 999.0}}
-one_million_in = {'model': 'claude-opus-5', 'input': 1_000_000, 'output': 0}
-cost_in_cheap = up.estimate_cost(one_million_in, cheap_table)
-cost_in_pricey = up.estimate_cost(one_million_in, pricey_table)
-check('đổi bảng giá thì tính lại theo bảng MỚI', cost_in_cheap == 3.0 and cost_in_pricey == 999.0)
-check('quay lại bảng cũ vẫn ra giá cũ', up.estimate_cost(one_million_in, cheap_table) == 3.0)
-
-# 3. Nothing priced means nothing billed, and no exception.
-check('bảng giá rỗng thì chi phí = 0', up.estimate_cost(one_million_in, {}) == 0.0)
+def write_price(amount):
+    row = {'claude-': {'in': amount, 'out': 1}} if amount else {}
+    own_file.write_text(json.dumps({'prices': row}), encoding='utf-8')
+    os.utime(own_file, ns=(time.time_ns(), int(1e18 + (amount or 0) * 1e9)))
 
 
-# 4. Prove the scan is skipped by counting how many times the table is iterated.
-class IterationCountingDict(dict):
-    def __init__(self, *args):
-        super().__init__(*args)
-        self.scans = 0
+own = PriceTable(own_file)
+seen = []
+for amount in (3.0, 999.0, 3.0, None):
+    write_price(amount)
+    seen.append(own.cost('claude-opus-5', 1_000_000, 0))
+check(f'a new price file changes the amounts at once {seen}', seen == [3.0, 999.0, 3.0, None])
 
-    def __iter__(self):
-        self.scans += 1
-        return super().__iter__()
+# 3. The table is searched once per model, not once per row.
+searches = []
+search = own._match
+own._match = lambda name: searches.append(name) or search(name)
+write_price(5.0)
+for index in range(500):
+    own.cost(f'claude-{index % 7}', 1, 1)
+check(f'500 rows of 7 models search the table 7 times ({len(searches)})', len(searches) == 7)
 
-
-counted_table = IterationCountingDict(
-    {'claude-': {'in': 3.0, 'out': 15.0}, 'gpt-': {'in': 1.0, 'out': 2.0}}
-)
-
-
-def scans_while_pricing(model_names):
-    counted_table.scans = 0
-    for model in model_names:
-        up.estimate_cost({'model': model, 'input': 1, 'output': 1}, counted_table)
-    return counted_table.scans
-
-
-same_model_scans = scans_while_pricing(['claude-opus-5'] * 500)
-check(
-    f'500 lần tính cùng model chỉ quét bảng giá 1 lần (đếm {same_model_scans})',
-    same_model_scans == 1,
-)
-seven_model_scans = scans_while_pricing([f'model-{n % 7}' for n in range(500)])
-check(
-    f'7 model phân biệt chỉ quét 7 lần dù gọi 500 lần (đếm {seven_model_scans})',
-    seven_model_scans == 7,
-)
-
-# 5. sqlite: a reader opening connections while another thread keeps committing, the way
-# to_thread next to refresh() behaves.
-u.DB_PATH.parent.mkdir(parents=True, exist_ok=True)
-probe = u._connect()
-journal_mode = probe.execute('PRAGMA journal_mode').fetchone()[0]
-probe.close()
-check(f'kho usage bật WAL (đang là {journal_mode})', str(journal_mode).lower() == 'wal')
-
-INSERT_ROW = (
-    'INSERT INTO file_daily(path,day,provider,source,activity,model,project,'
-    'input,output,cache_read,cache_create) VALUES(?,?,?,?,?,?,?,?,?,?,?)'
-)
-ROW_TAIL = ('2026-07-28', 'claude', 'naota', 'chat', 'claude-opus-5', 'prj', 10, 5, 0, 0)
+# 4. A reader keeps opening the index while another thread commits.
+store = UsageStore(folder)
+with store.reading() as conn:
+    mode = conn.execute('PRAGMA journal_mode').fetchone()[0]
+check(f'the index uses WAL ({mode})', str(mode).lower() == 'wal')
 errors = []
 
 
 def keep_writing():
-    rows = [(f'/p/{n}',) + ROW_TAIL for n in range(200)]
+    own_store = UsageStore(folder)
     try:
-        writer = u._connect()
-        for row in rows:
-            writer.execute(INSERT_ROW, row)
-            writer.commit()
-        writer.close()
+        writing = own_store.connect()
+        for index in range(200):
+            with own_store.writing(writing) as conn:
+                conn.execute(
+                    'INSERT INTO file_daily(path,day,provider,source,activity,model,project,'
+                    'input,output,cache_read,cache_create) VALUES(?,?,?,?,?,?,?,?,?,?,?)',
+                    (f'/p/{index}', '2026-07-28', 'claude', 'naota', 'chat', 'm', 'p', 10, 5, 0, 0),
+                )
     except Exception as exc:
-        errors.append(f'ghi: {type(exc).__name__}: {exc}')
+        errors.append(f'write: {type(exc).__name__}: {exc}')
+    finally:
+        writing.close()
 
 
-def keep_reading(passes):
-    try:
-        for _ in range(passes):
-            reader = u._connect()
-            reader.execute('SELECT count(*) FROM file_daily').fetchone()
-            reader.close()
-            time.sleep(0.001)
-    except Exception as exc:
-        errors.append(f'đọc: {type(exc).__name__}: {exc}')
-
-
-writer_thread = threading.Thread(target=keep_writing)
-writer_thread.start()
-keep_reading(60)
-writer_thread.join()
-check(
-    "đọc song song lúc đang ghi: không 'database is locked'"
-    + (f' ({errors[:2]})' if errors else ''),
-    not errors,
-)
+writer = threading.Thread(target=keep_writing)
+writer.start()
+try:
+    for _ in range(60):
+        reader = UsageStore(folder)
+        with reader.reading() as conn:
+            conn.execute('SELECT count(*) FROM file_daily').fetchone()
+        reader.close()
+        time.sleep(0.001)
+except Exception as exc:
+    errors.append(f'read: {type(exc).__name__}: {exc}')
+writer.join()
+with store.reading() as conn:
+    written = conn.execute('SELECT count(*) FROM file_daily').fetchone()[0]
+store.close()
+check(f'reading while writing never fails {errors[:2]}, {written} rows', not errors and written == 200)
 
 print()
 if failures:
-    print(f'FAIL {len(failures)} test: ' + ', '.join(failures))
+    print(f'FAIL {len(failures)}: ' + ', '.join(failures))
     sys.exit(1)
-print('TẤT CẢ PASS')
+print('ALL PASS')

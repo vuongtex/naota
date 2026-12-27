@@ -30,7 +30,7 @@ from agent_ledger import CallLedger
 import quota_scheduler as QS
 import resonance_store as RS
 import turn_context as TC
-import usage_index as UI
+import usage_probe as UI
 import usage_store as US
 
 
@@ -90,41 +90,8 @@ def claude_log_line(session, request, usage, cwd):
     return json.dumps(entry) + '\n'
 
 
-def index_row(request, tokens_in, tokens_out, session, source):
-    """A raw usage row as the index would have parsed it from a CLI log."""
-    return dict(
-        provider='claude',
-        source=source,
-        activity='background',
-        model=MODEL,
-        project='synthetic-trial',
-        day=US._today(),
-        ts=int(time.time()),
-        input=tokens_in,
-        output=tokens_out,
-        cache_read=0,
-        cache_create=0,
-        turns=1,
-        request_id=request,
-        session_id=session,
-    )
-
-
-def insert_index_rows(file_key, rows):
-    connection = UI._connect()
-    try:
-        UI._insert_events(connection, file_key, rows)
-        connection.commit()
-    finally:
-        connection.close()
-
-
 def index_scalar(sql):
-    connection = UI._connect()
-    try:
-        return connection.execute(sql).fetchone()[0]
-    finally:
-        connection.close()
+    return UI.index_rows(sql)[0][0]
 
 
 def tpm(**window):
@@ -187,15 +154,9 @@ class ImprovementUsageTests(unittest.TestCase):
     def setUp(self):
         self.assertIsNotNone(IU, 'Improvement views are not bound to the existing usage pipeline')
         self.root = Path(tempfile.mkdtemp(prefix='case-', dir=SCRATCH))
-        events_file = self.root / 'events.jsonl'
         redirects = (
             patch.object(US, '_PATH', self.root / 'usage.json'),
-            patch.object(US, '_EVENTS_PATH', events_file),
-            patch.object(US, '_TELEMETRY_ERRORS', {}),
-            patch.object(UI, '_EVENTS_PATH', events_file),
-            patch.object(UI, 'DB_PATH', self.root / 'usage-index.db'),
-            patch.object(UI, '_claude_dir', return_value=str(self.root / 'raw-claude')),
-            patch.object(UI, '_codex_dir', return_value=str(self.root / 'empty-codex')),
+            patch.dict(os.environ, {'NAOTA_CLAUDE_PROJECTS_DIR': str(self.root / 'raw-claude')}),
         )
         for redirect in redirects:
             redirect.start()
@@ -264,7 +225,7 @@ class ImprovementUsageTests(unittest.TestCase):
         self.assertIsNotNone(IT, NO_LEDGER)
         with self.assertRaisesRegex(ValueError, UNBOUND):
             self.native_recorder(marked=False)
-        self.assertFalse(US._EVENTS_PATH.exists())
+        self.assertFalse(UI.events_file().exists())
 
     def test_recorder_refuses_another_brain_engine_or_attempt(self):
         _, ledger, call = self.native_recorder()
@@ -279,7 +240,7 @@ class ImprovementUsageTests(unittest.TestCase):
             arguments.update(changes)
             with self.subTest(changes=changes), self.assertRaisesRegex(ValueError, UNBOUND):
                 IT.NativeUsageRecorder(ledger, call, **arguments)
-        self.assertFalse(US._EVENTS_PATH.exists())
+        self.assertFalse(UI.events_file().exists())
 
     # native telemetry from the SDK profile
 
@@ -377,11 +338,11 @@ class ImprovementUsageTests(unittest.TestCase):
             'message_id': 'request-a',
             'usage': tokens(100, 10),
         }
-        with patch.object(US, '_append_event', side_effect=OSError('unavailable')):
+        with UI.broken_ledger(OSError('unavailable')):
             recorder.observe(observation, sequence=3)
         self.assertEqual(tpm(), 110)
         recorder.finish('interrupted')
-        US._TELEMETRY_ERRORS.clear()
+        UI.restart()
         coverage = self.summary()['coverage']
         self.assertFalse(coverage['tokens_complete'])
         self.assertGreater(coverage['telemetry_errors'], 0)
@@ -502,13 +463,9 @@ class ImprovementUsageTests(unittest.TestCase):
                 event_id=request_id,
                 request_id=request_id,
             )
-        insert_index_rows(
-            'synthetic-native-raw',
-            [
-                index_row(request_id, tin, 15, 'native-session', 'synthetic-native')
-                for request_id, tin in requests
-            ],
-        )
+        for request_id, tin in requests:
+            self.raw_request('native-session', request_id, tin, 15)
+        UI.refresh()
         view = self.summary()
         self.assertEqual((view['tokens_in'], view['requests']), (300, 2))
         self.assertTrue(view['coverage']['requests_complete'])
@@ -536,13 +493,9 @@ class ImprovementUsageTests(unittest.TestCase):
         self.record(
             100, 10, execution=identity, event_kind='cli_detail', event_id='sdk', request_id='msg-1'
         )
-        insert_index_rows(
-            'synthetic-interrupted-raw',
-            [
-                index_row('msg-1', 100, 10, session, 'synthetic'),
-                index_row('msg-2', 200, 20, session, 'synthetic'),
-            ],
-        )
+        self.raw_request(session, 'msg-1', 100, 10)
+        self.raw_request(session, 'msg-2', 200, 20)
+        UI.refresh()
         self.assertEqual(self.totals(), (300, 30, 2))
 
     def test_an_unknown_request_is_not_hidden_by_known_ones_matching_the_summary(self):
@@ -635,25 +588,25 @@ class ImprovementUsageTests(unittest.TestCase):
                 self.record(
                     100, 10, event_kind='cli_detail', event_id=event_id, request_id='request-a'
                 )
-        self.assertEqual(US.summary()['today']['total']['in'], 100)
+        self.assertEqual(US.summary()['all_time']['total']['in'], 100)
         self.assertEqual(tpm(now=1001), 110)
         with at_time(1010):
             for _replay in range(2):
                 self.record(300, 30, event_kind='cli_fallback', event_id='summary')
-        self.assertEqual(US.summary()['today']['total']['in'], 300)
+        self.assertEqual(US.summary()['all_time']['total']['in'], 300)
         self.assertEqual(tpm(now=1011), 330)
         with at_time(1020):
             self.record(
                 200, 20, event_kind='cli_detail', event_id='second-sdk', request_id='request-b'
             )
-        self.assertEqual(US.summary()['today']['total']['in'], 300)
+        self.assertEqual(US.summary()['all_time']['total']['in'], 300)
         self.assertEqual(tpm(now=1021), 330)
 
     def test_a_summary_correction_does_not_make_old_usage_recent(self):
         for moment, tin, tout in ((1000, 300, 30), (1050, 250, 25)):
             with at_time(moment):
                 self.record(tin, tout, event_kind='cli_fallback', event_id='summary')
-        self.assertEqual(US.summary()['today']['total']['in'], 250)
+        self.assertEqual(US.summary()['all_time']['total']['in'], 250)
         self.assertEqual(tpm(now=1051), 275)
         self.assertEqual(tpm(now=1061), 0)
 
@@ -683,7 +636,7 @@ class ImprovementUsageTests(unittest.TestCase):
             event_id='sdk-event-a',
             request_id='same-provider-request',
         )
-        log = UI._EVENTS_PATH
+        log = UI.events_file()
         events = [json.loads(line) for line in log.read_text().splitlines()]
         original_ts = datetime(2026, 10, 20, 18, tzinfo=UTC).timestamp()
         for event in events:
@@ -700,14 +653,8 @@ class ImprovementUsageTests(unittest.TestCase):
         for day, expected_input in ((21, 240), (22, 0)):
             on_day = UI.summary('today', today=datetime(2026, 10, day).date())
             self.assertEqual(on_day['kpi']['input'], expected_input)
-        connection = UI._connect()
-        try:
-            days = connection.execute(
-                'SELECT DISTINCT substr(hour,1,10) FROM file_hourly'
-            ).fetchall()
-            self.assertEqual(days, [('2026-10-21',)])
-        finally:
-            connection.close()
+        days = UI.index_rows('SELECT DISTINCT substr(hour,1,10) FROM file_hourly')
+        self.assertEqual(days, [('2026-10-21',)])
 
     def test_an_old_attempt_replayed_later_survives_retention_without_refreshing_tpm(self):
         old = datetime(2026, 1, 1, tzinfo=UTC)
@@ -745,7 +692,7 @@ class ImprovementUsageTests(unittest.TestCase):
 
     def test_an_old_index_cursor_backfills_trial_ids_without_other_scopes(self):
         self.record(100, 15, event_kind='cli_detail', event_id='first-request')
-        legacy_db = sqlite3.connect(UI.DB_PATH)
+        legacy_db = sqlite3.connect(UI.index_file())
         try:
             legacy_db.execute(
                 'CREATE TABLE usage_observations(event_key TEXT PRIMARY KEY,team_id TEXT,task_id TEXT,payload TEXT)'
@@ -753,10 +700,10 @@ class ImprovementUsageTests(unittest.TestCase):
             legacy_db.execute(
                 'CREATE TABLE files_seen(path TEXT PRIMARY KEY,size INTEGER,mtime REAL,offset INTEGER DEFAULT 0)'
             )
-            cursor_key = f'__execution_events_v1__:{UI._EVENTS_PATH}'
+            cursor_key = f'__execution_events_v1__:{UI.events_file()}'
             legacy_db.execute(
                 'INSERT INTO files_seen VALUES(?,?,?,?)',
-                (cursor_key, 0, 0, UI._EVENTS_PATH.stat().st_size),
+                (cursor_key, 0, 0, UI.events_file().stat().st_size),
             )
             legacy_db.commit()
         finally:
@@ -768,11 +715,11 @@ class ImprovementUsageTests(unittest.TestCase):
             event_kind='cli_detail',
             event_id='other-request',
         )
-        rows, _details = UI.improvement_events('experiment-1', 'trial-1')
+        rows, _details = US.experiment_runs('experiment-1', 'trial-1')
         self.assertEqual(len(rows), 1)
         self.assertEqual(rows[0]['execution']['trial_id'], 'trial-1')
         self.assertNotIn('team_id', rows[0]['execution'])
-        self.assertEqual(UI.execution_events('invented-team'), ([], []))
+        self.assertEqual(US.team_runs('invented-team'), ([], []))
 
     def test_telemetry_errors_are_scoped_and_a_stored_error_is_not_zero_usage(self):
         US.note_telemetry_error(execution())
@@ -786,7 +733,7 @@ class ImprovementUsageTests(unittest.TestCase):
             telemetry_errors=1,
             status='interrupted',
         )
-        US._TELEMETRY_ERRORS.clear()
+        UI.restart()
         view = self.summary()
         self.assertIsNone(view['tokens_in'])
         self.assertEqual(view['coverage']['telemetry_errors'], 1)

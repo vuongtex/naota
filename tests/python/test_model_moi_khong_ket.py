@@ -40,7 +40,7 @@ os.environ['NAOTA_STATE_DIR'] = STATE_DIR
 # The model catalog cache of Claude Code on the machine running the test must not leak in.
 os.environ['CLAUDE_CONFIG_DIR'] = os.path.join(STATE_DIR, 'claude-config')
 
-import claude_cli, config as cfg, engine, main, usage_parsers as up  # noqa: E402
+import claude_cli, config as cfg, engine, main, usage_store  # noqa: E402
 
 failed = []
 
@@ -168,9 +168,22 @@ check(
     claude_cli.merge_models(['opus', 'claude-code-20250219'], ['claude-opus-5-5'])
     == ['opus', 'claude-opus-5-5'],
 )
+
+
+def price_rows():
+    table = ROOT / 'server' / 'usage_pricing.json'
+    return json.loads(table.read_text(encoding='utf-8'))['prices']
+
+
+def own_price_row(model):
+    """The table lists the model itself, and the app charges it with that row."""
+    row, used = price_rows().get(model), usage_store.service().prices.rates(model)
+    return bool(row and used) and all(used[field] == row.get(field, 0) for field in used)
+
+
 check(
     'Fable 5.2 has its own price row',
-    up._khoa_gia('claude-fable-5-2', up.load_prices()) == 'claude-fable-5-2',
+    own_price_row('claude-fable-5-2'),
 )
 
 # Part 1c: models newer than the installed binary, from Claude Code's model catalog cache.
@@ -302,7 +315,7 @@ check(
 # Part 5: prices per RELEASE, not one figure for the whole line.
 # One figure overstates an Opus 5 user's cost three times (15$ instead of 5$) and understates a
 # Fable user's three times. The figure still shows up normally, it is just wrong.
-prices = up.load_prices()
+prices = price_rows()
 check(
     'Fable has its own price and costs MORE than Opus 5',
     prices['claude-fable']['in'] > prices['claude-opus-5']['in'],
@@ -313,7 +326,7 @@ check(
 )
 check(
     'the LONGEST prefix wins, so Fable 5.1 lands on its own row',
-    up._khoa_gia('claude-fable-5-1', prices) == 'claude-fable-5-1',
+    own_price_row('claude-fable-5-1'),
 )
 fable_in, opus_in, sonnet_in = (
     main._gia_input_1m(model, {})[0]

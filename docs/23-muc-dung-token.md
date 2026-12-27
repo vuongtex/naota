@@ -162,7 +162,7 @@ Vì vậy số quy đổi luôn chỉ là ước lượng, và sẽ thấp hơn 
 
 ## Các đề xuất tiết kiệm
 
-Danh sách này tự rút ra từ số của kỳ đang xem. Ngưỡng đặt trong `server/usage_index.py`:
+Danh sách này tự rút ra từ số của kỳ đang xem. Ngưỡng đặt trong `server/usage_reports.py`:
 
 - ⚠️ **Cache hit thấp (x%)**: cache hit dưới 50%, và kỳ đủ lớn (từ 200.000 token đầu vào trở lên).
 - ⚠️ **Hoạt động ngầm chiếm x% token**: phần "Chạy ngầm (loop/lịch)" chiếm từ 25% tổng token.

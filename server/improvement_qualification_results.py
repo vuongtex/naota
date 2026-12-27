@@ -852,9 +852,9 @@ class QualificationQueryResults:
             raise PermissionError('qualification_execution_incomplete')
         failed = terminals[0]['is_error']
         trial_identity = _identity(session.run_hash, 'trial', identifier, binding.attempt)
-        import usage_index
+        import usage_store
 
-        events, _ = usage_index.improvement_events(request['pins']['experiment_id'], identifier)
+        events, _ = usage_store.experiment_runs(request['pins']['experiment_id'], identifier)
         completions = [
             event
             for event in events

@@ -521,9 +521,9 @@ import connect_health  # noqa: E402
 
 expect("đèn 'mất đăng nhập' biết engine mới", 'grok-cli' in connect_health._PROVIDER_ENGINE)
 
-import usage_index  # noqa: E402
+import usage_common  # noqa: E402
 
-expect('báo cáo token có cột riêng', 'grok-cli' in usage_index._EVENT_GROK_CLI)
+expect('báo cáo token có cột riêng', usage_common.column_of('grok-cli') == 'grok-cli')
 
 console_js = Path(ROOT, 'dashboard', 'console.js').read_text(encoding='utf-8')
 expect(

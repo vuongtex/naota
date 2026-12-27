@@ -15,7 +15,7 @@ os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
 os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-astra-'))
 
 import engine  # noqa: E402
-import usage_parsers  # noqa: E402
+import usage_store  # noqa: E402
 
 captured_bodies = []
 
@@ -77,7 +77,7 @@ assert 'reasoning_effort' not in first_request_body('gpt-4o-mini', 'high')
 assert 'reasoning_effort' not in first_request_body('gpt-6.3-astra', 'off')
 
 # Every spelling of the Astra id resolves to the same published per-million rates.
-prices = usage_parsers.load_prices()
+prices = usage_store.service().prices
 astra_aliases = (
     'gpt-6.3-astra',
     'gpt-6.3-astra-2026-12-11',
@@ -86,17 +86,13 @@ astra_aliases = (
 )
 one_million = 1_000_000
 for alias in astra_aliases:
-    assert usage_parsers.cost_or_none(alias, one_million, one_million, prices) == 48.0
-    cache_read_cost = usage_parsers.estimate_cost(
-        {'model': alias, 'cache_read': one_million}, prices
-    )
+    assert prices.cost(alias, one_million, one_million) == 48.0
+    cache_read_cost = prices.cost(alias, 0, 0, cache_read=one_million)
     assert math.isclose(cache_read_cost, 0.4)
-    cache_write_cost = usage_parsers.estimate_cost(
-        {'model': alias, 'cache_create': one_million}, prices
-    )
+    cache_write_cost = prices.cost(alias, 0, 0, cache_write=one_million)
     assert cache_write_cost == 10.0
-assert usage_parsers.cost_or_none('gpt-6.3-unknown', one_million, one_million, prices) is None
-assert usage_parsers.cost_or_none('gpt-4o-mini', one_million, one_million, prices) == 0.75
+assert prices.cost('gpt-6.3-unknown', one_million, one_million) is None
+assert prices.cost('gpt-4o-mini', one_million, one_million) == 0.75
 
 
 def assigned_literal(module_path, name):

@@ -28,8 +28,8 @@ for var, sub in (
     os.environ[var] = str(_TMP / sub)
 STATE.mkdir(parents=True, exist_ok=True)
 
-import usage_index as ui  # noqa: E402
-import usage_parsers as up  # noqa: E402
+import usage_probe as ui  # noqa: E402
+import usage_sources  # noqa: E402
 import usage_store as us  # noqa: E402
 
 fails = []
@@ -78,14 +78,15 @@ PRICED_TURNS = [
 def section_record():
     """record() prices every per-token API turn."""
     reset_events()
-    table = up.load_prices()
+    rates = us.service().prices.rates('deepseek-flash')
+    listed = json.loads((SERVER / 'usage_pricing.json').read_text(encoding='utf-8'))['prices']
     check(
         'price table has the id Naota sends to DeepSeek',
-        up._khoa_gia('deepseek-flash', table) == 'deepseek-flash',
+        'deepseek-flash' in listed and rates['out'] == listed['deepseek-flash']['out'],
     )
     us.record('deepseek', 'deepseek-flash', 1_000_000, 1_000_000)
     row = newest()
-    expected = table['deepseek-flash']['in'] + table['deepseek-flash']['out']
+    expected = rates['in'] + rates['out']
     check(
         'DeepSeek background turn: cost from the price table, not 0.0',
         row['cost'] and abs(row['cost'] - expected) < 1e-6,
@@ -182,7 +183,7 @@ def section_index():
 
 def section_isolation():
     """A broken Claude log no longer hides the API branch."""
-    genuine = up.parse_claude_line
+    genuine = usage_sources.ClaudeLog._line
 
     def broken(*a, **k):
         raise ValueError('odd transcript line')
@@ -201,7 +202,7 @@ def section_isolation():
     transcript.write_text(json.dumps(entry) + '\n', encoding='utf-8')
     turns_before = api_kpi()['turns']
     us.record('deepseek', 'deepseek-flash', 2000, 100)
-    with patch.object(ui.up, 'parse_claude_line', broken):
+    with patch.object(usage_sources.ClaudeLog, '_line', broken):
         outcome = ui.refresh()
     turns_after = api_kpi()['turns']
     check(
@@ -209,7 +210,7 @@ def section_isolation():
         turns_after == turns_before + 1,
         (turns_before, turns_after, outcome),
     )
-    check('CANARY: the real parser is back', ui.up.parse_claude_line is genuine)
+    check('CANARY: the real parser is back', usage_sources.ClaudeLog._line is genuine)
 
 
 def tally(events):

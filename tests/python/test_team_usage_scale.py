@@ -3,10 +3,9 @@
 
     python tests/python/test_team_usage_scale.py
 
-1. `usage_execution._attempts` picks the same attempts as the version before it, on random
-   histories (shared CLI sessions, ambiguous sessions, request details, repeated request ids),
-   but stops rescanning every event for every attempt: that cost 59 s for a single open of a
-   team with 3,000 turns.
+1. `turn_summary.summarize_turns` looks at each event once instead of rescanning all of them for
+   every attempt: that cost 59 s for a single open of a team with 3,000 turns. Its sums do not
+   depend on the order in which the raw logs were read.
 2. `team_api._team_usage_cached`: calls arriving while a team is being added up do not redo the
    same work, and figures that were slow to add up are kept for longer.
 
@@ -15,7 +14,6 @@ Self-contained: NAOTA_STATE_DIR points at a temp dir. No network, no model.
 
 from _paths import SERVER  # noqa: E402,F401
 import os, random, tempfile, threading, time
-from collections import defaultdict
 from pathlib import Path
 from unittest.mock import patch
 
@@ -24,7 +22,7 @@ os.environ['NAOTA_STATE_DIR'] = str(SCRATCH / 'state')
 os.environ['NAOTA_NO_REAL_TEAM_ENGINE'] = '1'
 (SCRATCH / 'state').mkdir(parents=True, exist_ok=True)
 
-import team_api, team_usage, usage_execution as ue  # noqa: E402
+import team_api, team_usage, turn_summary  # noqa: E402
 
 failures = []
 
@@ -34,79 +32,6 @@ def check(name, cond, extra=''):
     print(('ok   ' if cond else 'FAIL ') + name + detail)
     if not cond:
         failures.append(name)
-
-
-# ------------------------------------------------------------------
-# The reference: `_attempts` as it stood before 2026-11-13
-# ------------------------------------------------------------------
-def _session_is_ambiguous(events, details, session_id):
-    if not session_id:
-        return False
-    keys_on_session = {
-        ue._attempt_key(e)
-        for e in events
-        if e.get('execution', {}).get('cli_session_id') == session_id
-    }
-    if len(keys_on_session) > 1:
-        return True
-    return any(d.get('session_id') == session_id and d.get('ambiguous_session') for d in details)
-
-
-def _detail_as_request(detail, execution, provider):
-    return {
-        **detail,
-        'event_kind': 'cli_detail',
-        'execution': execution,
-        'provider': provider,
-        'raw_observation': True,
-        'in': detail['input'] + detail['cache_read'] + detail['cache_create'],
-        'out': detail['output'],
-        'tokens_known': True,
-    }
-
-
-def _dedupe_requests(requests, session_id):
-    """Requests sharing an id collapse to the last one; a corrected request keeps the first time."""
-    by_identity = {}
-    without_id = []
-    for request in requests:
-        if not request.get('request_id'):
-            without_id.append(request)
-            continue
-        execution_session = (request.get('execution') or {}).get('cli_session_id') or session_id
-        identity = (request.get('provider'), execution_session, request['request_id'])
-        earlier = by_identity.get(identity)
-        if earlier and not request.get('raw_observation') and not earlier.get('raw_observation'):
-            request = {**request, 'ts': earlier.get('ts'), 'day': earlier.get('day')}
-        by_identity[identity] = request
-    return without_id + list(by_identity.values())
-
-
-def reference_attempts(events, details=()):
-    """The old quadratic selection, kept as the yardstick for the new one."""
-    grouped = defaultdict(list)
-    for event in events:
-        grouped[ue._attempt_key(event)].append(event)
-    for key, group in grouped.items():
-        fallback = [e for e in group if e.get('event_kind') == 'cli_fallback']
-        requests = [e for e in group if e.get('event_kind') in ('request', 'cli_detail')]
-        anchor = (fallback or requests or group)[-1]
-        execution = anchor.get('execution') or {}
-        session_id = execution.get('cli_session_id')
-        ambiguous = _session_is_ambiguous(events, details, session_id)
-        own_details = []
-        if session_id and execution.get('cli_session_new') and not ambiguous:
-            own_details = [d for d in details if d.get('session_id') == session_id]
-        for detail in own_details:
-            requests.append(_detail_as_request(detail, execution, anchor.get('provider')))
-        yield {
-            'key': key,
-            'group': group,
-            'fallback': fallback,
-            'requests': _dedupe_requests(requests, session_id),
-            'raw': own_details,
-            'ambiguous_session': ambiguous,
-        }
 
 
 # ------------------------------------------------------------------
@@ -201,54 +126,20 @@ def random_history(rng, turns):
 
 
 # ------------------------------------------------------------------
-# 1. Same selection as before
+# 1. The order in which raw requests are read does not change the sums
 # ------------------------------------------------------------------
-matching = 0
-histories = 0
+stable = 0
 for seed in range(60):
     rng = random.Random(seed)
     events, details = random_history(rng, rng.randint(1, 60))
-    histories += 1
-    if list(ue._attempts(events, details)) == list(reference_attempts(events, details)):
-        matching += 1
-    # The aggregate must also be stable from one call to the next.
-    if ue._aggregate(events, details) != ue._aggregate(events, details):
-        matching -= 1
+    first = turn_summary.summarize_turns(events, details)
+    rng.shuffle(details)
+    stable += first == turn_summary.summarize_turns(events, iter(details))
+check('60 random team histories add up the same in any order', stable == 60, stable)
 check(
-    'the attempt selection is the same as before on 60 random team histories',
-    matching == histories,
-    (matching, histories),
-)
-check('no events: no attempts', list(ue._attempts([], [])) == [] and list(ue._attempts([])) == [])
-check(
-    'an event whose execution is null does not break the selection',
-    len(list(ue._attempts([{'event_kind': 'request', 'event_id': 'a', 'execution': None}]))) == 1,
-)
-
-one_detail = {
-    'session_id': 'sess_0',
-    'request_id': 'r',
-    'input': 1,
-    'output': 1,
-    'cache_read': 0,
-    'cache_create': 0,
-}
-one_pass_details = (d for d in [one_detail])
-fresh_cli_summary = {
-    'provider': 'anthropic-cli',
-    'event_kind': 'cli_fallback',
-    'event_id': 's',
-    'execution': {
-        'team_id': 'tm',
-        'execution_id': 'e',
-        'attempt': 1,
-        'cli_session_id': 'sess_0',
-        'cli_session_new': True,
-    },
-}
-check(
-    'details given as a one-pass iterator are still all read',
-    len(list(ue._attempts([fresh_cli_summary], one_pass_details))[0]['raw']) == 1,
+    'an event whose execution is null does not break the sums',
+    turn_summary.summarize_turns([{'event_kind': 'request', 'event_id': 'a', 'execution': None}])
+    is not None,
 )
 
 # ------------------------------------------------------------------
@@ -256,20 +147,20 @@ check(
 # ------------------------------------------------------------------
 events, details = random_history(random.Random(7), 1500)
 key_lookups = {'n': 0}
-real_attempt_key = ue._attempt_key
+real_attempt_of = turn_summary.attempt_of
 
 
-def counted_attempt_key(event):
+def counted_attempt_of(event):
     key_lookups['n'] += 1
-    return real_attempt_key(event)
+    return real_attempt_of(event)
 
 
-with patch.object(ue, '_attempt_key', counted_attempt_key):
-    attempt_count = len(list(ue._attempts(events, details)))
+with patch.object(turn_summary, 'attempt_of', counted_attempt_of):
+    turn_summary.summarize_turns(events, details)
 check(
     'one identity lookup per event, not one per event per attempt',
-    key_lookups['n'] <= 2 * len(events),
-    (key_lookups['n'], len(events), attempt_count),
+    0 < key_lookups['n'] <= 2 * len(events),
+    (key_lookups['n'], len(events)),
 )
 
 # ------------------------------------------------------------------

@@ -16,15 +16,18 @@ Why this exists:
 
 from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path (see tests/python/_paths.py)
 from _paths import main_family_source  # noqa: E402  (main.py cùng các module tách ra từ nó)
+import json
 import os
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ['NAOTA_STATE_DIR'] = tempfile.mkdtemp(prefix='naota-sbrain-')
 
 import session_brain  # noqa: E402
-import usage_parsers as up  # noqa: E402
+import usage_probe  # noqa: E402
+import usage_store  # noqa: E402
 
 failed_names = []
 
@@ -69,23 +72,31 @@ def assistant_log_line(session_id, cwd):
     }
 
 
+log_dir = Path(tempfile.mkdtemp(prefix='naota-brain-logs-'))
+os.environ['NAOTA_CLAUDE_PROJECTS_DIR'] = str(log_dir)
+
+
+def project_label(session_id, brains):
+    """The project a fresh index gives this session's line."""
+    usage_probe.restart()
+    usage_probe.index_file().unlink(missing_ok=True)
+    line = assistant_log_line(session_id, '/app')
+    (log_dir / 'log.jsonl').write_text(json.dumps(line) + '\n', encoding='utf-8')
+    with patch.object(usage_store.session_brain, 'mapping', lambda: brains):
+        usage_probe.refresh()
+    rows = usage_probe.index_rows('SELECT DISTINCT project FROM file_daily')
+    return [row[0] for row in rows]
+
+
 known_brains = {'sid-1': '/data/brains/My Second Brain'}
+check('tra duoc brain -> nhan la ten brain', project_label('sid-1', known_brains) == ['My Second Brain'])
+check('khong tra duoc brain -> giu nhan theo cwd', project_label('sid-2', known_brains) == ['app'])
+check('khong co map -> giu nhan theo cwd (tuong thich nguoc)', project_label('sid-1', {}) == ['app'])
 
-mapped = up.parse_claude_line(assistant_log_line('sid-1', '/app'), set(), known_brains)
-check('tra duoc brain -> nhan la ten brain', mapped and mapped['project'] == 'My Second Brain')
-
-unmapped = up.parse_claude_line(assistant_log_line('sid-2', '/app'), set(), known_brains)
-check('khong tra duoc brain -> giu nhan theo cwd', unmapped and unmapped['project'] == 'app')
-
-no_map_given = up.parse_claude_line(assistant_log_line('sid-1', '/app'), set())
-check(
-    'khong truyen map -> giu nhan theo cwd (tuong thich nguoc)',
-    no_map_given and no_map_given['project'] == 'app',
-)
-
+project_label('sid-1', known_brains)
 check(
     'nhan brain khong lam hong so token',
-    mapped and mapped['input'] == 10 and mapped['output'] == 5 and mapped['cache_read'] == 100,
+    usage_probe.index_rows('SELECT input, output, cache_read FROM file_daily') == [(10, 5, 100)],
 )
 
 

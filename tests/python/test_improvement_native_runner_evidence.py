@@ -14,7 +14,7 @@ import asyncio, copy, unittest
 from contextlib import closing
 from unittest.mock import patch
 
-import usage_index, usage_store
+import usage_store
 from improvement_operation_adapter import ClaudeOperationAdapter
 from improvement_claude import ClaudeTrialAdapter
 from improvement_telemetry import NativeUsageRecorder
@@ -49,15 +49,8 @@ WAIT = 15
 
 def _redirect_usage_state(case, root):
     """Send every usage file and native log lookup into the fixture folder."""
-    events_file = root / 'native-runner-events.jsonl'
     for module, name, value in (
         (usage_store, '_PATH', root / 'native-runner-usage.json'),
-        (usage_store, '_EVENTS_PATH', events_file),
-        (usage_store, '_TELEMETRY_ERRORS', {}),
-        (usage_index, '_EVENTS_PATH', events_file),
-        (usage_index, 'DB_PATH', root / 'native-runner-index.db'),
-        (usage_index, '_claude_dir', lambda: str(root / 'empty-native')),
-        (usage_index, '_codex_dir', lambda: str(root / 'empty-codex')),
     ):
         case.enterContext(patch.object(module, name, value))
 

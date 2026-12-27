@@ -1120,7 +1120,7 @@
 	function addUsageCss() {
 		if (usageCss) return;
 		usageCss = true;
-		// Bảng dự phòng của trang Token (khi usage.js chưa nạp): ô số, cột 30 ngày, bảng theo nhà cung cấp.
+		// Bảng dự phòng của trang Token (khi usage_page.js chưa nạp): ô số, cột 30 ngày, bảng theo nhà cung cấp.
 		const muted = 'color:var(--text3)';
 		_ganStyle(`
     .uz-wrap{max-width:840px}
@@ -1169,9 +1169,9 @@
 			.slice(0, 26);
 
 	async function renderUsage(node) {
-		// Trang Token nâng cấp (usage.js): index log thô Claude+Codex + lọc kỳ/provider + insight.
-		// Ủy quyền sang module mới nếu đã nạp; nếu chưa thì rơi về bảng cũ (usage_store 30 ngày).
-		// Tab Thống kê trong Cài đặt cũng gọi hàm này mà không đi qua renderPage: tự chờ usage.js.
+		// Trang Token nâng cấp (usage_page.js): index log thô Claude+Codex + lọc kỳ/provider + insight.
+		// Ủy quyền sang module mới nếu đã nạp; nếu chưa thì rơi về bảng cũ (sổ lượt 30 ngày).
+		// Tab Thống kê trong Cài đặt cũng gọi hàm này mà không đi qua renderPage: tự chờ usage_page.js.
 		if (!window.NaotaUsage && window.NaotaNapCham) await window.NaotaNapCham.cho('usage');
 		if (window.NaotaUsage && window.NaotaUsage.render) {
 			try {

@@ -265,7 +265,7 @@ class TrialApiTests(unittest.IsolatedAsyncioTestCase):
     async def test_context_read_is_read_only_and_off_the_event_loop(self):
         self.calls.clear()
         no_indexing = patch(
-            'usage_index.improvement_events', side_effect=AssertionError('No indexing')
+            'usage_store.experiment_runs', side_effect=AssertionError('No indexing')
         )
         no_capture = patch.object(
             self.host_fx.host, '_snapshot_observe', side_effect=AssertionError('No live capture')

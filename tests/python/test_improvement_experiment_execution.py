@@ -16,7 +16,7 @@ from contextlib import ExitStack, closing
 from unittest.mock import patch
 from pathlib import Path
 
-import improvement_evaluation, improvement_store, usage_index, usage_store
+import improvement_evaluation, improvement_store, usage_store
 from agent_ledger import CallLedger
 from improvement_claude import ClaudeTrialAdapter
 from improvement_experiment_admission import ExperimentAdmission
@@ -168,15 +168,8 @@ class ExperimentExecutionTests(unittest.IsolatedAsyncioTestCase):
     def isolate_usage_state(self, folder):
         """Send every usage file and native-log lookup into a new folder owned by this test."""
         folder.mkdir()
-        events_file = folder / 'usage-events.jsonl'
         replacements = (
             (usage_store, '_PATH', folder / 'usage.json'),
-            (usage_store, '_EVENTS_PATH', events_file),
-            (usage_store, '_TELEMETRY_ERRORS', {}),
-            (usage_index, '_EVENTS_PATH', events_file),
-            (usage_index, 'DB_PATH', folder / 'usage_index.db'),
-            (usage_index, '_claude_dir', lambda: str(folder / 'empty-native')),
-            (usage_index, '_codex_dir', lambda: str(folder / 'empty-codex')),
         )
         for module, attribute, value in replacements:
             self.stack.enter_context(patch.object(module, attribute, value))

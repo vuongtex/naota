@@ -6,7 +6,7 @@ thì trang Token dồn hết phiên vào một dự án duy nhất ("naota" trê
 
 Không đổi cwd sang thư mục bộ não được, vì việc dò .claude/skills và vault_root của plugin cần cwd
 như hiện tại (xem `_apply_mcp` trong main.py). Vì thế engine gọi `record()` khi vừa có session_id,
-còn usage_index gọi `mapping()` khi lập chỉ mục log để lấy tên bộ não làm nhãn.
+còn usage_scan gọi `mapping()` khi lập chỉ mục log để lấy tên bộ não làm nhãn.
 
 Phiên chạy trước khi có file này thì không có dòng nào ở đây, nên vẫn mang nhãn theo cwd."""
 

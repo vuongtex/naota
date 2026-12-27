@@ -182,6 +182,7 @@ _PINNED_SERVER_FILES = (
     'lang_registry.py',
     'localefmt.py',
     'usage_store.py',
+    'usage_ledger.py',
     'config.py',
     'coding_store.py',
     'improvement_claude.py',

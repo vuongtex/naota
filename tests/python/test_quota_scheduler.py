@@ -174,7 +174,7 @@ expect(
 #
 # What MUST be drawn now are the four fields of `/runtime/muc`, which answer the only
 # question an end user has: which level should I pick.
-usage_js = (ROOT / 'dashboard' / 'usage.js').read_text(encoding='utf-8')
+usage_js = (ROOT / 'dashboard' / 'usage_page.js').read_text(encoding='utf-8')
 for field in ('danh_sach', 'uoc_tinh', 'do_duoc', 'tu_chon'):
     expect(f"trang Mức dùng có vẽ trường '{field}' mà /runtime/muc trả về", field in usage_js)
 expect(

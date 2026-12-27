@@ -3,7 +3,7 @@ path it took.
 
     python tests/run.py trang_tiet_kiem
 
-The picker lives at the TOP of the Usage page (`dashboard/usage.js`); it used to be a page of its
+The picker lives at the TOP of the Usage page (`dashboard/usage_page.js`); it used to be a page of its
 own in the rail, and the separate savings menu went away with it. The reasoning: "how much am I
 spending" and "how do I spend less" are one question, and with two pages the owner saw the bill
 but never the switch next to it.
@@ -62,7 +62,7 @@ def strip_js_comments(source):
 
 
 CONSOLE_JS = read_repo('dashboard', 'console.js')
-USAGE_JS = read_repo('dashboard', 'usage.js')
+USAGE_JS = read_repo('dashboard', 'usage_page.js')
 APP_JS = read_repo('dashboard', 'app.js')
 MAIN_PY = main_family_source()
 # The Vietnamese wording of the page now sits in the i18n dictionary and the .js files only call
@@ -86,14 +86,14 @@ expect("CANARY: không còn tên cũ 'Tối đa'", 'Tối đa' not in labels_by_
 # Under the bill, the owner reads numbers before finding the button they came for. The check
 # follows the order the page is ASSEMBLED in, not where functions are defined: a function can
 # exist and never be put on the page.
-expect('có khối chọn mức trong trang Mức dùng', 'function levelStripHtml(' in USAGE_JS)
-assembly_start = USAGE_JS.find('const parts = [')
-strip_at = USAGE_JS.find('levelStripHtml(view.levels),', assembly_start)
-filter_at = USAGE_JS.find('filterBarHtml(),', assembly_start)
-stats_at = USAGE_JS.find('statCardsHtml(', assembly_start)
+expect('có khối chọn mức trong trang Mức dùng', 'function levelStrip(' in USAGE_JS)
+assembled = USAGE_JS[USAGE_JS.find('<div class="ud-page">${levelStrip()}') :][:900]
+strip_at, filter_at, stats_at = (
+    assembled.find(call) for call in ('${levelStrip()}', '${toolbar()}', '${moneyBox(')
+)
 expect(
     'CANARY: khối chọn mức ghép TRƯỚC thanh lọc kỳ và mọi con số',
-    assembly_start != -1 and strip_at < filter_at < stats_at,
+    -1 < strip_at < filter_at < stats_at,
 )
 expect(
     'và có tiêu đề người đọc hiểu',
@@ -233,17 +233,17 @@ expect(
 )
 
 # The page has to actually print those numbers, not just hold them in a variable.
-level_button = USAGE_JS[USAGE_JS.find('data-muc="') :][:900]
+level_button = USAGE_JS[USAGE_JS.find('data-act="level"') :][:900]
 expect(
     'CANARY: nút mức có ghép phần trăm vào',
-    'saving +' in level_button and 'estimate.phan_tram' in USAGE_JS,
+    'pct(row.phan_tram)' in level_button,
 )
 expect(
     'CANARY: và ghép token mỗi lượt vào',
-    'perTurn +' in level_button and 'estimate.token_moi_request' in USAGE_JS,
+    'perTurn(row)' in level_button and 'row.token_moi_request' in USAGE_JS,
 )
-expect('có CSS cho hai thứ đó', '.tk-muc-pct{' in USAGE_JS and '.tk-muc-tok{' in USAGE_JS)
-expect('giao diện đọc đúng trường API trả về', 'd.uoc_tinh' in USAGE_JS)
+expect('có CSS cho hai thứ đó', '.ud-accent{' in USAGE_JS and '.ud-level-cost{' in USAGE_JS)
+expect('giao diện đọc đúng trường API trả về', 'data.uoc_tinh' in USAGE_JS)
 
 # Section 3b: a slim endpoint that returns exactly what the page needs.
 # The Usage page must not call `/runtime/diagnostics`. That one carries the canary table in basis
@@ -277,11 +277,11 @@ expect(
 expect('khai rõ người dùng đã tự chọn hay chưa', isinstance(slim['tu_chon'], bool))
 # The page must read these exact names. A one-letter mismatch draws three empty buttons and
 # nothing reports an error.
-for field in ('d.muc', 'd.danh_sach', 'd.tu_chon', 'd.uoc_tinh', 'd.do_duoc'):
+for field in ('data.muc', 'data.danh_sach', 'data.tu_chon', 'data.uoc_tinh', 'data.do_duoc'):
     expect(f"giao diện đọc '{field}'", field in USAGE_JS)
 expect(
     'giao diện gọi đúng endpoint gọn',
-    "'/runtime/muc'" in USAGE_JS and '/runtime/diagnostics' not in USAGE_JS,
+    '"/runtime/muc"' in USAGE_JS and '/runtime/diagnostics' not in USAGE_JS,
 )
 
 # Section 4: what real turns MEASURED, kept apart from the estimate.
@@ -320,7 +320,7 @@ expect(
     'CANARY: lượt thiếu số token bị bỏ, không thổi phồng con số',
     measured['so_luot_moi'] == 2 and measured['tb_moi'] > 0,
 )
-expect('giao diện có vẽ bảng đo thật', 'tk-muc-do' in USAGE_JS and 'd.do_duoc' in USAGE_JS)
+expect('giao diện có vẽ bảng đo thật', 'function measured(' in USAGE_JS and '${measured(data)}' in USAGE_JS)
 
 # Section 4b: tokens saved, and roughly what that is worth.
 # The owner asked how many tokens the switch saves and, ideally, what that means in money. A
@@ -392,7 +392,7 @@ def page_says_any(key, *wordings):
 # The page must draw these, each with the right confidence word.
 expect(
     'giao diện vẽ khối quy đổi tiền',
-    'tk-tien' in USAGE_JS and 'function savingsMoneyBlock(' in USAGE_JS,
+    'ud-measure-money' in USAGE_JS and '"usage.tien.quy_ra_tien"' in USAGE_JS,
 )
 expect(
     'giao diện đọc đủ ba trường mới',
@@ -578,7 +578,6 @@ api_settings.setdefault('model', {})['main'] = {
 }
 api_settings['model']['groq_api_key'] = 'test-key'
 cfg.write_settings(api_settings)
-main._PHI_MUC_CACHE.clear()
 api_estimate = asyncio.run(main._uoc_tinh_tiet_kiem('brain'))
 api_levels = api_estimate.get('muc') or {}
 api_breakdown = api_estimate.get('chi_tiet') or {}

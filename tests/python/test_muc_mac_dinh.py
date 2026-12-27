@@ -298,10 +298,10 @@ asyncio.run(check_endpoints_sign())
 
 # ---- 7. The user must SEE whether the level is the default or their own choice ----
 # The level picker lives at the top of the Usage page (it used to be its own rail page).
-usage_js = (ROOT / 'dashboard' / 'usage.js').read_text(encoding='utf-8')
-expect('giao diện đọc nguồn của mức đang chạy', 'd.tu_chon' in usage_js)
+usage_js = (ROOT / 'dashboard' / 'usage_page.js').read_text(encoding='utf-8')
+expect('giao diện đọc nguồn của mức đang chạy', 'data.tu_chon' in usage_js)
 # Dashboard wording moved into the i18n dictionary and the .js only calls
-# window.t("key"), so both halves are checked: usage.js uses the key, and vi.json holds
+# window.t("key"), so both halves are checked: usage_page.js uses the key, and vi.json holds
 # the right sentence under it.
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 not_chosen_text = vi_strings.get('usage.muc.chua_chon', '')

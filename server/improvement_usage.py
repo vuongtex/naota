@@ -9,9 +9,8 @@ from __future__ import annotations
 import contextlib
 import sqlite3
 
-import usage_index
 import usage_store
-from usage_execution import _aggregate
+from turn_summary import summarize_turns
 
 _LEDGER_FILE = 'resonance.sqlite3'
 _TRIAL_SCOPE = 'improvement_trial:'
@@ -83,8 +82,8 @@ def _totals(load_events, count_errors):
     """Sum the events up; if loading them fails, report nothing and one telemetry error."""
     with contextlib.suppress(Exception):
         events, details = load_events()
-        return events, _aggregate(events, details, count_errors())
-    return [], _aggregate([], telemetry_errors=1)
+        return events, summarize_turns(events, details, count_errors())
+    return [], summarize_turns([], telemetry_errors=1)
 
 
 def _reported(events, key):
@@ -120,7 +119,7 @@ def _finish(view: dict, experiment_id, **ids) -> dict:
 def trial_usage(experiment_id, trial_id=None):
     """Usage of an entire experiment, or of a single trial of it when ``trial_id`` is set."""
     events, view = _totals(
-        lambda: usage_index.improvement_events(experiment_id, trial_id),
+        lambda: usage_store.experiment_runs(experiment_id, trial_id),
         lambda: usage_store.improvement_telemetry_errors(experiment_id, trial_id),
     )
     _merge_ledger(view, events, 'trial_id', _probe_references(experiment_id, trial_id))
@@ -132,7 +131,7 @@ def operation_usage(experiment_id, operation_id):
     if type(operation_id) is not str or operation_id == '':
         raise ValueError('operation_usage_identity_required')
     events, view = _totals(
-        lambda: usage_index.improvement_events(experiment_id, operation_id=operation_id),
+        lambda: usage_store.experiment_runs(experiment_id, operation_id=operation_id),
         lambda: usage_store.operation_telemetry_errors(experiment_id, operation_id),
     )
     _merge_ledger(view, events, 'execution_id', _operation_references(experiment_id, operation_id))

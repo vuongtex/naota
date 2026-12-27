@@ -24,7 +24,7 @@ import localefmt
 import routing_book
 import muse
 import plan_limits
-import usage_saving
+import usage_glue
 from claude_cli import find_codex_cli
 from telegram_bot import parse_chat_ids as tg_parse_ids
 
@@ -416,8 +416,8 @@ def _set_main_model(cfg, provider, model):
     was = mcfg.get('main') or {}
     if (was.get('provider'), was.get('model')) != (provider, model):
         old_name = f"{was.get('provider') or ''}/{was.get('model') or ''}"
-        usage_saving.ghi_moc("model", f'{provider}/{model}', old_name,
-                             f'Đổi bộ não sang {model or provider}')
+        usage_glue.note_change("model", old_name, f'{provider}/{model}',
+                               f'Đổi bộ não sang {model or provider}')
     # MAIN is the first card of the usage order: choosing a provider anywhere (composer chip,
     # Telegram fallbacks, disconnects) lifts its card to the top, the rest keep their order.
     routing_book.lift(mcfg, provider, model)

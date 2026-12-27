@@ -270,32 +270,29 @@ check(
 
 # The UI has to DRAW that, or the right number sits in the JSON while the user still misreads.
 # The level picker lives at the top of the Usage page (it used to be its own rail page).
-usage_js = (ROOT / 'dashboard' / 'usage.js').read_text(encoding='utf-8')
-# The Vietnamese wording moved into the i18n dictionary and usage.js only calls window.t("key"),
+usage_js = (ROOT / 'dashboard' / 'usage_page.js').read_text(encoding='utf-8')
+# The Vietnamese wording moved into the i18n dictionary and usage_page.js only calls window.t("key"),
 # so BOTH halves are checked: the page uses the right key, and vi.json says the right thing.
 vi_strings = json.loads((ROOT / 'dashboard' / 'i18n' / 'vi.json').read_text(encoding='utf-8'))
 check(
     "the page draws the 'không áp cho model đang dùng' mark",
     'usage.muc.na' in usage_js
-    and 'tk-muc-na' in usage_js
+    and 'ud-level-na' in usage_js
     and 'không áp cho model đang dùng' in vi_strings.get('usage.muc.na', ''),
 )
-check('CANARY: and REALLY calls it when drawing the buttons', 'estimate.ap_dung === false' in usage_js)
-check('there is CSS for that mark', '.tk-muc-na{' in usage_js)
+check('CANARY: and REALLY calls it when drawing the buttons', 'row.ap_dung === false ?' in usage_js)
+check('there is CSS for that mark', '.ud-level-na{' in usage_js)
 
 # ------------------------------------------------------------------
 # 5. A warning from the server must not be swallowed
 # ------------------------------------------------------------------
 # The server returns `canh_bao` but the UI never showed it: the user only saw a green "đã bật,
 # có hiệu lực ngay" even when the server had just said the opposite.
-check('CANARY: the UI reads canh_bao from the server', 'res.j.canh_bao' in usage_js)
-warning_at = usage_js.find('res.j.canh_bao')
-warning_code = usage_js[warning_at : warning_at + 600]
+check('CANARY: the UI reads canh_bao from the server', 'reply.canh_bao' in usage_js)
 check(
     'CANARY: and puts it into the toast that is shown',
-    'const warnings = (res.j.canh_bao' in usage_js[warning_at - 40 : warning_at + 20]
-    and re.search(r"toastHtml\([^;]*warnings", warning_code) is not None
-    and "'<div class=\"tk-muc-toast'" in usage_js,
+    re.search(r'say\("level", "ok", \[[^;]*reply\.canh_bao', usage_js) is not None
+    and '${notice("level")}' in usage_js,
 )
 
 print(('\nFAILED: ' + ', '.join(failures)) if failures else '\nAll passed')

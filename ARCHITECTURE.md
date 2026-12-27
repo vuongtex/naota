@@ -211,7 +211,7 @@ that first. Below, one line per module, grouped by topic.
   - `studio`: Partners page, Naota Core card, an assistant's documents, `/skills*`, recall.
   - `notes_share`: note repair, file sharing (`/share/*`, `/s/{token}`), dataview tasks,
     `/workflows*`, tags, capability packs, export/import.
-  - `usage_page`: the Usage page, budget and weekly report.
+  - `usage`: the Usage page, budget and weekly report (wired by `usage_glue.py`).
   - `autostart`, `changelog`: start with Windows; changelog, notices, logo, avatars, pet icon.
   - `terminal_socket`, `chat_sessions`, `projects`: `/ws/terminal`, `/sessions*`, `/projects*`.
   - `runtime_page`: Muse, the Anthropic-compatible gateway, local Ollama, `/runtime/*`.
@@ -407,7 +407,7 @@ names right), `speech_rewrite.py` with `speech_checks.py` (a model tidies a fini
 the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, and `ui_bridge.py`
 with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 
-**Cost and usage**: `usage_store.py` with `usage_index.py`, `usage_parsers.py` and `usage_saving.py`.
+**Cost and usage**: `usage_store.py` (the door to `usage_ledger.py`) and the `usage_*` modules put together by `usage_service.py`.
 
 ## Finding your way in `server/main.py`
 
@@ -453,7 +453,7 @@ There is no build step and no bundler. FastAPI `StaticFiles` serves plain script
 - Page modules include `studio.js`, `workspace.js`, `chatbots.js`, `inbox-*.js` and `channel_*.js`
   (the customer inbox; `inbox-wiring.js` and `inbox-side-wiring.js` hand it the rest of the app),
   `settings-page.js`, `security-tab.js`, `api-keys.js`, `update-page.js` (these four share
-  `page-kit.js`), `packs.js`, `coding.js`, `code-term.js`, `usage.js`, `sessions-ui.js`, `brains-ui.js` and
+  `page-kit.js`), `packs.js`, `coding.js`, `code-term.js`, `usage_page.js`, `sessions-ui.js`, `brains-ui.js` and
   `graph.js`. Chat helpers are named `chat-*.js`; voice lives in `voice*.js` and `call-bar.js`.
 - Third-party libraries are vendored in `dashboard/vendor/` (Alpine, force-graph, Lucide icons,
   xterm). Icons are generated: put the name in `icons.manifest.json`, then run

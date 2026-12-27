@@ -676,9 +676,9 @@ def test_script_reminders_have_their_own_lock():
 
 def test_the_resume_marker_matches_what_compaction_writes():
     compaction = importlib.import_module('compaction')
-    usage_index = importlib.import_module('usage_index')
+    usage_sources = importlib.import_module('usage_sources')
     prompt = compaction.bootstrap_prompt([{'role': 'user', 'content': 'chào'}], 'hỏi tiếp')
-    assert prompt.startswith(usage_index.CHAT_RESUME_MARKER)
+    assert prompt.startswith(usage_sources.RESTORED_CHAT)
 
 
 CHAT_DB_SETUP = (
@@ -689,23 +689,28 @@ CHAT_DB_SETUP = (
 )
 
 
-def test_rotated_chat_threads_still_count_as_chat(tmp_path, monkeypatch):
-    usage_index = importlib.import_module('usage_index')
+def test_rotated_chat_threads_still_count_as_chat(tmp_path):
+    usage_sources = importlib.import_module('usage_sources')
     db_path = tmp_path / 'conversations.db'
     with closing(sqlite3.connect(db_path)) as connection:
         for statement in CHAT_DB_SETUP:
             connection.execute(statement)
         connection.commit()
-    monkeypatch.setattr(usage_index, '_conversations_db', lambda: db_path)
-    assert usage_index._chat_sessions() == {'thread-3', 'thread-1'}
+    assert usage_sources.chat_sessions(tmp_path) == {'thread-3', 'thread-1'}
 
     resumed_turn = {
         'type': 'user',
         'sessionId': 'thread-2',
-        'message': {'content': usage_index.CHAT_RESUME_MARKER + '\nlịch sử...'},
+        'message': {'content': usage_sources.RESTORED_CHAT + '\nlịch sử...'},
     }
-    assert usage_index._mo_dau_khoi_phuc(resumed_turn)
-    assert not usage_index._mo_dau_khoi_phuc({'type': 'user', 'message': {'content': 'chào'}})
+    plain_turn = {'type': 'user', 'sessionId': 'thread-9', 'message': {'content': 'chào'}}
+    log_path = tmp_path / 'log.jsonl'
+    log_path.write_text(
+        ''.join(json.dumps(turn) + '\n' for turn in (resumed_turn, plain_turn)), encoding='utf-8'
+    )
+    found = usage_sources.ClaudeLog(str(log_path), lambda ts: None, by_call=False)
+    assert found.read(0)
+    assert found.restored == {'thread-2'}
 
 
 def test_the_session_store_keeps_each_thread_once(tmp_path):

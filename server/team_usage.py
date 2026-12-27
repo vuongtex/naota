@@ -7,9 +7,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from contextlib import closing
 
-import usage_execution
-import usage_index
 import usage_store
+from turn_summary import summarize_turns
 
 _TEAM_DB = 'team.sqlite3'
 _RESONANCE_DB = 'resonance.sqlite3'
@@ -106,16 +105,15 @@ def _count_unobserved(result, events, team_id, task_id):
 
 
 def _summarise(team_id, task_id):
-    rows, request_detail = usage_index.execution_events(team_id, task_id)
-    aggregate = usage_execution._aggregate
-    summary = aggregate(rows, request_detail, usage_store.telemetry_errors(team_id, task_id))
+    rows, request_detail = usage_store.team_runs(team_id, task_id)
+    summary = summarize_turns(rows, request_detail, usage_store.telemetry_errors(team_id, task_id))
     grouped = defaultdict(list)
     for row in rows:
         grouped[_execution_of(row).get('role') or 'unresolved'].append(row)
-    summary['roles'] = {role: aggregate(grouped[role], request_detail) for role in sorted(grouped)}
+    summary['roles'] = {role: summarize_turns(grouped[role], request_detail) for role in sorted(grouped)}
     if task_id is None:
         untasked = [row for row in rows if not _execution_of(row).get('task_id')]
-        summary['shared'] = aggregate(untasked, request_detail)
+        summary['shared'] = summarize_turns(untasked, request_detail)
     _count_unobserved(summary, rows, team_id, task_id)
     summary['team_id'], summary['task_id'] = team_id, task_id
     return summary
@@ -123,11 +121,10 @@ def _summarise(team_id, task_id):
 
 def _empty_view(team_id, task_id):
     """What a view looks like when reading usage failed: zero totals, one telemetry error."""
-    aggregate = usage_execution._aggregate
-    blank = aggregate([], telemetry_errors=1)
+    blank = summarize_turns([], telemetry_errors=1)
     blank.update({'team_id': team_id, 'task_id': task_id, 'roles': {}})
     if task_id is None:
-        blank['shared'] = aggregate([])
+        blank['shared'] = summarize_turns([])
     return blank
 
 

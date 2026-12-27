@@ -10,7 +10,6 @@ import sqlite3
 from dataclasses import dataclass, field
 
 import turn_context
-import usage_index
 import usage_store
 
 _SOURCE = 'improvement-native-v1'
@@ -171,7 +170,7 @@ class NativeUsageRecorder:
         scope = (
             {'operation_id': meta['operation_id']} if operation else {'trial_id': meta['trial_id']}
         )
-        found, _details = usage_index.improvement_events(meta['experiment_id'], **scope)
+        found, _details = usage_store.experiment_runs(meta['experiment_id'], **scope)
         return found
 
     def _ours(self, event, operation):

@@ -28,14 +28,12 @@ import config
 import git_brain
 import localefmt
 import tool_results
-import usage_index
 import vault_tree_prefs
 from brain_paths import IMG_EXTS, STAGING, TEXT_SUFFIXES, host
 
 upload_router = APIRouter()
 transfer_router = APIRouter()
 browse_router = APIRouter()
-usage_router = APIRouter()
 
 
 def register_upload(app) -> None:
@@ -51,11 +49,6 @@ def register_brain_transfer(app) -> None:
 def register_browse(app) -> None:
     """/files/list, /files/tree-prefs and /files/search, right after routes/studio.py."""
     app.include_router(browse_router)
-
-
-def register_usage(app) -> None:
-    """/usage/summary, /usage/insights and /usage/refresh, right after routes/notes_share.py."""
-    app.include_router(usage_router)
 
 
 # ---- Upload into staging --------------------------------------------------------------------
@@ -512,58 +505,7 @@ def reset_script_for(kind: str):
     return script if matches and script.is_file() else None
 
 
-# ---- Token dashboard (raw Claude and Codex logs plus the API path) -----------------------------
-# One lock for every refresh: refresh() deletes a file's rows and inserts them again, so two at
-# once insert duplicates and the page shows twice the tokens. Two tabs were enough, or one tab
-# asking /usage/summary and /usage/tong-quan together.
-_USAGE_REFRESH_LOCK = asyncio.Lock()
-
-
-async def refresh_usage_once() -> dict:
-    """Serialised incremental refresh; a failure is logged and swallowed, since stale numbers
-    beat an error page."""
-    try:
-        async with _USAGE_REFRESH_LOCK:
-            return await asyncio.to_thread(usage_index.refresh)
-    except Exception as err:  # noqa: BLE001
-        print(f'[usage refresh] {type(err).__name__}: {err}', file=sys.stderr)
-        return {}
-
-
-@usage_router.get('/usage/summary')
-async def usage_summary(period: str = 'this_month', provider: str = '', project: str = '', refresh: int = 1):
-    """Token report for a period: KPIs, breakdowns and a time series compared with the previous period. By default it
-    refreshes incrementally first (cheap once the index is warm)."""
-    if refresh:
-        await refresh_usage_once()
-    # The sqlite query also runs off the loop: tens of milliseconds there stall every request,
-    # Docker's healthcheck included.
-    try:
-        report = await asyncio.to_thread(
-            usage_index.summary, period=period, provider=provider or None, project=project or None)
-    except ValueError as err:
-        return JSONResponse({'error': str(err)}, status_code=400)
-    return report
-
-
-@usage_router.get('/usage/insights')
-async def usage_insights(period: str = 'this_month', refresh: int = 0):
-    """Suggested actions for a period. Not refreshed by default: the page already did that through
-    /usage/summary."""
-    if refresh:
-        await refresh_usage_once()
-    try:
-        items = await asyncio.to_thread(usage_index.insights, period=period)
-    except ValueError as err:
-        return JSONResponse({'error': str(err)}, status_code=400)
-    extra = None
-    with suppress(Exception):  # one more line must never sink the whole list
-        extra = await asyncio.to_thread(tool_output_insight)
-    if extra:
-        items = [*(items or []), extra]
-    return {'items': items}
-
-
+# ---- Usage page: what the tools returned -------------------------------------------------------
 def tool_output_insight():
     """Usage-page hint from the hub meter (tool_results.size_stats): over the past week, how much
     tool output the sources produced and how much of it a model had to read. None when there is
@@ -610,9 +552,3 @@ def tool_output_insight():
             f'the model got them whole or cut. Heaviest: {heaviest}.',
         ),
     }
-
-
-@usage_router.post('/usage/refresh')
-async def usage_refresh():
-    """Run one incremental scan of the three usage sources and return what it processed."""
-    return await refresh_usage_once()

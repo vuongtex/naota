@@ -69,7 +69,7 @@ LOOKBACK = 400
 RESONANCE_NOTES = ('resonance-agent.js', 'infoBlock(infoNotes(item, session, sup, supWarn))')
 SHOP_STATS_HELP = ('shop-stats.js', 'info.body(text)')
 CHATBOT_DETAILS = ('chatbots.js', 'infoPanel(details)')
-USAGE_EXPLAIN = ('usage.js', 'infoBody(explain)')
+USAGE_EXPLAIN = ('usage_page.js', 'info.pair(parts.join(')
 INDIRECT = {
     # `info` of a GitHub dialog: github-page.js puts it behind the (i) of the title.
     'gh.local_how': ('github-repos.js', "info: t('gh.local_how')"),
