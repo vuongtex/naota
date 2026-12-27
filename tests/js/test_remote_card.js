@@ -1,5 +1,6 @@
 /* The remote access card on a stand-in browser: node tests/js/test_remote_card.js */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

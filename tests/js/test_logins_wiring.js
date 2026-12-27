@@ -29,7 +29,7 @@ check('the card gets its slot once and asks again whenever Settings opens',
 check('the title and the introduction of the card are drawn by the page',
   /data-i18n="ra\.title"/.test(html) && /data-i18n="ra\.intro_long"/.test(html) && /data-i18n="ra\.sub"/.test(html));
 check('sidebar: the Advanced group has logins, with the cookie icon',
-  /ids: \[['"]terminal['"], ['"]plugins['"], ['"]webhooks['"], ['"]logins['"], ['"]share['"]\]/.test(cons)
+  /ids: \[['"]logins['"], ['"]share['"]\]/.test(cons)
   && /logins: ['"]cookie['"]/.test(cons));
 check('the page is called Phiên đăng nhập / Saved logins',
   VI['page.logins.label'] === 'Phiên đăng nhập' && EN['page.logins.label'] === 'Saved logins');

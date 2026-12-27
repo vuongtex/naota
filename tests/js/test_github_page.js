@@ -1,6 +1,7 @@
 /* github-page.js: the two doors the other scripts use, and the dialog frame it hands to the GitHub scripts.
  *     node tests/js/test_github_page.js */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

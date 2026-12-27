@@ -2,6 +2,7 @@
    rendered panel only. Run: node tests/js/test_period_picker.js
    The file runs itself once per time zone. [H..]/[L..] name the covered behaviour. */
 "use strict";
+require('./_sample_words.js');
 const fs = require("fs");
 const path = require("path");
 const assert = require("assert");

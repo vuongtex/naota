@@ -1,5 +1,6 @@
 /* Picker, branches, menu, chip and the table of downloaded repositories (kho-github.md; D4, D5, D8, D9, D10 of loi-noi.md). */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

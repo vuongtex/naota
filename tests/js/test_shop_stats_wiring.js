@@ -5,6 +5,7 @@
 
    The tab itself is covered by test_shop_stats.js, the picker by test_period_picker.js. */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

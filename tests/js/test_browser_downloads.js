@@ -1,5 +1,6 @@
 // The Downloads panel, driven like a person would.
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const { makeWindow, settle, test, runAll } = require('./browser_fake_dom.js');
 

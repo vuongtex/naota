@@ -1,5 +1,6 @@
 /* Icon, panel and repository settings (xem-va-duyet-github.md; D8, D11, D12 of loi-noi.md). */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const { page, rest, test, run } = require('./github_dom.js');
 

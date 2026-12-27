@@ -4,7 +4,7 @@
 
    The faults: just after opening, the picker button said "45" (files) while the map said "38 node"
    (same-named files are one dot), until the list was opened once; and a brain past the server's ceiling
-   read "2000+" in the picker but a bare "2000 node" on the map. Here the real brain-picker.js and the
+   read "50000+" in the picker but a bare "50000 node" on the map. Here the real brain-picker.js and the
    real count section of app.js run together on a small fake page. */
 'use strict';
 const assert = require('node:assert/strict');
@@ -107,41 +107,41 @@ function openPage(brains, answers) {
   });
 
   await runCase('more notes listed than dots drawn: "+" on both, still no request', () => {
-    const page = openPage([{ value: 'brain', name: 'Main', notes: '2019' }], {});
+    const page = openPage([{ value: 'brain', name: 'Main', notes: '50019' }], {});
     page.startPicker();
-    page.window.draw('brain', 2000, 1999);
-    assert.equal(page.line.textContent, '2000+ node · 1999 liên kết');
-    assert.equal(page.onButton(), '2000+');
-    page.window.draw('brain', 2001, 1999); // a live note keeps the "+"
-    assert.equal(page.line.textContent, '2001+ node · 1999 liên kết');
-    assert.equal(page.onButton(), '2001+');
+    page.window.draw('brain', 50000, 1999);
+    assert.equal(page.line.textContent, '50000+ node · 1999 liên kết');
+    assert.equal(page.onButton(), '50000+');
+    page.window.draw('brain', 50001, 1999); // a live note keeps the "+"
+    assert.equal(page.line.textContent, '50001+ node · 1999 liên kết');
+    assert.equal(page.onButton(), '50001+');
     assert.deepEqual(page.asked, []);
   });
 
   await runCase('an outside folder at the ceiling: the server decides about the "+"', async () => {
     for (const capped of [true, false]) {
       const page = openPage([{ value: 'path:D:/big', name: 'big', notes: '' }], {
-        'D:/big': { nodes: 2000, links: 7, capped },
+        'D:/big': { nodes: 50000, links: 7, capped },
       });
       page.startPicker();
-      page.window.draw('path:D:/big', 2000, 7);
+      page.window.draw('path:D:/big', 50000, 7);
       await settle();
       assert.equal(page.asked.length, 1);
-      assert.equal(page.line.textContent, capped ? '2000+ node · 7 liên kết' : '2000 node · 7 liên kết');
-      assert.equal(page.onButton(), capped ? '2000+' : '2000');
+      assert.equal(page.line.textContent, capped ? '50000+ node · 7 liên kết' : '50000 node · 7 liên kết');
+      assert.equal(page.onButton(), capped ? '50000+' : '50000');
     }
   });
 
   await runCase('the numbers of one brain never land on another', () => {
     const page = openPage(
       [
-        { value: 'brain', name: 'Main', notes: '2019' },
+        { value: 'brain', name: 'Main', notes: '50019' },
         { value: 'path:D:/b', name: 'B', notes: '5' },
       ],
       {},
     );
     page.startPicker();
-    page.window.draw('brain', 2000, 1);
+    page.window.draw('brain', 50000, 1);
     page.window.draw('path:D:/b', 5, 2);
     assert.equal(page.line.textContent, '5 node · 2 liên kết');
     page.window.dispatchEvent({ type: 'naota:brain-counts', detail: { value: 'brain', capped: true } });
@@ -149,8 +149,8 @@ function openPage(brains, answers) {
   });
 
   await runCase('the ceiling is the one the server counts to', () => {
-    const server = /^DEFAULT_MAX_NOTES = (\d+)/m.exec(read('server/note_scan.py'));
-    assert.equal(picker.COUNT_CEILING, Number(server[1]));
+    const server = /^DEFAULT_MAX_NOTES = ([\d_]+)/m.exec(read('server/note_scan.py'));
+    assert.equal(picker.COUNT_CEILING, Number(server[1].replace(/_/g, '')));
   });
 
   await runCase('the counts of a row run under its buttons, so a phone shows them whole', () => {

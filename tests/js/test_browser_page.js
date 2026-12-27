@@ -1,5 +1,6 @@
 // The Browse page in a pretend window with a pretend line, used like a person would.
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const { WORDS, makeWindow, settle, test, runAll } = require('./browser_fake_dom.js');
 

@@ -1,5 +1,6 @@
 // Run: node tests/js/test_think_bar.js
 'use strict';
+require('./_sample_words.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

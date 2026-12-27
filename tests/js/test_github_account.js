@@ -1,5 +1,6 @@
 /* The GitHub card and the connect dialog (noi-github.md; D1, D2, D5, D6, D7 of loi-noi.md). */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');

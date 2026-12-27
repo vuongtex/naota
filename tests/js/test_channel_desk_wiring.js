@@ -2,6 +2,7 @@
 // that feeds it the page's helpers, the files the page loads, and what the server sends today.
 // Run: node tests/js/test_channel_desk_wiring.js
 'use strict';
+require('./_sample_words.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

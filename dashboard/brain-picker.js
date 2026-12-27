@@ -48,7 +48,7 @@
 	}
 	// The server stops counting a brain at this many notes (DEFAULT_MAX_NOTES in server/note_scan.py), so a map with
 	// fewer dots shows the whole brain.
-	const COUNT_CEILING = 2000;
+	const COUNT_CEILING = 50000;
 	// What the picker keeps when the map on screen reports its dots and links. `listed` is the brain list's own count;
 	// more notes there than dots means some were left out. `ask` is true when only the server can tell.
 	function countsFromMap(known, map, listed, now) {

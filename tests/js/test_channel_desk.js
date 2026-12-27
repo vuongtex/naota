@@ -1,5 +1,6 @@
 /* node tests/js/test_channel_desk.js : drives the public surface through a tiny fake page and server. */
 'use strict';
+require('./_sample_words.js');
 const fs = require('fs');
 const path = require('path');
 const vm = require('vm');

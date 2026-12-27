@@ -1,5 +1,6 @@
 /* node test_shop_stats.js : drives window.NaotaShopStats through a tiny fake page. */
 'use strict';
+require('./_sample_words.js');
 const [fs, path, vm, assert] = ['fs', 'path', 'vm', 'assert'].map((name) => require(name));
 
 // The code lives in dashboard/, the words are the sst.* keys of the two dashboard dictionaries.

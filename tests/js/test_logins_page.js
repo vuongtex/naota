@@ -1,5 +1,6 @@
 /* The Saved logins page on a stand-in browser: node tests/js/test_logins_page.js */
 'use strict';
+require('./_sample_words.js');
 const assert = require('assert');
 const fs = require('fs');
 const path = require('path');
