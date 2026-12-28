@@ -6045,6 +6045,7 @@
 			iconSvg('send') +
 			'</button></div>';
 		autoGrow(boxEl.querySelector('.doi-o'));
+		offerKeptWords();
 		renderHint();
 		renderTyping();
 		if (state.plusOpen) positionPlusMenu(boxEl);
@@ -6180,6 +6181,27 @@
 			: [];
 	}
 
+	// Words that come after their team was left (dictate-keep.js) return when it is open again.
+	var keepAsked = false;
+	function offerKeptWords() {
+		var keeper = typeof window !== 'undefined' && window.NaotaDictateKeep;
+		if (!keeper) return;
+		if (keepAsked) {
+			keeper.offer();
+			return;
+		}
+		keepAsked = true;
+		keeper.register('team:', function (textVal, shown, key) {
+			var field = state && state.el && state.el.querySelector('.doi-o');
+			if (!field || state.dictState !== 'idle' || state.pending) return false;
+			if (key !== 'team:' + state.activeId) return false;
+			field.value = keeper.mergeInto(field.value, textVal, shown);
+			autoGrow(field);
+			renderHint();
+			return true;
+		});
+	}
+
 	function switchMic() {
 		var DICTATE = typeof window !== 'undefined' && window.NaotaDictate;
 		if (!DICTATE) {
@@ -6195,14 +6217,18 @@
 		state.dictBase = inputEl ? inputEl.value : '';
 		state.dictSend = false;
 		var teamAtStart = state.activeId,
+			pageAtStart = state,
+			shownWords = '',
 			wasHeard = '';
 		// Desktop shows words live in the box; phones wait for the end. The main brain then rewrites the sentence
 		// in context and that text lands (or is sent, see composer-dictate.js).
 		var liveEl = !(DICTATE.isPhoneUA && DICTATE.isPhoneUA());
 		state.dict = DICTATE.create({
 			context: dictationContext,
+			keep: 'team:' + teamAtStart,
 			onText: function (textVal, finalText) {
 				wasHeard = String(textVal || '');
+				if (state !== pageAtStart) return;
 				if (
 					finalText ||
 					!liveEl ||
@@ -6213,11 +6239,19 @@
 				var boxEl = state.el.querySelector('.doi-o');
 				if (boxEl) {
 					boxEl.value = DICTATE.joinText(state.dictBase, wasHeard);
+					shownWords = wasHeard;
 					autoGrow(boxEl);
 					boxEl.scrollTop = boxEl.scrollHeight;
 				}
 			},
 			onState: function (stateObj) {
+				// The team or the page was left while recording: the words wait for that team's box.
+				var isLeft = state !== pageAtStart || state.activeId !== teamAtStart;
+				if (isLeft && stateObj === 'idle' && window.NaotaDictateKeep) {
+					window.NaotaDictateKeep.put('team:' + teamAtStart, wasHeard, shownWords);
+					wasHeard = '';
+				}
+				if (state !== pageAtStart) return;
 				var wasVal = state.dictState;
 				state.dictState = stateObj;
 				// Send pressed during recording waited for the polished text; send it now.
@@ -6257,7 +6291,9 @@
 					if (field) field.focus();
 				}
 			},
-			onError: function (codeVal) {
+			onError: function (codeVal, detail) {
+				if (state !== pageAtStart) return;
+				if (detail && detail.kept) state.dictSend = false;
 				// Switched-off iOS Dictation gets a note saying where to enable it.
 				var isIOS = DICTATE.isIOS && DICTATE.isIOS();
 				showNote(
@@ -12553,6 +12589,7 @@
 		if (state && state.scroll) state.scroll.detach();
 		if (state && state.barRO) state.barRO.disconnect();
 		keepTeamDraft();
+		endMic();
 		state = freshNow(node);
 		shellEl();
 		watchTagBar();

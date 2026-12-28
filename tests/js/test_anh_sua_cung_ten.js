@@ -46,11 +46,11 @@ check(
 
 // ---- 2. Có phiên bản: ảnh chính và mọi đường dự phòng đều mang &v= ----
 h = mdToHtml(ANH, null, { anhV: '1790000000123' });
-check('ảnh chính mang &v= của bong bóng', srcs(h)[0].endsWith('&v=1790000000123'), srcs(h)[0]);
+check('ảnh chính mang &v= của bong bóng', srcs(h)[0].endsWith('&v=1790000000123&thumb=1'), srcs(h)[0]);
 const hThu = mdToHtml('![x](anh/cach-lam.png)', null, { anhV: '1790000000123' });
 check(
   'đường dự phòng (thử attachments/ khi 404) cũng mang &v=',
-  thu(hThu).length > 0 && thu(hThu).every((u) => u.endsWith('&v=1790000000123')),
+  thu(hThu).length > 0 && thu(hThu).every((u) => u.endsWith('&v=1790000000123&thumb=1')),
   thu(hThu).join(' | '),
 );
 check(
@@ -65,7 +65,7 @@ check(
 );
 check(
   'ảnh wikilink ![[...]] cũng mang &v=',
-  srcs(mdToHtml('![[attachments/cach-lam.png]]', null, { anhV: '42' }))[0].endsWith('&v=42'),
+  srcs(mdToHtml('![[attachments/cach-lam.png]]', null, { anhV: '42' }))[0].endsWith('&v=42&thumb=1'),
 );
 check(
   'ảnh ngoài (https) không bị gắn &v=',

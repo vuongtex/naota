@@ -70,6 +70,18 @@
 		return `${tw(WEEKDAY_KEYS[date.getDay()])}, ${day} ${fmtTime(ts)}`;
 	}
 
+	// What stands under a message: the hour alone for today, the day in front for an older one, the
+	// year too when it is not this year. Same order as the full time in the tooltip.
+	function fmtTimeShort(ts, now) {
+		const date = parseStamp(ts);
+		if (!date) return '';
+		const today = now ? new Date(now) : new Date();
+		if (date.toDateString() === today.toDateString()) return fmtTime(ts);
+		const day = `${pad2(date.getDate())}/${pad2(date.getMonth() + 1)}`;
+		const year = date.getFullYear() === today.getFullYear() ? '' : `/${date.getFullYear()}`;
+		return `${day}${year} ${fmtTime(ts)}`;
+	}
+
 	const actionButton = (act, titleKey, face) =>
 		`<button class="tin-lam1" type="button" data-act="${act}" title="${escapeHtml(tw(titleKey))}">${face}</button>`;
 
@@ -85,7 +97,7 @@
 		const fromUser = role === 'user';
 		const hasText = canResend !== false;
 		const fromNaota = role === 'naota';
-		const time = fmtTime(ts);
+		const time = fmtTimeShort(ts);
 		const timeChip = time
 			? `<span class="tin-gio" title="${escapeHtml(fmtTimeFull(ts))}">${escapeHtml(time)}</span>`
 			: '';
@@ -257,6 +269,7 @@
 		trackComposition,
 		fmtTime,
 		fmtTimeFull,
+		fmtTimeShort,
 		actsHtml,
 		isUserMsg,
 	};

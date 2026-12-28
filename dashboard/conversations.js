@@ -3282,6 +3282,7 @@
 				};
 			// Read only while dictation fills the box; typing would be overwritten.
 			input.readOnly = dictOn(conv);
+			offerKeptWords();
 		}
 		wirePins(threadEl);
 		paintInfo();
@@ -5790,6 +5791,26 @@
 			: [];
 	}
 
+	// Words that come after their box was left (dictate-keep.js) return when it is on screen again.
+	var _keepAsked = false;
+	function offerKeptWords() {
+		var keeper = window.NaotaDictateKeep;
+		if (!keeper) return;
+		if (_keepAsked) {
+			keeper.offer();
+			return;
+		}
+		_keepAsked = true;
+		keeper.register('inbox:', function (text, shown, key) {
+			var area = replyBox();
+			if (!area || dictOn(_conv) || key !== 'inbox:' + area.getAttribute('data-box')) return false;
+			area.value = keeper.mergeInto(area.value, text, shown);
+			area.style.height = 'auto';
+			area.style.height = area.scrollHeight + 'px';
+			return true;
+		});
+	}
+
 	function toggleMic(conv) {
 		var dictate = window.NaotaDictate;
 		if (!dictate) {
@@ -5819,9 +5840,15 @@
 		// main model rewrites the sentence in context and that version is used or sent.
 		var convId = conv.id;
 		var liveMode = !(dictate.isPhoneUA && dictate.isPhoneUA());
+		var keepKey = 'inbox:' + boxKeyOf(conv);
+		var leftWords = '',
+			leftShown = '';
 		var session = dictate.create({
 			context: dictContext,
+			keep: keepKey,
 			onText: function (heard, isFinal) {
+				leftWords = String(heard || '');
+				if (!isFinal && liveMode && _dict === session) leftShown = leftWords;
 				if (_dict !== session) return;
 				_dictLastHeard = String(heard || '');
 				if (isFinal || !liveMode || _dictState !== 'listening' || _chon !== convId) return;
@@ -5834,7 +5861,12 @@
 				}
 			},
 			onState: function (state) {
-				if (_dict !== session) return;
+				if (_dict !== session) {
+					// The chat was left while recording: the words wait for its box.
+					if (state === 'idle' && window.NaotaDictateKeep)
+						window.NaotaDictateKeep.put(keepKey, leftWords, leftShown);
+					return;
+				}
 				var prevState = _dictState;
 				_dictState = state;
 				if (state === 'idle') _dict = null;
@@ -5865,7 +5897,9 @@
 					}
 				}
 			},
-			onError: function (errCode) {
+			onError: function (errCode, detail) {
+				if (_dict !== session) return;
+				if (detail && detail.kept) _dictSend = false;
 				var onIos = dictate.isIOS && dictate.isIOS();
 				setNote(
 					window.t(
@@ -5896,7 +5930,8 @@
 		session.start();
 	}
 
-	// Chat switched or page left: drop the recording, it belongs to its own chat.
+	// Chat switched or page left: end the recording. It belongs to its own chat, so its words wait
+	// for that chat's box (toggleMic's onState).
 	function dropMic() {
 		if (!_dict) return;
 		var session = _dict;
@@ -5905,7 +5940,7 @@
 		_dictSend = false;
 		_dictLastHeard = '';
 		try {
-			session.cancel();
+			session.stop();
 		} catch (err) {
 			// ignore
 		}
