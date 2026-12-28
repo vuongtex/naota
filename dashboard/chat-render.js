@@ -599,7 +599,7 @@
 		else img.removeAttribute('data-nt-thu');
 		var wrapper = img.parentNode;
 		if (wrapper && wrapper.tagName === 'A' && wrapper.className === 'nt-img-link')
-			wrapper.setAttribute('href', nextSrc);
+			wrapper.setAttribute('href', originalPicture(nextSrc));
 		img.setAttribute('src', nextSrc);
 		return true;
 	};
@@ -630,6 +630,11 @@
 		if (!renderImageVersion || !/^\/files\/raw\?/.test(url)) return url;
 		return `${url}&v=${encodeURIComponent(renderImageVersion)}`;
 	};
+	// The picture inside a message: a small copy when it comes from this server (image_thumb.py). The
+	// link around it, the lightbox and the editor keep the original.
+	const smallPicture = (url) =>
+		!forEditor && /^\/(?:files|upload)\/raw\?/.test(url) ? `${url}&thumb=1` : url;
+	const originalPicture = (url) => String(url || '').replace(/&thumb=1$/, '');
 	// The part after "|" in ![[image|..]]: "300" or "300x200" is a size, other text is alt text.
 	const parseImageSize = (spec) => {
 		var text = String(spec == null ? '' : spec).trim();
@@ -752,11 +757,15 @@
 		var url = withImageVersion(src);
 		var opts = options || {};
 		var outsideHost = outsideImageHost(url);
+		// ![](clip.mp4) or ![[clip.mp4]]: a video of the brain plays in place instead of a broken picture.
+		if (!forEditor && !outsideHost && VIDEO_TYPES.test(String(path || '').split(/[?#]/)[0]))
+			return videoHtml(url) + `<a ${brainAnchorAttrs(path)}>${escapeHtml(alt || path)}</a>`;
 		if (!forEditor && !opts.outsideOk && imageMustWait(outsideHost, url))
 			return waitingImageHtml(url, alt, outsideHost);
 		var rest = (fallbacks || [])
 			.map(withImageVersion)
-			.filter((candidate) => candidate && candidate !== url);
+			.filter((candidate) => candidate && candidate !== url)
+			.map(smallPicture);
 		var inBrain = !!(path && isBrainRelative(path));
 		var pathAttr = inBrain
 			? ` data-vault-path="${escapeHtml(String(path).replace(/^\.?\//, ''))}"`
@@ -764,7 +773,7 @@
 		var extraAttrs = pathAttr + (opts.wiki ? ' data-img-wiki="1"' : '') + sizeAttrs(opts.size);
 		var retry = rest.length ? ` data-nt-thu="${escapeHtml(rest.join('|'))}"` : '';
 		var tag =
-			`<img class="tro-anh" src="${escapeHtml(url)}" alt="${escapeHtml(alt || '')}"${extraAttrs}${retry}` +
+			`<img class="tro-anh" src="${escapeHtml(smallPicture(url))}" alt="${escapeHtml(alt || '')}"${extraAttrs}${retry}` +
 			`${outsideHost ? ' referrerpolicy="no-referrer"' : ''} loading="lazy" onerror="ntImgGone(this)">`;
 		var href = allowedHref(url);
 		if (!href) return tag;
@@ -1224,6 +1233,8 @@
 			`aria-label="${openTip}">${icon('external-link')}</a></span>`
 		);
 	};
+	const videoHtml = (url) =>
+		`<video class="nt-video" controls playsinline preload="metadata" src="${escapeHtml(url)}"></video>`;
 	// A brain file link; an audio or video file also gets a player in front of it.
 	const brainLinkWithMedia = (href, inner) => {
 		var vaultPath = decodePercent(href);
@@ -1233,7 +1244,7 @@
 		if (AUDIO_TYPES.test(barePath))
 			return `<audio class="nt-audio" controls preload="none" src="${src}"></audio> ${anchor}`;
 		if (VIDEO_TYPES.test(barePath))
-			return `<video class="nt-video" controls playsinline preload="metadata" src="${src}"></video>${anchor}`;
+			return videoHtml(rawFileUrl(vaultPath.replace(/^\.?\//, ''))) + anchor;
 		return anchor;
 	};
 	// App-internal hash links. #cs=<agent|workflow>:<slug>[:<session>] opens the partner chat that

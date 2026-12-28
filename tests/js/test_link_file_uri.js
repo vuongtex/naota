@@ -111,7 +111,7 @@ function checkImagesAndCode() {
   const image = mdToHtml('![s](file:///brains/Brain%20Default/attachments/so%20do.png)');
   check(
     'a file:// image: src goes through /files/raw for the right brain, data-vault-path is relative',
-    /src="\/files\/raw\?brain=brain&amp;path=attachments%2Fso%20do\.png"/.test(image) &&
+    /src="\/files\/raw\?brain=brain&amp;path=attachments%2Fso%20do\.png&amp;thumb=1"/.test(image) &&
       /data-vault-path="attachments\/so do\.png"/.test(image),
     image,
   );

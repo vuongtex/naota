@@ -51,7 +51,9 @@ const builders = new Function(
   'escapeHtml',
   'ic',
   't',
-  topLevelFunction('attachmentsMarkup') +
+  appJs.match(/^const VIDEO_EXT_RE = .*$/m)[0] +
+    '\n' +
+    topLevelFunction('attachmentsMarkup') +
     topLevelFunction('isImageExpired') +
     '\nreturn { attachHtml: attachmentsMarkup, anhHetHan: isImageExpired };',
 )(escapeHtml, iconStub, translate);
@@ -63,8 +65,24 @@ const servedImage = attachHtml([
 ]);
 check(
   'the image is drawn with an <img> tag',
-  /<img [^>]*src="\/upload\/raw\?name=anh\.png"/.test(servedImage),
+  /<img [^>]*src="\/upload\/raw\?name=anh\.png&amp;thumb=1"/.test(servedImage),
   servedImage,
+);
+check(
+  'the picture opens the ORIGINAL, not the small copy',
+  /<a [^>]*href="\/upload\/raw\?name=anh\.png"/.test(servedImage),
+  servedImage,
+);
+const servedVideo = attachHtml([
+  { name: 'quay.mp4', kind: 'file', url: '/upload/raw?name=quay.mp4' },
+  { name: 'gia.pdf', kind: 'file', url: '/upload/raw?name=gia.pdf' },
+]);
+check(
+  'a sent video plays in the bubble and keeps its name; other files stay a name',
+  (servedVideo.match(/<video [^>]*controls[^>]*src="\/upload\/raw\?name=quay\.mp4"/g) || []).length === 1 &&
+    (servedVideo.match(/<video/g) || []).length === 1 &&
+    (servedVideo.match(/tep2-nhan/g) || []).length === 2,
+  servedVideo,
 );
 check(
   'NO blob: URL any more (that dies right after sending)',

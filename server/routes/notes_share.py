@@ -41,6 +41,7 @@ import agent_tags
 import brain_paths
 import config
 import git_brain
+import image_thumb
 import local_open
 import localefmt
 import md_repair
@@ -836,10 +837,12 @@ def _preview_refusal(brain: str, page_rel: str) -> str:
 
 @router.get('/files/raw')
 async def files_raw(brain: str = Query('brain'), path: str = Query(...), dl: int = Query(0),
-                    page: str = Query(None)):
+                    page: str = Query(None), thumb: int = Query(0)):
     """Serve a file as-is for viewing in the browser (images in <img>, PDFs in a tab, a stable URL for anything else).
     Unlike /files/download it is inline unless `dl=1`. Same traversal guard (_safe_serve_path).
-    `page` is the .html file whose preview wants this one: preview_asset_allowed then decides."""
+    `page` is the .html file whose preview wants this one: preview_asset_allowed then decides.
+    `thumb=1` asks for the small copy of a heavy picture (image_thumb.py); the original goes out when
+    there is none."""
     if page is not None:
         target = _resolved(_host().safe_serve_path, brain, path)
         if isinstance(target, JSONResponse):
@@ -847,6 +850,14 @@ async def files_raw(brain: str = Query('brain'), path: str = Query(...), dl: int
         # A file that is not there is a plain 404: "refused" would send the owner after a rule.
         if target.is_file() and not preview_asset_allowed(brain, page, target):
             return _refuse(403, error=_preview_refusal(brain, page))
+    elif thumb == 1 and not dl:
+        target = _resolved(_host().safe_serve_path, brain, path)
+        small = None
+        if not isinstance(target, JSONResponse) and target.is_file():
+            small = await image_thumb.small_copy(target)
+        if small:
+            return FileResponse(str(small), media_type='image/webp',
+                                headers={'X-Content-Type-Options': 'nosniff'})
     return raw_file_response(brain, path, dl=bool(dl))
 
 
