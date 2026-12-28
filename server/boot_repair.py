@@ -6,9 +6,10 @@ may not start. All it leaves is update_state.json and git's lock. This file turn
 note, takes the recovery tools whole from the new release's commit (git had stored that before it
 touched any file) and lets them do the work.
 
-It runs from start-naota.vbs (a copy in .venv/, see there), or, while that is still the old one, on the first import by the server:
-main.py and config.py both import it, and it sorts before both, so git writes it first. That is why
-it stands alone: standard library only, nothing from server/. Windows only."""
+It runs from start-naota.vbs (a copy in .venv/, see there), or, while that is still the old one, on
+the first import by the server: main.py and config.py both import it, and it sorts before both, so
+git writes it first. That is why it stands alone: standard library only, nothing from server/.
+Windows only. The recovery itself deletes git's lock only when no git runs on this PC."""
 
 import contextlib
 import datetime
@@ -53,14 +54,35 @@ def _started_at(state) -> float:
     return 0.0
 
 
+def _logon_time() -> float:
+    """When this Windows session began. "Shut down" with Fast Startup does not restart the system
+    clock of _boot_time, but it ends the session, and with it every program the owner had running."""
+    import ctypes
+
+    api = ctypes.WinDLL('wtsapi32')
+    data, size = ctypes.c_void_p(), ctypes.c_ulong()
+    api.WTSFreeMemory.argtypes = [ctypes.c_void_p]
+    ask = (None, ctypes.c_ulong(-1).value, 24, ctypes.byref(data), ctypes.byref(size))  # 24: WTSSessionInfo
+    if not api.WTSQuerySessionInformationW(*ask):
+        return 0.0
+    # WTSINFOW ends with LogonTime and CurrentTime, two FILETIMEs.
+    logon = int.from_bytes(ctypes.string_at(data, size.value)[-16:-8], 'little')
+    api.WTSFreeMemory(data)
+    return logon / 1e7 - 11_644_473_600 if logon else 0.0
+
+
 def _boot_time() -> float:
+    """When this PC was last switched on, 0 when that cannot be told."""
+    boot = 0.0
     with contextlib.suppress(Exception):
         import ctypes
 
         ticks = ctypes.windll.kernel32.GetTickCount64
         ticks.restype = ctypes.c_uint64
-        return time.time() - ticks() / 1000
-    return 0.0
+        boot = time.time() - ticks() / 1000
+    with contextlib.suppress(Exception):
+        boot = max(boot, _logon_time())
+    return boot
 
 
 def _surely_dead(started) -> bool:
@@ -90,7 +112,10 @@ def _facts(state) -> 'dict | None':
     fetched = ROOT / _text('rev-parse', '--git-path', 'FETCH_HEAD')
     if not head or not new_sha or new_sha == old_sha or not _written_since(fetched, started):
         return None
-    locked = (ROOT / _text('rev-parse', '--git-path', 'index.lock')).exists()
+    lock = ROOT / _text('rev-parse', '--git-path', 'index.lock')
+    locked = lock.exists()
+    if locked and lock.stat().st_mtime >= _boot_time() - 5:
+        return None  # made since this PC was switched on: some git may still be at work with it
     stash = _update_stash(started)
     facts = {'old_sha': old_sha, 'new_sha': new_sha, 'oid': new_sha, 'stash': stash, 'port': _port()}
     if phase == 'rolling_back':

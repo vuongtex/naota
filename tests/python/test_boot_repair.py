@@ -107,7 +107,7 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
         write(box, '.env', 'NAOTA_PORT=7123  # mine\n')
         return box
 
-    names = 'merge nostash alive fetching placed ran moved rollback done server'.split()
+    names = 'merge nostash alive newlock fetching placed ran moved rollback done server'.split()
     boxes = {name: install(name) for name in names}
     two = {
         'VERSION': '2.0.0\n',
@@ -131,9 +131,9 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
         for name in TOOLS:  # start-naota.vbs is new enough to call it
             shutil.copy2(ROOT / 'server' / name, box / 'server' / name)
 
-    def lock(box):
+    def lock(box, when=1_700_000_000):
         write(box, '.git/index.lock', '')
-        os.utime(box / '.git/index.lock', (1_700_000_000, 1_700_000_000))
+        os.utime(box / '.git/index.lock', (when, when))
 
     def repair(box, tool='server/boot_repair.py'):
         run(box, tool)
@@ -171,6 +171,11 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
     lock(box)
     repair(box)
     check('the updater may be alive: hands off', note(box) == {}, note(box))
+    box = boxes['newlock']
+    cut(box, 'pulling')
+    lock(box, time.time() - 1)
+    repair(box)
+    check('a lock made since the PC was switched on is left alone', note(box) == {}, note(box))
     box = boxes['fetching']
     cut(box, 'pulling', stash=False)
     repair(box)
@@ -238,6 +243,12 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
                 break
             time.sleep(0.2)
         check('half server: started afresh', (box / 'server/restarted.log').exists())
+
+if os.name == 'nt':
+    sys.path.insert(0, str(ROOT / 'server'))
+    import boot_repair
+
+    check('the logon time is known and in the past', 1_700_000_000 < boot_repair._logon_time() <= time.time())
 
 # ----- it has to be written, and imported, before the rest -----
 check('git writes boot_repair.py before config.py and main.py', sorted(['boot_repair.py', 'config.py', 'main.py'])[0] == 'boot_repair.py')
