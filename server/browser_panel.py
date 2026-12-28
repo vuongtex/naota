@@ -15,7 +15,8 @@ it (`naota_login`). The rules that shape this module:
   NAOTA_BROWSER_IDLE_MIN minutes with nobody watching (D8); NAOTA_BROWSER_MAX_TABS caps the tabs.
 - The picture is a JPEG screencast. Chromium sends a new frame only after the previous one is
   acknowledged, and that acknowledgement waits for the dashboard to report it drew the frame, so a
-  slow connection gets fewer frames rather than a growing delay.
+  slow connection gets fewer frames rather than a growing delay. On a far but fast connection a few
+  frames travel at once (_Cast.window), or the round trip alone would hold it to a few per second.
 
 HTTP and the WebSocket live in routes/browser.py; this module has no idea about either.
 """
@@ -492,18 +493,68 @@ class PanelDeps:
     ui_lang: Callable[[], str] = lambda: localefmt.ngon_ngu_giao_dien()
 
 
+_WINDOW_TOP = 4  # frames that may travel at once
+_WINDOW_LOOK_S = 0.8  # how long one window size is watched before judging it
+_WINDOW_REST_S = 10.0  # after a size that brought nothing, how long before trying it again
+_WINDOW_NEAR_S = 0.025  # round trips this short gain nothing from a second frame
+_WINDOW_LATE_S = 0.45  # round trips this long mean frames already queue on the line
+
+
+@dataclass
+class _Flight:
+    """One frame on its way to the dashboard, not reported drawn yet."""
+
+    session: str
+    frame_sid: object
+    sent_at: float
+    acked: bool  # Chromium already knows it may go on
+    alone: bool  # nothing else was on the line when it left
+
+
 @dataclass
 class _Cast:
     """Screencast flow control and the adaptive JPEG quality."""
 
     seq: int = 0
-    # (seq, cdp session, frame session id, sent at): the frame on its way, not acknowledged yet
-    pending: tuple | None = None
+    flights: dict = field(default_factory=dict)  # seq -> _Flight, oldest first
+    window: int = 1
+    trying: float = 0.0  # frames/s before the newest step up, 0 when no step is on trial
+    rest_until: float = 0.0
+    look: tuple = (0.0, 0, 0)  # since when, frames drawn, how many of them left another waiting
     # (header, jpeg, cdp session, frame session id): the newest frame, waiting for its turn
     held: tuple | None = None
     quality: int = _QUALITY_TOP
     latency: float = 0.0
+    # The same, only of frames that travelled alone. The picture quality goes by this one: frames
+    # queueing behind each other must not blur the picture.
+    latency_alone: float = 0.0
     changed_at: float = 0.0
+
+    def fit_window(self, moment: float, waiting: bool) -> None:
+        """Count one drawn frame, and now and then try letting one more travel at once. The step
+        stays only if more frames per second arrive; on a full line they would merely queue."""
+        since, drawn, waits = self.look
+        if not since:
+            self.look = (moment, 0, 0)
+            return
+        drawn, waits = drawn + 1, waits + waiting
+        self.look = (since, drawn, waits)
+        spent = moment - since
+        if spent < _WINDOW_LOOK_S:
+            return
+        self.look = (moment, 0, 0)
+        before, self.trying = self.trying, 0.0
+        if drawn < 3 or waits < 0.6 * drawn or spent > 3 * _WINDOW_LOOK_S:
+            return  # the page moved too little to tell
+        rate = drawn / spent
+        late = self.latency > _WINDOW_LATE_S
+        if self.window > 1 and (late or rate < 1.12 * before):
+            self.window -= 1
+            self.rest_until = moment + _WINDOW_REST_S
+        elif self.window < _WINDOW_TOP and self.latency > _WINDOW_NEAR_S and not late:
+            if moment > self.rest_until:
+                self.window += 1
+                self.trying = rate
 
 
 @dataclass
@@ -1493,7 +1544,7 @@ class BrowserPanel:
     def _forget_frames(self) -> None:
         """No frame in flight and none waiting: the next one is shipped as soon as it comes."""
         flow = self._cast
-        flow.pending = None
+        flow.flights.clear()
         flow.held = None
 
     async def _begin_stream(self, tab: Tab) -> None:
@@ -1554,10 +1605,9 @@ class BrowserPanel:
             'scale': info.get('pageScaleFactor', 1),
         }
         flow = self._cast
-        if flow.pending is None:
-            self._ship_frame(watcher, header, jpeg, tab.session, frame_session)
-            return None
-        # One frame travels at a time; the newest waits here, replacing an older waiting one.
+        if len(flow.flights) < flow.window:
+            return self._ship_frame(watcher, header, jpeg, tab.session, frame_session)
+        # The window is full; the newest waits here, replacing an older waiting one.
         # Chromium counts every frame until it is acked (two at most), so the replaced frame is
         # acked right away or the stream would stall for good.
         replaced = flow.held
@@ -1568,26 +1618,38 @@ class BrowserPanel:
 
     def _ship_frame(
         self, viewer: Viewer, header: dict, jpeg: bytes, session: str, frame_sid
-    ) -> None:
+    ):
+        """Send one frame. With room left for another, returns the ack that asks Chromium for it."""
         flow = self._cast
         flow.seq += 1
         viewer.send(frame_packet({'seq': flow.seq, **header}, jpeg))
-        flow.pending = (flow.seq, session, frame_sid, time.monotonic())
+        room = len(flow.flights) + 1 < flow.window and self.running
+        alone = not flow.flights
+        flow.flights[flow.seq] = _Flight(session, frame_sid, time.monotonic(), room, alone)
+        return self._ack_frame(frame_sid, session) if room else None
 
     async def _ack(self, seq) -> None:
         flow = self._cast
-        out = flow.pending
-        if out is None or out[0] != seq or self._run is None:
+        if self._run is None or not isinstance(seq, int) or seq not in flow.flights:
             return
-        flow.pending = None
-        took = time.monotonic() - out[3]
+        out, moment = flow.flights.pop(seq), time.monotonic()
+        took = moment - out.sent_at
         flow.latency = took if not flow.latency else 0.8 * flow.latency + 0.2 * took
-        await self._ack_frame(out[2], out[1])
-        waiting, flow.held = flow.held, None
+        if out.alone:
+            before = flow.latency_alone
+            flow.latency_alone = took if not before else 0.8 * before + 0.2 * took
+        flow.fit_window(moment, flow.held is not None)
+        if not out.acked:
+            await self._ack_frame(out.frame_sid, out.session)
+        waiting = None
+        if len(flow.flights) < flow.window:
+            waiting, flow.held = flow.held, None
         if waiting is not None:
             viewer = self._viewer
             if viewer is not None and not viewer.paused and waiting[0]['tab'] == self._active:
-                self._ship_frame(viewer, *waiting)
+                more = self._ship_frame(viewer, *waiting)
+                if more is not None:
+                    await more
             else:
                 await self._ack_frame(waiting[3], waiting[2])
         await self._adapt_quality(flow)
@@ -1599,9 +1661,9 @@ class BrowserPanel:
         if moment - flow.changed_at <= 5:
             return
         target = flow.quality
-        if flow.latency > 0.4 and flow.quality > _QUALITY_FLOOR:
+        if flow.latency_alone > 0.4 and flow.quality > _QUALITY_FLOOR:
             target = max(_QUALITY_FLOOR, flow.quality - 10)
-        elif flow.latency < 0.15 and flow.quality < _QUALITY_TOP:
+        elif flow.latency_alone < 0.15 and flow.quality < _QUALITY_TOP:
             target = min(_QUALITY_TOP, flow.quality + 10)
         if target == flow.quality:
             return
@@ -1979,6 +2041,12 @@ class BrowserPanel:
                 # Moves pile up while a page is busy; only the latest matters.
                 while not queue.empty() and _is_move(queue._queue[0]):  # noqa: SLF001 - peek
                     msg = queue.get_nowait()
+            elif msg.get('type') == 'wheel':
+                # Chromium answers a wheel step only once the page moved. Taken one by one, the
+                # steps of a fast wheel or a touchpad piled up and the page kept rolling for
+                # seconds after the hand stopped: steps that wait are added into one.
+                while not queue.empty() and _same_wheel(msg, queue._queue[0]):  # noqa: SLF001
+                    msg = _add_wheel(msg, queue.get_nowait())
             try:
                 await self._dispatch_input(msg)
             except _BAD_INPUT:
@@ -2304,6 +2372,17 @@ _KEY_ACTIONS = {'down': 'keyDown', 'up': 'keyUp'}
 
 def _is_move(msg: dict) -> bool:
     return msg.get('type') == 'mouse' and msg.get('kind') == 'move'
+
+
+def _same_wheel(msg: dict, following: dict) -> bool:
+    """Whether the next packet is one more wheel step with the same keys held."""
+    return following.get('type') == 'wheel' and following.get('mods') == msg.get('mods')
+
+
+def _add_wheel(msg: dict, following: dict) -> dict:
+    """Both steps as one, at the place of the later."""
+    total = {axis: _wheel_step(msg.get(axis)) + _wheel_step(following.get(axis)) for axis in ('dx', 'dy')}
+    return {**following, **total}
 
 
 def _can_encrypt() -> bool:
