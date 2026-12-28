@@ -2921,6 +2921,8 @@ def _bao_hop_thu(bot_id: str, cfg: BotRecord, meta: Optional[TurnMeta], loi: str
     group = str(turn.get('chat_title') or '') if turn.get('chat_type') == 'group' else ''
     where_vi = f' trong nhóm {group}' if group else ''
     where_en = f' in the group {group}' if group else ''
+    import inbox
+
     signed_out = False
     with contextlib.suppress(Exception):  # an unreadable error simply is not a sign-in loss
         signed_out = signin_loss.is_signin_error(loi)
@@ -2942,8 +2944,13 @@ def _bao_hop_thu(bot_id: str, cfg: BotRecord, meta: Optional[TurnMeta], loi: str
         f'Error: {error}\n\nThe customer received nothing. {fix}Open the Chatbot page to reply by hand or '
         'read the bot log. Further failures are not reported again until the bot works.'
     )
+    story = f'bot-error:{bot_id}:{turn.get("chat_id") or who}:{inbox.fault_text(error)}'
     try:
-        _fire(notify(localefmt.chu(vi, en)))
+        try:
+            outcome = notify(localefmt.chu(vi, en), fault=story)
+        except TypeError:
+            outcome = notify(localefmt.chu(vi, en))  # an older notify takes the text only
+        _fire(outcome)
     except Exception as e:  # noqa: BLE001
         print(f'[chatbot {bot_id}] báo chuông lỗi: {type(e).__name__}: {e}', file=sys.stderr)
 

@@ -482,7 +482,7 @@ def vault_has_session(request) -> bool:
 
 # ---- incidents ----------------------------------------------------------------------------------
 
-async def incident_post(brain: str, text: str, chat: str = '') -> None:
+async def incident_post(brain: str, text: str, chat: str = '', fault: str = '') -> None:
     """Deliver one incident notice.
 
     `chat` is where the broken job came from (a partner chat, a Telegram id). Empty means the
@@ -494,7 +494,7 @@ async def incident_post(brain: str, text: str, chat: str = '') -> None:
             'status': 'failed' if needs_owner else 'done'}
     level = 'urgent' if needs_owner else 'info'
     await _notify_owner(chat, text, source="incident", kind="report", brain=brain, level=level,
-                        viec=card)
+                        viec=card, fault=fault and f'{level}\n{brain}\n{chat}\n{fault}')
     if not needs_owner or not chat or chat == owner_telegram_id():
         return
     # The job reported to another chat the owner may not be watching: one copy to their Telegram.

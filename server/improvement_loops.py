@@ -423,6 +423,25 @@ def core_verdict(text, *, kind='answer', source='', quiet=False, level='', group
 _OWN_DOT_CHANNELS = ('agent:', 'workflow:', 'coding:', 'team:')
 
 
+_FAILED_STATUSES = ('failed', 'blocked')
+_FAULT_GROUPS = ('incident', 'connection')
+
+
+def same_fault(text, *, verdict, source='', label='', title='', brain='', place='', job_card=None) -> str:
+    """What makes this notice the same error as an earlier one (`inbox.add(fault=...)`), '' when it
+    is no error. A question and a customer waiting for a person are never folded."""
+    group = verdict.get('group') or ''
+    card = job_card if isinstance(job_card, dict) else {}
+    failed = str(card.get('status') or '') in _FAILED_STATUSES
+    if group in ('question', 'chatbot') or not (failed or group in _FAULT_GROUPS):
+        return ''
+    job = str(card.get('id') or '')
+    parts = (source, group, verdict.get('level') or '', label, brain, place, card.get('kind') or '',
+             job, card.get('status') or '', inbox.fault_text(title, bool(job)),
+             inbox.fault_text(text, bool(job)))
+    return '\n'.join(str(part) for part in parts)
+
+
 def _has_unread_dot(sid: str, channel: str) -> bool:
     name = str(channel or '')
     if name.startswith(_OWN_DOT_CHANNELS):
@@ -467,7 +486,7 @@ def _ring_push(item, verdict, sid, push_body, push_if_away) -> None:
 async def file_inbox_entry(owner_chat, text, *, kind='answer', label='', source='', quiet=False,
                            brain='', dedup='', routing='', level='', group='', decision=None,
                            job_card=None, push_if_away=False, title='', summary='', push_body=None,
-                           channel=''):
+                           channel='', fault=''):
     """Write the one inbox entry every background result gets, then ring when it should.
 
     It sits behind `notify_owner`, the single door of loops, Kanban jobs and reminders, so every
@@ -525,13 +544,15 @@ async def file_inbox_entry(owner_chat, text, *, kind='answer', label='', source=
                       and not (loud and verdict.get('level') == 'urgent'))
         if hidden:
             quiet = True
+        fault = fault or same_fault(body, verdict=verdict, source=source, label=label, title=headline,
+                                    brain=brain, place=sid or channel, job_card=job_card)
         item = inbox.add(
             body, kind=kind, session_id=sid, source=source, label=label, title=headline,
             summary=one_line or notice_text.summary(body, headline or inbox._title_from_text(body)),
             read=bool(quiet), channel=session_channel, brain=brain, dedup=dedup, routing=routing,
             group=verdict.get('group') or '', level=verdict.get('level') or '',
             sig=verdict.get('sig') or '', filtered=filtered, why=verdict.get('why') or '',
-            hidden=hidden,
+            hidden=hidden, fault=fault,
         )
     except Exception as exc:
         print(f'[inbox] bỏ thư lỗi: {type(exc).__name__}: {exc}', file=sys.stderr)
@@ -711,7 +732,7 @@ def _core_citation(item, chat) -> str:
 
 async def notify_owner(owner_chat, text, *, kind='answer', label='', source='', quiet=False,
                        ngan='', job_card=None, web='', card='', brain='', dedup='', level='', group='',
-                       title='', summary='', in_chat=True, buttons=None) -> tuple:
+                       title='', summary='', in_chat=True, buttons=None, fault='') -> tuple:
     """Report a loop's or job's result to WHOEVER ASKED for it, Naota's default.
 
     "web:<sid>" goes straight into the web chat that handed the work over (the user's turn has
@@ -750,10 +771,12 @@ async def notify_owner(owner_chat, text, *, kind='answer', label='', source='', 
         route = report_route(owner_chat, brain, kind, quiet=quiet or filtered, filtered=filtered)
     chat = route.get('chat') or ''
     external = route.get('external') or ''
+    fault = fault or same_fault(text, verdict=verdict, source=source, label=label, title=title,
+                                brain=route.get('brain') or '', place=chat, job_card=job_card)
     filed = await _deps.file_inbox(
         f'{WEB_CHAT_PREFIX}{chat}' if chat else '', text, kind=kind, label=label, source=source,
         quiet=quiet, brain=route.get('brain') or '', dedup=dedup, routing=route.get('routing') or '',
-        decision=verdict, title=title, summary=summary, push_body=push_body,
+        decision=verdict, title=title, summary=summary, push_body=push_body, fault=fault,
     )
     if filed and filed.get('duplicate'):
         return True, ''  # filed before: a retry must not post or ring again

@@ -214,6 +214,7 @@
 	// The top line of a row: dot or sparkle, kind, time, unread dot and the ... button.
 	function rowTopHtml(row, kind, when, menuOpen) {
 		var more = esc(t('noti.more'));
+		var times = row.src === 'inbox' ? Number(row.it.count) || 1 : 1; // the same error, this many times
 		var unreadDot = row.unread
 			? '<span class="bao-udot" aria-label="' + esc(t('noti.unread_dot')) + '"></span>'
 			: '';
@@ -224,6 +225,7 @@
 			esc(kind) +
 			'</span>' +
 			(when ? '<span class="bao-gio">· ' + esc(when) + '</span>' : '') +
+			(times > 1 ? '<span class="bao-gio">· ×' + times + '</span>' : '') +
 			'<span class="bao-sp"></span>' +
 			unreadDot +
 			'<button type="button" class="bao-them" data-noti-more aria-haspopup="menu" aria-expanded="' +

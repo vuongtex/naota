@@ -2098,13 +2098,14 @@ def _with_job_card(options: dict) -> dict:
 # pass viec=..., and callers read these signatures to learn which keywords a sender accepts.
 async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="", quiet=False, brain="",
                           dedup="", routing="", level="", group="", decision=None, viec=None,
-                          push_if_away=False, title="", summary="", push_body=None, channel=""):
+                          push_if_away=False, title="", summary="", push_body=None, channel="",
+                          fault=""):
     return await improvement_loops.file_inbox_entry(**_with_job_card(dict(locals())))
 
 
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="", quiet=False, ngan="",
                         viec=None, web="", card="", brain="", dedup="", level="", group="", title="",
-                        summary="", in_chat=True, buttons=None) -> tuple:
+                        summary="", in_chat=True, buttons=None, fault="") -> tuple:
     return await improvement_loops.notify_owner(**_with_job_card(dict(locals())))
 
 
@@ -3090,12 +3091,12 @@ def _start_group_trim() -> None:
     threading.Thread(target=_trim_old_group_chats, daemon=True, name="cat-nhom-cu").start()
 
 
-def _chatbot_bell(text, channel=""):
+def _chatbot_bell(text, channel="", fault=""):
     # A bot turn failed and the customer got nothing, so the owner hears it, urgently: a customer
     # is waiting for a person or got no answer. `channel` is "chatbot-chat:<id>", so the bell
     # opens that customer chat.
     return _bo_vao_hom_thu("", text, kind="system", source="chatbot", label=localefmt.chu("Chatbot", "Chatbot"),
-                           channel=channel, level="urgent")
+                           fault=fault, channel=channel, level="urgent")
 
 
 def _chatbot_describe(paths, caption, chat_id=""):
@@ -3371,6 +3372,7 @@ changelog_routes.register(app, changelog_routes.ChangelogDeps(
     live_session_hashes=lambda: _phien_con_hieu_luc(),
     custom_logo=lambda: _current_logo_file(),
     default_logo=lambda: _DEFAULT_LOGO,
+    publish=lambda event: _CHAT_RUNTIME.publish(event),
 ))
 # Names that tests and the rest of main.py use under their old spelling.
 changelog_full = changelog_routes.changelog_full

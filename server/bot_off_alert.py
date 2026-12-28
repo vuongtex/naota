@@ -83,7 +83,11 @@ async def customer_wrote(channel: str, external_id: str) -> bool:
         notify = chatbot_runtime._deps.get('notify')
         if not notify:
             return False
-        chatbot_runtime._fire(notify(message(bot)))
+        try:
+            outcome = notify(message(bot), fault=f'bot-off:{bot.get("id")}')
+        except TypeError:
+            outcome = notify(message(bot))  # an older notify takes the text only
+        chatbot_runtime._fire(outcome)
         return True
     except Exception as e:  # noqa: BLE001
         print(f'[bot off alert] {type(e).__name__}: {e}', file=sys.stderr)
