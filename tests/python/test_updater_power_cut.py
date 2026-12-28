@@ -19,7 +19,7 @@ from pathlib import Path
 from _paths import ROOT
 
 NO_WINDOW = getattr(subprocess, 'CREATE_NO_WINDOW', 0)
-TOOLS = ('updater.py', 'update_recovery.py', 'update_state.py', 'winproc.py', 'config.py', 'kept.py')
+TOOLS = ('updater.py', 'update_recovery.py', 'update_state.py', 'winproc.py', 'config.py', 'kept.py', 'boot_repair.py')
 FAILED = []
 
 # Runs the updater of the install given in argv; dies at the step named in argv.
