@@ -768,7 +768,8 @@ def _claude_login_to_token(account=None, now=None):
             'long-lived token, so bots and background work keep running. Only the connectors '
             'added on claude.ai (Gmail, Calendar, Drive...) are off for now. To use them again, '
             'open the Models page, Claude Code card, and click Turn on claude.ai connectors.'),
-            dedup=f'claude-login-to-token:{stamp}', kind='system', source='engine')
+            dedup=f'claude-login-to-token:{stamp}', kind='system', source='engine',
+            fault='claude-login-to-token')
     except Exception as exc:  # noqa: BLE001 - a lost notice never fails the turn
         _warn('[claude auth] login to token notice', exc)
     return True
@@ -817,7 +818,7 @@ def _note_signin_lost(provider, account=None, now=None, text=''):
             f'Vào trang Models đăng nhập lại {name} để dùng lại model này.',
             f'{name} lost its sign-in. Naota is running on another connected model (if there is '
             f'one). Sign in to {name} again on the Models page to use this model again.'),
-            dedup=f'signed-out:{card}:{stamp}', kind='system')
+            dedup=f'signed-out:{card}:{stamp}', kind='system', fault=f'signed-out:{card}')
     except Exception as exc:  # noqa: BLE001 - a lost notice never fails the turn
         _warn(f'[routing] signed-out notice {card}', exc)
 

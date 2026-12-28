@@ -199,6 +199,7 @@ def tell_owner_outdated() -> None:
             ),
             dedup=f'grok-outdated:{time.strftime("%Y-%m-%d")}',
             kind='system',
+            fault='grok-outdated',
         )
     except Exception as exc:  # noqa: BLE001 - a lost notice never fails the turn
         print(f'[grok text only] owner notice: {type(exc).__name__}: {exc}', file=sys.stderr)

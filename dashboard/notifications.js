@@ -87,6 +87,7 @@
 			method: 'POST',
 			headers: { 'Content-Type': 'application/json' },
 			body: JSON.stringify(body),
+			keepalive: true, // a notice read just before the page closes still counts as read
 		});
 
 	// ---------- which news has been read ----------
@@ -126,7 +127,8 @@
 		sendNewsRead({ ids: localOnly, initialized: true });
 	};
 
-	// Asked once per page: the account's read set, joined with what this browser held before.
+	// The account's read set, joined with what this browser held before. Asked again whenever the bell
+	// loads, so news read on another device is read here too; calls made together share one request.
 	var serverReadSync = null;
 	const syncNewsRead = () =>
 		(serverReadSync =
@@ -134,7 +136,10 @@
 			fetch('/notifications/read', { cache: 'no-store' })
 				.then((reply) => reply.json())
 				.then(mergeServerRead)
-				.catch(() => {}));
+				.catch(() => {})
+				.then(() => {
+					serverReadSync = null;
+				}));
 
 	// Only high priority news starts out unread, and among releases only the current or a newer one.
 	const startsUnread = (item) =>
@@ -280,11 +285,38 @@
 	}
 
 	async function sendInboxRead(body) {
-		await settle(async () => {
+		closePushes((id) => id === body.id || (body.ids || []).indexOf(id) >= 0);
+		await changeInbox(async () => {
 			var reply = await (await postJson('/inbox/read', body)).json();
 			if (typeof reply.unread === 'number') state.thuChuaDoc = reply.unread;
 		});
 	}
+
+	// Changes to the inbox still on their way to the server, and how many were ever started. A list the
+	// server built before one of them landed would bring a read notice back as unread (see loadInbox).
+	var inboxChange = null;
+	var inboxChanges = 0;
+	const changeInbox = (step, onError) => {
+		inboxChanges++;
+		var running = settle(step, onError);
+		var all = Promise.all([inboxChange, running]).then(() => {
+			if (inboxChange === all) inboxChange = null;
+		});
+		inboxChange = all;
+		return running;
+	};
+
+	// Take back this device's system notifications of notices that were read ("naota-<id>" is their tag).
+	const closePushes = (isRead) =>
+		settle(async () => {
+			var worker = typeof navigator !== 'undefined' && navigator.serviceWorker;
+			var reg = worker && worker.getRegistration && (await worker.getRegistration('/'));
+			if (!reg || !reg.getNotifications) return;
+			for (var shown of await reg.getNotifications()) {
+				var tag = /^naota-([0-9a-f]{12})$/.exec(shown.tag || '');
+				if (tag && isRead(tag[1])) shown.close();
+			}
+		});
 
 	// A notice from another brain first moves the dashboard to that brain (on this click only, never when
 	// a report comes in), so the chat opens where it belongs. True when the picker changed.
@@ -520,12 +552,18 @@
 		state.thu = state.thu.filter((x) => x !== item);
 		if (!item.read) dropInboxUnread(1);
 		redraw();
-		await settle(async () => {
-			var reply = await (await postJson('/inbox/delete', { id: item.id })).json();
-			if (!reply || typeof reply.unread !== 'number') return;
-			state.thuChuaDoc = reply.unread;
-			redraw();
-		}, loadInbox);
+		closePushes((id) => id === item.id);
+		var failed = false;
+		await changeInbox(
+			async () => {
+				var reply = await (await postJson('/inbox/delete', { id: item.id })).json();
+				if (!reply || typeof reply.unread !== 'number') return;
+				state.thuChuaDoc = reply.unread;
+				redraw();
+			},
+			() => (failed = true),
+		);
+		if (failed) await loadInbox();
 	};
 
 	const closeExtras = () => {
@@ -606,15 +644,22 @@
 	// ask GitHub far too often.
 	const loadInbox = () =>
 		settle(async () => {
-			var reply = await fetch('/inbox?limit=40', { cache: 'no-store' });
-			state.signedOut = reply.status === 401;
-			// An error answer is JSON as well: read as a list it would empty the bell.
-			if (reply.ok === false) throw new Error('HTTP ' + reply.status);
-			var data = await reply.json();
+			var data, changesBefore;
+			do {
+				if (inboxChange) await inboxChange;
+				changesBefore = inboxChanges;
+				var reply = await fetch('/inbox?limit=40', { cache: 'no-store' });
+				state.signedOut = reply.status === 401;
+				// An error answer is JSON as well: read as a list it would empty the bell.
+				if (reply.ok === false) throw new Error('HTTP ' + reply.status);
+				data = await reply.json();
+			} while (changesBefore !== inboxChanges);
 			state.thu = Array.isArray(data.items) ? data.items : [];
 			state.thuChuaDoc = Number(data.unread) || 0;
 			state.thuTai = true;
 			redraw();
+			var read = new Set(state.thu.filter((x) => x.read).map((x) => String(x.id)));
+			closePushes((id) => read.has(id));
 			// The header status line (tthai-dong.js) is lazy: ask for it now there is something to show.
 			if (window.NaotaNapCham) window.NaotaNapCham.cho('statusline');
 			quiet(() =>
@@ -636,7 +681,11 @@
 
 	const loadAll = async (force) => {
 		loadInbox();
-		if (state.loading || (!force && Date.now() - state.loadedAt < 300000)) return;
+		if (state.loading) return;
+		if (!force && Date.now() - state.loadedAt < 300000) {
+			syncNewsRead().then(redraw);
+			return;
+		}
 		state.loading = true;
 		await settle(fetchNews);
 		state.loading = false;
