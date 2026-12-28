@@ -54,11 +54,13 @@ def uvicorn_on(port):
 
 
 def guard_line_precedes_imports():
-    """main.py must call the guard right before importing anything else of its own."""
+    """main.py must call the guard before importing anything else of its own. Only boot_repair comes
+    earlier: a power cut may have left port_guard.py itself half replaced."""
     source = main_family_source()
     head, found, _ = source.partition('port_guard.claim_port()')
     imports = [ln.strip() for ln in head.splitlines() if ln.startswith(('import ', 'from '))]
-    return bool(found) and imports == ['import port_guard']
+    names = [line.split('#')[0].strip() for line in imports]
+    return bool(found) and names == ['import boot_repair', 'import port_guard']
 
 
 # Which command lines count as starting the server.
