@@ -534,6 +534,13 @@ def _cred_dir(conn, con=None):
     return {'env': env_name, 'path': folder} if env_name else None
 
 
+def cred_dirs_of_others(cid):
+    """The token folder of every connection except `cid`. Connector and slug are joined with a dash,
+    so "a" + "b-c" and "a-b" + "c" name the same folder."""
+    others = (conn for conn in _load()['connections'] if conn.get('id') != cid)
+    return [cred['path'] for cred in map(_cred_dir, others) if cred]
+
+
 def forget_cred_dir(conn):
     """Remove a connection's private token folder, so its connector asks for a new sign-in.
 
@@ -541,6 +548,8 @@ def forget_cred_dir(conn):
     must never stop a connection being deleted."""
     cred = _cred_dir(conn) if conn else None
     folder = cred['path'] if cred else None
+    if folder is not None and folder in cred_dirs_of_others(conn.get('id')):
+        return False
 
     def remove():
         found = folder is not None and folder.is_dir()
@@ -557,10 +566,30 @@ def forget_cred_dir_by_id(cid):
     return forget_cred_dir(_by_id(_load(), cid))
 
 
+def secret_files_of(cid, folder=None):
+    """The secret files written out for ONE connection (`<id>-<field>.json`).
+
+    An id may be the beginning of another ("shop" and "shop-2"), so a file belongs to the longest
+    id in the store that its name begins with."""
+    folder = folder or STATE_DIR / 'connector-files'
+    if not cid or not folder.is_dir():
+        return []
+    longer = tuple(
+        f'{other}-'
+        for other in (conn.get('id') or '' for conn in _load()['connections'])
+        if other.startswith(f'{cid}-')
+    )
+    return [
+        item
+        for item in folder.iterdir()
+        if item.name.startswith(f'{cid}-') and not (longer and item.name.startswith(longer))
+    ]
+
+
 def _drop_connection_files(cid):
     """Delete the secret files written out for a connection (a service account JSON...)."""
     with contextlib.suppress(Exception):
-        for leftover in (STATE_DIR / 'connector-files').glob(f'{cid}-*'):
+        for leftover in secret_files_of(cid):
             leftover.unlink()
 
 
