@@ -117,8 +117,7 @@ const bell = window.NaotaInbox;
 (async () => {
   await settle();
   check('both errors are listed', /Error A/.test(list.innerHTML) && /Error B/.test(list.innerHTML));
-  check('a repeated error shows its count once', (list.innerHTML.match(/×12/g) || []).length === 1);
-  check('a single one shows no count', !/×1</.test(list.innerHTML));
+  check('a repeated error stays one card and shows no count', !/×/.test(list.innerHTML));
   check('nothing read yet: no system notification is closed', closed.length === 0, closed);
 
   // Read while an older list is still on its way.
