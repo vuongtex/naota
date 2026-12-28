@@ -6,6 +6,33 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.187.0] - 2026-12-29
+### Sửa lỗi
+- **Đổi luật cho bot là có tác dụng ngay, kể cả với khách đang nhắn dở.** Trước đây có bộ não AI vẫn trả lời theo luật cũ. Bạn đổi luật hay tài liệu đúng lúc bot đang soạn thì bot soạn lại theo bản mới.
+- **Bot tính tiền đúng từng đồng.** Naota tự cộng, nhân, trừ giảm giá và phí giao, không để AI cộng nhẩm. Tổng tiền không rõ từ đâu ra thì bot không gửi, khách nhận câu "em hỏi lại cho chắc" còn bạn nhận chuông báo. Bot ở mức Toàn quyền thì chỉ soạn lại một lần rồi vẫn gửi.
+- **Giao cho bot cả thư mục tài liệu thì bot đọc được hết**, gồm thư mục con, file thêm sau, Word, Excel, PDF.
+- **Quét cả thư mục, bot bỏ qua file nội bộ**: tên có chữ "nội bộ", "giá nhập", "giá vốn", hoặc file bạn ghi `noi_bo: true`. File bạn chọn đích danh cho bot thì bot vẫn đọc.
+- **Xoá một kết nối không còn làm kết nối tên gần giống mất đăng nhập.** Trước đây xoá "shop" thì "shop-2" cũng mất khoá.
+- **Chuông: tin đã đọc không hiện lại là chưa đọc**, đọc ở máy này thì máy khác cũng hết báo.
+- **Chuông: cùng một lỗi lặp lại thì gộp vào một thẻ.** Tin khách cần gặp người và câu hỏi chờ bạn trả lời không bao giờ bị gộp.
+- **Nói vào ô chat không còn mất lời khi rớt mạng, máy chủ lỗi hay lỡ tải lại trang.** Lời được giữ trên máy bạn tối đa 24 giờ, có mạng lại thì chữ tự hiện vào ô nhập, không tự gửi đi.
+- **Trang Trình duyệt không còn tự trôi thêm nhiều giây sau khi bạn ngừng lăn chuột.**
+- **Windows không còn nhận nhầm file mở Naota là virus rồi xoá mất.**
+- **Từ lần cập nhật sau bản này, bấm Cập nhật trên Windows không còn bật cửa sổ đen.** Riêng lần lên 1.187.0 vẫn có thể hiện, vì bản cũ đang làm việc đó. Hai mục dưới đây cũng áp dụng từ lần sau.
+- **Mất điện giữa lúc cập nhật không còn làm kẹt nút Cập nhật.** Naota tự dọn phần dở dang và giữ nguyên chỗ bạn đã tự sửa.
+- **Mất điện lúc bản mới chưa kiểm xong, hoặc lúc đang quay về bản cũ, thì lần mở sau Naota tự làm nốt.** Bản mới chạy được thì giữ, không chạy được thì về bản cũ. Hiện chỉ có trên Windows.
+
+### Cải thiện
+- **Bot fanpage gửi nhiều ảnh thì ảnh tới trong một tin**, chú thích nằm ngay sau. Facebook không nhận thì bot gửi từng ảnh như trước.
+- **Nhãn bạn đặt bên Zalo tự thành thẻ trong Hộp thư.** Hiện mới một chiều: thẻ gắn trong Hộp thư chưa ghi ngược sang Zalo.
+- **Trang Trò chuyện tải nhẹ hơn**: ảnh nặng hiện bản nhỏ, bấm vào vẫn mở ảnh gốc.
+- **Tin nhắn cũ hiện cả ngày**, không chỉ có giờ.
+- **Video xem được ngay trong khung chat.**
+- **Trang Trình duyệt mượt hơn khi Naota chạy trên máy chủ ở xa.**
+- **Model OpenAI mặc định giờ là `gpt-6-luna`.** OpenAI sẽ tắt `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` và `gpt-4.1-mini` ngày 14/1/2027. Model mới rẻ hơn `gpt-4o-mini`, vẫn xem được ảnh và dùng được công cụ.
+- **Bạn đang chọn một model sắp bị tắt thì không phải làm gì.** Naota vẫn dùng model đó tới hết ngày 13/1/2027, sau đó tự dùng `gpt-6-luna`. Lựa chọn bạn đã lưu được giữ nguyên, model khác không bị đụng tới.
+- Model `o3-mini` đã bị OpenAI tắt từ tháng 10, ai còn chọn nó thì Naota dùng `gpt-6-luna` ngay từ bản này.
+
 ## [1.186.0] - 2026-12-25
 ### Cải thiện
 - **Một tên gọi duy nhất: Trợ lý.** Menu ghi "Trợ lý" mà bên trong lại ghi "Cộng sự", nay chỗ nào cũng là "Trợ lý". Chỉ đổi chữ, trợ lý và hội thoại của bạn giữ nguyên.

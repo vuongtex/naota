@@ -27,7 +27,7 @@ CLI turn takes seconds), never two brain completions at once.
 
 from __future__ import annotations
 
-import asyncio, hashlib, re, sys, unicodedata, httpx, transcript_fix  # noqa: E401
+import asyncio, hashlib, re, sys, unicodedata, httpx, openai_models, transcript_fix  # noqa: E401
 
 _API_WAIT_S = 6.0
 _BRAIN_WAIT_S = 25.0
@@ -277,7 +277,7 @@ def clean_completion(text: object, draft: str) -> str:
 
 
 async def _ask_api(pick: tuple, prompt: str) -> str:
-    _provider, api_key, model, endpoint = pick
+    provider, api_key, model, endpoint = pick
     payload = {
         'model': model,
         'messages': [
@@ -287,6 +287,7 @@ async def _ask_api(pick: tuple, prompt: str) -> str:
         'max_tokens': 80,
         'temperature': 0.3,
     }
+    payload = openai_models.fit_short_request(provider, payload)
     async with httpx.AsyncClient(timeout=_API_WAIT_S) as http:
         response = await http.post(
             endpoint, json=payload, headers={'Authorization': f'Bearer {api_key}'}

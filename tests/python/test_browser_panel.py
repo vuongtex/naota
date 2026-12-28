@@ -235,7 +235,87 @@ def test_one_frame_in_flight_newest_waits_and_every_frame_is_acked(tmp_path) -> 
         await panel._ack(99)
         assert conn.acks() == [2, 1]
         await panel._ack(2)
-        assert conn.acks() == [2, 1, 3] and panel._cast.pending is None and panel._cast.held is None
+        assert conn.acks() == [2, 1, 3] and not panel._cast.flights and panel._cast.held is None
+
+    asyncio.run(scenario())
+
+
+def test_a_far_dashboard_gets_more_frames_at_once_only_while_that_helps(monkeypatch) -> None:
+    """120 ms of round trip: one frame at a time gives 8 per second, several give more."""
+
+    def drive(rate_of, seconds=12):
+        cast, moment = bp._Cast(latency=0.12), 100.0
+        sizes = []
+        while moment < 100 + seconds:
+            moment += 1 / rate_of(cast.window)
+            cast.fit_window(moment, True)
+            sizes.append(cast.window)
+        return cast, sizes
+
+    cast, _ = drive(lambda window: 8 * window)
+    assert cast.window == bp._WINDOW_TOP
+    # The line carries 8 a second whatever we do: every step up is taken back.
+    cast, sizes = drive(lambda window: 8)
+    assert cast.window == 1 and max(sizes) == 2 and sizes.count(2) < len(sizes) / 3
+    # On this very machine there is nothing to gain, so nothing is tried.
+    near = bp._Cast(latency=0.01)
+    for step in range(600):
+        near.fit_window(100 + step / 60, True)
+    assert near.window == 1
+
+
+def test_a_wider_window_asks_chromium_for_the_next_frame_at_once(tmp_path) -> None:
+    async def scenario() -> None:
+        panel, conn, tab, viewer = panel_showing_one_tab(tmp_path)
+        panel._cast.window = 2
+        await panel._on_frame(tab, screencast_frame(1))
+        assert conn.acks() == [1]  # room for one more: Chromium may go on
+        assert panel._on_frame(tab, screencast_frame(2)) is None
+        assert panel._on_frame(tab, screencast_frame(3)) is None
+        assert [split_packet(p)[1] for p in take_outbox(viewer)] == [b'jpg1', b'jpg2']
+        await panel._ack(1)
+        assert [split_packet(p)[1] for p in take_outbox(viewer)] == [b'jpg3']
+        await panel._ack(2)
+        await panel._ack(3)
+        assert sorted(conn.acks()) == [1, 2, 3] and not panel._cast.flights
+        # Frames slowed by the ones ahead of them say nothing about the quality the line can carry.
+        cast = panel._cast
+        cast.latency_alone, sharp = 0.2, cast.quality
+        for number in range(4, 30):
+            more = panel._on_frame(tab, screencast_frame(number))
+            if more is not None:
+                await more
+            if len(cast.flights) == 2:
+                newest = cast.flights[max(cast.flights)]
+                assert not newest.alone
+                newest.sent_at -= 5
+                await panel._ack(max(cast.flights))
+        assert cast.latency > 1 and cast.quality == sharp
+
+    asyncio.run(scenario())
+
+
+def test_waiting_wheel_steps_become_one(tmp_path) -> None:
+    async def scenario() -> None:
+        panel, conn, tab, viewer = panel_showing_one_tab(tmp_path)
+        seen = []
+
+        async def slow(method, params=None, session='', timeout=0):
+            seen.append(params)
+            await asyncio.sleep(0.01)
+
+        conn.call = slow
+        step = {'type': 'wheel', 'x': 5, 'y': 6, 'dx': 0, 'dy': 30, 'mods': 0}
+        for _ in range(50):
+            await panel.handle(viewer, dict(step))
+        await panel.handle(viewer, {**step, 'mods': 2})  # Ctrl held: zoom, not scroll
+        await panel.handle(viewer, {'type': 'mouse', 'kind': 'down', 'x': 1, 'y': 1})
+        await panel.handle(viewer, dict(step))
+        reader = asyncio.create_task(panel._drain_inputs(viewer))
+        await asyncio.sleep(0.2)
+        reader.cancel()
+        assert [p['type'] for p in seen] == ['mouseWheel', 'mouseWheel', 'mousePressed', 'mouseWheel']
+        assert [p.get('deltaY') for p in seen] == [1500, 30, None, 30]
 
     asyncio.run(scenario())
 

@@ -40,6 +40,10 @@
 
    - 2026-11-08: hiding the tab no longer stops the recording (dictate.js handles the background).
 
+   - A sentence the server could not hear (network gone, server down, page reloaded) is kept by
+     dictate-keep.js under the key "chat" and lands in the box later by itself. While part of it is
+     missing nothing is sent, even when Send or Enter ended the recording.
+
    - The wave always moves while a phone hears. A phone without an ear runs only the browser's
      recognizer and may refuse a second mic capture for the meter, which left the wave flat. Without
      an analyser the bars now follow the recognizer's own events (dictate.js onHeard): up while it
@@ -363,6 +367,14 @@
 		if (!isTouch()) placeCaretAtEnd(box);
 	}
 
+	// Words of an earlier recording that come late; never into the middle of a new one.
+	function placeKept(text, shown) {
+		var box = byId('chatInput');
+		if (!box || state.phase !== 'idle') return false;
+		setBoxText(window.NaotaDictateKeep.mergeInto(box.value, text, shown));
+		return true;
+	}
+
 	function errorKey(engine, code) {
 		// Safari on an iPhone has no padlock in the address bar, so point at its real mic switch.
 		var ios = !!(engine.isIOS && engine.isIOS());
@@ -427,8 +439,13 @@
 				state.phase = phase;
 				showPhase(phase);
 				if (phase === 'idle' && previous !== 'idle') onFinished();
+				if (phase === 'idle' && window.NaotaDictateKeep) window.NaotaDictateKeep.offer();
 			},
-			onError: (code) => flash(errorKey(engine, code)),
+			keep: 'chat',
+			onError: (code, detail) => {
+				if (detail && detail.kept) state.sendAfter = false;
+				flash(errorKey(engine, code));
+			},
 			onStream: attachStream,
 		});
 		// iOS runs an AudioContext only when it is created inside the press. The mic stream arrives a
@@ -476,6 +493,7 @@
 			if (state.phase === 'idle') startRecording();
 			else stopRecording();
 		});
+		if (window.NaotaDictateKeep) window.NaotaDictateKeep.register('chat', placeKept);
 		// While recording the box only displays words; on a phone a tap must not refocus it (keyboard,
 		// AutoFill).
 		var box = byId('chatInput');

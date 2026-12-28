@@ -311,6 +311,7 @@ def _parse_reply(raw: Any) -> Any:
 # every message just to learn there are no labels.
 LABEL_FRESH_S = 60
 LABEL_RETRY_S = 600
+_LABEL_READS: set[str] = set()  # accounts whose labels are being read by refresh_labels_soon
 _LABELS: dict[str, dict] = {}  # conn_id -> {'at', 'ok', 'names': [...], 'by_thread': {chat: [...]}}
 
 
@@ -339,6 +340,8 @@ def _label_map(data: Any) -> dict:
 
 async def _cached_labels(conn_id: AccountId) -> dict:
     """The label map of a connection, from cache when fresh enough. Never raises."""
+    import zalo_label_sync
+
     now = _clock()
     entry = _LABELS.get(conn_id)
     if entry and now - entry['at'] < (LABEL_FRESH_S if entry.get('ok') else LABEL_RETRY_S):
@@ -346,11 +349,16 @@ async def _cached_labels(conn_id: AccountId) -> dict:
     conn = ket_noi_theo_id(conn_id)
     if not conn:
         return {'names': [], 'by_thread': {}}
+    # Naota just wrote labels itself: skip the minute-old copy naota-zalo may still hold.
+    args = {'refresh': True} if (entry or {}).get('wrote') else {}
+    writes = zalo_label_sync.writes(conn_id)
     try:
-        reply = await asyncio.wait_for(_goi(conn, 'zalo_get_labels', {}), timeout=8)
+        reply = await asyncio.wait_for(_goi(conn, 'zalo_get_labels', args), timeout=8)
         parsed = _label_map(reply)
         if not (isinstance(reply, dict) and 'labels' in reply):
             raise RuntimeError('no labels in the reply')
+        if writes != zalo_label_sync.writes(conn_id):
+            return _LABELS.get(conn_id) or parsed  # read before our own write: already out of date
         entry = {**parsed, 'at': now, 'ok': True}
     except Exception as err:  # noqa: BLE001 - labels are a hint; without them the bot runs as before
         print(
@@ -360,13 +368,35 @@ async def _cached_labels(conn_id: AccountId) -> dict:
         )
         entry = {**(entry or {'names': [], 'by_thread': {}}), 'at': now, 'ok': False}
     _LABELS[conn_id] = entry
+    if entry['ok']:
+        await zalo_label_sync.labels_read(conn_id, reply['labels'])
     return entry
 
 
+def refresh_labels_soon(conn_id: AccountId = '') -> None:
+    """Read the labels again beside the caller, for one account or for every account the inbox
+    follows, so a label changed in the Zalo app reaches the inbox tags. Accounts read less than
+    LABEL_FRESH_S ago cost nothing."""
+    followed = {account for account, on in _cau_hinh().items() if on} | set(_BOTS)
+    for account in [str(conn_id)] if conn_id else sorted(followed):
+        entry = _LABELS.get(account) or {}
+        pause = LABEL_FRESH_S if entry.get('ok') else LABEL_RETRY_S
+        if account in _LABEL_READS or (entry and _clock() - entry['at'] < pause):
+            continue
+        _LABEL_READS.add(account)
+        task = _spawn(asyncio.get_running_loop(), _cached_labels(account))
+        task.add_done_callback(lambda _done, name=account: _LABEL_READS.discard(name))
+
+
 async def labels_of_chat(conn_id: AccountId, thread_id: ChatId) -> list[str]:
-    """Label names on one chat of a connection (e.g. ['Gia đình']); [] when none or unknown."""
-    per_chat = (await _cached_labels(str(conn_id or ''))).get('by_thread') or {}
-    return list(per_chat.get(str(thread_id or ''), []))
+    """Label names on one chat of a connection (e.g. ['Gia đình']); [] when none or unknown.
+    With writing to Zalo on, a tag just clicked in the inbox counts before Zalo has it."""
+    import zalo_label_sync
+
+    account, chat = str(conn_id or ''), str(thread_id or '')
+    per_chat = (await _cached_labels(account)).get('by_thread') or {}
+    names = list(per_chat.get(chat, []))
+    return await asyncio.to_thread(zalo_label_sync.with_clicks, account, chat, names)
 
 
 async def label_names(conn_id: AccountId) -> list[str]:
@@ -1808,6 +1838,7 @@ async def _serve_account(conn: Conn) -> None:
         await asyncio.to_thread(_history_turn, conn, state)
         _start_alias_turn(conn, state)
         _maybe_fill_missing_names(conn, state, time.time())
+        refresh_labels_soon(account)
     _soi_tranh_phien(conn)
     # A wake-up that came during this read is served on the next pass without waiting. The gap
     # never exceeds NHIP, so an account that pushed and then lost its process is seen again

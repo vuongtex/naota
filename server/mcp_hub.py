@@ -19,7 +19,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import quote, unquote
 
-import agent_recall, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
+import agent_recall, bot_internal_docs, bot_policy_watch, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
 import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard, stock_check  # noqa: E401
@@ -1437,6 +1437,13 @@ class _BuiltinKit:
             'health': 'healthy',
         }
 
+    def kept_from_customer(self, path) -> bool:
+        """An internal file of the brain (bot_internal_docs) during a customer bot's turn."""
+        serving = self.for_bot or bot_internal_docs.customer_turn()
+        return bool(serving and self.vault_root) and bot_internal_docs.is_internal(
+            path, self.vault_root
+        )
+
     @staticmethod
     def _covers(resolved, root) -> bool:
         anchor = Path(root)
@@ -1550,6 +1557,8 @@ class _BuiltinKit:
         if secret_hit:
             secret_guard.note_blocked('naota_read_file', secret_hit, str(requested or ''))
             return secret_guard.refusal(secret_hit)
+        if self.kept_from_customer(path):
+            return bot_internal_docs.REFUSAL
         extension = path.suffix.lower()
         if extension in _IMAGE_SUFFIXES:
             # a photo read as text is mojibake a model would then describe with confidence
@@ -1583,9 +1592,12 @@ class _BuiltinKit:
         )
         if not folder.is_dir():
             return "ERROR: không có thư mục '%s'" % (params.get('path'),)
+        if self.kept_from_customer(folder):
+            return bot_internal_docs.REFUSAL
         shown = [
             ('[d] ' if entry.is_dir() else '    ') + entry.name
             for entry in sorted(folder.iterdir())[:300]
+            if not self.kept_from_customer(entry)
         ]
         return '\n'.join(shown) or '(trống)'
 
@@ -1662,6 +1674,8 @@ class _BuiltinKit:
             notice = await asyncio.to_thread(self.checkpoint, path, f"ghi {params.get('path')}")
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(body, encoding='utf-8')
+        if bot_internal_docs.customer_turn():
+            bot_policy_watch.note_own_write(path)
         if self.tracked(path):
             coding_files.ghi_nhan_ghi(self.coding_sid, path)
             await asyncio.to_thread(self.touched, path)
@@ -1692,6 +1706,12 @@ class _BuiltinKit:
             str(params.get('path') or path.name),
             secret_guard.holds_secrets(path),
         )
+        if bot_internal_docs.customer_turn() and not report.startswith('ERROR'):
+            bot_policy_watch.note_own_write(path)
+        if self.kept_from_customer(path):
+            # The report quotes lines of the file.
+            failed = report.startswith('ERROR')
+            return 'ERROR: không sửa được file này.' if failed else f'Đã sửa {path.name}'
         if self.tracked(path) and not report.startswith('ERROR'):
             await asyncio.to_thread(self.touched, path)
         return f'{report}\n{notice}' if notice else report
@@ -1718,7 +1738,17 @@ class _BuiltinKit:
         display_root = self.root_of(target)
         if not display_root:
             display_root = str(self.vault_root) if self.vault_root else str(target)
-        return await asyncio.to_thread(
+        if self.kept_from_customer(target):
+            return bot_internal_docs.REFUSAL
+        internal = []
+
+        def withheld(full_path) -> bool:
+            if self.kept_from_customer(full_path):
+                internal.append(full_path)
+                return True
+            return secret_guard.holds_secrets(full_path)
+
+        found = await asyncio.to_thread(
             coding_files.tim,
             target,
             str(params.get('pattern') or ''),
@@ -1728,8 +1758,16 @@ class _BuiltinKit:
             params.get('offset') or 0,
             params.get('context') or 0,
             Path(display_root),
-            giau=secret_guard.holds_secrets,
+            giau=withheld,
         )
+        if self.for_bot or bot_internal_docs.customer_turn():
+            # Not even the names: the closing note lists withheld files, a name search lists all.
+            if internal:
+                found = found.split('\n[không tìm trong file chứa')[0]
+            if str(params.get('target') or '').lower() in ('files', 'file', 'ten', 'name'):
+                rows = found.split('\n')
+                found = '\n'.join(row for row in rows if not bot_internal_docs.text_names_internal(row))
+        return found or '(không tìm thấy gì)'
 
     # -- skills --
 

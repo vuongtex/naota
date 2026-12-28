@@ -40,6 +40,7 @@ import chatbot_store
 import config
 import default_brain
 import git_brain
+import image_thumb
 import localefmt
 import system_sync
 
@@ -131,7 +132,7 @@ def staged_file(name: str) -> Path:
 
 
 @api.get('/upload/raw')
-async def upload_raw(name: str = Query(...), dl: int = Query(0)):
+async def upload_raw(name: str = Query(...), dl: int = Query(0), thumb: int = Query(0)):
     """Serve a file just pasted or uploaded into the chat, straight from staging.
 
     The message bubble first shows such an image through `URL.createObjectURL`, which lives only in that tab and
@@ -151,6 +152,10 @@ async def upload_raw(name: str = Query(...), dl: int = Query(0)):
         return JSONResponse({'error': expired}, status_code=404)
     if dl:
         return FileResponse(str(path), filename=path.name)
+    small = await image_thumb.small_copy(path) if thumb == 1 else None  # the picture inside the bubble
+    if small:
+        return FileResponse(str(small), media_type='image/webp',
+                            headers={'X-Content-Type-Options': 'nosniff'})
     media_type = guess_type(path.name)[0]
     inline = FileResponse(str(path), media_type=media_type or 'application/octet-stream')
     inline.headers.update({'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff'})

@@ -71,22 +71,26 @@ check(
 )
 
 # ---- open without restarting ----
-server_up = vbs.split('Function ServerUp()', 1)[-1].split('End Function', 1)[0]
-check(
-    'CANARY: open-naota.vbs only calls start-naota.vbs (which kills the running server) when /health fails',
-    re.search(
-        r'If ServerUp\(\) Then\s+OpenWindow\s+Else\s+sh\.Run "wscript\.exe //nologo """ & root & "\\start-naota\.vbs"" /open"',
-        vbs,
-    )
-    is not None
-    and '/health' in server_up
-    and 'http.Status = 200' in server_up,
+start_vbs = (ROOT / 'start-naota.vbs').read_text(encoding='utf-8')
+start_main = start_vbs[start_vbs.index('Sub Main()') : start_vbs.index('End Sub')]
+shown = re.search(
+    r'If mode = "/show" Then\s+If Answered\(DashboardUrl\(\) & "/health"\) Then\s+'
+    r'ShowAppWindow DashboardUrl\(\)\s+Exit Sub\s+End If\s+End If',
+    start_main,
 )
 check(
-    'open-naota.vbs opens an app window (--app=) with a default-browser fallback',
-    '--app=' in vbs and 'sh.Run url, 1, False' in vbs,
+    'CANARY: open-naota.vbs asks for /show, which leaves a server that answers running',
+    'sh.Run "wscript.exe //nologo """ & root & "\\start-naota.vbs"" /show", 0, False' in vbs
+    and shown is not None
+    and shown.end() < start_main.index('stop-naota.bat'),
 )
-check('open-naota.vbs honours NAOTA_PORT', 'NAOTA_PORT' in vbs)
+check(
+    '/show opens an app window (--app=) with a default-browser fallback, also after a start',
+    '--app=' in start_vbs
+    and 'sh.Run url, 1, False' in start_vbs
+    and 'If mode = "/open" Or mode = "/show" Then MoDashboard' in start_main,
+)
+check('/show honours NAOTA_PORT', 'PortSetting("%NAOTA_PORT%", "7777")' in start_vbs)
 shortcut_lines = [
     ln for ln in iss.splitlines() if ln.startswith('Name: "{auto') and 'wscript.exe' in ln
 ]

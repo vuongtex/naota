@@ -25,6 +25,8 @@ import updater  # noqa: E402
 
 real_run = updater.run
 updater.LOCK_WAIT_S = 0.2
+# Other git processes of this machine (parallel tests, an editor) must not decide the outcome here.
+updater.update_recovery.git_running = lambda: False
 PIP_FINE = SimpleNamespace(returncode=0)
 FAILED = []
 
@@ -139,7 +141,7 @@ with tempfile.TemporaryDirectory(prefix='naota-broken-git-', ignore_cleanup_erro
         write(target, 'note.txt', 'mine\n')
         return target
 
-    names = 'dirty killed unabortable busy merging rebasing locked crash rollback ignored ledger'
+    names = 'dirty killed unabortable busy merging rebasing locked live crash rollback ignored ledger'
     installs = {name: install_named(name) for name in names.split()}
     two = commit(
         release,
@@ -248,10 +250,32 @@ with tempfile.TemporaryDirectory(prefix='naota-broken-git-', ignore_cleanup_erro
     box = installs['locked']
     write(box, 'config.txt', 'my edit\n')
     write(box, '.git/index.lock', '')
-    old = git(box, 'rev-parse', 'HEAD')
+    write(box, '.git/refs/heads/main.lock', '')
     state, started = update(box, release, [True])
-    back_on_old('old lock', box, old, state, started)
+    check('old lock: the update goes through', state.get('result') == 'success', state)
+    check('old lock: the new code runs', bool(started) and started[-1] == (two, 'new\n'), started)
     check('old lock: my edit is in place', read(box, 'config.txt') == 'my edit\n')
+
+    # ----- the same lock while some git is running, or when that cannot be told: it stays -----
+    box = installs['live']
+    write(box, 'config.txt', 'my edit\n')
+    write(box, '.git/index.lock', 'owned')
+    old = git(box, 'rev-parse', 'HEAD')
+    for answer in (True, None):
+        with patch.object(updater.update_recovery, 'git_running', lambda answer=answer: answer):
+            state, started = update(box, release, [True])
+        back_on_old(f'git running: {answer}', box, old, state, started)
+        check(f'git running: {answer}: its lock is not touched', read(box, '.git/index.lock') == 'owned')
+        check(f'git running: {answer}: my edit is in place', read(box, 'config.txt') == 'my edit\n')
+
+    # ----- a fresh lock is not old enough, even with no git in sight -----
+    with (
+        patch.object(updater, 'LOCK_WAIT_S', 3600),
+        patch.object(updater, '_poll', lambda settled, *_a: settled()),
+        patch.object(updater, 'ROOT', box),
+    ):
+        updater.clear_stale_git_locks()
+    check('fresh lock: not touched', read(box, '.git/index.lock') == 'owned')
 
     # ----- the updater itself crashes after the merge -----
     box = installs['crash']

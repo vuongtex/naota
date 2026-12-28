@@ -33,6 +33,7 @@
 .superpowers/
 .pytest_cache/
 **/.staging
+.naota-update
 videos/
 # Toàn bộ test nằm trong tests/, mà ảnh thì không chạy test
 tests/
@@ -135,6 +136,7 @@ server/antigravity-duong-prompt.json
 server/tg_brain.json
 server/telegram_reply_buttons.json*
 server/update_state.json
+server/update-kept/
 server/_selfupdate.bat
 server/*.log
 server/logs/

@@ -89,14 +89,14 @@ class IncidentDeps:
     atomic_write_text: Callable[[Any, str], None] | None = None
 
 
-def _accepts_chat(fn) -> bool:
-    """Whether `fn` accepts a `chat` keyword (by name or through **kwargs)."""
+def _accepts(fn, name: str) -> bool:
+    """Whether `fn` accepts a `name` keyword (by name or through **kwargs)."""
     try:
         signature = inspect.signature(fn)
     except (TypeError, ValueError):
         return False
     kinds = {param.kind for param in signature.parameters.values()}
-    return 'chat' in signature.parameters or inspect.Parameter.VAR_KEYWORD in kinds
+    return name in signature.parameters or inspect.Parameter.VAR_KEYWORD in kinds
 
 
 def _running_loop():
@@ -353,7 +353,10 @@ class IncidentDesk:
             )
             excerpt = str(followup.get('error') or '')[:_EXCERPT_CHARS]
             await self._send(
-                followup['brain'], lead + excerpt, chat=str(followup.get('chat') or '')
+                followup['brain'],
+                lead + excerpt,
+                chat=str(followup.get('chat') or ''),
+                fault=self._fault(followup),
             )
         elif fresh is not None:
             await self._handle(fresh)
@@ -430,7 +433,20 @@ class IncidentDesk:
                 text = self._retried_text(label, message)
             else:
                 text = self._owner_text(label, message, inc)
-            await self._send(inc.get('brain', ''), text, chat=str(inc.get('chat') or ''))
+            await self._send(
+                inc.get('brain', ''),
+                text,
+                chat=str(inc.get('chat') or ''),
+                fault=self._fault(inc),
+            )
+
+    @staticmethod
+    def _fault(inc: dict) -> str:
+        """The same job with the same error, however the model worded the message this time."""
+        import inbox
+
+        error = inbox.fault_text(inc.get('error'), one_job=True)
+        return f'{inc.get("source")}\n{inc.get("ref")}\n{error}'
 
     @staticmethod
     def _retried_text(label, message: str) -> str:
@@ -462,12 +478,13 @@ class IncidentDesk:
                 target.update(changes)
                 self._save(incidents)
 
-    async def _send(self, brain: str, text: str, chat: str = '') -> None:
+    async def _send(self, brain: str, text: str, chat: str = '', fault: str = '') -> None:
         send = self.deps.post
         if not send:
             return
         try:
-            extra = {'chat': chat} if chat and _accepts_chat(send) else {}
+            given = {'chat': chat, 'fault': fault}
+            extra = {name: value for name, value in given.items() if value and _accepts(send, name)}
             await send(brain, text, **extra)
         except Exception as exc:
             print(f'[incidents] could not post: {type(exc).__name__}: {exc}', file=sys.stderr)

@@ -676,7 +676,7 @@
   "settings.v2_last_error": "{min} min ago, on your latest spoken turn, the fast lane broke: voice model {brain} gave back \"{error}\". Naota let the main model answer that turn. Have a look at this model on the Models page.",
   "settings.v2_load_fail": "Couldn't fetch the voice settings (maybe the server is running an older version).",
   "settings.saving": "Saving now...",
-  "setm.or_model_ph": "For example: openai/gpt-4o-mini",
+  "setm.or_model_ph": "For example: openai/gpt-6-luna",
   "setm.tg_chat_ph": "For example: 123456789, 987654321",
   "common.net_err": "Connection problem.",
   "common.timeout": "We waited {s}s and the server stayed silent. Give it another try.",

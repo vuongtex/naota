@@ -8,6 +8,7 @@ it. Login is only enforced once a password exists, so a fresh local install runs
 import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback, unicodedata  # noqa: E401
 from pathlib import Path
 
+import boot_repair  # noqa: F401  (first: an old main.py half way through an update gets here)
 import kept
 
 # Everything Naota writes for itself lives under NAOTA_STATE_DIR. Unset means the server/ folder
@@ -172,7 +173,7 @@ _DEFAULT = {
         # Legacy fields, kept in step with `main` for older code paths.
         'engine': 'cli',  # cli | openrouter | anthropic-api
         'claude_model': '',  # '' = CLI default, or opus/sonnet/haiku/fable
-        'openrouter_model': 'openai/gpt-4o-mini',
+        'openrouter_model': 'openai/gpt-6-luna',
         # Model lists per provider (Telegram /model reads 'claude' and 'openrouter').
         'catalog': {
             # The fallback list that works without any key. /provider/models fetches the real
@@ -181,7 +182,7 @@ _DEFAULT = {
             # the full ids let `_claude_api_model` translate an alias.
             'claude': ['fable', 'opus', 'sonnet', 'haiku', *_CLAUDE_IDS],
             'anthropic-api': list(_CLAUDE_IDS),
-            'openai': ['gpt-4o', 'gpt-4o-mini', 'o3-mini'],
+            'openai': ['gpt-6-luna'],
             'gemini': ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
             'groq': ['openai/gpt-oss-120b', 'qwen3-32b'],
             'deepseek': ['deepseek-flash', 'deepseek-v4-pro'],
@@ -192,7 +193,7 @@ _DEFAULT = {
             'antigravity-cli': [],
             'grok-cli': [],
             'openrouter': [
-                'openai/gpt-4o-mini',
+                'openai/gpt-6-luna',
                 'anthropic/claude-3.5-sonnet',
                 'google/gemini-2.0-flash-001',
                 'deepseek/deepseek-chat',

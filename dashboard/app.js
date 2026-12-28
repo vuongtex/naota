@@ -4586,6 +4586,7 @@ function chuNguoiGo(txt) {
 // URL /upload returned at upload time, so they reopen exactly as sent; once the
 // stage is cleaned they fall into the usual "can no longer be viewed" frame.
 const IMAGE_EXT_RE = /\.(png|jpe?g|gif|webp|bmp)$/i;
+const VIDEO_EXT_RE = /\.(mp4|webm|mov|m4v)$/i;
 function readAttachments(txt) {
 	const result2 = [];
 	let str = String(txt == null ? '' : txt);
@@ -4632,19 +4633,25 @@ function attachmentsMarkup(attList) {
 				const link = item.url || item.preview || '';
 				if (item.kind === 'image' && link) {
 					const escapedUrl = escapeHtml(link),
-						viewedTurn = escapeHtml(item.name || '');
+						viewedTurn = escapeHtml(item.name || ''),
+						// The bubble draws the server's small copy; the link opens the original.
+						small = /^\/upload\/raw\?/.test(link) ? '&amp;thumb=1' : '';
 					return (
 						`<a class="nt-img-link kem-anh" href="${escapedUrl}" data-img-ten="${viewedTurn}"` +
 						` target="_blank" rel="noopener" data-i18n-title="chat.att_zoom"` +
 						` title="${escapeHtml(t('chat.att_zoom'))}">` +
-						`<img src="${escapedUrl}" alt="${viewedTurn}" loading="lazy"></a>`
+						`<img src="${escapedUrl}${small}" alt="${viewedTurn}" loading="lazy"></a>`
 					);
 				}
 				// An image with no URL at all (old message from an earlier build, only name and
 				// type): say it can't be viewed again rather than pretending it is a normal
 				// attachment.
 				if (item.kind === 'image') return isImageExpired(item.name);
-				return `<span class="tep2-nhan">${ic('file-text')} ${escapeHtml(item.name || '')}</span>`;
+				const player =
+					link && VIDEO_EXT_RE.test(item.name || '')
+						? `<video class="nt-video" controls playsinline preload="metadata" src="${escapeHtml(link)}"></video>`
+						: '';
+				return `${player}<span class="tep2-nhan">${ic('file-text')} ${escapeHtml(item.name || '')}</span>`;
 			})
 			.join('') +
 		`</div>`
@@ -4668,6 +4675,10 @@ function isImageExpired(nameKey) {
 // (users read that as "the app is broken", not "expired").
 function patchBrokenImages(rootEl) {
 	if (!rootEl) return;
+	// A cleaned or unplayable video leaves its name only, as before.
+	rootEl.querySelectorAll('.tin-dinh video').forEach((videoEl) => {
+		videoEl.addEventListener('error', () => videoEl.remove(), { once: true });
+	});
 	rootEl.querySelectorAll('.tin-dinh img').forEach((imgEl) => {
 		imgEl.addEventListener(
 			'error',
@@ -8681,7 +8692,7 @@ if (document.getElementById('dau2Finish')) {
 			const PROVIDER_DEFAULT_MODEL = {
 				'anthropic-cli': 'sonnet',
 				'openai-oauth': 'gpt-5.5',
-				'openrouter': 'openai/gpt-4o-mini',
+				'openrouter': 'openai/gpt-6-luna',
 			};
 			const modelPrefs = {
 				main: { provider: provider, model: PROVIDER_DEFAULT_MODEL[provider] || 'sonnet' },

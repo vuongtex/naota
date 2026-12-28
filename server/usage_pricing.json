@@ -3,6 +3,7 @@
   "_deepseek": "deepseek-flash, deepseek-v4-flash, deepseek-v4-pro: giá niêm yết DeepSeek V4 (input khi không trúng cache, output, input trúng cache) do DeepSeek công bố, đọc ngày 2026-10-22 qua các trang theo dõi giá siliconflow.com/blog/deepseek-v4-api-pricing-pro-flash và computeprices.com/api-pricing/deepseek. Hôm đó không vào được trang chính thức api-docs.deepseek.com/quick_start/pricing, cần soát lại ở đó. deepseek-flash là tên model Naota gửi đi (engine.DEEPSEEK_DEFAULT_MODEL).",
   "_gemini": "gemini-4, gemini-4-hydrogen, gemini-3.5-flash-lite, gemini-3.1-pro: giá Standard (trả phí, không chạy batch) cho 1 triệu token gồm input, output, input trúng cache; Pro lấy mức <=200k. Đọc ngày 2026-11-15 từ techcompare.app/llm-pricing-calculator/gemini-api-pricing, licenseware.io/gemini-api-cost, morphllm.com/gemini-api-pricing và các dòng cached input ở aistudio.google.com/docs/pricing. Hôm đó không vào được ai.google.dev, cần soát lại ở đó. gemini-4 là khoá chung cho cả họ: Gemini 4 Argon sau giá khai trương (2 USD vào, 10 ra tới 2026-11-30; 4 và 20 từ 2026-12-01) và Gemini 4 Carbon, mà con số công bố duy nhất cũng là 4 và 20.",
   "_astra": "GPT-6.3 Astra và GPT-6.2 Astra: giá chữ Standard ngữ cảnh ngắn cho 1 triệu token, đọc ngày 2026-12-12 tại https://openai.com/index/introducing-gpt-6-3-astra/ và https://platform.openai.com/pricing. Input 8 USD, output 40, input trúng cache 0.40; cache_write lấy giá ghi cache 30 phút (10 USD). Đây là con số quy đổi tương đương API cho phần dùng bằng gói thuê bao, không phải phí hay hạn mức của gói. Bảng phẳng này không tính ngữ cảnh dài, các mức tốc độ hay ghi cache 12 giờ.",
+  "_luna": "GPT-6 Luna: giá chữ Standard ngữ cảnh ngắn cho 1 triệu token, đọc ngày 2026-12-28 tại https://developers.openai.com/api/docs/models/gpt-6-luna. Input 0.10 USD, output 0.50, input trúng cache 0.01, ghi cache 0.125. Bảng phẳng này không tính ngữ cảnh trên 272 nghìn token.",
   "prices": {
     "claude-opus":           {"in": 15.0, "out": 75.0, "cache_read": 1.5,   "cache_write": 18.75},
     "claude-opus-4-5":       {"in": 5.0,  "out": 25.0, "cache_read": 0.5,   "cache_write": 6.25},
@@ -27,6 +28,7 @@
     "claude-3-5-haiku":      {"in": 0.8,  "out": 4.0,  "cache_read": 0.08,  "cache_write": 1.0},
     "gpt-6.3-astra":         {"in": 8.0,  "out": 40.0, "cache_read": 0.4,   "cache_write": 10.0},
     "gpt-6.2-astra":         {"in": 8.0,  "out": 40.0, "cache_read": 0.4,   "cache_write": 10.0},
+    "gpt-6-luna":            {"in": 0.1,  "out": 0.5,  "cache_read": 0.01,  "cache_write": 0.125},
     "gpt-5-mini":            {"in": 0.25, "out": 2.0,  "cache_read": 0.025, "cache_write": 0.0},
     "gpt-5":                 {"in": 1.25, "out": 10.0, "cache_read": 0.125, "cache_write": 0.0},
     "gpt-4o-mini":           {"in": 0.15, "out": 0.6,  "cache_read": 0.075, "cache_write": 0.0},

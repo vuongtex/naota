@@ -65,7 +65,7 @@ Chọn **OpenRouter** thì một ô nhập **OpenRouter API key** hiện ra, b�
 
 Mục cuối là **4. Múi giờ**, chọn sẵn theo múi giờ của máy bạn đang mở. Naota dùng nó để hiểu hôm nay, hôm qua, ngày mai, đặt giờ nhắc hẹn và chốt khoảng ngày khi lấy số liệu báo cáo. Chạy trên VPS thì đồng hồ máy chủ thường là UTC, nên hãy kiểm lại ô này cho đúng nơi bạn sống. Dòng bên dưới cho biết giờ ở đó lúc này để bạn so.
 
-Bấm **Bắt đầu dùng Naota →** để lưu và vào app. Wizard cũng đặt luôn một model mặc định cho nhà cung cấp bạn chọn: `sonnet` cho Claude Code, `gpt-5.5` cho ChatGPT, `openai/gpt-4o-mini` cho OpenRouter. Đổi lại ở trang Models lúc nào cũng được.
+Bấm **Bắt đầu dùng Naota →** để lưu và vào app. Wizard cũng đặt luôn một model mặc định cho nhà cung cấp bạn chọn: `sonnet` cho Claude Code, `gpt-5.5` cho ChatGPT, `openai/gpt-6-luna` cho OpenRouter. Đổi lại ở trang Models lúc nào cũng được.
 
 ### Bước 5: Nối Claude làm bộ não
 

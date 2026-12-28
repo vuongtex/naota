@@ -178,13 +178,18 @@ def _cred_dir(connection: dict) -> Path | None:
     connector = connection.get('connector_id') or ''
     suffix = connection.get('slug') or connection.get('id') or ''
     folder = CRED_DIR / f'{connector}-{suffix}' if connector else None
-    usable = folder is not None and folder.is_dir() and _an_toan_de_xoa(folder, CRED_DIR)
+    usable = (
+        folder is not None
+        and folder.is_dir()
+        and _an_toan_de_xoa(folder, CRED_DIR)
+        and folder.name
+        not in {other.name for other in _store().cred_dirs_of_others(connection.get('id'))}
+    )
     return folder if usable else None
 
 
 def _secret_files(cid: str) -> list[Path]:
-    present = bool(cid) and FILES_DIR.is_dir()
-    matches = FILES_DIR.glob(f'{cid}-*') if present else ()
+    matches = _store().secret_files_of(cid, FILES_DIR)
     return [item for item in matches if _an_toan_de_xoa(item, FILES_DIR)]
 
 

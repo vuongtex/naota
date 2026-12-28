@@ -64,7 +64,7 @@ BRAIN_PROVIDERS = {
     'grok': _provider('Grok Build (gói SuperGrok / X Premium+)'),
     'groq': _provider('Groq (API)', 'groq_api_key', 'openai/gpt-oss-120b'),
     'gemini': _provider('Google Gemini (API)', 'gemini_api_key', 'gemini-2.5-flash'),
-    'openai': _provider('OpenAI (API)', 'openai_api_key', 'gpt-4o-mini'),
+    'openai': _provider('OpenAI (API)', 'openai_api_key', 'gpt-6-luna'),
     'openrouter': _provider('OpenRouter', 'openrouter_key', 'google/gemini-2.5-flash'),
 }
 

@@ -2160,6 +2160,7 @@
 		area.value = stateOf(c.id).typed || '';
 		if (area.value && !FIELD_SIZING) grow(area);
 		wireComposer(box, c, area);
+		offerKeptWords();
 		wireChips(box, c, area);
 		wireMessages(box, c);
 	}
@@ -2531,6 +2532,27 @@
 		return 'dict.failed';
 	}
 
+	// Words that come late (dictate-keep.js) go to their agent's box once it is on screen.
+	var keepAsked = false;
+	function offerKeptWords() {
+		var keeper = window.NaotaDictateKeep;
+		if (!keeper) return;
+		if (keepAsked) {
+			keeper.offer();
+			return;
+		}
+		keepAsked = true;
+		keeper.register('agent:', function (text, shown, key) {
+			var id = key.slice('agent:'.length);
+			var area = composerOf(id);
+			if (!area || dictation) return false;
+			area.value = keeper.mergeInto(area.value, text, shown);
+			stateOf(id).typed = area.value;
+			growTyping(area);
+			return true;
+		});
+	}
+
 	function mic(c, area, button) {
 		if (activeCall) {
 			ctx.toast(tr('ib.ag_call_busy_mic'));
@@ -2553,6 +2575,7 @@
 		var heard = '';
 		var liveText = !(dictate.isPhoneUA && dictate.isPhoneUA());
 		var session = dictate.create({
+			keep: 'agent:' + c.id,
 			context: function () {
 				var pane = paneOf(c.id);
 				if (!dictate.recentMessages || !pane) return [];

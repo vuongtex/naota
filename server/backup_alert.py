@@ -64,6 +64,7 @@ def _apply(settings: dict, outcome: dict, bell, day: str) -> dict | None:
         level='important',
         title=localefmt.chu('Sao lưu GitHub đang lỗi', 'GitHub backup is failing'),
         dedup=key,
+        fault=f'backup:{message}',
     )
 
 

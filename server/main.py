@@ -9,6 +9,8 @@ process-wide runtimes, the middlewares in the order Starlette must wrap them, th
 everything else reads. The code behind the gates lives in app_guards.py, memory folders in memory_layout.py and
 the system prompt in prompt_assembly.py; their names are imported back here because routes and tests use them.
 """
+# Before even that: a power cut may have left this folder half way between two releases.
+import boot_repair   # noqa: F401  (acts on import, and only in the real server on Windows)
 # First of all: when another Naota already serves this port, this copy stops right here (2026-11-19,
 # port_guard.py). Importing main from a test leaves it a no-op.
 import port_guard
@@ -2096,13 +2098,14 @@ def _with_job_card(options: dict) -> dict:
 # pass viec=..., and callers read these signatures to learn which keywords a sender accepts.
 async def _bo_vao_hom_thu(owner_chat, text, *, kind="answer", label="", source="", quiet=False, brain="",
                           dedup="", routing="", level="", group="", decision=None, viec=None,
-                          push_if_away=False, title="", summary="", push_body=None, channel=""):
+                          push_if_away=False, title="", summary="", push_body=None, channel="",
+                          fault=""):
     return await improvement_loops.file_inbox_entry(**_with_job_card(dict(locals())))
 
 
 async def _notify_owner(owner_chat, text, *, kind="answer", label="", source="", quiet=False, ngan="",
                         viec=None, web="", card="", brain="", dedup="", level="", group="", title="",
-                        summary="", in_chat=True, buttons=None) -> tuple:
+                        summary="", in_chat=True, buttons=None, fault="") -> tuple:
     return await improvement_loops.notify_owner(**_with_job_card(dict(locals())))
 
 
@@ -3088,12 +3091,12 @@ def _start_group_trim() -> None:
     threading.Thread(target=_trim_old_group_chats, daemon=True, name="cat-nhom-cu").start()
 
 
-def _chatbot_bell(text, channel=""):
+def _chatbot_bell(text, channel="", fault=""):
     # A bot turn failed and the customer got nothing, so the owner hears it, urgently: a customer
     # is waiting for a person or got no answer. `channel` is "chatbot-chat:<id>", so the bell
     # opens that customer chat.
     return _bo_vao_hom_thu("", text, kind="system", source="chatbot", label=localefmt.chu("Chatbot", "Chatbot"),
-                           channel=channel, level="urgent")
+                           fault=fault, channel=channel, level="urgent")
 
 
 def _chatbot_describe(paths, caption, chat_id=""):
@@ -3132,6 +3135,8 @@ def _start_chatbots() -> None:
         read_agent_memory=_agent_memory,
         session_probe=_manual_session_probe,
         session_undo=_manual_session_undo,
+        session_snapshot=_bot_session_snapshot,
+        session_restore=_bot_session_restore,
         transcribe=_stt_nghe,  # speech in a customer's video, with the Groq key of voice messages
         # A photo staff send from the Zalo OA app or the Page inbox is read by a brain that can
         # see, so the bot can talk about the quote in it.
@@ -3293,9 +3298,7 @@ def _refuse_update_outside_checkout():
 def _update_git_checkout(mode, current, newest):
     """The git half of an update (windows/native), reached only from an update the owner asked
     for: start a DETACHED updater.py that stops this server, pulls, installs, starts the new code,
-    checks its health and rolls back on failure. It stays in main.py because
-    test_windows_no_console names it as the one place allowed to open a window (the updater must
-    outlive the process that starts it)."""
+    checks its health and rolls back on failure."""
     if not _is_git_checkout(str(PROJECT_ROOT)):
         return _refuse_update_outside_checkout()
     import subprocess
@@ -3310,11 +3313,13 @@ def _update_git_checkout(mode, current, newest):
     command = [sys.executable, str(PROJECT_ROOT / "server" / "updater.py")]
     for flag, value in arguments.items():
         command += [flag, value]
-    # The updater has to outlive this process: on Windows DETACHED_PROCESS (0x8) in a new process
-    # group (0x200), elsewhere a session of its own.
-    detach = {"creationflags": 0x00000008 | 0x00000200} if mode == "windows" else {"start_new_session": True}
+    # The updater has to outlive this process: on Windows its own hidden console (0x08000000) in a new
+    # process group (0x200), elsewhere a session of its own. Never DETACHED_PROCESS (0x8): the venv's
+    # python.exe starts a second python, which then got a console of its own, a visible black window.
+    on_windows = mode == "windows"
+    hidden = 0x08000000 | 0x00000200 if on_windows else 0
     try:
-        subprocess.Popen(command, cwd=root, **detach)
+        subprocess.Popen(command, cwd=root, creationflags=hidden, start_new_session=not on_windows)
     except Exception as err:
         _write_update_state({"phase": "error", "result": "error", "error": str(err), "finished_at": _now_iso()})
         return JSONResponse({"ok": False, "error": str(err), "manual": "./update.sh"}, status_code=500)
@@ -3369,6 +3374,7 @@ changelog_routes.register(app, changelog_routes.ChangelogDeps(
     live_session_hashes=lambda: _phien_con_hieu_luc(),
     custom_logo=lambda: _current_logo_file(),
     default_logo=lambda: _DEFAULT_LOGO,
+    publish=lambda event: _CHAT_RUNTIME.publish(event),
 ))
 # Names that tests and the rest of main.py use under their old spelling.
 changelog_full = changelog_routes.changelog_full
@@ -3977,6 +3983,7 @@ _GIA_INPUT_1M = {
     "gpt-6.2-astra": 8.0,
     "gpt-5-mini": 0.25,
     "gpt-5": 1.25,
+    "gpt-6-luna": 0.1,
     "gpt-4o-mini": 0.15,
     "gpt-4o": 2.5,
     "o3": 2.0,
@@ -4063,6 +4070,8 @@ from telegram_core import (  # noqa: E402,F401
     is_turn_question as _is_turn_question,
     load_brain_map as _tg_load_brain_map,
     load_sid_map as _tg_load_sid_map,
+    bot_session_restore as _bot_session_restore,
+    bot_session_snapshot as _bot_session_snapshot,
     manual_session_probe as _manual_session_probe,
     manual_session_undo as _manual_session_undo,
     overload_failure as _tg_busy_out,

@@ -29,6 +29,7 @@ context or pouring an assistant's conversation into the main brain's chat box.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import sys
@@ -63,6 +64,20 @@ MAX_SUMMARY = 160
 
 # Optional fields copied onto a note when given, with the length each is cut to.
 _TAG_LIMITS = (('dedup', 200), ('routing', 40), ('group', 20), ('level', 12), ('sig', 100))
+
+# One error coming back joins its first card while that card is unread, or was last seen within a day.
+FAULT_AGAIN_S = 86400
+_DEDUPS_KEPT = 50
+# What differs between two runs of the very same error. Order numbers, HTTP codes and names stay: they
+# tell two errors apart.
+_RUN_MARKS = (
+    re.compile(r'\d{1,4}[-/]\d{1,2}[-/]\d{1,4}[ T,]+\d{1,2}:\d{2}:\d{2}\S*'),
+    re.compile(r'\b\d{1,2}:\d{2}:\d{2}(?:[.,]\d+)?\b'),
+    re.compile(r'\breq[_-][\w-]{6,}|\brequest[ _-]?id\W{1,4}[\w-]{6,}|\b0x[0-9a-f]{6,}', re.I),
+    re.compile(r'\d+ (?:lần liên tiếp|times in a row)|lần \d+/\d+|attempt \d+ of \d+', re.I),
+)
+_CLOCK = re.compile(r'\b\d{1,2}:\d{2}\b')
+
 _MARKDOWN_EMPHASIS = re.compile(r'\*\*|__|`')
 _LEADING_MARKS = '#*->•'
 
@@ -174,6 +189,49 @@ def _drop_overflow(notes: list) -> list:
     return survivors[-MAX_ITEMS:]
 
 
+def fault_text(text, one_job: bool = False) -> str:
+    """An error's words without what changes on every run (seconds, request ids, retry counts).
+
+    `one_job`: the words are already tied to one job, so a clock time in them is a run mark too."""
+    words = str(text or '')
+    for mark in (*_RUN_MARKS, _CLOCK) if one_job else _RUN_MARKS:
+        words = mark.sub('#', words)
+    return ' '.join(words.split())
+
+
+def _join_fault(notes: list, note: dict):
+    """Fold `note` into the card of the same error when there is one; returns that card or None."""
+    now = note['ts']
+    card = next(
+        (
+            old
+            for old in reversed(notes)
+            if old.get('fault') == note['fault']
+            and not old.get('hidden')
+            and (not old.get('read') or now - float(old.get('ts') or 0) < FAULT_AGAIN_S)
+        ),
+        None,
+    )
+    if card is None:
+        return None
+    card['count'] = int(card.get('count') or 1) + 1
+    key = note.get('dedup')
+    if key:
+        card['dedups'] = [*(card.get('dedups') or []), key][-_DEDUPS_KEPT:]
+    for field in ('title', 'body', 'ts'):
+        card[field] = note[field]
+    card.pop('summary', None)
+    if note.get('summary'):
+        card['summary'] = note['summary']
+    if not note['read']:  # this time it rings, so the card is new again
+        card['read'] = False
+        for field in ('filtered', 'why'):
+            card.pop(field, None)
+    notes.remove(card)
+    notes.append(card)  # the newest sit last, `_drop_overflow` cuts from the front
+    return card
+
+
 def add(
     text: str,
     *,
@@ -194,6 +252,7 @@ def add(
     why: str = '',
     summary: str = '',
     hidden: bool = False,
+    fault: str = '',
 ) -> dict:
     """File ONE note in the inbox and return it.
 
@@ -213,6 +272,8 @@ def add(
     guessing a recipient. `group`, `level`, `sig`, `filtered`, `why` come from notify_policy:
     the topic, the severity, the kind of notice, and whether Naota Core's rules kept it out of
     the main list (a filtered note always counts as read).
+    `fault`: what makes this error the same as an earlier one (`fault_text`). The same error again
+    joins its card and raises `count` instead of adding one more; empty never joins.
     """
     note = _new_note(text, kind, session_id, brain, source, label, title, read, channel)
     # Since 2026-11-19: one plain line under the title (the run's own NAOTA_NOTIFY line, or the
@@ -233,11 +294,17 @@ def add(
         note['filtered'] = note['read'] = True
         if why:
             note['why'] = str(why)[:12]
+    if fault and not hidden:
+        note['fault'] = hashlib.sha256(str(fault).encode('utf-8', 'replace')).hexdigest()[:32]
     with _STORE_LOCK:
         data = _read_store()
         earlier = _filed_under(data['items'], note['dedup']) if dedup else None
         if earlier is not None:
             return {**earlier, 'duplicate': True}
+        joined = _join_fault(data['items'], note) if note.get('fault') else None
+        if joined is not None:
+            _write_store(data)
+            return dict(joined)
         data['items'].append(note)
         data['items'] = _drop_overflow(data['items'])
         _write_store(data)
@@ -245,11 +312,17 @@ def add(
 
 
 def _filed_under(notes: list, key: str):
-    return next((note for note in notes if note.get('dedup') == key), None)
+    return next((note for note in notes if _has_key(note, key)), None)
 
 
-def danh_sach(limit: int = 50, include_hidden: bool = False) -> list:
+def _has_key(note: dict, key: str) -> bool:
+    return note.get('dedup') == key or key in (note.get('dedups') or ())
+
+
+def danh_sach(limit: int = 50, include_hidden: bool = False, all_unread: bool = False) -> list:
     """Newest notes first, at most `limit` so the panel never loads hundreds.
+
+    `all_unread` adds the unread ones past `limit`: the bell counts them, so it must show them.
 
     Hidden notes (answers already flagged by a chat's own red dot, 2026-11-19) are left out
     unless `include_hidden`."""
@@ -257,7 +330,9 @@ def danh_sach(limit: int = 50, include_hidden: bool = False) -> list:
         notes = _read_store()['items']
     shown = [note for note in notes if include_hidden or not note.get('hidden')]
     shown.sort(key=lambda note: float(note.get('ts') or 0), reverse=True)
-    return shown[: max(1, int(limit or 50))]
+    top = max(1, int(limit or 50))
+    older = [note for note in shown[top:] if not note.get('read')] if all_unread else []
+    return shown[:top] + older
 
 
 def so_chua_doc() -> int:
@@ -297,7 +372,7 @@ def _mark_read_where(matches) -> int:
 
 def mark_read_many(ids) -> int:
     """Mark these notes read (the bell's "Mark these read" for one kind). Returns how many changed."""
-    wanted = set(str(raw) for raw in list(ids or [])[:100] if raw)
+    wanted = set(str(raw) for raw in list(ids or [])[:MAX_ITEMS] if raw)
     return _mark_read_where(lambda note: str(note.get('id')) in wanted) if wanted else 0
 
 
@@ -323,7 +398,7 @@ def read_by_dedup(key: str) -> int:
     Used since 18/11/2026 for a team approval request the owner already answered, so the bell
     stops asking."""
     wanted = str(key or '').strip()[:200]
-    return _mark_read_where(lambda note: note.get('dedup') == wanted) if wanted else 0
+    return _mark_read_where(lambda note: _has_key(note, wanted)) if wanted else 0
 
 
 def lay(item_id: str) -> dict:

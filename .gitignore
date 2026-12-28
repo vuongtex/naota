@@ -40,6 +40,8 @@ __pycache__/
 # Video HyperFrames và chỗ dựng tạm của nó: nặng, không phải mã
 videos/
 .staging/
+# Giấy ghi việc đang dở của trình cập nhật, tự xoá khi cập nhật xong
+/.naota-update/
 
 # Sổ tay nội bộ (nhật ký, luật cho phiên Claude Code): không đi tới máy khách
 /NHAT-KY.md
@@ -220,6 +222,7 @@ server/stopped-on-purpose
 server/loop_beat.json
 server/loop_restarts.json
 server/update_state.json
+server/update-kept/
 server/_selfupdate.bat
 server/logs/
 server/brain-trash/

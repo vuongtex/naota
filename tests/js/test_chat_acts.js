@@ -48,7 +48,14 @@ check('missing ts: buttons are still there', contains(undatedRow, actAttr('rewin
 let row = Acts.actsHtml('user', sentAt);
 check(
   'user row: time cell present',
-  contains(row, '<span class="tin-gio"') && contains(row, '>06:38</span>'),
+  contains(row, '<span class="tin-gio"') && contains(row, '>27/07 06:38</span>'),
+);
+check(
+  'time of a message: hour today, day before that, year when it is another year',
+  Acts.fmtTimeShort(sentAt, sentAt + 3600e3) === '06:38' &&
+    Acts.fmtTimeShort(sentAt, new Date(2026, 6, 28, 0, 5)) === '27/07 06:38' &&
+    Acts.fmtTimeShort(sentAt, new Date(2027, 0, 2)) === '27/07/2026 06:38' &&
+    Acts.fmtTimeShort(0) === '',
 );
 check('user row: full time sits in the title', contains(row, '27/07/2026 06:38'));
 check('user row: rewind button present', contains(row, actAttr('rewind')));

@@ -68,7 +68,7 @@ If you choose **OpenRouter**, an **OpenRouter API key** box appears. Paste the k
 
 The last section is **4. Local time**, already filled in from the timezone of the device you are using. Naota uses it to know what today, yesterday and tomorrow are, to time reminders, and to choose date ranges when it fetches report figures. A VPS clock is usually on UTC, so make sure this box matches where you really live. The line below shows the current time there so you can compare.
 
-Press **Start using Naota →** to save and go in. The wizard also picks a default model for your provider: `sonnet` for Claude Code, `gpt-5.5` for ChatGPT, `openai/gpt-4o-mini` for OpenRouter. You can change it on the Models page at any time.
+Press **Start using Naota →** to save and go in. The wizard also picks a default model for your provider: `sonnet` for Claude Code, `gpt-5.5` for ChatGPT, `openai/gpt-6-luna` for OpenRouter. You can change it on the Models page at any time.
 
 ### Step 5: connect Claude as the brain
 

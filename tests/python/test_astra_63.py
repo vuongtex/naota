@@ -9,6 +9,7 @@ import asyncio
 import math
 import os
 import tempfile
+from datetime import date
 from unittest.mock import patch
 
 os.environ['NAOTA_API_STREAM_TOOLS'] = '0'
@@ -73,7 +74,9 @@ for reasoning_model in ('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.
     body = first_request_body(reasoning_model, 'low')
     assert body['model'] == reasoning_model
     assert body.get('reasoning_effort') == 'low', body
-assert 'reasoning_effort' not in first_request_body('gpt-4o-mini', 'high')
+# gpt-4o-mini is replaced from its shutdown day on, so the date is pinned before it.
+with patch('openai_models._today', return_value=date(2027, 1, 13)):
+    assert 'reasoning_effort' not in first_request_body('gpt-4o-mini', 'high')
 assert 'reasoning_effort' not in first_request_body('gpt-6.3-astra', 'off')
 
 # Every spelling of the Astra id resolves to the same published per-million rates.

@@ -948,6 +948,9 @@ _EXT_BY_MIME = {
 
 
 _MAX_UPLOAD = 25 * 1024 * 1024  # Messenger's attachment limit
+# One message may carry several pictures in `message.attachments`: images only, 30 at most
+# (developers.facebook.com/docs/messenger-platform/send-messages, read 2026-12-28).
+_ALBUM_MAX = 30
 
 
 def _upload_kind(filename) -> tuple:
@@ -1168,6 +1171,7 @@ class MessengerBot(HangLuot):
             retry = (status == 429 or code in RETRY_CODES) and attempt <= RETRIES
             if not retry:
                 failed = {'ok': False, 'code': problem.get('code') or status}
+                failed['refused'] = bool(problem)  # Meta itself said no: nothing was delivered
                 failed['error'] = _graph_error(body, f'HTTP {status}')
                 return failed
             await asyncio.sleep(2 * attempt)
@@ -1351,6 +1355,64 @@ class MessengerBot(HangLuot):
         if not str(caption or '').strip():
             return True, ''
         return await self.send_text(chat, caption)
+
+    async def _send_album(self, client, chat, files) -> list:
+        """Send the pictures among `files` to a Messenger chat as one message. Returns the files
+        still to be sent one by one: everything when there is no album to make or Meta refused
+        it, the pictures whose upload failed, and whatever is not a picture.
+
+        A picture is uploaded first, which shows the customer nothing yet, so a broken one costs
+        only itself. An album request that got no clear answer may have arrived: it is not sent
+        a second time."""
+        items = [f if isinstance(f, dict) else {'path': f} for f in files]
+        pictures = [f for f in items if _upload_kind(str(f.get('path')))[1] == 'image']
+        if len(pictures) < 2 or is_comment_chat(chat) or is_instagram_chat(chat):
+            return items
+        ready = []
+        for item in pictures[:_ALBUM_MAX]:
+            picture_id = await self._upload_picture(item.get('path'))
+            if picture_id:
+                ready.append((item, picture_id))
+        if len(ready) < 2:
+            return items
+        things = [{'type': 'image', 'payload': {'attachment_id': ref}} for _item, ref in ready]
+        body = {
+            'recipient': {'id': raw_chat_id(chat)},
+            'messaging_type': 'RESPONSE',
+            'message': {'attachments': things, 'metadata': ECHO_TAG},
+        }
+        answer = await self._post_json(client, f'{self.page_id}/messages', body)
+        if not answer.get('ok'):
+            _log(f"[messenger album] {answer.get('error')}")
+            if answer.get('refused'):
+                return items
+        else:
+            chat_files.remember_id(CHANNEL, str(answer.get('message_id') or ''))
+            words = [str(item.get('caption') or '').strip() for item, _ref in ready]
+            caption = '\n'.join(dict.fromkeys(filter(None, words)))
+            if caption:
+                await self.send_text(chat, caption)
+        gone = [id(item) for item, _ref in ready]
+        return [item for item in items if id(item) not in gone]
+
+    async def _upload_picture(self, path) -> str:
+        """Upload one picture without sending it (Meta's Attachment Upload API): its attachment
+        id, or '' when it cannot be read or Meta does not take it."""
+        source = Path(str(path))
+        try:
+            data = await asyncio.to_thread(source.read_bytes)
+        except OSError:
+            return ''
+        if not data or len(data) > _MAX_UPLOAD:
+            return ''
+        attachment = {'type': 'image', 'payload': {'is_reusable': True}}
+        form = {'message': json.dumps({'attachment': attachment})}
+        upload = {'filedata': (source.name, data, _upload_kind(source.name)[0])}
+        body, failure = await self._upload(f'{self.page_id}/message_attachments', form, upload)
+        picture_id = str(body.get('attachment_id') or '')
+        if not picture_id:
+            _log(f"[messenger album] {source.name}: {failure or _graph_error(body, 'upload failed')}")
+        return picture_id
 
     async def _upload(self, path, form, files) -> tuple:
         """Multipart POST to Graph: (answer, '') or ({}, why) when the request itself failed."""
@@ -2187,8 +2249,7 @@ class MessengerBot(HangLuot):
         if not files or str(reply or '').strip():
             tag = self._commenter(chat, meta)
             await self._send(client, chat, reply, mention=tag)
-        for item in files:
-            spec = item if isinstance(item, dict) else {'path': item}
+        for spec in await self._send_album(client, chat, files):
             path = spec.get('path')
             sent, why = await self.send_file(path, spec.get('caption', ''), chat=chat)
             if not (sent or self.giau_trang_thai):

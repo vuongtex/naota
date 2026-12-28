@@ -199,7 +199,7 @@ check(
 check(
     'CANARY: every chatbot notice is urgent (a customer waits), team questions are urgent questions',
     'channel=channel, level="urgent")'
-    in src.split('def _chatbot_bell(text, channel=""):')[1][:500]
+    in src.split('def _chatbot_bell(text, channel=""')[1][:500]
     and 'notify=_chatbot_bell,' in src
     and 'bucket, weight = ("question", "urgent") if waits_on_owner else ("team", "important")' in src
     and 'group=bucket, level=weight' in src,

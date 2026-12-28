@@ -252,7 +252,7 @@ def _document_text(root: Path, rel: str) -> str:
     if not _inside(root, rel):
         return 'ERROR: tài liệu này nằm ngoài brain nên không đọc được.'
     try:
-        text = target.read_text(encoding='utf-8', errors='replace')
+        text = chatbot_grounding.read_document(target)
     except OSError as err:
         return f"ERROR: không đọc được '{rel}': {type(err).__name__}"
     text = _FRONTMATTER.sub('', text, count=1)

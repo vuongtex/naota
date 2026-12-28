@@ -115,7 +115,7 @@ check(
 # The photo step runs in one asyncio.gather with the documents; the previous reason is still
 # cleared before it starts.
 cleared_at = runtime_source.find("cfg.pop('_anh_loi', None)")
-photo_call = 'anh_cho_bot(prompt_text, gan_anh_cho(bot_id, meta, text), cfg)'
+photo_call = 'anh_cho_bot(prompt_text, with_photos, cfg)'
 check(
     'mỗi lượt xoá lý do của lượt trước',
     cleared_at > 0 and runtime_source.find(photo_call, cleared_at) > cleared_at,

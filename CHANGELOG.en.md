@@ -4,6 +4,33 @@
 
 NAOTA release history. Newest first.
 
+## [1.187.0] - 2026-12-29
+### Fixed
+- **New bot rules apply at once, even in a chat already under way.** Some AI brains used to keep answering under the old rules. If you change the rules or documents while the bot is writing, it writes the reply again.
+- **Bots get money totals exactly right.** Naota does the adding, multiplying, discounts and delivery fee instead of letting the AI guess. A total that comes from nowhere is not sent: the customer is told the shop is checking, and you get a notification. A Full access bot rewrites once, then still sends.
+- **Give a bot a whole folder and it reads all of it**, including subfolders, files added later, Word, Excel and PDF.
+- **When reading a whole folder, bots skip internal files**: names containing "internal", purchase or cost price in Vietnamese, or files marked `noi_bo: true`. A file you picked for the bot by itself is still read.
+- **Deleting a connection no longer signs out one with a similar name.** Deleting "shop" used to remove the keys of "shop-2" too.
+- **Bell: a notification you read no longer comes back as unread**, and reading it on one device clears it on the others.
+- **Bell: the same error happening again joins one card.** Customers asking for a person and questions waiting for you are never merged.
+- **Words you dictate in chat are no longer lost when the network drops, the server fails or the page reloads.** They stay on your device for up to 24 hours, then appear in the text box when the connection returns. They are never sent by themselves.
+- **The Browser page no longer keeps rolling for seconds after you stop scrolling.**
+- **Windows no longer mistakes the file that opens Naota for a virus and deletes it.**
+- **From the next update after this one, pressing Update on Windows no longer opens a black window.** Installing 1.187.0 itself may still show it, because the old version does that work. The two items below also start with the next update.
+- **A power cut during an update no longer blocks the Update button.** Naota cleans up the unfinished part and keeps your own edits.
+- **If the power goes before the new version has been checked, or while Naota is going back to the old one, the next start finishes the job.** A new version that runs is kept; one that does not is replaced by the old one. Windows only for now.
+
+### Improved
+- **When a Page bot sends several pictures, they arrive in one message**, with the captions right after. If Facebook refuses, the bot sends them one by one as before.
+- **Labels you set in Zalo become tags in the Inbox.** One way for now: tags set in the Inbox are not written back to Zalo.
+- **Chat loads lighter**: heavy pictures show a small copy, and a click still opens the original.
+- **Older messages show the day**, not only the time.
+- **Videos play right inside the chat.**
+- **The Browser page is smoother when Naota runs on a server far away.**
+- **The default OpenAI model is now `gpt-6-luna`.** OpenAI switches off `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on January 14, 2027. The new model costs less than `gpt-4o-mini`, and still reads images and uses tools.
+- **If you picked a model that is going away, there is nothing to do.** Naota keeps using it through January 13, 2027, then uses `gpt-6-luna` by itself. Your saved choice stays as it is, and other models are not touched.
+- OpenAI already switched off `o3-mini` in October. If you still have it selected, Naota uses `gpt-6-luna` from this version on.
+
 ## [1.186.0] - 2026-12-25
 ### Improved
 - **One name for assistants in Vietnamese.** The menu and the page used two different words for assistants; now they match. Only the wording changed.

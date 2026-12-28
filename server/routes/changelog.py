@@ -75,6 +75,7 @@ class ChangelogDeps:
     live_session_hashes: Callable
     custom_logo: Callable
     default_logo: Callable
+    publish: Callable
 
 
 class _Wiring:
@@ -614,7 +615,7 @@ async def naota_core_cite(payload: dict = Body(None)):
 @router.get('/inbox')
 def inbox_list(limit: int = 50):
     # A plain def on purpose: SQLite is read on a worker thread, not on the event loop.
-    items = inbox.danh_sach(limit)
+    items = inbox.danh_sach(limit, all_unread=True)
     for item in items:
         if item.get('brain'):
             # Opening the item first switches the dashboard to its brain.
@@ -627,23 +628,36 @@ def inbox_list(limit: int = 50):
 async def inbox_read(payload: dict = Body(None)):
     """Mark read: one `id`, a list of `ids`, a whole `session_id`, or `all`."""
     body = payload or {}
+    before = inbox.so_chua_doc()
     if body.get('all'):
         changed = inbox.doc_het()
     elif body.get('session_id'):
         changed = inbox.doc_theo_phien(str(body['session_id']))
     elif isinstance(body.get('ids'), list):
-        # "Read all" of one kind in the bell filter (no more than the 40 items it lists).
+        # "Read all" of one kind in the bell filter.
         changed = inbox.mark_read_many(body["ids"])
     else:
         done = inbox.danh_dau_doc(str(body.get('id') or ''))
-        return {'ok': done, 'unread': inbox.so_chua_doc()}
-    return {'ok': True, 'changed': changed, 'unread': inbox.so_chua_doc()}
+        return {'ok': done, 'unread': await _bell_changed(before)}
+    return {'ok': True, 'changed': changed, 'unread': await _bell_changed(before)}
+
+
+async def _bell_changed(before: int) -> int:
+    """The unread count now. When it moved, dashboards open elsewhere reload their bell."""
+    unread = inbox.so_chua_doc()
+    if unread != before:
+        try:
+            await _wiring.deps.publish({'type': 'inbox', 'session_id': '', 'cleared': True})
+        except Exception as exc:  # noqa: BLE001 - they catch up on their next load
+            print(f'[inbox] read event: {type(exc).__name__}: {exc}', file=sys.stderr)
+    return unread
 
 
 @router.post('/inbox/delete')
 async def inbox_delete(payload: dict = Body(None)):
+    before = inbox.so_chua_doc()
     removed = inbox.xoa(str((payload or {}).get('id') or ''))
-    return {'ok': removed, 'unread': inbox.so_chua_doc()}
+    return {'ok': removed, 'unread': await _bell_changed(before)}
 
 
 async def core_say(brain: str, text: str) -> None:

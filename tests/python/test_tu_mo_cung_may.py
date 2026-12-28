@@ -50,7 +50,7 @@ def ascii_only(text):
 # Part 1: start-naota.vbs and its /open mode.
 vbs = repo_text('start-naota.vbs')
 server_start = vbs.find('server\\main.py')
-open_branch = vbs.find('If LCase(WScript.Arguments(0)) = "/open" Then MoDashboard')
+open_branch = vbs.find('If mode = "/open" Or mode = "/show" Then MoDashboard')
 expect(
     'vbs: /open chỉ chạy SAU khi đã bật server',
     0 < server_start < open_branch,

@@ -57,6 +57,7 @@ import httpx
 import aux_engine
 import model_routing
 import nghe_sua
+import openai_models
 
 # Word-level pass --------------------------------------------------------------------------
 
@@ -69,8 +70,11 @@ _word_fix_cache: dict = {}
 # (same endpoints as engine.py).
 _ENDPOINTS = {
     'groq': ('https://api.groq.com/openai/v1/chat/completions', 'openai/gpt-oss-120b'),
-    'openai': ('https://api.openai.com/v1/chat/completions', 'gpt-4o-mini'),
-    'openrouter': ('https://openrouter.ai/api/v1/chat/completions', 'openai/gpt-4o-mini'),
+    'openai': ('https://api.openai.com/v1/chat/completions', openai_models.DEFAULT),
+    'openrouter': (
+        'https://openrouter.ai/api/v1/chat/completions',
+        openai_models.OPENROUTER_DEFAULT,
+    ),
     'gemini': (
         'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
         'gemini-2.5-flash',
@@ -195,9 +199,10 @@ def _key_for(model_cfg: dict, provider: str) -> str:
 
 
 def _endpoint_pick(provider: str, key: str, model: str = '') -> tuple:
-    """(provider, key, model, url) with the provider's default model when none is given."""
+    """(provider, key, model, url) with the provider's default model when none is given, and the
+    stand-in for a model OpenAI has switched off."""
     url, fallback_model = _ENDPOINTS[provider]
-    return provider, key, model or fallback_model, url
+    return provider, key, openai_models.live_model(provider, model or fallback_model), url
 
 
 def pick_model(cfg: dict):
@@ -262,7 +267,7 @@ async def _chat_completion(url: str, key: str, payload: dict, timeout: float) ->
 
 
 async def _ask_model(pick, sentence: str, terms: list) -> str:
-    _vendor, key, model, url = pick
+    vendor, key, model, url = pick
     vocabulary = ', '.join(terms)
     user_text = f'Danh sách tên và thuật ngữ đúng chính tả: {vocabulary}\nCâu nghe được: {sentence}'
     request = {
@@ -274,6 +279,7 @@ async def _ask_model(pick, sentence: str, terms: list) -> str:
             {'role': 'user', 'content': user_text},
         ],
     }
+    request = openai_models.fit_short_request(vendor, request)
     reply = await _chat_completion(url, key, request, TIMEOUT_S)
     return _unwrap(reply['choices'][0]['message']['content'])
 
@@ -438,7 +444,7 @@ def quick_api_body(provider: str, model: str, system: str, prompt: str, sentence
     Groq gpt-oss `reasoning_effort` low (its floor), Groq qwen3 none; Gemini 2.5 flash none,
     other thinking Gemini low; DeepSeek `thinking` disabled (as engine.py sends); OpenAI
     o-series and gpt-5 low, without `temperature` (they reject 0) and with
-    `max_completion_tokens`. Vietnamese costs two or three tokens a word, so six per word."""
+    `max_completion_tokens`; Naota's own OpenAI default none (openai_models). Vietnamese costs two or three tokens a word, so six per word."""
     budget = min(3000, 200 + 6 * len(str(sentence or '').split()))
     lowered = (model or '').lower()
     messages = [
@@ -460,7 +466,7 @@ def quick_api_body(provider: str, model: str, system: str, prompt: str, sentence
     if effort is not None:
         request['reasoning_effort'] = effort
     request['max_tokens'] = budget + (1000 if still_thinks else 0)
-    return request
+    return openai_models.fit_short_request(provider, request)
 
 
 async def _ask_quick_api(pick, prompt: str, sentence: str) -> str:
