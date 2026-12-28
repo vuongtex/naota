@@ -350,6 +350,17 @@ def _bot_paths(root: Path, files: Iterable[str]) -> list:
     return picked
 
 
+def _given_one_by_one(root: Path, files: Optional[Iterable[str]]) -> set:
+    """The files of the Agent's list that are not folders."""
+    if not files:
+        return set()
+    try:
+        listed = _listed_paths(root, files, root.resolve())
+    except OSError:
+        return set()
+    return {path for path in listed if path.is_file()}
+
+
 def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
     """Every file that may be one of the bot's documents, as (path, scope). `scope` is None for a
     document every chat may see, otherwise the tuple of chat ids allowed (empty means nobody).
@@ -359,6 +370,7 @@ def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
     except OSError:
         return
     types = DUOI if files is None else ATTACHED_TYPES
+    given = _given_one_by_one(root, files)
     for path in candidates:
         if path.suffix.lower() not in types or not path.is_file():
             continue
@@ -369,7 +381,9 @@ def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
                 continue
             scope = file_scope(path)
             if scope == _INTERNAL:
-                continue
+                if path not in given:
+                    continue
+                scope = _read_scope(path, marks=False)
             if scope is None:
                 # Without a `chat_scope` line the first folder below `rieng-theo-nhom/` names the
                 # chat. A file lying straight in `rieng-theo-nhom/` names nobody, so nobody sees it.
@@ -383,6 +397,10 @@ def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
         if path.name.lower() in BO_QUA_FILE:
             continue
         scope = file_scope(path)
+        if path in given:
+            # The owner attached this very file, whatever its name says.
+            yield path, _read_scope(path, marks=False) if scope == _INTERNAL else scope
+            continue
         # An internal name closes a file to everyone, unless its `chat_scope` says who may read it.
         if scope == _INTERNAL or (not scope and bot_internal_docs.hidden_name(relative.as_posix())):
             continue
@@ -459,10 +477,10 @@ def _parse_scope(fm: str) -> Optional[tuple]:
     return None
 
 
-def _read_scope(path: Path) -> Optional[tuple]:
+def _read_scope(path: Path, marks: bool = True) -> Optional[tuple]:
     with open(path, 'rb') as handle:
         head = handle.read(_FRONTMATTER_PEEK).decode('utf-8', 'replace').replace('\r\n', '\n')
-    if bot_internal_docs.marked_internal(head):
+    if marks and bot_internal_docs.marked_internal(head):
         return _INTERNAL
     block = re.match(r'\A\ufeff?---\n(.*?)\n---\s*(\n|\Z)', head, flags=re.DOTALL)
     if block:
@@ -620,6 +638,54 @@ def ds_tai_lieu(root: Any, chat_id: Any = None, files: Optional[Iterable[str]] =
     except Exception as e:
         _warn(f'liệt kê {brain} lỗi: {e}')
         return []
+
+
+def _stamps_below(folder: str, relative: str, allowed: set, stamps: dict) -> None:
+    """Add the documents below `folder` to `stamps`, using what the directory listing already tells."""
+    with os.scandir(folder) as listing:
+        for entry in listing:
+            name, low = entry.name, entry.name.lower()
+            if name.startswith(('.', '~$')) or entry.is_symlink() or len(stamps) >= MAX_ATTACHED_FILES:
+                continue
+            place = f'{relative}/{name}'
+            if entry.is_dir():
+                if low not in BO_QUA:
+                    _stamps_below(entry.path, place, allowed, stamps)
+                continue
+            if low in BO_QUA_FILE or not _is_document_name(name, ATTACHED_TYPES):
+                continue
+            info = entry.stat()
+            signature = (info.st_mtime_ns, info.st_size)
+            remembered = _SCOPE_MEMO.get(entry.path)
+            known = remembered and remembered[0] == signature
+            scope = remembered[1] if known else file_scope(Path(entry.path))
+            if scope is None:
+                if bot_internal_docs.hidden_name(place):
+                    continue
+            elif scope == _INTERNAL or not allowed.intersection(scope):
+                continue
+            stamps[os.path.normcase(entry.path)] = (info.st_size, info.st_mtime_ns)
+
+
+def document_stamps(root: Any, chat_id: Any, files: Iterable[str]) -> dict:
+    """{absolute path: (size, mtime)} of the documents one chat is answered from: `ds_tai_lieu` for a
+    bot's own list, made to be asked several times per message (a link inside a folder is left out)."""
+    stamps: dict = {}
+    try:
+        brain = Path(str(root)).resolve()
+        for path in _listed_paths(brain, files, brain):
+            if path.is_dir():
+                place = path.relative_to(brain).as_posix()
+                _stamps_below(str(path), place, _allowed_scopes(chat_id), stamps)
+            elif path.is_file():
+                info = path.stat()
+                stamps[os.path.normcase(os.path.realpath(path))] = (info.st_size, info.st_mtime_ns)
+        for relative in scoped_paths(brain, chat_id, ()):
+            info = (brain / relative).stat()
+            stamps[os.path.normcase(str(brain / relative))] = (info.st_size, info.st_mtime_ns)
+    except OSError as e:
+        _warn(f'xem ngày sửa tài liệu của {root} lỗi: {e}')
+    return stamps
 
 
 # Where a long line may be cut, best first: the end of a sentence or a list item before a comma,

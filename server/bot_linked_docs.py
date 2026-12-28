@@ -504,14 +504,7 @@ def collect(links: list[dict]) -> dict:
             title = label or doc.get('title') or source
             if doc.get('truncated'):
                 notes.append(_length_warning(title, len(doc['text'])))
-            found.append(
-                {
-                    'path': f'{source}: {title}',
-                    'title': title,
-                    'source_title': str(doc.get('title') or ''),
-                    'text': doc['text'],
-                }
-            )
+            found.append({'path': f'{source}: {title}', 'title': title, 'text': doc['text']})
     return {'docs': found, 'warnings': notes}
 
 

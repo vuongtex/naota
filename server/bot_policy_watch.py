@@ -12,7 +12,6 @@ from __future__ import annotations
 import hashlib
 import os
 import threading
-from pathlib import Path
 from typing import Any, Iterable, Optional
 
 _OWN_MAX = 500
@@ -43,9 +42,10 @@ def stamp(path: Any) -> tuple:
     return (info.st_size, info.st_mtime_ns)
 
 
-def make(rules: Iterable[Any], root: Any, documents: Iterable[str], linked: Iterable[dict]) -> dict:
+def make(rules: Iterable[Any], documents: dict, linked: Iterable[dict]) -> dict:
+    """`documents` is `chatbot_grounding.document_stamps`."""
     digest = hashlib.sha256('\0'.join(map(str, rules)).encode('utf-8', 'replace')).hexdigest()
-    docs = {_place(Path(root) / name): stamp(Path(root) / name) for name in documents}
+    docs = dict(documents)
     for doc in linked:
         text = str(doc.get('text') or '').encode('utf-8', 'replace')
         docs[f'link:{doc.get("path")}'] = hashlib.sha256(text).hexdigest()

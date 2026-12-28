@@ -14,6 +14,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-bot-quot
 
 import pytest
 
+import bot_always_answers
 import bot_policy_watch
 import bot_quote
 import chatbot_grounding
@@ -119,6 +120,7 @@ class Shop:
         monkeypatch.setattr(chatbot_runtime, 'channel_ceiling', lambda cfg, meta: '')
         monkeypatch.setattr(chatbot_runtime, '_goi_chu', lambda cfg, who, note, meta: self.bells.append(note) or True)
         monkeypatch.setattr(conversations, 'save_draft', lambda conv, text, last: self.drafts.append(text))
+        monkeypatch.setattr(bot_always_answers, '_told', {})
         chatbot_grounding.xoa_cache()
 
     async def answer(self, text, meta, progress, channel='', bot=None, **options):
@@ -139,6 +141,7 @@ def shop(tmp_path, monkeypatch):
     return Shop(tmp_path, monkeypatch)
 
 
+HOLDING = bot_always_answers.default_text()
 QUOTE = '[[TINH_TIEN {"lines":[{"item":"Áo lụa","price":319000,"qty":3,"off":"7%"}],"ship":30000}]]'
 
 
@@ -157,7 +160,8 @@ def test_a_total_added_in_the_head_is_sent_back_and_then_corrected(shop):
 
 def test_a_total_from_nowhere_never_reaches_the_customer(shop):
     out = shop.turn('3 áo lụa hết bao nhiêu', 'Dạ tổng 921.000đ ạ')
-    assert not out['text'] and out.get('draft') and shop.drafts and shop.bells
+    assert out['text'].endswith(HOLDING) and '921' not in out['text']
+    assert '921.000đ' in shop.drafts[-1] and '921.000đ' in shop.bells[-1] and len(shop.bells) == 1
     # Not even one the customer suggested, without a second look.
     shop.asked.clear()
     shop.turn('3 áo lụa tổng 900k đúng không', 'Dạ đúng, tổng 900k ạ', QUOTE, 'Dạ tổng 920.010đ ạ')
@@ -173,8 +177,111 @@ def test_ordinary_replies_cost_no_second_answer(shop):
 
 def test_a_marker_that_never_works_out_does_not_leak(shop):
     out = shop.turn('hết bao nhiêu', '[[TINH_TIEN {"lines":[]}]]')
-    assert 'TINH_TIEN' not in (out.get('text') or '') and shop.bells
+    assert out['text'].endswith(HOLDING) and len(shop.bells) == 1 and 'hết bao nhiêu' in shop.bells[0]
     assert len(shop.asked) == chatbot_runtime.QUOTE_ROUNDS + 1
+
+
+# ---------------------------------------------------------------- replies that must go out untouched
+RULES = """Bán hàng lịch sự. Freeship đơn từ 500k. Đặt cọc 30% giữ hàng, đơn lớn cọc 50%.
+Chuyển khoản STK 0123456789 Vietcombank. Hotline 0912345678, tổng đài 1900 1234.
+Gói quà 15.000đ một hộp. Mua 2 áo thun giảm 20.000đ. Voucher khách mới 50k."""
+PRICES = """# Bảng giá
+Áo lụa: 319.000đ
+Áo thun: 150k
+Quần sao: 185.500đ
+Mũ cói: 90 nghìn
+Bộ vest: 1tr2
+Đầm dạ hội: 1.250.000đ
+Combo 3 áo thun: 400k
+Khăn lụa từ 150k đến 300k tùy mẫu
+Khách mua online giảm 7%, thành viên giảm 10%.
+Phí giao nội thành 30.000đ, ngoại thành 45k
+"""
+FINE = [
+    ('shop ở đâu', 'Dạ chị gọi 0912345678 hoặc 0912.345.678 giúp em ạ'),
+    ('cho xin stk', 'Dạ STK 0123456789 Vietcombank, chủ TK Nguyễn Văn A ạ'),
+    ('có tổng đài không', 'Dạ tổng đài 1900 1234 trực 8h-21h30 mỗi ngày ạ'),
+    ('mấy giờ mở cửa', 'Dạ shop mở 8h đến 21h, ngày 30/12/2026 nghỉ ạ'),
+    ('còn hàng không', 'Dạ áo lụa còn 5 cái size M, 3 cái size L ạ'),
+    ('áo lụa size gì', 'Dạ 50-55kg chị mặc size M, dài 65cm, rộng 48 cm ạ'),
+    ('áo lụa giá sao', 'Dạ áo lụa 319.000đ ạ'),
+    ('áo lụa giá sao', 'Dạ áo lụa 319k ạ'),
+    ('áo lụa giá sao', 'Dạ áo lụa giá 319 nghìn đồng một cái ạ'),
+    ('áo thun giá sao', 'Dạ áo thun 150.000 ạ, còn đủ màu'),
+    ('vest giá sao', 'Dạ bộ vest 1tr2 ạ'),
+    ('vest giá sao', 'Dạ bộ vest 1.200.000đ hoặc 1,2 triệu ạ'),
+    ('khăn giá sao', 'Dạ khăn lụa từ 150k ạ'),
+    ('khăn giá sao', 'Dạ khăn lụa 150-300k tùy mẫu ạ'),
+    ('khăn giá sao', 'Dạ khoảng 150k đến 300k ạ'),
+    ('có freeship không', 'Dạ đơn từ 500k bên em freeship ạ'),
+    ('ship nhiêu', 'Dạ ship nội thành 30k, ngoại thành 45k ạ'),
+    ('3 áo lụa hết bao nhiêu', 'Dạ 3 áo lụa hết 957.000đ ạ'),
+    ('3 áo lụa hết bao nhiêu', 'Dạ tổng 957k ạ'),
+    ('lấy hai áo lụa', 'Dạ 2 áo lụa là 638.000đ, mình cho em xin địa chỉ nha'),
+    ('3 áo lụa giao nội thành', 'Dạ 3 áo lụa x 319k = 957k, ship 30k, tổng 987k ạ'),
+    ('3 áo lụa giao nội thành', 'Dạ 3 áo lụa 319k, ship 30k. Tổng cộng 987.000đ ạ'),
+    ('1 áo lụa 1 quần sao', 'Dạ áo lụa 319.000đ, quần sao 185.500đ, tổng 504.500đ chưa gồm ship ạ'),
+    ('2 áo lụa 1 quần sao', '- 2 áo lụa: 638.000đ\n- 1 quần sao: 185.500đ\n- Ship: 30.000đ\nTổng: 853.500đ'),
+    ('2 áo lụa 1 quần sao', 'Dạ tổng 853.500đ gồm 2 áo lụa 638.000đ, 1 quần sao 185.500đ và ship 30.000đ ạ'),
+    ('áo lụa mua online', 'Dạ áo lụa 319.000đ giảm 7% còn 296.670đ ạ'),
+    ('em là thành viên', 'Dạ áo lụa 319.000đ, giảm 10% là 31.900đ, còn 287.100đ ạ'),
+    ('cọc bao nhiêu', 'Dạ vest 1tr2, cọc 30% là 360.000đ ạ'),
+    ('vest cọc sao', 'Dạ tổng 1.200.000đ, cọc 50% là 600.000đ, còn lại 600.000đ trả khi nhận ạ'),
+    ('khách mới lấy áo lụa', 'Dạ áo lụa 319k, trừ voucher 50k còn 269k ạ'),
+    ('lấy 3 áo thun', 'Dạ combo 3 áo thun 400k, ship 30k, tổng 430k ạ'),
+    ('2 áo thun', 'Dạ 2 áo thun 300k, giảm 20k còn 280k ạ'),
+    ('em ck 500k rồi', 'Dạ em nhận được 500k của mình rồi ạ'),
+    ('em ck 500k rồi, vest', 'Dạ vest 1tr2, em nhận 500k rồi, còn lại 700k ạ'),
+    ('tầm 200k có gì', 'Dạ tầm 200k có quần sao 185.500đ, áo thun 150k ạ'),
+    ('nay có giảm không', 'Dạ áo lụa nay còn 275k ạ'),
+    ('lấy 3 cái áo đó', 'Dạ 3 cái là 825k ạ'),
+    ('gói quà không', 'Dạ gói quà 15k một hộp ạ'),
+    ('shop uy tín không', 'Dạ kênh bên em 100k follow, tổng 1.500 sản phẩm đã bán ạ'),
+    ('bảo hành sao', 'Dạ bảo hành 12 tháng, đổi trả trong 7 ngày ạ'),
+    ('đơn của em', 'Dạ đơn DH123456 của mình 1.735.000đ, ngày mai giao ạ'),
+    ('đơn của em', 'Dạ đơn 1tr735, phí COD 0đ, tổng thu 1.735.000đ ạ'),
+    ('đầm bao nhiêu', 'Dạ đầm dạ hội 1.250.000đ. Đơn trên 500k freeship nên tổng 1.250.000đ ạ'),
+    ('mũ cói 2 cái', 'Dạ mũ cói 90k/cái, 2 cái 180k ạ'),
+    ('cọc trước được không', 'Dạ được ạ, mình cọc 30% giúp em nha'),
+    ('áo lụa với mũ', 'Dạ áo lụa 319k và mũ cói 90k, ship 30k, tổng cộng 439k ạ'),
+]
+WRONG = [
+    ('3 áo lụa hết bao nhiêu', 'Dạ 3 áo lụa tổng 967.000đ ạ'),
+    ('3 áo lụa giao nội thành', 'Dạ 3 áo lụa 319k, ship 30k, tổng 349k ạ'),
+    ('2 áo lụa 1 quần sao', '- 2 áo lụa: 638.000đ\n- 1 quần sao: 185.500đ\n- Ship: 30.000đ\nTổng: 823.500đ'),
+    ('áo lụa mua online', 'Dạ áo lụa 319.000đ giảm 7% còn tổng 296.000đ ạ'),
+    ('áo lụa giảm không', 'Dạ áo lụa 319.000đ giảm 20% còn 255.200đ ạ'),
+    ('áo lụa giá sao', 'Dạ áo lụa 299k ạ'),
+    ('1 áo lụa 1 quần sao', 'Dạ áo lụa 319.000đ, quần sao 185.500đ, ship 30k, tổng 215.500đ ạ'),
+]
+
+
+@pytest.fixture
+def busy_shop(shop, monkeypatch):
+    """A shop with a real-looking price list, an order read by a tool and a price its owner typed in the chat."""
+    shop.rules = RULES
+    shop.sheet.write_text(PRICES, encoding='utf-8')
+    rows = [
+        {'text': 'có áo lụa không', 'sender_type': 'customer'},
+        {'text': 'Áo lụa hôm nay chị để 275k nha', 'sender_type': 'human'},
+    ]
+    monkeypatch.setattr(conversations, 'conversation_id_of', lambda *a: 5)
+    monkeypatch.setattr(conversations, 'tin_nhan', lambda *a, **kw: rows)
+    monkeypatch.setattr(price_check, 'seen_in_turn', lambda *a: {1735000})
+    chatbot_grounding.xoa_cache()
+    return shop
+
+
+@pytest.mark.parametrize('asked, said', FINE)
+def test_a_right_reply_goes_out_at_once(busy_shop, asked, said):
+    out = busy_shop.turn(asked, said)
+    assert len(busy_shop.asked) == 1 and out['text'].endswith(said), busy_shop.asked[-1][0][:300]
+
+
+@pytest.mark.parametrize('asked, said', WRONG)
+def test_a_wrong_amount_is_still_sent_back(busy_shop, asked, said):
+    busy_shop.turn(asked, said, 'Dạ mình chờ em xíu ạ')
+    assert len(busy_shop.asked) == 2
 
 
 # ---------------------------------------------------------------- rules changed meanwhile
@@ -219,7 +326,7 @@ def test_rules_that_never_settle_leave_a_draft(shop):
         return 'Câu cũ'
 
     out = shop.turn('chào shop', edits_again)
-    assert out.get('draft') and not out['text'] and shop.drafts and shop.bells
+    assert out['text'].endswith(HOLDING) and 'Câu cũ' in shop.drafts[-1] and len(shop.bells) == 1
     assert len(shop.asked) == chatbot_runtime.POLICY_REDO_MAX + 1
 
 
@@ -243,10 +350,51 @@ def test_reply_for_me_follows_the_new_rules_too(shop):
     shop.script = [owner_edits, 'Dạ bên em không nhận đổi trả ạ']
     out = asyncio.run(chatbot_runtime.manual_answer(conv, msgs, False))
     assert out.get('ok') and 'không nhận đổi trả' in out['text'], out
-    # A sum that comes from nowhere is refused, never sent.
+    # A sum that comes from nowhere: a draft for the owner, "we are checking" for the customer.
     shop.script = ['Dạ tổng 921.000đ ạ']
     out = asyncio.run(chatbot_runtime.manual_answer(conv, msgs, False))
-    assert not out.get('ok') and '_sum_held' not in out
+    assert out['ok'] and out['text'].endswith(HOLDING) and '921.000đ' in shop.drafts[-1] and shop.bells
+
+
+def test_the_holding_line_keeps_its_own_limits(shop, monkeypatch):
+    bad = 'Dạ tổng 921.000đ ạ'
+    assert shop.turn('3 áo lụa hết bao nhiêu', bad)['text'].endswith(HOLDING)
+    assert not shop.turn('3 áo lụa hết bao nhiêu', bad)['text']  # told a moment ago
+    shop.bot['holding_text'] = 'Chờ shop xíu nha'
+    assert shop.turn('3 áo lụa hết bao nhiêu', bad, chat='c2')['text'].endswith('Chờ shop xíu nha')
+    assert not bot_always_answers.holding_line({}, 'zalo_personal', 'c3')
+    monkeypatch.setattr(chatbot_runtime.chatbot_tu_dong, 'private_escalation', lambda *a: True)
+    out = shop.turn('3 áo lụa hết bao nhiêu', bad, chat='c4')
+    assert not out['text'] and out['draft']  # the owner asked for silence
+    monkeypatch.undo()
+
+
+def test_a_chat_in_draft_mode_stays_quiet(shop, monkeypatch):
+    monkeypatch.setattr(conversations, 'che_do', lambda *a: 'draft')
+    out = shop.turn('3 áo lụa hết bao nhiêu', 'Dạ tổng 921.000đ ạ')
+    assert out['draft'] and not out['text'] and shop.drafts
+
+
+def test_the_staff_answer_kept_back_still_answers_the_customer(shop, monkeypatch):
+    sent = []
+
+    async def send(channel, account, chat, kind, text, mention=None):
+        sent.append(text)
+        return True, ''
+
+    monkeypatch.setattr(chatbot_runtime, 'send_to_chat', send)
+    monkeypatch.setattr(chatbot_runtime.chatbot_store, 'ap_ngoai_le', lambda cfg, meta: cfg)
+    ask = dict(id=0, bot_id='b1', channel='telegram', customer_chat_id='c1', question='Còn áo lụa?', answer='Còn')
+    shop.script = ['Dạ còn ạ, tổng 921.000đ']
+    out = asyncio.run(chatbot_runtime._relay_staff_answer(ask))
+    assert out['draft'] and len(sent) == 1 and sent[0].endswith(HOLDING)
+    assert '921.000đ' in shop.drafts[-1] and shop.bells
+
+
+def test_try_bot_shows_the_holding_line(shop):
+    shop.script = ['Dạ tổng 921.000đ ạ']
+    out = asyncio.run(chatbot_runtime.try_message('b1', '3 áo lụa hết bao nhiêu'))
+    assert out['text'].endswith(HOLDING), out
 
 
 def test_an_action_already_done_is_not_run_twice(shop, monkeypatch):
@@ -257,7 +405,7 @@ def test_an_action_already_done_is_not_run_twice(shop, monkeypatch):
         return 'Dạ em đã tạo đơn'
 
     out = shop.turn('chốt đơn', owner_edits)
-    assert len(shop.asked) == 1 and out.get('draft') and not out['text']
+    assert len(shop.asked) == 1 and out['text'].endswith(HOLDING) and 'tạo đơn' in shop.drafts[-1]
 
 
 def test_what_the_bot_writes_itself_is_no_change_of_the_owner(shop):

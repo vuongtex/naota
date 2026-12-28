@@ -1766,7 +1766,7 @@ class _BuiltinKit:
                 found = found.split('\n[không tìm trong file chứa')[0]
             if str(params.get('target') or '').lower() in ('files', 'file', 'ten', 'name'):
                 rows = found.split('\n')
-                found = '\n'.join(row for row in rows if not bot_internal_docs.hidden_name(row))
+                found = '\n'.join(row for row in rows if not bot_internal_docs.text_names_internal(row))
         return found or '(không tìm thấy gì)'
 
     # -- skills --

@@ -56,7 +56,7 @@ _NUMBER = r'\d{1,3}(?:[.,]\d{3})+(?:[.,]\d+)?|\d+(?:[.,]\d+)?'
 # Units after a number that make it money. Order matters: longer words first.
 _UNIT = r'trieu|tr|cu|nghin|ngan|ng|k|vnd|dong|d|usd'
 # "1tr2" = 1,200,000 and "2tr5" = 2,500,000: a million followed by tenths of it.
-_MILLION_TAIL = re.compile(r'(?<![\w.,])(\d{1,4})\s*(?:tr|trieu|cu)\s*(\d{1,3})(?![\w.,])')
+_MILLION_TAIL = re.compile(r'(?<![\w.,])(\d{1,4})\s*(?:tr|trieu|cu)\s*(\d{1,3})(?!\w|[.,]\d)')
 _AMOUNT = re.compile(
     r'(?<![\w.,])(?P<cur>\$\s*)?(?P<num>' + _NUMBER + r')\s*(?P<unit>' + _UNIT + r')?(?![a-z0-9])'
 )

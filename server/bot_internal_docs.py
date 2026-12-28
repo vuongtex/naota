@@ -3,13 +3,15 @@
 An owner may attach a whole folder to a bot's Agent, so what is internal has to be told from the
 file itself: its name or the name of a folder above it says so (price paid to suppliers, "nội bộ",
 "internal"), it holds instructions to an assistant (CLAUDE.md, AGENTS.md, `agents/`), or its
-frontmatter carries `noi_bo: true`. The document search, the document tools, the hub's file tools
+frontmatter carries `noi_bo: true`. A file the owner attached to the Agent by itself is the owner's own
+choice and stays readable, whatever its name (only CLAUDE.md and AGENTS.md never are). The document search, the document tools, the hub's file tools
 and the picture gate of a customer bot all ask here."""
 
 from __future__ import annotations
 
 import re
 import unicodedata
+from functools import lru_cache
 from pathlib import Path, PurePath
 from typing import Any
 
@@ -45,6 +47,7 @@ def _plain(word: str) -> str:
     return ''.join(ch for ch in split if unicodedata.category(ch) != 'Mn')
 
 
+@lru_cache(maxsize=20_000)
 def _says_internal(name: str) -> bool:
     words = _WORD.findall(unicodedata.normalize('NFC', name).lower())
     for marked, plain in _NAMES:
@@ -83,6 +86,25 @@ def marked_internal(head: str) -> bool:
     return bool(front and _FRONT_MARK.search(front.group(1)))
 
 
+def _attached(root: Any = '') -> tuple:
+    """Relative paths the bot of this turn was given one by one (folders do not count)."""
+    from chatbot_doc_tools import turn_files
+
+    named = [rel for rel in turn_files() if PurePath(rel).name.lower() not in _ASSISTANT_FILES]
+    return tuple(rel for rel in named if not (root and (Path(root) / rel).is_dir()))
+
+
+def text_names_internal(text: Any, root: Any = '') -> bool:
+    """`hidden_name` for a text that holds paths, those of attached files left out."""
+    rest = unicodedata.normalize('NFC', str(text or '')).replace('\\', '/')
+    if not hidden_name(rest):
+        return False
+    for rel in _attached(root):
+        if '.' in PurePath(rel).name:
+            rest = rest.replace(unicodedata.normalize('NFC', rel), '')
+    return hidden_name(rest)
+
+
 def tool_call_touches(tool_input: Any, cwd: Any = '') -> bool:
     """True when the path fields or the command of an engine's own tool call name an internal file.
     `cwd`, the brain's own place on the machine, says nothing about a file and is left out."""
@@ -91,7 +113,7 @@ def tool_call_touches(tool_input: Any, cwd: Any = '') -> bool:
         text = str(fields.get(key) or '').replace('\\', '/')
         if cwd:
             text = text.replace(str(cwd).replace('\\', '/').rstrip('/'), '')
-        if named_internal(text) or re.search(r'\b(?:claude|agents)\.md\b', text, re.IGNORECASE):
+        if (named_internal(text) and text_names_internal(text, cwd)) or re.search(r'\b(?:claude|agents)\.md\b', text, re.IGNORECASE):
             return True
     return False
 
@@ -113,12 +135,14 @@ def is_internal(path: Any, root: Any) -> bool:
         relative: PurePath = target.resolve().relative_to(base.resolve())
     except (OSError, ValueError):
         relative = PurePath(target.name)
-    if hidden_name(relative.as_posix()):
+    named = relative.as_posix()
+    if hidden_name(named) and named not in _attached():
         return True
     try:
         if target.suffix.lower() not in ('.md', '.markdown', '.txt') or not target.is_file():
             return False
         with open(target, 'rb') as handle:
-            return marked_internal(handle.read(_HEAD_BYTES).decode('utf-8', 'replace'))
+            marked = marked_internal(handle.read(_HEAD_BYTES).decode('utf-8', 'replace'))
+        return marked and named not in _attached()
     except OSError:
         return True

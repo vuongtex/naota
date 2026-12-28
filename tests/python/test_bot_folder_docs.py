@@ -79,11 +79,9 @@ def test_word_files_in_the_folder_are_read_too(tmp_path):
     assert '24 tháng' in found['khoi']
 
 
-def test_internal_files_stay_out_even_when_listed_one_by_one(tmp_path):
-    brain = make_brain(tmp_path)
+def test_a_look_at_the_whole_brain_leaves_internal_files_out(tmp_path):
     internal = [name for name in FILES if name not in OPEN and name != 'rieng.md']
-    assert listed(brain, tuple(internal)) == []
-    assert [name for name in listed(brain, None) if name in internal] == []
+    assert [name for name in listed(make_brain(tmp_path), None) if name in internal] == []
 
 
 def test_document_tools_read_the_folder_and_refuse_internal_files(tmp_path, monkeypatch):
@@ -137,18 +135,41 @@ def test_a_picture_from_an_internal_folder_is_not_sent(tmp_path):
     assert bot_images._local_image_path('cua-hang/Nội bộ/bang.jpg', str(brain)) == ''
 
 
-def test_a_linked_google_file_named_internal_is_left_out(monkeypatch):
-    import bot_linked_docs
+def test_a_file_attached_by_itself_is_read_whatever_its_name(tmp_path, monkeypatch):
+    """As in 1.186.0: the owner picked that very file. CLAUDE.md stays closed."""
+    import claude_secret_hook
 
-    def copy(label, title):
-        return {'path': label, 'title': label, 'source_title': title, 'text': 'x'}
+    brain = make_brain(tmp_path)
+    own = ('cua-hang', 'cua-hang/Nội bộ/luong.md', 'cua-hang/ghi-chu.md', 'cua-hang/CLAUDE.md')
+    assert listed(brain, own) == sorted(OPEN + ['cua-hang/Nội bộ/luong.md', 'cua-hang/ghi-chu.md'])
+    monkeypatch.setattr(chatbot_doc_tools, 'turn_files', lambda: own)
+    turn = dict(turn_context.make('zalo_personal', chat_id='5'), bot_id='b1')
+    token = turn_context.bind(turn)
+    try:
+        import bot_internal_docs
 
-    found = [copy('Bảng giá', 'Bảng giá'), copy('Giá nhập', 'Bảng'), copy('Bảng', 'Bảng giá nhập')]
-    monkeypatch.setattr(bot_linked_docs, 'links_of_agent', lambda *a: [{'url': 'x', 'label': ''}])
-    monkeypatch.setattr(bot_linked_docs, 'collect', lambda links: {'docs': found, 'warnings': []})
-    monkeypatch.setitem(chatbot_runtime._deps, 'read_agent', lambda *a: ({}, ''))
-    docs = chatbot_runtime._linked_docs({'agent': {'slug': 'a'}})['docs']
-    assert [d['title'] for d in docs] == ['Bảng giá']
+        closed = {rel: bot_internal_docs.is_internal(brain / rel, brain) for rel in FILES}
+        ask = lambda rel: bool(asyncio.run(claude_secret_hook.secret_guard_hook(  # noqa: E731
+            {'tool_name': 'Read', 'tool_input': {'file_path': str(brain / rel)}, 'cwd': str(brain)}, None, None)))  # fmt: skip
+        refused = {rel: ask(rel) for rel in ('cua-hang/Nội bộ/luong.md', 'cua-hang/gia-nhap.md')}
+    finally:
+        turn_context.reset(token)
+    assert not closed['cua-hang/Nội bộ/luong.md'] and not closed['cua-hang/ghi-chu.md']
+    assert closed['cua-hang/gia-nhap.md'] and closed['cua-hang/CLAUDE.md']
+    assert refused == {'cua-hang/Nội bộ/luong.md': False, 'cua-hang/gia-nhap.md': True}
+
+
+def test_the_stamps_cover_exactly_the_documents_a_chat_reads(tmp_path):
+    brain = make_brain(tmp_path)
+    scoped = brain / 'cua-hang/khach-7.md'
+    scoped.write_text('---\nchat_scope: "7"\n---\nRiêng', encoding='utf-8')
+    (brain / 'rieng-theo-nhom/7').mkdir(parents=True)
+    (brain / 'rieng-theo-nhom/7/a.md').write_text('Riêng', encoding='utf-8')
+    own = ('cua-hang', 'rieng.md')
+    for chat in ('7', '8', ''):
+        names = chatbot_grounding.ds_tai_lieu(brain, chat, own)
+        wanted = {os.path.normcase(str((brain / name).resolve())) for name in names}
+        assert set(chatbot_grounding.document_stamps(brain, chat, own)) == wanted, chat
 
 
 def test_claude_own_tools_refuse_internal_files_in_a_customer_turn():

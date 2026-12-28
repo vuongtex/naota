@@ -7,8 +7,8 @@ the result (`chatbot_runtime.compose_reply`). A text marker instead of a tool, b
 default level has no tools and some brains cannot be given any.
 
 Each price must stand in the bot's own sources, never only in the customer's words, or the sum is
-refused and the model is told why. `loose` finds the amounts of a finished reply that came from
-nowhere, so a sum done in the head is caught too."""
+refused and the model is told why. `bot_sum_check` finds the amounts of a finished reply that came
+from nowhere, so a wrong sum done in the head is caught too."""
 
 from __future__ import annotations
 
@@ -23,9 +23,6 @@ MAX_LINES = 60
 _OPEN = re.compile(r'(?:`{1,3}\w*\s*)?\[\[\s*TINH[ _-]?TIEN\s*:?\s*', re.IGNORECASE)
 _CLOSE = re.compile(r'\s*\]{0,2}\s*`{0,3}')
 _CHUNK = 1_500  # characters read at once: price_check keeps a limited count of numbers per call
-_TOTAL_WORD = re.compile(
-    r'(?:tong|thanh toan|tat ca|\bhet\b|\bcong\b|phai tra|can tra|total|altogether)[^.!?\n]{0,60}$'
-)
 
 PROMPT_HINT = """
 ## Money sums
@@ -253,26 +250,6 @@ def answer(request: dict, texts: list, numbers: set, doubted: set, trusted: bool
 
 
 # ---------------------------------------------------------------- sums done in the head
-def loose(reply: Any, known: set, said_by_customer: set) -> tuple:
-    """(amounts to ask about once, amounts that may not go out) as [(value, words)].
-
-    The first: found neither in the sources nor in a sum of Naota, or a total only the customer
-    stated. The second: those stated as a total, by nobody at all."""
-    folded = price_check._fold(reply)[1]
-    ask, stop = [], []
-    for value, shown in price_check.reply_amounts(reply):
-        if value in known:
-            continue
-        at = folded.find(price_check._fold(shown)[1])
-        as_total = bool(_TOTAL_WORD.search(folded[max(0, at - 80) : at]))
-        if value in said_by_customer and not as_total:
-            continue
-        ask.append((value, shown))
-        if as_total and value not in said_by_customer:
-            stop.append((value, shown))
-    return ask, stop
-
-
 def press(amounts: List[tuple]) -> str:
     """Model-only note sending back a reply whose amounts came from nowhere."""
     shown = ', '.join(words for _value, words in amounts[:5])

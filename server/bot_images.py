@@ -477,7 +477,9 @@ def _someone_elses(image: Path, brain: Path, scope) -> bool:
     (inbox/), notes and hidden folders, and the folder of a chat this turn does not belong to
     (`rieng-theo-nhom/<chat id>/`, the rule `chatbot_grounding` applies to documents)."""
     relative = image.relative_to(brain)
-    if bot_internal_docs.named_internal(relative.as_posix()):
+    if bot_internal_docs.named_internal(relative.as_posix()) and bot_internal_docs.is_internal(
+        image, brain
+    ):
         return True
     folders = [part.lower() for part in relative.parts[:-1]]
     if not folders:
