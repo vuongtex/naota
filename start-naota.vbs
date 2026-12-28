@@ -6,7 +6,8 @@
 '   wscript start-naota.vbs /open    start it, wait until /health answers, then open the
 '                                    dashboard (used at sign-in and right after install)
 '
-' Steps, in order: stop the copy that is running (stop-naota.bat), drop the
+' Steps, in order: stop the copy that is running (stop-naota.bat), undo an update that a
+' power cut left half way (only when there is one), drop the
 ' "stopped on purpose" marker, keep the last five logs, launch server\main.py, and only
 ' then, with /open, open the dashboard.
 ' Server log: server\naota.log. To stop it: stop-naota.bat.
@@ -28,6 +29,12 @@ Sub Main()
   ' called by its full path: with NoDefaultCurrentDirectoryInExePath set, cmd will not find
   ' a bare name in the current folder.
   InstallDirCmd "call " & Quoted(fso.BuildPath(root, "stop-naota.bat")) & " > server\stop-last.log 2>&1", True
+
+  ' A power cut during an update leaves this folder: finish going back to the old release
+  ' before starting. Exits at once when the updater itself is the one calling us.
+  If fso.FileExists(fso.BuildPath(root, ".naota-update\updater.py")) Then
+    InstallDirCmd ".venv\Scripts\python.exe .naota-update\updater.py --resume >> server\stop-last.log 2>&1", True
+  End If
 
   ' stop-naota.bat has just left the marker that tells the watchdog to stay away. This is a
   ' START, so the marker has to go, or the watchdog would never restart the server again.

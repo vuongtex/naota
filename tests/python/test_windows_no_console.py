@@ -44,13 +44,7 @@ INTENTIONAL_WINDOWS = {
     # clicked for it, and the window is exactly what they need to see.
     ('claude_cli.py', 'mcp_open_auth_terminal'),
     ('claude_cli.py', 'codex_mcp_open_login_terminal'),
-    # Restarting Naota after an update: the new process has to outlive the one that started it,
-    # so it uses DETACHED_PROCESS rather than CREATE_NO_WINDOW. This is the call that launches
-    # updater.py, now in _update_git_checkout() (the git half of _update_core(), the body of
-    # POST /update shared with naota_improve). The entry used to say "_trigger" only
-    # because a nested function of that name (the Watchtower call) sits just above it and the
-    # enclosing-function lookup picked the nested name by mistake.
-    ('main.py', '_update_git_checkout'),
+    # Restarting Naota after an update: wscript is not a console program, so no window appears.
     ('updater.py', 'start_server'),
     # The same nohup start, split into its own function so the launchd path can fall back to it
     # (PR 1609).
@@ -162,6 +156,32 @@ check(
 check(
     'winproc.kwargs_no_window() matches the platform', winproc.kwargs_no_window() == expected_kwargs
 )
+
+# The Update button starts updater.py with the venv's python.exe, which is only a launcher: it starts
+# the real python as a child. Under DETACHED_PROCESS (0x8) that child has no console to inherit, so
+# Windows opened a visible one for the whole update. Having the flag is not enough, its value counts.
+main_source = (ROOT / 'server' / 'main.py').read_text(encoding='utf-8')
+launcher = main_source[main_source.index('def _update_git_checkout') :]
+launcher = launcher[: launcher.index('self_upgrade.wire')]
+flags = re.search(r'hidden = (0x\w+) \| (0x\w+) if on_windows else 0\n', launcher)
+value = int(flags[1], 16) | int(flags[2], 16) if flags else 0
+check(
+    'the updater starts with CREATE_NO_WINDOW and without DETACHED_PROCESS',
+    value & 0x08000000 and not value & winproc.DETACHED_PROCESS and 'creationflags=hidden' in launcher,
+    hex(value),
+)
+if on_windows:
+    # For real, two pythons deep like the updater: no console window, or one that is not shown.
+    probe = (
+        'import ctypes; k, u = ctypes.windll.kernel32, ctypes.windll.user32; '
+        'k.GetConsoleWindow.restype = ctypes.c_void_p; '
+        'print(u.IsWindowVisible(ctypes.c_void_p(k.GetConsoleWindow())))'
+    )
+    outer = f'import subprocess, sys; subprocess.run([sys.executable, "-c", {probe!r}])'
+    shown = subprocess.run(
+        [sys.executable, '-c', outer], capture_output=True, text=True, creationflags=value
+    )
+    check('a python started by the updater shows no window', shown.stdout.strip() == '0', shown)
 
 print()
 if _fails:

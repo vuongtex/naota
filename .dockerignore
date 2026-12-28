@@ -33,6 +33,7 @@
 .superpowers/
 .pytest_cache/
 **/.staging
+.naota-update
 videos/
 # Toàn bộ test nằm trong tests/, mà ảnh thì không chạy test
 tests/

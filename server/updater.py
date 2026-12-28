@@ -28,7 +28,9 @@ from contextlib import suppress
 from pathlib import Path, PurePosixPath
 
 ROOT = Path(__file__).resolve().parent.parent
-sys.path.insert(0, str(ROOT / 'server'))
+# Our own folder first: with --resume this is the copy in .naota-update/, and server/ may be broken.
+sys.path[:0] = [str(Path(__file__).resolve().parent), str(ROOT / 'server')]
+import update_recovery  # noqa: E402
 import update_state as us  # noqa: E402
 import winproc  # noqa: E402
 
@@ -509,6 +511,8 @@ def drop_update_stash(stash_oid, restored):
     """Delete the backup only when it was applied and is still the newest stash entry."""
     if not (restored and _newest_stash() == stash_oid):
         return False
+    # From here the edits live in the tree only: a later --resume must not reset it.
+    update_recovery.record(stage='over')
     return run(['git', 'stash', 'drop', 'stash@{0}']).returncode == 0
 
 
@@ -616,7 +620,7 @@ def _safe_after_failed_merge(start_head):
 # its lock file behind, and every later git command then refuses.
 
 KEPT_CHANGES_REF_PREFIX = 'refs/naota/giu-lai-'
-LOCK_WAIT_S = 10
+LOCK_WAIT_S = 30
 
 
 def _git_file(name):
@@ -626,23 +630,39 @@ def _git_file(name):
     return ROOT / path if found.returncode == 0 and path else None
 
 
-def clear_stale_git_locks():
-    """Move a leftover lock out of the way; True when there was one.
+def _remove_dead_lock(lock):
+    """Delete one lock file, only when it is old AND no git runs that could own it."""
+    first_seen = time.monotonic()
+    with suppress(OSError):  # gone meanwhile: its owner was alive and has finished
+        stamp = lock.stat().st_mtime_ns
 
-    Our own git commands have all ended by now. A lock another program holds goes away by itself
-    within seconds, so only one still there after LOCK_WAIT_S is treated as left by a dead git."""
-    found = False
-    for name in ('index.lock', 'HEAD.lock'):
-        lock = _git_file(name)
-        if lock is None or not lock.exists():
-            continue
-        found = True
-        if _poll(lambda path=lock: not path.exists(), LOCK_WAIT_S, 1) or not lock.exists():
-            continue
-        with suppress(OSError):
+        def is_old():
+            # The second half covers a clock that was set back since the lock was written.
+            waited = time.monotonic() - first_seen
+            return max(time.time() - stamp / 1e9, waited) >= LOCK_WAIT_S
+
+        def settled():
+            return not lock.exists() or (is_old() and update_recovery.git_running() is False)
+
+        _poll(settled, LOCK_WAIT_S + 2, 1)
+        if lock.stat().st_mtime_ns == stamp and is_old() and update_recovery.git_running() is False:
             lock.unlink()
             log(f'Removed {lock}, left behind by a git that was killed.')
-    return found
+        else:
+            log(f'Left {lock} alone: a git may still be using it.')
+
+
+def clear_stale_git_locks():
+    """Move leftover locks out of the way; True when there was one. A lock that may belong to a
+    live git stays, and the git command that needs it then fails with git's own message."""
+    names = ['index.lock', 'HEAD.lock', 'ORIG_HEAD.lock', 'packed-refs.lock', 'refs/stash.lock']
+    branch = (run(['git', 'symbolic-ref', '-q', 'HEAD']).stdout or '').strip()
+    if branch:
+        names.append(branch + '.lock')
+    locks = [path for path in map(_git_file, names) if path is not None and path.exists()]
+    for lock in locks:
+        _remove_dead_lock(lock)
+    return bool(locks)
 
 
 def _keep_loose_changes():
@@ -720,6 +740,38 @@ def return_to_old_commit(start_head, added, oid):
     if result.returncode != 0 or _head_hien_tai() != start_head:
         return False
     _clear_half_merge(added, oid)
+    return True
+
+
+def resume_unfinished():
+    """Finish the way back of an update that a power cut stopped while it was rewriting the code.
+
+    Called before the server starts on Windows (start-naota.vbs, through the copy in
+    .naota-update/) and before the next update everywhere. Does nothing while that update is still
+    running, and never touches a checkout that has moved on to another commit since. True when the
+    old release was put back."""
+    note = update_recovery.take_unfinished(ROOT)
+    if note is None:
+        return False
+    stage, old_sha = note.get('stage'), note.get('old_sha')
+    rolling_back = stage == 'rolling_back'
+    expected = [old_sha, note.get('new_sha')] if rolling_back else [old_sha]
+    if stage not in ('merging', 'rolling_back') or not old_sha or _head_hien_tai() not in expected:
+        update_recovery.finish()
+        return False
+    log(f'The last update was cut short ({stage}).')
+    us.write_state({})  # a fresh state file keeps the watchdog away meanwhile
+    if not return_to_old_commit(old_sha, note.get('added') or {}, note.get('oid') or ''):
+        update_recovery.release()  # tried again at the next start
+        return False
+    if rolling_back:
+        pip_install()
+    leftover = _restore_after_failed_merge(note.get('stash') or '')
+    if rolling_back:
+        _fail('rolled_back', (note.get('outcome') or '') + leftover, phase='done')
+    else:
+        us.write_state({'phase': 'idle'})
+    update_recovery.finish()
     return True
 
 
@@ -940,6 +992,7 @@ def merge_release():
     if not unrelated:
         # switch_to_new_history refuses on its own when a file of the owner's is in the way.
         _keep_ignored_files(added, new_oid)
+    update_recovery.record(added=added, oid=new_oid)
     merged = run(['git', 'merge', '--no-edit', 'FETCH_HEAD'])
     if merged.returncode != 0:
         safe = _safe_after_failed_merge(start_head)
@@ -1366,6 +1419,11 @@ def _parse_args():
         help="Worker under the user's systemd: restart the service by signal, not systemctl",
     )
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument(
+        '--resume',
+        action='store_true',
+        help='Finish the way back of an update that a power cut stopped, then exit',
+    )
     return parser.parse_args()
 
 
@@ -1492,6 +1550,18 @@ def _reapply_after_rollback(stash_oid, back_on_old):
     )
 
 
+def _rolled_back_text(cause):
+    if cause:
+        return _say(
+            f'Bản mới không khởi động được ({cause}), đã tự quay về bản cũ.',
+            f'The new version did not start ({cause}), so Naota rolled back to the old one.',
+        )
+    return _say(
+        'Bản mới lỗi, đã tự quay về bản cũ.',
+        'The new version failed, so Naota rolled back to the old one.',
+    )
+
+
 def _old_version_back(cause, stash_oid, restored, note):
     """The old release answers /health again: settle the backup and write the outcome."""
     leftover = _settle_backup(stash_oid, restored, note)
@@ -1499,17 +1569,7 @@ def _old_version_back(cause, stash_oid, restored, note):
         prefix = _say('Bản cũ đã chạy lại nhưng ', 'The old version is running again, but ')
         _fail('rollback_failed', prefix + leftover)
         return 1
-    if cause:
-        outcome = _say(
-            f'Bản mới không khởi động được ({cause}), đã tự quay về bản cũ.',
-            f'The new version did not start ({cause}), so Naota rolled back to the old one.',
-        )
-    else:
-        outcome = _say(
-            'Bản mới lỗi, đã tự quay về bản cũ.',
-            'The new version failed, so Naota rolled back to the old one.',
-        )
-    _fail('rolled_back', outcome, phase='done')
+    _fail('rolled_back', _rolled_back_text(cause), phase='done')
     return 0
 
 
@@ -1523,6 +1583,9 @@ def _roll_back(a, mode, cause, backup, runtime_saved, new_pip):
     # Worse, nobody could tell whether the code was the OLD release or still the broken NEW one,
     # and those two cases need completely different fixes.
     problems = []
+    update_recovery.record(
+        stage='rolling_back', new_sha=_head_hien_tai(), outcome=_rolled_back_text(cause)
+    )
     reset = reset_to(a.old_sha)
     now_at = _head_hien_tai()
     back_on_old = reset.returncode == 0 and now_at.startswith(a.old_sha[:7])
@@ -1646,6 +1709,8 @@ def _update(a, mode):
                 us.write_state({'phase': 'done', 'result': 'success', 'finished_at': _timestamp()})
             return 0
         return _recover_from_crash(a, mode, exc, progress)
+    finally:
+        update_recovery.finish()
 
 
 def _run_update(a, mode, progress):
@@ -1673,6 +1738,9 @@ def _run_update(a, mode, progress):
     time.sleep(2)
 
     us.write_state({'phase': 'pulling'})
+    if resume_unfinished():
+        a.old_sha = _head_hien_tai()
+    clear_stale_git_locks()
     kept_runtime = progress.runtime = set_aside_runtime_state()
     backup_oid, refusal = stash_local_changes()
     if refusal:
@@ -1681,7 +1749,11 @@ def _run_update(a, mode, progress):
     if backup_oid:
         us.write_state({'stashed': True})
     progress.merging = True
+    update_recovery.start(
+        ROOT, us.STATE_DIR, stage='merging', old_sha=a.old_sha, stash=backup_oid
+    )
     pull, tree_safe = merge_release()
+    update_recovery.record(stage='merged')
     if pull.returncode != 0:
         return _merge_failed(a, mode, pull, tree_safe, backup_oid, kept_runtime)
     restored, backup_note = _reapply_on_new_release(backup_oid)
@@ -1740,6 +1812,9 @@ def _recover_from_crash(a, mode, exc, progress):
         with suppress(Exception):
             clear_stale_git_locks()
             _keep_loose_changes()
+            update_recovery.record(
+                stage='rolling_back', new_sha=_head_hien_tai(), outcome=_rolled_back_text(cause)
+            )
             back = reset_to(a.old_sha).returncode == 0
             if not back:
                 notes = ' ' + _unsafe_tree_note(progress.stash_oid)
@@ -1806,6 +1881,9 @@ def main():
     args = _parse_args()
     if args.dry_run:
         return _print_plan(args)
+    if args.resume:
+        resume_unfinished()
+        return 0
     mode = service_mode()
     if mode == 'systemd':
         if not args.systemd_worker:

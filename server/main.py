@@ -3293,9 +3293,7 @@ def _refuse_update_outside_checkout():
 def _update_git_checkout(mode, current, newest):
     """The git half of an update (windows/native), reached only from an update the owner asked
     for: start a DETACHED updater.py that stops this server, pulls, installs, starts the new code,
-    checks its health and rolls back on failure. It stays in main.py because
-    test_windows_no_console names it as the one place allowed to open a window (the updater must
-    outlive the process that starts it)."""
+    checks its health and rolls back on failure."""
     if not _is_git_checkout(str(PROJECT_ROOT)):
         return _refuse_update_outside_checkout()
     import subprocess
@@ -3310,11 +3308,13 @@ def _update_git_checkout(mode, current, newest):
     command = [sys.executable, str(PROJECT_ROOT / "server" / "updater.py")]
     for flag, value in arguments.items():
         command += [flag, value]
-    # The updater has to outlive this process: on Windows DETACHED_PROCESS (0x8) in a new process
-    # group (0x200), elsewhere a session of its own.
-    detach = {"creationflags": 0x00000008 | 0x00000200} if mode == "windows" else {"start_new_session": True}
+    # The updater has to outlive this process: on Windows its own hidden console (0x08000000) in a new
+    # process group (0x200), elsewhere a session of its own. Never DETACHED_PROCESS (0x8): the venv's
+    # python.exe starts a second python, which then got a console of its own, a visible black window.
+    on_windows = mode == "windows"
+    hidden = 0x08000000 | 0x00000200 if on_windows else 0
     try:
-        subprocess.Popen(command, cwd=root, **detach)
+        subprocess.Popen(command, cwd=root, creationflags=hidden, start_new_session=not on_windows)
     except Exception as err:
         _write_update_state({"phase": "error", "result": "error", "error": str(err), "finished_at": _now_iso()})
         return JSONResponse({"ok": False, "error": str(err), "manual": "./update.sh"}, status_code=500)

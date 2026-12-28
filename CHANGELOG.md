@@ -7,6 +7,11 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
 ## [1.187.0] - 2026-12-28
+### Sửa lỗi
+- **Bấm Cập nhật trên Windows không còn hiện cửa sổ đen.** Lần lên bản này có thể vẫn còn hiện, vì bản cũ đang làm việc đó. Từ lần sau là hết.
+- **Mất điện giữa lúc cập nhật không còn làm kẹt nút Cập nhật.** Naota tự dọn phần dở dang và giữ nguyên chỗ bạn đã tự sửa. Áp dụng cho các lần cập nhật sau bản này.
+- **Mất điện lúc Naota đang tự quay về bản cũ thì lần mở sau vẫn lên được.** Trên Windows, Naota làm nốt việc quay về rồi mới mở. Cũng áp dụng cho các lần cập nhật sau bản này.
+
 ### Cải thiện
 - **Model OpenAI mặc định giờ là `gpt-6-luna`.** OpenAI sẽ tắt `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` và `gpt-4.1-mini` ngày 14/1/2027. Model mới rẻ hơn `gpt-4o-mini`, vẫn xem được ảnh và dùng được công cụ.
 - **Bạn đang chọn một model sắp bị tắt thì không phải làm gì.** Naota vẫn dùng model đó tới hết ngày 13/1/2027, sau đó tự dùng `gpt-6-luna`. Lựa chọn bạn đã lưu được giữ nguyên, model khác không bị đụng tới.

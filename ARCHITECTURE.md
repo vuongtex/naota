@@ -247,8 +247,9 @@ that first. Below, one line per module, grouped by topic.
   every split module in `MAIN_PARTS`. A new split adds its file there.
 - `share_store.py`, `share_render.py`: public share links (`/s/<token>/`), rendered on the
   server.
-- `updater.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: Naota updating itself, with
-  rollback, working out how Naota was deployed, keeping the `claude` binary up to date.
+- `updater.py`, `update_recovery.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: Naota
+  updating itself, with rollback, going back after a power cut, working out how Naota was
+  deployed, keeping the `claude` binary up to date.
 - `sdk_update.py`: on the same daily tick, moves the `claude-agent-sdk` package to newer
   releases in its series (after a cool-down, checked in a fresh process, rolled back if the
   check fails).
