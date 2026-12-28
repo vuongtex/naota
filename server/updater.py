@@ -59,6 +59,10 @@ def _say(vi, en):
     than break the update."""
     sentence = vi
     with suppress(Exception):
+        import config
+
+        if hasattr(config, 'ENGLISH'):  # the small config.py that update_recovery.start wrote
+            return en if config.ENGLISH else vi
         import localefmt
 
         sentence = localefmt.chu(vi, en)
@@ -743,20 +747,27 @@ def return_to_old_commit(start_head, added, oid):
     return True
 
 
-def resume_unfinished():
+def resume_unfinished(starting=False):
     """Finish the way back of an update that a power cut stopped while it was rewriting the code.
 
     Called before the server starts on Windows (start-naota.vbs, through the copy in
     .naota-update/) and before the next update everywhere. Does nothing while that update is still
     running, and never touches a checkout that has moved on to another commit since. True when the
-    old release was put back."""
+    old release was put back.
+
+    `starting`: the server is about to start. A new release that was in place but not yet seen
+    running is then checked again by a process of its own, see recheck_release."""
     note = update_recovery.take_unfinished(ROOT)
     if note is None:
         return False
     stage, old_sha = note.get('stage'), note.get('old_sha')
+    head = _head_hien_tai()
+    if starting and stage == 'merged' and old_sha and head == note.get('new_sha') != old_sha:
+        _start_recheck(note)
+        return False
     rolling_back = stage == 'rolling_back'
     expected = [old_sha, note.get('new_sha')] if rolling_back else [old_sha]
-    if stage not in ('merging', 'rolling_back') or not old_sha or _head_hien_tai() not in expected:
+    if stage not in ('merging', 'rolling_back') or not old_sha or head not in expected:
         update_recovery.finish()
         return False
     log(f'The last update was cut short ({stage}).')
@@ -773,6 +784,99 @@ def resume_unfinished():
         us.write_state({'phase': 'idle'})
     update_recovery.finish()
     return True
+
+
+# A PC that has just been switched on is slow, so a silent server gets longer than the 90 seconds
+# of a normal update. One whose process has ended is not waited for.
+RECHECK_S = 300
+
+
+def _start_recheck(note):
+    """Before the server starts: finish installing the new release, then leave its check to a
+    process of our own, because start-naota.vbs is waiting for this one."""
+    log('The last update was cut short before the new release was seen running; checking it again.')
+    us.write_state({'phase': 'health_check'})  # also keeps the watchdog away meanwhile
+    if 'restored' not in note:
+        # Cut while the owner's edits were going back in: they are all in the stash, start clean.
+        reset_to(note['new_sha'])
+        restored, stash_note = _reapply_on_new_release(note.get('stash') or '')
+        update_recovery.record(restored=restored, stash_note=stash_note)
+    update_recovery.record(pip=pip_install().returncode, logs=mark_server_logs())
+    update_recovery.release()
+    subprocess.Popen(
+        [sys.executable, str(Path(__file__).resolve()), '--recheck'],
+        cwd=str(ROOT),
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        creationflags=_NO_WINDOW,
+    )
+
+
+def _size_and_time(path):
+    with suppress(OSError):
+        info = path.stat()
+        return (info.st_size, info.st_mtime_ns)
+    return None
+
+
+def _runs_after_restart(port):
+    """True: /health answered. False: the server ended, or stayed silent for RECHECK_S. None: the
+    owner stopped Naota, so nothing can be said about the release."""
+    marker = ROOT / 'server' / 'stopped-on-purpose'
+    # With NAOTA_STATE_DIR set, stop-naota.ps1 leaves it there, and no start removes it.
+    elsewhere = us.STATE_DIR / 'stopped-on-purpose'
+    stopped_before = _size_and_time(elsewhere)
+    # Every start stops the old copy first, which leaves the marker for a moment.
+    while _poll(lambda: not marker.exists(), 60, 1):
+        deadline, ended = time.time() + RECHECK_S, 0
+        while not marker.exists():
+            if poll_health(port, 1):
+                return True
+            # The hidden cmd holds the log open for as long as its server lives.
+            gone = update_recovery.closed_by_everyone(ROOT / 'server' / 'naota.log')
+            ended = ended + 1 if gone else 0
+            if elsewhere != marker and _size_and_time(elsewhere) != stopped_before:
+                return None
+            if not marker.exists() and (ended >= 3 or time.time() >= deadline):
+                return poll_health(port, 1)
+    return None
+
+
+def recheck_release(mode):
+    """The health check that a power cut interrupted. A release that answers is kept, whatever else
+    is wrong; only one that does not run is rolled back, exactly like during an update."""
+    notes = []
+
+    def taken():  # the process that started us may still be letting go of the note
+        notes.append(update_recovery.take_unfinished(ROOT))
+        return notes[-1] is not None
+
+    if not _poll(taken, 20, 0.5):
+        return 1
+    note = notes[-1]
+    try:
+        if note.get('stage') != 'merged' or _head_hien_tai() != note.get('new_sha'):
+            update_recovery.finish()
+            return 0
+        port = note.get('port') or _DEFAULT_PORT
+        running = _runs_after_restart(port)
+        if running is None or _head_hien_tai() != note['new_sha']:
+            return 0  # the note stays: checked again at the next start
+        backup = (note.get('stash') or '', bool(note.get('restored')), note.get('stash_note') or '')
+        log(f'Recheck: running={running}')
+        if running:
+            outcome = _new_version_runs(read_current_version(), backup)
+        else:
+            cause = record_startup_failure(mode, note.get('logs') or {})
+            us.write_state({'phase': 'rolling_back', 'cause': cause or None})
+            new_pip = subprocess.CompletedProcess([], note.get('pip') or 0)
+            target = argparse.Namespace(old_sha=note['old_sha'], port=port)
+            outcome = _roll_back(target, mode, cause, backup, {}, new_pip)
+        update_recovery.finish()
+        return outcome
+    finally:
+        update_recovery.release()
 
 
 # ----- a release branch that starts over from a new root commit -----
@@ -1424,6 +1528,11 @@ def _parse_args():
         action='store_true',
         help='Finish the way back of an update that a power cut stopped, then exit',
     )
+    parser.add_argument(
+        '--recheck',
+        action='store_true',
+        help='Started by --resume: check the new release once more, roll back if it does not run',
+    )
     return parser.parse_args()
 
 
@@ -1750,13 +1859,21 @@ def _run_update(a, mode, progress):
         us.write_state({'stashed': True})
     progress.merging = True
     update_recovery.start(
-        ROOT, us.STATE_DIR, stage='merging', old_sha=a.old_sha, stash=backup_oid
+        ROOT,
+        us.STATE_DIR,
+        english=_say('vi', 'en') == 'en',
+        stage='merging',
+        old_sha=a.old_sha,
+        stash=backup_oid,
+        port=str(a.port),
     )
     pull, tree_safe = merge_release()
-    update_recovery.record(stage='merged')
     if pull.returncode != 0:
+        update_recovery.record(stage='over')
         return _merge_failed(a, mode, pull, tree_safe, backup_oid, kept_runtime)
+    update_recovery.record(stage='merged', new_sha=_head_hien_tai())
     restored, backup_note = _reapply_on_new_release(backup_oid)
+    update_recovery.record(restored=restored, stash_note=backup_note)
     put_back_runtime_state(kept_runtime)
 
     us.write_state({'phase': 'installing'})
@@ -1882,8 +1999,10 @@ def main():
     if args.dry_run:
         return _print_plan(args)
     if args.resume:
-        resume_unfinished()
+        resume_unfinished(starting=True)
         return 0
+    if args.recheck:
+        return recheck_release(service_mode())
     mode = service_mode()
     if mode == 'systemd':
         if not args.systemd_worker:

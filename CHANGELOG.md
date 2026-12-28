@@ -8,9 +8,9 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 ## [1.187.0] - 2026-12-28
 ### Sửa lỗi
-- **Bấm Cập nhật trên Windows không còn hiện cửa sổ đen.** Lần lên bản này có thể vẫn còn hiện, vì bản cũ đang làm việc đó. Từ lần sau là hết.
-- **Mất điện giữa lúc cập nhật không còn làm kẹt nút Cập nhật.** Naota tự dọn phần dở dang và giữ nguyên chỗ bạn đã tự sửa. Áp dụng cho các lần cập nhật sau bản này.
-- **Mất điện lúc Naota đang tự quay về bản cũ thì lần mở sau vẫn lên được.** Trên Windows, Naota làm nốt việc quay về rồi mới mở. Cũng áp dụng cho các lần cập nhật sau bản này.
+- **Từ lần cập nhật sau bản này, bấm Cập nhật trên Windows không còn bật cửa sổ đen.** Riêng lần lên 1.187.0 vẫn có thể hiện, vì bản cũ đang làm việc đó. Hai mục dưới đây cũng áp dụng từ lần sau.
+- **Mất điện giữa lúc cập nhật không còn làm kẹt nút Cập nhật.** Naota tự dọn phần dở dang và giữ nguyên chỗ bạn đã tự sửa.
+- **Mất điện lúc bản mới chưa kiểm xong, hoặc lúc đang quay về bản cũ, thì lần mở sau Naota tự làm nốt.** Bản mới chạy được thì giữ, không chạy được thì về bản cũ. Hiện chỉ có trên Windows.
 
 ### Cải thiện
 - **Model OpenAI mặc định giờ là `gpt-6-luna`.** OpenAI sẽ tắt `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` và `gpt-4.1-mini` ngày 14/1/2027. Model mới rẻ hơn `gpt-4o-mini`, vẫn xem được ảnh và dùng được công cụ.

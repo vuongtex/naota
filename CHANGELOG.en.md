@@ -6,9 +6,9 @@ NAOTA release history. Newest first.
 
 ## [1.187.0] - 2026-12-28
 ### Fixed
-- **Pressing Update on Windows no longer opens a black window.** You may still see it while installing this version, because the old version does that work. It is gone from the next update on.
-- **A power cut during an update no longer blocks the Update button.** Naota cleans up the unfinished part and keeps your own edits. This covers updates made after this version.
-- **A power cut while Naota is going back to the old version no longer stops it from starting.** On Windows, the next start finishes going back first, then opens Naota. This also covers updates made after this version.
+- **From the next update after this one, pressing Update on Windows no longer opens a black window.** Installing 1.187.0 itself may still show it, because the old version does that work. The two items below also start with the next update.
+- **A power cut during an update no longer blocks the Update button.** Naota cleans up the unfinished part and keeps your own edits.
+- **If the power goes before the new version has been checked, or while Naota is going back to the old one, the next start finishes the job.** A new version that runs is kept; one that does not is replaced by the old one. Windows only for now.
 
 ### Improved
 - **The default OpenAI model is now `gpt-6-luna`.** OpenAI switches off `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on January 14, 2027. The new model costs less than `gpt-4o-mini`, and still reads images and uses tools.

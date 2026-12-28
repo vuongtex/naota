@@ -7,7 +7,8 @@ for as long as it lives, and the system frees that lock when the process dies, s
 
 - no folder: nothing was cut short;
 - folder, note locked: an update is running right now, keep out;
-- folder, note free: the update was cut short, `updater.py --resume` finishes the way back.
+- folder, note free: the update was cut short. `updater.py --resume` finishes the way back, or, when
+  the new release was in place but not yet seen running, has it checked again.
 
 Standard library only, like updater.py."""
 
@@ -61,7 +62,7 @@ def _take(folder) -> bool:
     return True
 
 
-def start(root, state_dir, **facts) -> bool:
+def start(root, state_dir, english=False, **facts) -> bool:
     """Begin a note for the update that is about to touch the code. False: carry on without one."""
     folder = Path(root) / FOLDER
     try:
@@ -70,8 +71,9 @@ def start(root, state_dir, **facts) -> bool:
             return False
         _held[1].truncate(0)
         # config.py is the one import that drags the whole app's settings in; the copies only need
-        # the folder it names.
+        # the folder it names, and the language of the screen (see updater._say).
         stub = f'from pathlib import Path\n\nSTATE_DIR = Path({str(state_dir)!r})\n'
+        stub += f'ENGLISH = {bool(english)}\n'
         _write_through(folder / 'config.py', stub.encode('utf-8'))
         for name in _TOOLS:
             _write_through(folder / name, (_HERE / name).read_bytes())
@@ -131,6 +133,27 @@ def finish():
     record(stage='over')  # in case a virus scanner keeps the folder from going away
     release()
     shutil.rmtree(folder, ignore_errors=True)
+
+
+def closed_by_everyone(path) -> bool:
+    """Windows: the file exists and no process has it open. False when that cannot be told."""
+    if os.name != 'nt':
+        return False
+    import ctypes
+    import ctypes.wintypes as wt
+
+    api = ctypes.WinDLL('kernel32', use_last_error=True)
+    api.CreateFileW.restype = wt.HANDLE
+    api.CreateFileW.argtypes = [
+        wt.LPCWSTR, wt.DWORD, wt.DWORD, ctypes.c_void_p, wt.DWORD, wt.DWORD, wt.HANDLE
+    ]  # fmt: skip
+    api.CloseHandle.argtypes = [wt.HANDLE]
+    # GENERIC_READ, shared with nobody, OPEN_EXISTING: refused while anyone holds the file.
+    handle = api.CreateFileW(str(path), 0x80000000, 0, None, 3, 0, None)
+    if handle in (None, wt.HANDLE(-1).value):
+        return False
+    api.CloseHandle(handle)
+    return True
 
 
 # ----- is any git running? -----
