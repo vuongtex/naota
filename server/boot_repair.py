@@ -178,12 +178,11 @@ def _repair_from_server():
         'stdin': subprocess.DEVNULL,
         'stdout': subprocess.DEVNULL,
         'stderr': subprocess.DEVNULL,
-        'creationflags': NO_WINDOW,
     }
-    subprocess.run([sys.executable, str(FOLDER / 'updater.py'), '--resume'], **quiet)
+    subprocess.run([sys.executable, str(FOLDER / 'updater.py'), '--resume'], creationflags=NO_WINDOW, **quiet)
     if (FOLDER / 'note.jsonl').exists():
         return  # not repaired (git may be busy): carry on, the next start tries again
-    subprocess.Popen(['wscript.exe', '//nologo', str(ROOT / 'start-naota.vbs')], **quiet)
+    subprocess.Popen(['wscript.exe', '//nologo', str(ROOT / 'start-naota.vbs')], creationflags=NO_WINDOW, **quiet)
     os._exit(0)
 
 
