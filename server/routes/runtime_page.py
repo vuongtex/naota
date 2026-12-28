@@ -603,8 +603,8 @@ def main_model_name(mcfg: dict) -> str:
     #   1. `main.model`, what the Models page writes;
     #   2. a flat `model`, never in real settings but how callers ask for one model's price;
     #   3. `_chat_provider`, the same resolver chat uses, which knows old `engine` setups;
-    #   4. the legacy keys. `openrouter_model` ships as "openai/gpt-4o-mini" even under Claude
-    #      Code on Opus, so asking it any earlier priced $15 as $0.15.
+    #   4. the legacy keys. `openrouter_model` ships as "openai/gpt-6-luna" even under Claude
+    #      Code on Opus, so asking it any earlier priced $15 as $0.10.
     pinned = ((section.get('main') or {}).get('model') or '').strip()
     if pinned:
         return pinned

@@ -21,6 +21,7 @@ os.environ.setdefault('NAOTA_STATE_DIR', tempfile.mkdtemp(prefix='naota-macdinh-
 
 import engine  # noqa: E402
 import main  # noqa: E402
+import openai_models  # noqa: E402
 
 failed = []
 
@@ -40,6 +41,9 @@ CODEX_ONLY = {'gpt-5.5', 'gpt-5-codex'}
 
 
 def fallback_spellings(provider, model):
+    if provider in ('openai', 'openrouter'):
+        # openai_models fills in the default and replaces retired ids.
+        return [f"openai_models.live_model('{provider}', model)"]
     constant = CONSTANT_FALLBACK.get(provider)
     if constant:
         return [f'model or {constant}']
@@ -47,6 +51,13 @@ def fallback_spellings(provider, model):
     return [f'model or {quote}{model}{quote}' for quote in ('"', "'")]
 
 
+check(
+    'an empty OpenAI or OpenRouter model becomes the default in the table',
+    all(
+        openai_models.live_model(name, '') == engine.DEFAULT_MODELS[name]
+        for name in ('openai', 'openrouter')
+    ),
+)
 # Part 1: the defaults table agrees with the engine's own fallbacks.
 for provider, model in engine.DEFAULT_MODELS.items():
     spellings = fallback_spellings(provider, model)

@@ -18,7 +18,8 @@ from typing import AsyncIterator
 
 import httpx
 
-import fast_mode, limit_learner, localefmt, section_select, steer_inbox  # noqa: E401
+import fast_mode, limit_learner, localefmt, openai_models  # noqa: E401
+import section_select, steer_inbox  # noqa: E401
 import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
 
 # Hook for team runs: when set, it receives one record per real HTTP attempt (usage when known).
@@ -987,10 +988,10 @@ DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash'
 # to "default". The fallbacks inside the engine functions must match (test_model_mac_dinh.py).
 DEFAULT_MODELS = dict(
     [
-        ('openai', 'gpt-4o-mini'),
+        ('openai', openai_models.DEFAULT),
         ('gemini', 'gemini-2.5-flash'),
         ('anthropic-api', 'claude-sonnet-4-6'),
-        ('openrouter', 'openai/gpt-4o-mini'),
+        ('openrouter', openai_models.OPENROUTER_DEFAULT),
         ('groq', GROQ_DEFAULT_MODEL),
         ('deepseek', DEEPSEEK_DEFAULT_MODEL),
     ]
@@ -1497,16 +1498,21 @@ async def _openai_compat_stream(
 
 async def openai_stream(api_key, model, messages, reasoning='off') -> AsyncIterator[dict]:
     """OpenAI Chat Completions without tools (provider 'openai')."""
+    chosen, model = model, openai_models.live_model('openai', model)
+    if chosen and model != chosen:
+        yield {'type': 'meta', 'model': model}  # usage is counted on the model that answers
+    thinking = openai_models.thinking_off('openai', model, reasoning)
 
     def attempt(fast):
         return _openai_compat_stream(
             OPENAI_URL,
             'OpenAI',
             api_key,
-            model or 'gpt-4o-mini',
+            model,
             messages,
             reasoning,
             _openai_is_reasoning(model),
+            extra_payload=thinking,
             fast_extra=fast_mode.compat_params('openai', fast),
         )
 
@@ -1949,11 +1955,11 @@ async def _anthropic_tool_plan(compat, api_key, model, messages, name, descripti
 def _plan_endpoint(provider, model):
     """(url, model to send) of an OpenAI-style provider for single_tool_plan; None if unsupported."""
     table = {
-        'openai': lambda: (OPENAI_URL, model or 'gpt-4o-mini'),
+        'openai': lambda: (OPENAI_URL, model),
         'groq': lambda: (GROQ_URL, model or GROQ_DEFAULT_MODEL),
         'deepseek': lambda: (DEEPSEEK_URL, model or DEEPSEEK_DEFAULT_MODEL),
         'gemini': lambda: (GEMINI_URL, model or 'gemini-2.5-flash'),
-        'openrouter': lambda: (OPENROUTER_URL, model or 'openai/gpt-4o-mini'),
+        'openrouter': lambda: (OPENROUTER_URL, model),
         'ollama': lambda: (OLLAMA_URL, model),
         'openai-compat': lambda: (openai_compat_url(), model),
     }
@@ -1967,8 +1973,9 @@ def _plan_reasoning(provider, model, reasoning) -> dict:
         # DeepSeek thinks by default and rejects a forced tool_choice while thinking,
         # so thinking is off here whatever the level.
         return dict(_DEEPSEEK_THINKING_OFF)
-    if reasoning in (None, '', 'off'):
-        return {}
+    silent = openai_models.thinking_off(provider, model, reasoning, with_tools=True)
+    if silent or reasoning in (None, '', 'off'):
+        return silent
     if provider == 'openrouter':
         return {'reasoning': {'effort': api_effort(reasoning)}}
     takes_effort = {
@@ -1998,6 +2005,7 @@ async def single_tool_plan(provider, api_key, model, messages, reasoning, tool_s
             compat, api_key, model, messages, name, description, schema
         )
 
+    model = openai_models.live_model(provider, model)
     target = _plan_endpoint(provider, model)
     if not target or not target[0]:
         return _plan_failure('provider_not_supported')
@@ -2078,11 +2086,12 @@ _OPENROUTER_TRIES = 3
 async def _openrouter_stream_once(
     api_key, model, messages, reasoning='off', fast=False
 ) -> AsyncIterator[dict]:
+    model = openai_models.live_model('openrouter', model)
     headers = {**_bearer_headers(api_key), **_OPENROUTER_EXTRA_HEADERS}
     if _is_claude_model(model):
         messages = _or_mark_system(messages)  # cache the long system prompt on Claude models
     payload = {
-        'model': model or 'openai/gpt-4o-mini',
+        'model': model,
         'messages': messages,
         'stream': True,
         'stream_options': {'include_usage': True},
@@ -2090,6 +2099,7 @@ async def _openrouter_stream_once(
     if reasoning not in (None, '', 'off'):
         # OpenRouter normalises one effort field for every reasoning model
         payload['reasoning'] = {'effort': api_effort(reasoning)}
+    payload.update(openai_models.thinking_off('openrouter', model, reasoning))
     fast_extra = fast_mode.compat_params('openrouter', fast)
     payload.update(fast_extra)
     # Retries only for passing failures (429/5xx, network) and only before any text went out.
@@ -3488,13 +3498,15 @@ async def openai_chat_with_mcp(
     api_key, model, messages, reasoning, mcp_tools, mcp_route
 ) -> AsyncIterator[dict]:
     """OpenAI with the MCP tool loop."""
+    model = openai_models.live_model('openai', model)
     extra = _effort_if(reasoning, _openai_is_reasoning(model))
+    extra.update(openai_models.thinking_off('openai', model, reasoning, with_tools=True))
     extra.update(fast_mode.compat_params('openai', fast_mode.current()))
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
         OPENAI_URL,
         _bearer_headers(api_key),
-        model or 'gpt-4o-mini',
+        model,
         messages,
         mcp_tools,
         mcp_route,
@@ -3588,12 +3600,14 @@ async def openrouter_chat_with_mcp(
     extra = (
         {} if reasoning in (None, '', 'off') else {'reasoning': {'effort': api_effort(reasoning)}}
     )
+    model = openai_models.live_model('openrouter', model)
+    extra.update(openai_models.thinking_off('openrouter', model, reasoning, with_tools=True))
     extra.update(fast_mode.compat_params('openrouter', fast_mode.current()))
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
         OPENROUTER_URL,
         {**_bearer_headers(api_key), **_OPENROUTER_EXTRA_HEADERS},
-        model or 'openai/gpt-4o-mini',
+        model,
         messages,
         mcp_tools,
         mcp_route,

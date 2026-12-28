@@ -4,6 +4,12 @@
 
 NAOTA release history. Newest first.
 
+## [1.187.0] - 2026-12-28
+### Improved
+- **The default OpenAI model is now `gpt-6-luna`.** OpenAI switches off `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` and `gpt-4.1-mini` on January 14, 2027. The new model costs less than `gpt-4o-mini`, and still reads images and uses tools.
+- **If you picked a model that is going away, there is nothing to do.** Naota keeps using it through January 13, 2027, then uses `gpt-6-luna` by itself. Your saved choice stays as it is, and other models are not touched.
+- OpenAI already switched off `o3-mini` in October. If you still have it selected, Naota uses `gpt-6-luna` from this version on.
+
 ## [1.186.0] - 2026-12-25
 ### Improved
 - **One name for assistants in Vietnamese.** The menu and the page used two different words for assistants; now they match. Only the wording changed.

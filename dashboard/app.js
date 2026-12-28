@@ -8681,7 +8681,7 @@ if (document.getElementById('dau2Finish')) {
 			const PROVIDER_DEFAULT_MODEL = {
 				'anthropic-cli': 'sonnet',
 				'openai-oauth': 'gpt-5.5',
-				'openrouter': 'openai/gpt-4o-mini',
+				'openrouter': 'openai/gpt-6-luna',
 			};
 			const modelPrefs = {
 				main: { provider: provider, model: PROVIDER_DEFAULT_MODEL[provider] || 'sonnet' },

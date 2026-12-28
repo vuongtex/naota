@@ -3977,6 +3977,7 @@ _GIA_INPUT_1M = {
     "gpt-6.2-astra": 8.0,
     "gpt-5-mini": 0.25,
     "gpt-5": 1.25,
+    "gpt-6-luna": 0.1,
     "gpt-4o-mini": 0.15,
     "gpt-4o": 2.5,
     "o3": 2.0,

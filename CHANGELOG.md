@@ -6,6 +6,12 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.187.0] - 2026-12-28
+### Cải thiện
+- **Model OpenAI mặc định giờ là `gpt-6-luna`.** OpenAI sẽ tắt `gpt-4o`, `gpt-4o-mini`, `gpt-4.1` và `gpt-4.1-mini` ngày 14/1/2027. Model mới rẻ hơn `gpt-4o-mini`, vẫn xem được ảnh và dùng được công cụ.
+- **Bạn đang chọn một model sắp bị tắt thì không phải làm gì.** Naota vẫn dùng model đó tới hết ngày 13/1/2027, sau đó tự dùng `gpt-6-luna`. Lựa chọn bạn đã lưu được giữ nguyên, model khác không bị đụng tới.
+- Model `o3-mini` đã bị OpenAI tắt từ tháng 10, ai còn chọn nó thì Naota dùng `gpt-6-luna` ngay từ bản này.
+
 ## [1.186.0] - 2026-12-25
 ### Cải thiện
 - **Một tên gọi duy nhất: Trợ lý.** Menu ghi "Trợ lý" mà bên trong lại ghi "Cộng sự", nay chỗ nào cũng là "Trợ lý". Chỉ đổi chữ, trợ lý và hội thoại của bạn giữ nguyên.
