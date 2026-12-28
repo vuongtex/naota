@@ -22,7 +22,7 @@ async def refused_settings_keep_their_words(l):
     tools = [{"name": "good", "params": []}, {"name": "naota_run_tool", "params": []}]
     l.hub.attach(list_tools=lambda brain, level: tools)
     wrong = []
-    for number, row in enumerate(table("webhook_bad_settings.json")):
+    for number, row in enumerate(table("webhook_refused_cases.json")):
         data = {"name": "x", "brain": "/b", "target": "task", "text": "t", "level": "full"}
         data.update({"target": "tool", **row["input"]} if row["section"] == "tool" else {row["section"]: row["input"]})
         answer = await l.http.post("/webhooks", json=data)
@@ -36,7 +36,7 @@ async def refused_settings_keep_their_words(l):
 
 @scene("W90", with_runner=False, pick=VI)
 async def trying_uses_the_same_words(l):
-    rows = table("webhook_bad_settings.json")
+    rows = table("webhook_refused_cases.json")
     for section in ("rules", "actions"):
         for row in [r for r in rows if r["section"] == section and r["status"] == 400][::7]:
             said = await l.post("/webhooks/simulate", 400, **{section: row["input"]})
