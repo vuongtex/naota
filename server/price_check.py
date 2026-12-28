@@ -219,16 +219,22 @@ def _note(result: Any) -> None:
     bot = str(turn.get('bot_id') or '')
     if not bot:
         return
-    numbers = source_amounts([result if isinstance(result, str) else repr(result)])
+    remember(
+        bot, turn.get('chat_id'), source_amounts([result if isinstance(result, str) else repr(result)])
+    )
+
+
+def remember(bot_id: Any, chat_id: Any, numbers: set) -> None:
+    """Count `numbers` as seen by this bot's turn in this chat."""
     if not numbers:
         return
     with _lock:
         _kept.append(
             {
                 'at': time.time(),
-                'bot_id': bot,
-                'chat_id': str(turn.get('chat_id') or ''),
-                'numbers': numbers,
+                'bot_id': str(bot_id or ''),
+                'chat_id': str(chat_id or ''),
+                'numbers': set(numbers),
             }
         )
 
@@ -246,6 +252,17 @@ def take(bot_id: Any, chat_id: Any, since: float) -> set:
                 rest.append(e)
         _kept.clear()
         _kept.extend(rest)
+    return out
+
+
+def seen_in_turn(bot_id: Any, chat_id: Any, since: float) -> set:
+    """The same numbers as `take`, left in place."""
+    bot, chat = str(bot_id or ''), str(chat_id or '')
+    out: set = set()
+    with _lock:
+        for e in _kept:
+            if e['bot_id'] == bot and e['chat_id'] == chat and e['at'] >= since:
+                out |= e['numbers']
     return out
 
 

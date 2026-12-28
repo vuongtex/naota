@@ -3132,6 +3132,8 @@ def _start_chatbots() -> None:
         read_agent_memory=_agent_memory,
         session_probe=_manual_session_probe,
         session_undo=_manual_session_undo,
+        session_snapshot=_bot_session_snapshot,
+        session_restore=_bot_session_restore,
         transcribe=_stt_nghe,  # speech in a customer's video, with the Groq key of voice messages
         # A photo staff send from the Zalo OA app or the Page inbox is read by a brain that can
         # see, so the bot can talk about the quote in it.
@@ -4064,6 +4066,8 @@ from telegram_core import (  # noqa: E402,F401
     is_turn_question as _is_turn_question,
     load_brain_map as _tg_load_brain_map,
     load_sid_map as _tg_load_sid_map,
+    bot_session_restore as _bot_session_restore,
+    bot_session_snapshot as _bot_session_snapshot,
     manual_session_probe as _manual_session_probe,
     manual_session_undo as _manual_session_undo,
     overload_failure as _tg_busy_out,

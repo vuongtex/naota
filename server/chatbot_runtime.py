@@ -22,8 +22,8 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
-import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
-import bot_rules
+import bot_disclosure, bot_gateway, bot_images, bot_internal_docs, bot_linked_docs  # noqa: E401
+import bot_policy_watch, bot_quote, bot_rules  # noqa: E401
 import bot_always_answers, bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
 # Channels and transports.
@@ -123,6 +123,8 @@ def wire(
     admin_tokens=None,
     describe=None,
     agent_add_doc=None,
+    session_snapshot=None,
+    session_restore=None,
 ):
     """Receive main.py's callbacks. Required: the one-turn core, the brain root resolver, the Agent reader.
 
@@ -136,6 +138,8 @@ def wire(
       never poll (two pollers on one Zalo Bot token split messages at random; see `start_bot`).
     - `describe(paths, caption, chat_id) -> awaitable (text, who, why)`: another brain reads a staff photo.
     - `agent_add_doc(brain, slug, rel_path, name)`: attach the learned-replies file to the Agent's Documents.
+    - `session_snapshot(key)` and `session_restore(key, snapshot, stored, detach)`: a reply composed again must
+      not find the one no customer got in its memory (`compose_reply`).
     """
     _deps.update(
         answer=answer,
@@ -149,6 +153,8 @@ def wire(
         admin_tokens=admin_tokens,
         describe=describe,
         agent_add_doc=agent_add_doc,
+        session_snapshot=session_snapshot,
+        session_restore=session_restore,
     )
 
 
@@ -752,6 +758,7 @@ def build_bot_prompt(bot: BotRecord) -> str:
         blocks.append(bot_reaction.PROMPT_HINT)
     if rule_on('call_owner'):
         blocks.append(bot_need_human.PROMPT_HINT)
+    blocks.append(bot_quote.PROMPT_HINT)
     if b.get('_tu_dong') and rule_on('group_quiet'):
         group_rule = _CAU_NHOM_TU_DONG
         if reads_docs:
@@ -2745,7 +2752,7 @@ def unseen_prices(
     if not price_check.reply_amounts(reply):
         return []
     try:
-        sources = [build_bot_prompt(cfg), asked]
+        sources = [build_bot_prompt(cfg).replace(bot_quote.PROMPT_HINT, ''), asked]
         if conversation_id:
             sources.extend(
                 str(m.get('text') or '')
@@ -3151,7 +3158,13 @@ def _linked_docs(cfg: BotRecord) -> dict:
         print(f'[chatbot linked docs] đọc Agent lỗi: {type(e).__name__}: {e}', file=sys.stderr)
         return _no_links()
     links = bot_linked_docs.links_of_agent(agent_meta, body)
-    return bot_linked_docs.collect(links) if links else _no_links()
+    if not links:
+        return _no_links()
+    linked = bot_linked_docs.collect(links)
+    # Named by the owner's label or by Google: "Giá nhập" is internal there too.
+    names = lambda doc: (str(doc.get('title') or ''), str(doc.get('source_title') or ''))  # noqa: E731
+    docs = [d for d in linked['docs'] if not any(map(bot_internal_docs.named_internal, names(d)))]
+    return {**linked, 'docs': docs}
 
 
 async def _tra_cho_phan_xu(bot_id: str, cfg: BotRecord, text: str, chat_id: str = '') -> dict:
@@ -3633,11 +3646,14 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
     async def _answer(
         text: str, meta: Optional[TurnMeta] = None, progress: Optional[Callable] = None
     ):
-        turn_started = (
-            time.time()
-        )  # tool deliveries to this chat from now on are not repeated (delivery_ledger)
-        turn_clock = time.monotonic()  # the random reply time counts from here, composing included
         meta = dict(meta or {})
+        # Set when this same message is being answered again because the owner changed the rules or the
+        # documents meanwhile (`answer_again` below): what was already done for it is not done twice.
+        redo = meta.pop('_redo', None) or {}
+        # Tool deliveries to this chat from now on are not repeated (delivery_ledger).
+        turn_started = redo.get('started') or time.time()
+        # The random reply time counts from here, composing included.
+        turn_clock = redo.get('clock') or time.monotonic()
         on_compose = meta.pop(
             '_on_compose', None
         )  # a callable must never reach the engine, inbox or log
@@ -3659,22 +3675,29 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             record_customer_message(cfg, meta, text)  # inbox only (Page comments in "inbox" mode)
             return _quiet()
         meta = _rp_named_meta(cfg, text, meta)
-        _nho_neu_khong_goi(bot_id, cfg, meta, text)
+        if not redo:
+            _nho_neu_khong_goi(bot_id, cfg, meta, text)
         # Second copy of the channel precheck, so a future channel that forgets it still cannot leak.
         if not _nen_tra_loi(cfg, meta):
             return _quiet()
         chat_id = str(meta.get('chat_id') or '')
         scope = chatbot_grounding.scope_of(meta)  # chat id, or the internal API's scope list
         self_judged = chatbot_tu_dong.can_danh_gia(cfg, meta)
-        early, found, decision = await _judge_turn(
-            bot_id, cfg, meta, text, chat_id, scope, self_judged
-        )
+        # Taken before the first document lookup, so nothing changed since then goes unnoticed.
+        cfg['_policy_mark'] = await asyncio.to_thread(policy_now, bot_id, meta)
+        if redo:
+            early, found, decision = None, None, redo['decision']
+        else:
+            early, found, decision = await _judge_turn(
+                bot_id, cfg, meta, text, chat_id, scope, self_judged
+            )
         if early is not None:
             return early
 
-        record_customer_message(
-            cfg, meta, text
-        )  # before the engine, so a failed turn keeps the message
+        if not redo:
+            record_customer_message(
+                cfg, meta, text
+            )  # before the engine, so a failed turn keeps the message
         account, channel = _tai_khoan_cua(cfg, meta)
         if conversations.che_do(channel, account, chat_id) == 'human':
             _rp_retract(decision, 'taken_over')
@@ -3686,7 +3709,8 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 file=sys.stderr,
             )
             return _quiet()
-        _compose_started(on_compose)
+        if not redo:
+            _compose_started(on_compose)
         # The owner may switch splitting off (bot_rules.py); the reply then goes as one message.
         split_here = bot_split.splits(channel, chat_id) and bot_rules.is_on(cfg, 'split_messages')
         cfg.update(
@@ -3706,6 +3730,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             # One shared engine thread per Zalo group, so say who is talking.
             prompt_text = f'[{speaker}] {text}'
         cfg.pop('_anh_loi', None)
+        with_photos = redo.get('photos') or gan_anh_cho(bot_id, meta, text)
 
         async def documents():
             # Self-judged turns already searched; never scan the disk twice.
@@ -3721,7 +3746,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             documents(),
             avatar_hint(cfg, meta),
             plugin_context(cfg, meta, channel, account),
-            anh_cho_bot(prompt_text, gan_anh_cho(bot_id, meta, text), cfg),
+            anh_cho_bot(prompt_text, with_photos, cfg),
         )
         cfg['_tai_lieu'] = found
         if meta.get('ghi_chu_dau'):
@@ -3730,10 +3755,35 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             )
         if str(meta.get('attached_data') or '').strip():
             prompt_text = attached_data_block(meta['attached_data']) + '\n' + prompt_text
+        if redo:
+            prompt_text = f'{bot_policy_watch.NOTE}\n{prompt_text}'
+
+        before_reply = _snapshot(bot_id, meta)
+        redone = int(redo.get('count') or 0)
+        policy_held = False
+
+        async def out_of_date() -> bool:
+            """Did the owner change the rules or the documents this reply was written under?"""
+            moved = await _policy_moved(bot_id, meta, cfg['_policy_mark'])
+            # A full-access bot may write its own documents with tools Naota cannot see: once is enough.
+            by_itself = moved == 'docs' and redone and cfg.get('muc_quyen') == 'full'
+            return bool(moved) and not by_itself
+
+        def answer_again():
+            """The same message once more, under the rules of now; this reply never existed."""
+            _forget_reply(bot_id, meta, before_reply, detach=True)
+            again = dict(
+                count=redone + 1,
+                started=turn_started,
+                clock=turn_clock,
+                decision=decision,
+                photos=with_photos,
+            )
+            return _answer(text, {**meta, '_redo': again}, progress)
 
         raised = False
         try:
-            out = await _deps['answer'](prompt_text, meta, progress, channel=channel, bot=cfg)
+            out = await compose_reply(bot_id, cfg, meta, prompt_text, progress, channel, text)
         except Exception as e:
             print(f'[chatbot {bot_id}] {type(e).__name__}: {e}', file=sys.stderr)
             if meta.get('member_join'):
@@ -3766,6 +3816,12 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
                 _ghi_loi_tu_dong(bot_id, cfg, meta, text, failure)
                 return _quiet()
             out = {'text': '', 'files': []}
+        if not failure and await out_of_date():
+            # Tools that already sent something or placed an order must not run a second time.
+            if redone < POLICY_REDO_MAX and not _acted(bot_id, chat_id, turn_started):
+                return await answer_again()
+            policy_held = True
+        sum_held = out.pop('_sum_held', None) or [] if isinstance(out, dict) else []
         # Only images the Agent embeds are ever sent; files the engine gathered are a leak path on a bot chat.
         out = drop_engine_files(out)
         reply = (out or {}).get('text') or ''
@@ -3935,11 +3991,17 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         stock_held = []
         if not failure and filed.strip():
             stock_held = sold_out_held(cfg, filed, turn_stock)
+        price_held = price_held or sum_held
+        # The last look before the reply leaves: the wait above can be long.
+        if not failure and filed.strip() and not policy_held and await out_of_date():
+            if redone < POLICY_REDO_MAX and not (turn_sends or turn_orders):
+                return await answer_again()
+            policy_held = True
         # "I am the shop's AI assistant" on the first reply of a chat and whenever the customer asks
         # (bot_disclosure.py). Added here by code so it reaches the customer, the inbox and a draft alike.
         if not failure and reply.strip():
             drafting = (
-                bool(price_held or stock_held)
+                bool(price_held or stock_held or policy_held)
                 or conversations.che_do(channel, account, chat_id) == 'draft'
             )
             shown = bot_disclosure.apply(
@@ -3988,6 +4050,7 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             and (
                 price_held
                 or stock_held
+                or policy_held
                 or conversations.che_do(channel, account, chat_id) == 'draft'
             )
         ):
@@ -4000,6 +4063,9 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             if price_held or stock_held:
                 who = str(meta.get('user_name') or chat_id)
                 _goi_chu(cfg, who, held_note(price_held, stock_held, who), meta)
+            elif policy_held:
+                who = str(meta.get('user_name') or chat_id)
+                _goi_chu(cfg, who, _policy_held_note(who), meta)
             keep_turn_sends(cfg, meta, turn_sends)
             return _quiet(
                 draft=True, price_held=bool(price_held), stock_held=bool(stock_held)
@@ -4051,6 +4117,184 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
         return out
 
     return _answer
+
+
+# ---------------------------------------------------------------- composing: exact sums, rules of right now
+QUOTE_ROUNDS = 3  # sums one reply may ask for before a person has to look
+POLICY_REDO_MAX = 3  # times one reply is written again because the owner changed something meanwhile
+
+
+def _session_key(bot_id: str, meta: Optional[TurnMeta]) -> str:
+    return f"bot:{bot_id}:{(meta or {}).get('chat_id') or 'default'}"
+
+
+def _snapshot(bot_id: str, meta: Optional[TurnMeta]):
+    take = _deps.get('session_snapshot')
+    return _attempt(None, take, _session_key(bot_id, meta), tag='chatbot snapshot') if take else None
+
+
+def _forget_reply(bot_id: str, meta: Optional[TurnMeta], before, stored=True, detach=False) -> None:
+    """Take a reply no customer got out of the engine session."""
+    restore = _deps.get('session_restore')
+    if restore and before is not None:
+        key = _session_key(bot_id, meta)
+        _attempt(None, restore, key, before, stored, detach, tag='chatbot forget reply')
+
+
+def _acted(bot_id: str, chat_id: str, since: float) -> bool:
+    """Did the tools of this turn already send something or place an order? Composing the reply again
+    could then do it twice."""
+    return send_receipt.any_since(bot_id, chat_id, since) or order_receipt.any_since(
+        bot_id, chat_id, since
+    )
+
+
+def _quote_sources(cfg: BotRecord, meta: Optional[TurnMeta], asked: str) -> tuple:
+    """(texts of the shop, texts of the customer) a money amount may come from. Reads files: thread only."""
+    chat = (meta or {}).get('chat_id')
+    prompt_cfg = {
+        k: v for k, v in cfg.items() if k not in ('_customer_profile', '_ngu_canh_nhom')
+    }
+    # The hint's own example prices are no source.
+    ours = [build_bot_prompt(prompt_cfg).replace(bot_quote.PROMPT_HINT, '')]
+    customer = [asked]
+    root = _attempt(None, lambda: _deps['brain_root'](cfg['brain']))
+    if root:
+        own, scope = bot_doc_files(cfg), chatbot_grounding.scope_of(meta)
+        extra = _linked_docs(cfg)['docs'] + chatbot_grounding.scoped_docs(root, scope, own)
+        passages = chatbot_grounding.chi_muc(root, extra or None, own).get('manh') or []
+        ours.extend(f"{p.get('ten')}\n{p.get('text')}" for p in passages)
+    account, channel = _tai_khoan_cua(cfg, meta)
+    conversation = conversations.conversation_id_of(channel, account, str(chat or ''))
+    if conversation:
+        for row in conversations.tin_nhan(int(conversation), PRICE_HISTORY):
+            side = customer if row.get('sender_type') == 'customer' else ours
+            side.append(str(row.get('text') or ''))
+    return ours, customer
+
+
+async def compose_reply(
+    bot_id: str,
+    cfg: BotRecord,
+    meta: TurnMeta,
+    prompt_text: str,
+    progress: Optional[Callable],
+    channel: str,
+    asked: str,
+    stored: bool = True,
+    **options,
+):
+    """One engine answer whose money sums were done by Naota, not by the model (`bot_quote`).
+
+    A marker asking for a sum, or an amount found in no source, sends the turn back to the engine with a
+    model-only note; the customer sees only the last answer. A total that still comes from nowhere travels
+    as `_sum_held`, and the caller keeps such a reply for the owner."""
+    started = time.time()
+    chat_id = str((meta or {}).get('chat_id') or '')
+    trusted = str(cfg.get('muc_quyen') or '').strip().lower() == 'full'
+    before = _snapshot(bot_id, meta)
+    worked_out: set = set()
+    doubted: set = set()
+    rounds, pressed, prompt = 0, False, prompt_text
+    while True:
+        out = await _deps['answer'](prompt, meta, progress, channel=channel, bot=cfg, **options)
+        said = str(out.get('text') or '') if isinstance(out, dict) else ''
+        if not said.strip() or engine_notice(said):
+            return out
+        request, rest = bot_quote.pick(said)
+        if request is None and not price_check.reply_amounts(said):
+            return out
+        try:
+            ours, customer = await asyncio.to_thread(_quote_sources, cfg, meta, asked)
+            tools = price_check.seen_in_turn(bot_id, chat_id, started)
+            if request is not None:
+                rounds += 1
+                if rounds > QUOTE_ROUNDS:
+                    note = 'Bot chưa tính được tổng tiền cho khách.'
+                    return dict(out, text=rest, need_human=out.get('need_human') or note)
+                note, amounts = await asyncio.to_thread(
+                    bot_quote.answer, request, ours, tools, doubted, trusted
+                )
+                worked_out |= amounts
+                price_check.remember(bot_id, chat_id, amounts)
+            else:
+                known = tools | worked_out | await asyncio.to_thread(bot_quote.numbers_in, ours)
+                theirs = await asyncio.to_thread(bot_quote.numbers_in, customer)
+                loose, stop = bot_quote.loose(said, known, theirs - known)
+                if not loose:
+                    return out
+                if pressed or _acted(bot_id, chat_id, started):
+                    return dict(out, _sum_held=stop) if stop and not trusted else out
+                pressed = True
+                note = bot_quote.press(loose)
+        except Exception as e:  # noqa: BLE001 - a broken check must not silence the bot
+            print(f'[bot quote] {type(e).__name__}: {e}', file=sys.stderr)
+            return dict(out, text=rest)
+        _forget_reply(bot_id, meta, before, stored)
+        before = _snapshot(bot_id, meta)
+        prompt = f'{note}\n{prompt_text}'
+
+
+def _present_cfg(bot_id: str, meta: Optional[TurnMeta]) -> Optional[BotRecord]:
+    cfg = chatbot_store.get_bot(bot_id)
+    if not cfg:
+        return None
+    cfg = apply_chat_partner(chatbot_store.ap_ngoai_le(cfg, meta), meta)
+    return apply_chat_reply_when(cfg, meta)
+
+
+def policy_now(bot_id: str, meta: Optional[TurnMeta]) -> Optional[dict]:
+    """The mark (`bot_policy_watch`) of the rules, role and documents this chat is answered under right
+    now, or None when it cannot be told. Reads files: thread only."""
+
+    def mark() -> dict:
+        cfg = _present_cfg(bot_id, meta)
+        if not cfg:
+            return {'rules': 'gone', 'docs': {}}
+        plain = {k: v for k, v in cfg.items() if not k.startswith('_') or k == '_ngoai_le'}
+        plain['_chat_rules'] = chat_rules(cfg, meta)
+        rules = [build_bot_prompt(plain), cfg.get('muc_quyen'), cfg.get('nguon_tra_loi')]
+        root = _deps['brain_root'](cfg['brain'])
+        names = chatbot_grounding.ds_tai_lieu(
+            root, chatbot_grounding.scope_of(meta), bot_doc_files(cfg)
+        )
+        return bot_policy_watch.make(rules, root, names, _linked_docs(cfg)['docs'])
+
+    return _attempt(None, mark, tag='chatbot policy mark')
+
+
+async def _policy_moved(bot_id: str, meta: Optional[TurnMeta], before: Optional[dict]) -> str:
+    """'rules' or 'docs' when the owner changed something since `before`, else ''."""
+    if not before:
+        return ''
+    return bot_policy_watch.changed(before, await asyncio.to_thread(policy_now, bot_id, meta))
+
+
+def follow_policy(sess: dict, cfg: BotRecord) -> str:
+    """Bring an engine session up to the turn's policy mark; returns a prompt line, "" when nothing changed.
+
+    Codex and Antigravity take instructions only when a thread starts, so a thread begun under other rules is
+    left behind; the next one starts from the stored conversation. Every brain is told that its own earlier
+    answers may be out of date."""
+    mark = (cfg or {}).get('_policy_mark')
+    if not mark:
+        return ''
+    if bot_policy_watch.changed(sess.get('policy_mark'), mark):
+        sess['policy_changed'] = True
+        for slot in ('codex', 'antigravity'):
+            if sess.get(slot) is not None:
+                sess[slot].session_id = None
+    sess['policy_mark'] = mark
+    return bot_policy_watch.PROMPT_NOTE if sess.get('policy_changed') else ''
+
+
+def _policy_held_note(who: str) -> str:
+    return localefmt.chu(
+        f'Hướng dẫn hoặc tài liệu của bot vừa đổi trong lúc bot trả lời {who}. '
+        'Câu soạn theo bản cũ chưa gửi, đang chờ bạn duyệt trong Hộp thư.',
+        f'The bot\'s instructions or documents changed while it was answering {who}. '
+        'The reply written under the old ones was not sent and waits for your approval in the Inbox.',
+    )
 
 
 # ---------------------------------------------------------------- owner asks the bot from the inbox
@@ -4207,6 +4451,7 @@ async def manual_answer(
     instruction: str = '',
     progress=None,
     private: bool = False,
+    _redone: int = 0,
 ) -> dict:
     """Owner pressed "Reply for me" (`draft=False`) or "Suggest a reply" (`draft=True`) in the inbox.
 
@@ -4252,6 +4497,7 @@ async def manual_answer(
             'The bot is already drafting for this chat, wait a moment',
         )
     meta = manual_meta(conv, last)
+    composing_since = time.time()
     _MANUAL_BUSY.add(conv_id)
     recent: list = []
     if follow_up:
@@ -4279,6 +4525,7 @@ async def manual_answer(
     probe = _deps.get('session_probe')
     undo = _deps.get('session_undo')
     session_id, keep = '', 0
+    policy, before_reply = None, _snapshot(bot_id, meta)
     if draft and probe:
         try:
             session_id, keep = probe(session_key)
@@ -4288,6 +4535,8 @@ async def manual_answer(
                 file=sys.stderr,
             )
     try:
+        policy = await asyncio.to_thread(policy_now, bot_id, meta)
+        cfg['_policy_mark'] = policy
         # Documents are searched with the customer's words, else the order, else the recent chat.
         query = customer_said or order or ' '.join(t for t in recent if t)[-600:]
         account, channel = _tai_khoan_cua(cfg, meta)
@@ -4330,12 +4579,18 @@ async def manual_answer(
             prompt_text = f'{prompt_text}\n\n{note}' if (customer_said or follow_up) else note
         if meta.get('ghi_chu_dau'):
             prompt_text = f"{meta['ghi_chu_dau']}\n{prompt_text}"
-        options = {'channel': channel, 'bot': cfg}
-        if draft:
-            options.update(phien_kho=session_id, ghi_kho=False)
+        options = dict(phien_kho=session_id, ghi_kho=False) if draft else {}
         await stage('think')
-        out = await _deps['answer'](
-            prompt_text, meta, engine_progress if progress else None, **options
+        out = await compose_reply(
+            bot_id,
+            cfg,
+            meta,
+            prompt_text,
+            engine_progress if progress else None,
+            channel,
+            f'{customer_said}\n{order}',
+            stored=not draft,
+            **options,
         )
     except Exception as e:  # noqa: BLE001
         return {'ok': False, 'code': 'engine', 'error': f'{type(e).__name__}: {str(e)[:200]}'}
@@ -4344,6 +4599,16 @@ async def manual_answer(
         _undo_draft_trace(bot_id, undo if draft else None, session_key, keep)
     if isinstance(out, dict) and engine_notice(out.get('text')):
         out = engine_notice(out.get('text'))  # a plan notice as the "answer" is a failed turn
+    outdated = isinstance(out, dict) and bool(await _policy_moved(bot_id, meta, policy))
+    if outdated and _redone < POLICY_REDO_MAX:
+        # Written under instructions the owner has just replaced.
+        if not _acted(bot_id, str(meta.get('chat_id') or ''), composing_since):
+            _forget_reply(bot_id, meta, before_reply, stored=not draft, detach=True)
+            return await manual_answer(
+                conv, msgs, draft, instruction, progress, private, _redone + 1
+            )
+    if not draft and isinstance(out, dict) and (outdated or out.get('_sum_held')):
+        out = ''  # the owner reads a draft before it goes; this one would be sent as it is
     if isinstance(out, str):
         reason = out.strip()[:300] or localefmt.chu(
             'Bot không soạn được câu trả lời', 'The bot could not draft a reply'
@@ -4663,7 +4928,7 @@ async def relay_staff_answer(req: dict) -> dict:
         staff_requests._RELAYING.discard(request_id)
 
 
-async def _relay_staff_answer(req: dict) -> dict:
+async def _relay_staff_answer(req: dict, redone: int = 0) -> dict:
     """Pass the staff's answer to a claimed request on to the customer, in the bot's own voice.
 
     A bot turn runs in the customer's chat with the answer as context (`_staff_answer`); the reply goes out via
@@ -4707,8 +4972,14 @@ async def _relay_staff_answer(req: dict) -> dict:
     except Exception:  # noqa: BLE001 - context is a bonus
         pass
     started = time.time()
+    policy = await asyncio.to_thread(policy_now, bot_id, meta)
+    cfg['_policy_mark'] = policy
+    before_reply = _snapshot(bot_id, meta)
+    said_by_staff = f"{req.get('question') or ''}\n{req.get('answer') or ''}"
     try:
-        answered = await _deps['answer'](_STAFF_ANSWER_TURN, meta, None, channel=channel, bot=cfg)
+        answered = await compose_reply(
+            bot_id, cfg, meta, _STAFF_ANSWER_TURN, None, channel, said_by_staff
+        )
     except Exception as e:  # noqa: BLE001
         return fail(f'{type(e).__name__}: {str(e)[:200]}')
     if isinstance(answered, dict) and engine_notice(answered.get('text')):
@@ -4726,13 +4997,18 @@ async def _relay_staff_answer(req: dict) -> dict:
         unseen_prices,
         cfg,
         meta,
-        f"{req.get('question') or ''}\n{req.get('answer') or ''}",
+        said_by_staff,
         bot_split.joined(reply),
         price_check.take(bot_id, chat, started),
         conversation,
     )
+    price_held = price_held or (answered or {}).get('_sum_held') or []
     stock_held = sold_out_held(cfg, bot_split.joined(reply), stock_check.take(bot_id, chat, started))
-    drafting = bool(price_held or stock_held) or conversations.che_do(channel, account, chat) in (
+    policy_held = bool(await _policy_moved(bot_id, meta, policy))
+    if policy_held and redone < POLICY_REDO_MAX and not _acted(bot_id, chat, started):
+        _forget_reply(bot_id, meta, before_reply, detach=True)
+        return await _relay_staff_answer(req, redone + 1)
+    drafting = policy_held or bool(price_held or stock_held) or conversations.che_do(channel, account, chat) in (
         'human',
         'draft',
     )
@@ -4771,6 +5047,8 @@ async def _relay_staff_answer(req: dict) -> dict:
         if price_held or stock_held:
             who = meta['user_name'] or chat
             _goi_chu(cfg, who, held_note(price_held, stock_held, who), meta)
+        elif policy_held:
+            _goi_chu(cfg, meta['user_name'] or chat, _policy_held_note(meta['user_name'] or chat), meta)
         return {**result, 'ok': True, 'draft': True}
     outgoing = reply if channel in bot_split.SPLIT_CHANNELS else joined
     tag = {'uid': meta['user_id'], 'name': meta['user_name']}
@@ -5015,8 +5293,17 @@ async def try_message(
         prompt_text = (
             f"[{meta['user_name']}] {text}" if channel == 'zalo_personal' and in_group else text
         )
-        answered = await _deps['answer'](
-            prompt_text, meta, None, channel=channel, bot=cfg, phien_kho=session_id, ghi_kho=False
+        answered = await compose_reply(
+            bot_id,
+            cfg,
+            meta,
+            prompt_text,
+            None,
+            channel,
+            text,
+            stored=False,
+            phien_kho=session_id,
+            ghi_kho=False,
         )
     except Exception as e:  # noqa: BLE001
         return {

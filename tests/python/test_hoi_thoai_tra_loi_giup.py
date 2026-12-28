@@ -94,7 +94,7 @@ _zc.ghi_da_gui = lambda conn, thread, text: echoes.append((conn, thread, text))
 chatbot_runtime.wire(
     answer=fake_answer,
     brain_root=lambda b: STATE_DIR,
-    read_agent=lambda b, s: ({}, ''),
+    read_agent=lambda b, s: ({}, 'Giá: gói tháng 490.000đ.'),
     session_probe=fake_probe,
     session_undo=lambda key, keep: undos.append((key, keep)),
 )

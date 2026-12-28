@@ -389,6 +389,7 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
     if bot:
         import chatbot_runtime
         bot_role = chatbot_runtime.build_bot_prompt(bot)
+        bot_role += chatbot_runtime.follow_policy(sess, bot)
         # The level comes from the stored record; anything unknown counts as Read-only. Failing
         # closed matters, a wrong guess the other way gives tools to a bot talking to strangers.
         bot_level = str(bot.get("muc_quyen") or "").strip().lower()
