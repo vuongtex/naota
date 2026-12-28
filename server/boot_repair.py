@@ -6,7 +6,7 @@ may not start. All it leaves is update_state.json and git's lock. This file turn
 note, takes the recovery tools whole from the new release's commit (git had stored that before it
 touched any file) and lets them do the work.
 
-It runs from start-naota.vbs, or, while that is still the old one, on the first import by the server:
+It runs from start-naota.vbs (a copy in .venv/, see there), or, while that is still the old one, on the first import by the server:
 main.py and config.py both import it, and it sorts before both, so git writes it first. That is why
 it stands alone: standard library only, nothing from server/. Windows only."""
 

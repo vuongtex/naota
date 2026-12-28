@@ -85,7 +85,7 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
     release.mkdir()
     git(release, 'init', '-q', '-b', 'main')
     identity(release)
-    ignored = '.env\n__pycache__/\n/.naota-update/\nserver/update*.json\nserver/*.log\nserver/ran.txt\n'
+    ignored = '.env\n.venv/\n__pycache__/\n/.naota-update/\nserver/update*.json\nserver/*.log\nserver/ran.txt\n'
     one = {
         '.gitignore': ignored,
         'VERSION': '1.0.0\n',
@@ -135,8 +135,8 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
         write(box, '.git/index.lock', '')
         os.utime(box / '.git/index.lock', (1_700_000_000, 1_700_000_000))
 
-    def repair(box):
-        run(box, 'server/boot_repair.py')
+    def repair(box, tool='server/boot_repair.py'):
+        run(box, tool)
         tools = box / '.naota-update/update_recovery.py'
         if tools.exists():
             with open(tools, 'a', encoding='utf-8') as sink:  # other tests may be running git
@@ -204,9 +204,12 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
     box = boxes['rollback']
     cut(box, 'rolling_back', cause='boom')
     git(box, 'reset', '-q', '--hard', new)
+    # Git deletes what the old release does not have first of all, this very file included.
+    write(box, '.venv/naota_boot_repair.py', read(box, 'server/boot_repair.py'))
+    (box / 'server/boot_repair.py').unlink()
     write(box, 'server/config.py', 'OLD = 1\n')
     lock(box)
-    repair(box)
+    repair(box, '.venv/naota_boot_repair.py')
     check('rollback: seen', note(box).get('stage') == 'rolling_back', note(box))
     tool = box / '.naota-update/updater.py'
     text = tool.read_text(encoding='utf-8')
@@ -244,6 +247,10 @@ for name in ('main.py', 'config.py'):
     imports = [x.split()[1].split(',')[0].split('.')[0] for x in lines if x.startswith(('import ', 'from '))]
     first = next(m for m in imports if m in server_modules)
     check(f'{name}: boot_repair is its first import of ours', first == 'boot_repair', first)
+vbs = (ROOT / 'start-naota.vbs').read_text(encoding='ascii')
+main = vbs[vbs.index('Sub Main()') : vbs.index('End Sub')]
+places = [main.find(x) for x in ('stop-naota.bat', 'KeepRepairTool', 'naota_boot_repair.py >>', '--resume', 'server\\main.py')]
+check('start-naota.vbs: stop, keep the copy, run it, resume, server', -1 not in places and places == sorted(places), places)
 source = (ROOT / 'server/boot_repair.py').read_text(encoding='utf-8')
 loaded = [x.split()[1] for x in source.splitlines() if x.lstrip().startswith(('import ', 'from '))]
 check('boot_repair.py needs nothing of ours', not {m for m in loaded if (ROOT / 'server' / f'{m}.py').exists()}, loaded)

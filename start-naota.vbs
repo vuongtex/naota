@@ -43,7 +43,10 @@ Sub Main()
   InstallDirCmd "call " & Quoted(fso.BuildPath(root, "stop-naota.bat")) & " > server\stop-last.log 2>&1", True
 
   ' An updater of 1.186.0 or before leaves no such folder: this makes one, if there is need.
-  InstallDirCmd ".venv\Scripts\python.exe server\boot_repair.py >> server\stop-last.log 2>&1", True
+  KeepRepairTool
+  If fso.FileExists(fso.BuildPath(root, ".venv\naota_boot_repair.py")) Then
+    InstallDirCmd ".venv\Scripts\python.exe .venv\naota_boot_repair.py >> server\stop-last.log 2>&1", True
+  End If
 
   ' A power cut during an update leaves this folder: finish going back to the old release
   ' before starting. Exits at once when the updater itself is the one calling us.
@@ -64,6 +67,15 @@ Sub Main()
   InstallDirCmd ".venv\Scripts\python.exe server\main.py > server\naota.log 2>&1", False
 
   If mode = "/open" Or mode = "/show" Then MoDashboard
+End Sub
+
+' Going back to a release that does not have boot_repair.py, git deletes it first of all, so it
+' is run from a copy in .venv, which git never touches.
+Sub KeepRepairTool()
+  On Error Resume Next
+  fso.CopyFile fso.BuildPath(root, "server\boot_repair.py"), fso.BuildPath(root, ".venv\naota_boot_repair.py"), True
+  Err.Clear
+  On Error GoTo 0
 End Sub
 
 ' Every command first changes into the install folder: the caller's working folder is not
