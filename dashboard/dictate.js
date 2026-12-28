@@ -53,6 +53,12 @@
    the mic or stop the recorder in the background: that audio is kept as a segment, the mic
    reopens on return, and on stop every segment goes to POST /stt and the texts are joined.
 
+   Nothing said is lost. The recorder hands over its audio every second, so a stop event that never
+   comes costs nothing. When POST /stt cannot be reached or fails, it is asked once more; then the
+   browser's own words are used if they cover the whole sentence, and otherwise the audio stays
+   with dictate-keep.js, which tries again by itself and fills the box later. The same file holds
+   the recording while it runs (opts.keep names the box), so a reload does not lose it either.
+
    opts.onHeard(kind) forwards the recognizer's "sound", "silence" and "result" events so a meter
    can move when a phone runs the recognizer with no mic stream to measure. nothingKey() picks the
    "nothing heard" note; on a phone with no ear it explains how to get one.
@@ -66,8 +72,13 @@
 	const MAX_RESTARTS = 200;
 	// Longest wait for onend after rec.stop() and for onstop after MediaRecorder.stop().
 	const END_WAIT_MS = 1500;
-	// Longest wait for POST /stt.
+	// Longest wait for POST /stt, plus the time a slow line (about 20 KB/s) needs for the upload.
 	const STT_WAIT_MS = 45000;
+	const UPLOAD_BYTES_PER_MS = 20;
+	const STT_AGAIN_MS = 1200;
+	const CHUNK_MS = 1000;
+	// /stt answers that listening again will not change; every other failure may pass.
+	const FINAL_REFUSALS = ['khong_nghe_ro', 'rong', 'lech_ban_nhap'];
 	// Opus at voice-message quality: a quarter of Chrome's default size, heard just as well.
 	const SPEECH_BITRATE = 32000;
 	const OPUS = 'audio/webm;codecs=opus';
@@ -268,11 +279,87 @@
 		return { speech: false, record: true, meter: !!press.wantMeter };
 	};
 
+	function audioName(blob) {
+		if (/mp4/.test(blob.type)) return 'voice.m4a';
+		return /ogg/.test(blob.type) ? 'voice.ogg' : 'voice.webm';
+	}
+
+	// One recorded segment sent to the server's ear once: { text, again }. `again` means the audio
+	// was not judged (no network, server trouble) and is worth sending later.
+	function hearOnce(blob, about) {
+		const form = new FormData();
+		form.append('file', blob, audioName(blob));
+		form.append('lang', 'auto');
+		form.append('draft', about.draft || '');
+		// A partner's chat is heard with the ear of that partner's own model.
+		if (about.session) form.append('session', about.session);
+		const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
+		const deadline = abort
+			? setTimeout(() => {
+					try {
+						abort.abort();
+					} catch (e) {
+						/* already settled */
+					}
+				}, STT_WAIT_MS + blob.size / UPLOAD_BYTES_PER_MS)
+			: 0;
+		const request = {
+			method: 'POST',
+			body: form,
+			credentials: 'same-origin',
+			signal: abort ? abort.signal : undefined,
+		};
+		const judge = (reply) => {
+			clearTimeout(deadline);
+			if (reply && reply.ok) return { text: String(reply.text || '').trim(), again: false };
+			return { text: '', again: !(reply && FINAL_REFUSALS.includes(reply.ly_do)) };
+		};
+		return fetch('/stt', request)
+			.then((response) => response.json())
+			.then(judge, () => judge(null));
+	}
+
+	const offline = () => typeof navigator !== 'undefined' && navigator.onLine === false;
+
+	// Every segment heard in order, one at a time, the texts joined: { text, again }. A failed one
+	// is asked a second time after a moment. `about`: { draft, session, dropped() }.
+	function hearAll(blobs, about) {
+		const dropped = () => !!(about.dropped && about.dropped());
+		const total = { text: '', again: false };
+		const hear = (blob) => {
+			if (!blob || blob.size < MIN_AUDIO_BYTES || dropped()) return { text: '', again: false };
+			const askedAt = Date.now();
+			return hearOnce(blob, about).then((first) => {
+				// After a long silence of the server a second wait would only hold the box.
+				if (!first.again || offline() || Date.now() - askedAt > STT_AGAIN_MS * 5) return first;
+				return new Promise((resolve) => setTimeout(resolve, STT_AGAIN_MS)).then(() =>
+					dropped() ? first : hearOnce(blob, about),
+				);
+			});
+		};
+		let chain = Promise.resolve();
+		(blobs || []).forEach((blob) => {
+			chain = chain
+				.then(() => hear(blob))
+				.then((heard) => {
+					total.text = joinText(total.text, heard.text);
+					total.again = total.again || heard.again;
+				});
+		});
+		return chain.then(() => total);
+	}
+
+	// The keeper of unfinished recordings (dictate-keep.js), when the page has it.
+	const keeper = () => (typeof window !== 'undefined' && window.NaotaDictateKeep) || null;
+
 	// opts:
 	//   onText(text, final)  the WHOLE text heard so far
 	//   onState(s)           "listening" | "transcribing" | "idle"
 	//   onError(code)        "unsupported" | "denied" | "service" (the device's speech service is
-	//                        off) | "failed" | "nothing" (no word at all, and no other error shown)
+	//                        off) | "failed" | "nothing" (no word at all, and no other error shown).
+	//                        "failed" with a second argument { kept: true }: the audio is safe and
+	//                        its text comes later, so what is in the box now is not complete
+	//   keep                 key of the text box, or a function giving it (dictate-keep.js)
 	//   onStream(stream)     also opens the mic for a level meter, even without an upload ear
 	//   onHeard(kind)        "sound" | "silence" | "result", the recognizer's own events
 	//   session()            id of the chat the words go to, so the server hears with its model
@@ -303,14 +390,20 @@
 		let mimeType = 'audio/webm';
 		let errorShown = false; // a later "nothing" would only hide that error
 		let deaf = false; // the recognizer died while the recorder runs: no partial draft is sent
+		let take = null; // this recording at dictate-keep.js
+		let runNumber = 0; // recorder runs of this recording, so their chunks are not mixed
 
 		const setState = (value) => {
 			if (opts.onState) opts.onState(value);
 		};
-		const report = (code) => {
+		const report = (code, detail) => {
 			if (code === 'nothing' && errorShown) return;
 			errorShown = true;
-			if (opts.onError) opts.onError(code);
+			if (opts.onError) opts.onError(code, detail);
+		};
+		const closeTake = () => {
+			if (take) take.done();
+			take = null;
 		};
 		const recorderBusy = () => !!recorder || segments.length > 0 || pending.length > 0;
 
@@ -334,63 +427,15 @@
 			}
 		}
 
-		function audioName(blob) {
-			if (/mp4/.test(blob.type)) return 'voice.m4a';
-			return /ogg/.test(blob.type) ? 'voice.ogg' : 'voice.webm';
-		}
+		const aboutRun = () => ({
+			draft: deaf ? '' : spoken,
+			session: currentSession(),
+			dropped: () => discarded,
+		});
 
-		// One recorded segment heard by the server's ear; "" when it is too short or fails.
-		function hear(blob) {
-			if (!blob || blob.size < MIN_AUDIO_BYTES || discarded) return Promise.resolve('');
-			const form = new FormData();
-			form.append('file', blob, audioName(blob));
-			form.append('lang', 'auto');
-			form.append('draft', deaf ? '' : spoken);
-			// A partner's chat is heard with the ear of that partner's own model.
-			const session = currentSession();
-			if (session) form.append('session', session);
-			const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
-			const deadline = abort
-				? setTimeout(() => {
-						try {
-							abort.abort();
-						} catch (e) {
-							/* already settled */
-						}
-					}, STT_WAIT_MS)
-				: 0;
-			const request = {
-				method: 'POST',
-				body: form,
-				credentials: 'same-origin',
-				signal: abort ? abort.signal : undefined,
-			};
-			return fetch('/stt', request)
-				.then((response) => response.json())
-				.then(
-					(reply) => {
-						clearTimeout(deadline);
-						return reply && reply.ok ? String(reply.text || '').trim() : '';
-					},
-					() => {
-						clearTimeout(deadline);
-						return '';
-					},
-				);
-		}
-
-		// Every segment heard in order, one at a time, the texts joined.
-		function hearAll(blobs) {
-			let joined = '';
-			let chain = Promise.resolve();
-			(blobs || []).forEach((blob) => {
-				chain = chain
-					.then(() => hear(blob))
-					.then((heard) => {
-						joined = joinText(joined, heard);
-					});
-			});
-			return chain.then(() => joined);
+		// The segments heard, kept in case the server fails.
+		function hearRun(blobs) {
+			return hearAll(blobs, aboutRun()).then((heard) => Object.assign(heard, { blobs: blobs }));
 		}
 
 		function startRecorder(source) {
@@ -402,10 +447,14 @@
 				recorder = new MediaRecorder(source);
 			}
 			mimeType = recorder.mimeType || mimeType;
+			const bucket = pending;
+			const run = ++runNumber;
 			recorder.ondataavailable = (event) => {
-				if (event.data && event.data.size) pending.push(event.data);
+				if (!event.data || !event.data.size) return;
+				bucket.push(event.data);
+				if (take) take.chunk(event.data, run, mimeType);
 			};
-			recorder.start();
+			recorder.start(CHUNK_MS);
 		}
 
 		// Opens the mic when the recorder (upload ear) or the caller's meter needs it.
@@ -497,7 +546,19 @@
 			}
 		}
 
+		// The page is going away: ask the recorder for the part of a second it still holds.
+		function handlePageHide() {
+			try {
+				if (recorder && recorder.state === 'recording') recorder.requestData();
+			} catch (e) {
+				/* the seconds before are saved already */
+			}
+		}
+
 		function forgetVisibility() {
+			if (typeof window !== 'undefined' && window.removeEventListener) {
+				window.removeEventListener('pagehide', handlePageHide);
+			}
 			if (typeof document !== 'undefined' && document.removeEventListener) {
 				document.removeEventListener('visibilitychange', handleVisible);
 			}
@@ -514,6 +575,7 @@
 			running = false;
 			if (discarded || (!recorded && !spoken)) {
 				stopRecording();
+				closeTake();
 				// Nothing heard and nothing left to listen: say so rather than closing silently.
 				if (!discarded && !spoken) report('nothing');
 				setState('idle');
@@ -525,11 +587,24 @@
 			if (!stoppedAt) stoppedAt = Date.now();
 			// The upload stop() already started, else stop and upload now (a run that ended itself).
 			let fromEar = sent;
-			if (!fromEar) fromEar = recorded ? stopRecording().then(hearAll) : Promise.resolve('');
+			const silent = { text: '', again: false };
+			if (!fromEar) fromEar = recorded ? stopRecording().then(hearRun) : Promise.resolve(silent);
+			let heardFailed = false;
+			let unheard = null; // the audio when the server failed and the browser's words are not whole
 			fromEar
-				.then((earText) => {
+				.then((heard) => {
 					debugLine('heard', stoppedAt);
 					if (discarded) return '';
+					let earText = heard.text;
+					heardFailed = heard.again;
+					if (heard.again) {
+						// Part of the audio was not heard: half a sentence never passes for the whole.
+						if (spoken && !deaf) earText = '';
+						else if (take) {
+							unheard = heard.blobs;
+							return spoken;
+						} else if (spoken.length > earText.length) earText = '';
+					}
 					// The ear's text when there is one (quick polish only), else the browser's words.
 					const sentence = earText || spoken;
 					return sentence ? polish(sentence, !!earText) : '';
@@ -538,9 +613,14 @@
 					concluding = false;
 					debugLine('ready', stoppedAt);
 					if (discarded) return; // cancel() already reported idle
-					if (!finalText) report('nothing');
-					else if (opts.onText) opts.onText(finalText, true);
+					const kept = unheard ? take : null;
+					if (finalText && opts.onText) opts.onText(finalText, true);
+					if (kept) report('failed', { kept: true });
+					else if (!finalText) report(heardFailed ? 'failed' : 'nothing');
+					if (kept) take = null;
+					else closeTake();
 					setState('idle');
+					if (kept) kept.retryLater(unheard, spoken, deaf);
 				});
 		}
 
@@ -578,6 +658,7 @@
 				logResults(event);
 				// The whole list every time: earlier runs' words, then this run's text.
 				spoken = joinText(carried, buildRun(event.results, android));
+				if (take) take.heard(spoken);
 				notifyHeard('result');
 				if (opts.onText) opts.onText(spoken, false);
 			};
@@ -645,6 +726,9 @@
 		}
 
 		function watchVisibility() {
+			if (typeof window !== 'undefined' && window.addEventListener) {
+				window.addEventListener('pagehide', handlePageHide);
+			}
 			if (typeof document !== 'undefined' && document.addEventListener) {
 				document.removeEventListener('visibilitychange', handleVisible);
 				document.addEventListener('visibilitychange', handleVisible);
@@ -652,6 +736,7 @@
 		}
 
 		function speechOnlyFails() {
+			closeTake();
 			recognition = null;
 			running = false;
 			report('failed');
@@ -670,6 +755,7 @@
 			pressPlan = chosen;
 			if (!chosen.speech && !chosen.record) {
 				running = false;
+				closeTake();
 				report('unsupported');
 				setState('idle');
 				return;
@@ -696,6 +782,7 @@
 					} catch (x) {
 						recognition = null;
 						running = false;
+						closeTake();
 						stopRecording();
 						report('failed');
 						setState('idle');
@@ -704,6 +791,7 @@
 					setState('listening');
 				} else {
 					running = false;
+					closeTake();
 					stopRecording();
 					setState('idle');
 				}
@@ -725,6 +813,9 @@
 			stoppedAt = 0;
 			recognizerClosing = false;
 			Recognizer = speechRecognizer();
+			closeTake();
+			const box = typeof opts.keep === 'function' ? opts.keep() : opts.keep;
+			if (box && keeper()) take = keeper().begin(box, currentSession());
 			watchVisibility();
 			// Use the known answer NOW, however old, so the mic opens inside the tap; the refresh is
 			// for the next press. No answer yet means no ear: the browser's recognizer.
@@ -827,7 +918,7 @@
 			toldBusy = true;
 			recognizerClosing = true;
 			setState('transcribing');
-			if (recorderBusy()) earlyUpload = stopRecording().then(hearAll);
+			if (recorderBusy()) earlyUpload = stopRecording().then(hearRun);
 			// iOS sometimes never answers stop() with onend: end the run here, keeping its words.
 			setTimeout(() => {
 				if (recognition !== run) return;
@@ -842,6 +933,7 @@
 			if (!running && !concluding && !recognition) return;
 			discarded = true;
 			running = false;
+			closeTake();
 			// The pending upload sees `discarded` and drops its text; the bar closes right away.
 			if (concluding) {
 				setState('idle');
@@ -950,6 +1042,7 @@
 
 	const api = {
 		create: create,
+		hearAll: hearAll,
 		joinText: joinText,
 		buildRun: buildRun,
 		polishText: polishText,
