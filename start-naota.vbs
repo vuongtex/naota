@@ -5,6 +5,8 @@
 '                                    start-naota.bat call it like this)
 '   wscript start-naota.vbs /open    start it, wait until /health answers, then open the
 '                                    dashboard (used at sign-in and right after install)
+'   wscript start-naota.vbs /show    as /open, but a server that answers is left running and
+'                                    only its window is opened (used by open-naota.vbs)
 '
 ' Steps, in order: stop the copy that is running (stop-naota.bat), undo an update that a
 ' power cut left half way (only when there is one), drop the
@@ -24,11 +26,24 @@ root = fso.GetFile(WScript.ScriptFullName).ParentFolder.Path
 Main
 
 Sub Main()
-  Dim marker
+  Dim marker, mode
+  If WScript.Arguments.Count > 0 Then mode = LCase(WScript.Arguments(0))
+
+  ' Already running: only show it. Stopping it here would kill every background job.
+  If mode = "/show" Then
+    If Answered(DashboardUrl() & "/health") Then
+      ShowAppWindow DashboardUrl()
+      Exit Sub
+    End If
+  End If
+
   ' Wait for the stop step (True) and keep what it printed in server\stop-last.log. It is
   ' called by its full path: with NoDefaultCurrentDirectoryInExePath set, cmd will not find
   ' a bare name in the current folder.
   InstallDirCmd "call " & Quoted(fso.BuildPath(root, "stop-naota.bat")) & " > server\stop-last.log 2>&1", True
+
+  ' An updater of 1.186.0 or before leaves no such folder: this makes one, if there is need.
+  InstallDirCmd ".venv\Scripts\python.exe server\boot_repair.py >> server\stop-last.log 2>&1", True
 
   ' A power cut during an update leaves this folder: finish going back to the old release
   ' before starting. Exits at once when the updater itself is the one calling us.
@@ -48,8 +63,7 @@ Sub Main()
   ' Do not wait (False): the server keeps running and this script carries on.
   InstallDirCmd ".venv\Scripts\python.exe server\main.py > server\naota.log 2>&1", False
 
-  If WScript.Arguments.Count = 0 Then Exit Sub
-  If LCase(WScript.Arguments(0)) = "/open" Then MoDashboard
+  If mode = "/open" Or mode = "/show" Then MoDashboard
 End Sub
 
 ' Every command first changes into the install folder: the caller's working folder is not
@@ -89,13 +103,17 @@ End Sub
 ' or not the server came up in time.
 Sub MoDashboard()
   Dim url, i
-  url = "http://127.0.0.1:" & PortSetting("%NAOTA_PORT%", "7777")
+  url = DashboardUrl()
   For i = 1 To 60
     WScript.Sleep 1000
     If Answered(url & "/health") Then Exit For
   Next
   ShowAppWindow url
 End Sub
+
+Function DashboardUrl()
+  DashboardUrl = "http://127.0.0.1:" & PortSetting("%NAOTA_PORT%", "7777")
+End Function
 
 ' The variable token comes back unchanged when it is not set.
 Function PortSetting(token, fallback)

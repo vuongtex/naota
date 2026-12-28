@@ -250,6 +250,8 @@ that first. Below, one line per module, grouped by topic.
 - `updater.py`, `update_recovery.py`, `update_state.py`, `deploy_info.py`, `claude_update.py`: Naota
   updating itself, with rollback, going back after a power cut, working out how Naota was
   deployed, keeping the `claude` binary up to date.
+- `boot_repair.py`: first import of the server; on Windows, repairs a folder that an updater of
+  1.186.0 or before left half way in a power cut.
 - `sdk_update.py`: on the same daily tick, moves the `claude-agent-sdk` package to newer
   releases in its series (after a cool-down, checked in a fresh process, rolled back if the
   check fails).

@@ -9,6 +9,8 @@ process-wide runtimes, the middlewares in the order Starlette must wrap them, th
 everything else reads. The code behind the gates lives in app_guards.py, memory folders in memory_layout.py and
 the system prompt in prompt_assembly.py; their names are imported back here because routes and tests use them.
 """
+# Before even that: a power cut may have left this folder half way between two releases.
+import boot_repair   # noqa: F401  (acts on import, and only in the real server on Windows)
 # First of all: when another Naota already serves this port, this copy stops right here (2026-11-19,
 # port_guard.py). Importing main from a test leaves it a no-op.
 import port_guard

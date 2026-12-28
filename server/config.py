@@ -8,6 +8,7 @@ it. Login is only enforced once a password exists, so a fresh local install runs
 import contextlib, hashlib, json, os, re, secrets, sys, threading, time, traceback, unicodedata  # noqa: E401
 from pathlib import Path
 
+import boot_repair  # noqa: F401  (first: an old main.py half way through an update gets here)
 import kept
 
 # Everything Naota writes for itself lives under NAOTA_STATE_DIR. Unset means the server/ folder

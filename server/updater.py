@@ -779,7 +779,8 @@ def resume_unfinished(starting=False):
         pip_install()
     leftover = _restore_after_failed_merge(note.get('stash') or '')
     if rolling_back:
-        _fail('rolled_back', (note.get('outcome') or '') + leftover, phase='done')
+        outcome = note.get('outcome') or _rolled_back_text(note.get('cause'))
+        _fail('rolled_back', outcome + leftover, phase='done')
     else:
         us.write_state({'phase': 'idle'})
     update_recovery.finish()
