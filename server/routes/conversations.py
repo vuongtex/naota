@@ -24,7 +24,7 @@ from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-import channel_accounts, channels, chatbot_store, conversations, inbox_state, localefmt, morning_report, routes.channels as channels_routes  # noqa: E401
+import channel_accounts, channels, chatbot_store, conversations, inbox_state, localefmt, morning_report, routes.channels as channels_routes, zalo_label_sync  # noqa: E401
 
 router = APIRouter()
 # Streamed A.I. reply tasks still at work. A reference is held here so that a page navigating away
@@ -1459,6 +1459,7 @@ def register(app, deps: ConversationsDeps):
             )
             items, phone_lookup = await _lookup_phone_on_zalo(items, q, filters)
             await run_in_threadpool(_attach_state, items, resolver)
+        zalo_label_sync.inbox_open()
         head = await run_in_threadpool(
             _first_page_extras, items, hesitant, bot_id, channel, account_id, others
         )
@@ -1724,6 +1725,7 @@ def register(app, deps: ConversationsDeps):
         tags = conversations.set_conversation_tag(conv_id, tag_id, _switched_on(on))
         if tags is None:
             return _not_found()
+        zalo_label_sync.tag_clicked(conv_id, tag_id, _switched_on(on))
         return {'ok': True, 'tags': tags}
 
     @router.post('/conversations/{conv_id}/reply')
