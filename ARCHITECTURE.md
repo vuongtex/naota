@@ -154,8 +154,10 @@ GitHub sync, the operations index and media cleanup. Kanban runs its own dispatc
   at a time.
 - **Reminders and cron jobs**: `reminders.py`, `cron_util.py`. Stored in
   `<brain>/Naota/reminders.json`. The 5-field cron parser has no dependencies.
-- **Webhook triggers**: `webhook_triggers.py`. Stored in `STATE_DIR/webhooks.json`, which keeps
-  only token hashes. `POST /hooks/<id>` starts a workflow or job when something happens outside.
+- **Webhooks**: `webhook_app.py` adds the addresses, `webhook_hub.py` owns the store, the vault and
+  the runner. `POST /hooks/<id>` puts an event in `STATE_DIR/webhook_events.sqlite3` before it
+  answers 202; `webhook_runner.py` then judges it by the owner's rules and runs the job or the
+  actions. Only token hashes are kept, other secrets sit in an encrypted vault.
 - **Incidents**: `incident_desk.py`, stored in `STATE_DIR/incidents.json`. A failed background
   run is sent to Naota Core, which retries it once or tells the owner what needs fixing.
 - **Health scan**: `health_scan.py` and `tools/sentinel.py`, read only. Collects failures from all

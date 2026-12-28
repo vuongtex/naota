@@ -2337,7 +2337,7 @@ learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.e
 # them through POST /reminders on localhost and the background scheduler wakes on time: notify mode
 # sends the text back, task mode runs an engine first.
 import reminders as reminders_mod  # noqa: E402
-import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
+import webhook_app  # noqa: E402  (addresses only; the webhook part itself loads at startup)
 import team_bundle  # noqa: E402
 import chat_recall  # noqa: F401,E402  (read as main.<name>)
 import cache_keepwarm  # noqa: E402
@@ -2418,19 +2418,19 @@ reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
     build_agent_prompt=_background_agent_prompt, finish_agent_run=_finish_background_agent_run,
     agent_job_spec=lambda brain, slug: _agent_job_spec(brain, slug, tag="reminder")))
 
-webhook_feature = webhook_lazy.register(app, {
-    "state_dir": lambda: cfgmod.STATE_DIR,
-    "atomic_write_text": _atomic_write_text,
-    "run_task": scheduler_glue.webhook_task,
-    "run_workflow": _webhook_run_workflow,
-    "workflow_exists": lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
-    "send": _webhook_send,
-    "base_url": scheduler_glue.webhook_base_url,
-    "plugin_handler": scheduler_glue.webhook_plugin_handler,
-    "call_tool": _webhook_call_tool,
-    "list_tools": _webhook_list_tools,
-    "brain_exists": scheduler_glue._webhook_brain_visible,
-})
+webhook_feature = webhook_app.register(
+    app,
+    state_dir=lambda: cfgmod.STATE_DIR,
+    run_task=scheduler_glue.webhook_task,
+    run_workflow=_webhook_run_workflow,
+    workflow_exists=lambda brain, slug: (_workflows_dir(brain) / f"{slug}.md").is_file(),
+    send=_webhook_send,
+    base_url=scheduler_glue.webhook_base_url,
+    plugin_handler=scheduler_glue.webhook_plugin_handler,
+    call_tool=_webhook_call_tool,
+    list_tools=_webhook_list_tools,
+    brain_exists=scheduler_glue._webhook_brain_visible,
+)
 
 # Page watches (watch_desk.py) cost no tokens: each check downloads the page and compares its text.
 # The owner hears only about real changes, and a model runs only when the watch has the AI summary.

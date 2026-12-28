@@ -40,7 +40,7 @@ import argparse
 ROOT = Path(__file__).resolve().parent.parent
 SERVER = ROOT / 'server'
 
-# Source of the child process. It runs with cwd=server/ so `webhook_triggers` imports directly.
+# Source of the child process. It runs with cwd=server/ so the webhook modules import directly.
 CHILD = r"""
 import asyncio
 import json
@@ -51,7 +51,7 @@ import httpx
 import uvicorn
 from fastapi import FastAPI
 
-import webhook_triggers
+import webhook_app
 
 state_dir = Path(os.environ['NAOTA_STATE_DIR'])
 stall_seconds = float(os.environ['BENCH_SLOW'])
@@ -82,56 +82,61 @@ async def fake_receiver(_request):
     return httpx.Response(status_code=200, json={'ok': True})
 
 
-deps = webhook_triggers.WebhookDeps(
+web = FastAPI()
+part = webhook_app.register(
+    web,
     state_dir=lambda: state_dir,
     run_task=fake_task,
     run_workflow=fake_workflow,
+    workflow_exists=lambda _brain, _name: True,
     send=fake_send,
     base_url=lambda _request: 'http://127.0.0.1',
-    http_transport=httpx.MockTransport(fake_receiver),
-    resolve=lambda _host: ['93.184.216.34'],
-    incident_hook=lambda *_args, **_kwargs: trip_guard(),
+    brain_exists=lambda _brain: True,
 )
-feature = webhook_triggers.WebhookFeature(deps)
+part.deps.http_transport = httpx.MockTransport(fake_receiver)
+part.deps.resolve = lambda _host, _port: ['93.184.216.34']
+part.deps.incident_hook = lambda *_args, **_kwargs: trip_guard()
 
 with_ai_control = os.environ.get('BENCH_AI') == '1'
-created = []
-for index in range(int(os.environ['BENCH_HOOKS'])):
-    # Negative control: hook 0 gets an AI action so the guard is proven to count.
-    is_control = with_ai_control and index == 0
-    actions = [
-        {
-            'id': 'crm',
-            'kind': 'http',
-            'url': 'https://receiver%d.example/in' % index,
-            'body': 'raw',
-            'retry_safety': 'idempotent',
+browser = httpx.AsyncClient(transport=httpx.ASGITransport(app=web), base_url='http://127.0.0.1')
+
+
+async def make_hooks():
+    created = []
+    for index in range(int(os.environ['BENCH_HOOKS'])):
+        # Negative control: hook 0 gets an AI action so the guard is proven to count.
+        is_control = with_ai_control and index == 0
+        actions = [
+            {
+                'id': 'crm',
+                'kind': 'http',
+                'url': 'https://receiver%d.example/in' % index,
+                'body': 'raw',
+                'retry_safety': 'idempotent',
+            }
+        ]
+        if is_control:
+            actions.append({'id': 'ai', 'kind': 'ai'})
+        config = {
+            'brain': '/bench',
+            'name': 'bench %d' % index,
+            'level': 'full',
+            'notify': 'none',
+            'limits': {'per_minute': 6000, 'burst': 1000},
+            'actions': actions,
         }
-    ]
-    if is_control:
-        actions.append({'id': 'ai', 'kind': 'ai'})
-    hook, token, problem = feature.create(
-        '/bench',
-        name='bench %d' % index,
-        target='task' if is_control else '',
-        text='x' if is_control else '',
-        level='full',
-        notify='none',
-        limits={'per_minute': 6000, 'burst': 1000},
-        actions=actions,
-    )
-    assert hook, problem
-    created.append({'id': hook['id'], 'token': token})
-
-(state_dir / 'hooks.json').write_text(json.dumps(created))
-
-web = FastAPI()
-web.include_router(feature.router)
+        if is_control:
+            config.update(target='task', text='x')
+        reply = await browser.post('/webhooks', json=config)
+        assert reply.status_code == 200, reply.text
+        made = reply.json()
+        created.append({'id': made['hook']['id'], 'token': made['token']})
+    (state_dir / 'hooks.json').write_text(json.dumps(created))
 
 
 @web.on_event('startup')
-async def boot_worker():
-    feature.start()
+async def after_start():
+    await make_hooks()
 
 
 uvicorn.run(
@@ -362,6 +367,7 @@ def run(
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
         text=True,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
     try:
         _wait_until_ready(child, state, port)
@@ -390,11 +396,11 @@ def run(
         'model_calls': guard_calls,
         'state_dir': str(state),
     }
-    # The worker pool is shared by the process and runs at most min(hooks, WORKER_MAX) at once.
+    # The runner works on at most min(hooks, PLAIN_SLOTS) events without AI at once.
     sys.path.insert(0, str(SERVER))
-    import webhook_worker
+    import webhook_runner
 
-    concurrent = min(hooks, webhook_worker.WORKER_MAX)
+    concurrent = min(hooks, webhook_runner.PLAIN_SLOTS)
     result['throughput_limit_per_s'] = round(concurrent / slow, 2) if slow else None
     result['targets'] = _targets(load, store, guard_calls, slow, ai_control)
     result['ok'] = all(result['targets'].values())

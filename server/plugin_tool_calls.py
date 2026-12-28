@@ -77,11 +77,11 @@ def _plain_name(name: str) -> bool:
     return all(char in _NAME_REST for char in name[1:])
 
 
-def bind(mode: str, declared: str) -> contextvars.Token:
+def bind(mode: str, declared: str, loop: Any = None) -> contextvars.Token:
     """Mark what runs next as a plugin call at ``mode`` made by code that declared ``declared``.
 
-    ``mode`` is a hub mode or a webhook level; ``declared`` is readonly, safe or full. Pass the
-    returned token to ``reset`` once the call is over.
+    ``mode`` is a hub mode or a webhook level; ``declared`` is readonly, safe or full. ``loop`` is
+    the app's event loop when the plugin runs in a thread of its own. Pass the returned token to ``reset`` once the call is over.
     """
     import mcp_catalog
 
@@ -97,7 +97,7 @@ def bind(mode: str, declared: str) -> contextvars.Token:
         gated = gated or bool(enclosing.get('gated'))
         depth += int(enclosing.get('depth') or 0)
     frame = {'perm': perm, 'ceiling': ceiling, 'gated': gated, 'depth': depth}
-    frame['loop'] = _active_loop()
+    frame['loop'] = loop or _active_loop()
     return _RUN.set(frame)
 
 

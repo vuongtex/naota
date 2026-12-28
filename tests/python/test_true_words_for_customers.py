@@ -6,7 +6,7 @@
 from _paths import ROOT, SERVER  # noqa: E402,F401
 import json, re, sys  # noqa: E401
 
-import webhook_store, webhook_worker  # noqa: E401,E402
+import webhook_config  # noqa: E402
 
 failed = []
 
@@ -30,7 +30,7 @@ for lang in ('vi', 'en'):
     check(f'{lang}: Anthropic plans are named as they are sold', 'Pro/Ultra' not in words['usage.kw.label'])
 check('the assistant names them right too', 'Anthropic counts Pro and Max' in read('CLAUDE.md') and 'Pro/Ultra' not in read('server/claude_auth.py'))
 
-body_kb, ai_runs = webhook_store.BODY_DEFAULT // 1024, webhook_worker.AI_PER_HOUR_DEFAULT
+body_kb, ai_runs = webhook_config.DEFAULT_BODY_KB, webhook_config.AI_PER_HOUR_DEFAULT
 for guide in ('docs/08-viec-dinh-ky.md', 'docs/en/08-recurring-jobs.md'):
     text = read(guide)
     check(f'{guide}: webhook limits match the server', f'{body_kb} KB' in text and re.search(rf'\b{ai_runs} (lượt AI|AI runs)', text) and '32 KB' not in text)

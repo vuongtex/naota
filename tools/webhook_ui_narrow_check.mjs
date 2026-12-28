@@ -42,18 +42,18 @@ await page.evaluate(() => {
   document.getElementById('setupWizard')?.remove();
   window.NaotaNav.go('webhooks');
 });
-await page.waitForSelector('.wh-row', { timeout: 15000 });
+await page.waitForSelector('.whk-hook', { timeout: 15000 });
 await page.screenshot(shot('0-list'));
-await page.locator('.wh-row').first().click();
+await page.locator('.whk-hook').first().click();
 
-const dialog = page.locator('.wh-dlg');
-const openTab = (tab) => dialog.locator(`.whTab[data-tab="${tab}"]`).click();
+const dialog = page.locator('.whk-sheet');
+const openTab = (tab) => dialog.locator(`[data-k="tab:${tab}"]`).click();
 const settle = () => page.waitForTimeout(800);
 
 await openTab('cfg');
 await dialog.screenshot(shot('1-config'));
-await openTab('ev');
-const eventInfo = dialog.locator('.whEvInfo');
+await openTab('events');
+const eventInfo = dialog.locator('.whk-run');
 if (await eventInfo.count()) {
   await eventInfo.first().click();
   await settle();
@@ -63,8 +63,8 @@ await openTab('health');
 await settle();
 await dialog.screenshot(shot('3-health'));
 await openTab('cfg');
-await dialog.locator('.whTest').click();
-await dialog.locator('.whTestPreview').click();
+await dialog.locator('[data-k="test"]').click();
+await dialog.locator('.whk-up16 .whk-btn').first().click();
 await settle();
 await dialog.screenshot(shot('4-test-preview'));
 
@@ -73,7 +73,7 @@ const scrollWidth = await page.evaluate(() => document.documentElement.scrollWid
 const tinyText = await page.evaluate((minPx) => {
   const hasOwnText = (el) =>
     [...el.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim());
-  return [...document.querySelectorAll('#whSection *, #whModal *')]
+  return [...document.querySelectorAll('#whSection *, .whk-sheet *')]
     .filter((el) => el.offsetParent && el.childNodes.length && hasOwnText(el))
     .filter((el) => parseFloat(getComputedStyle(el).fontSize) < minPx)
     .map((el) => el.className || el.tagName)

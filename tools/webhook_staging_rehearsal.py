@@ -209,6 +209,9 @@ class Host:
             return False
 
     def start(self) -> None:
+        # Without this marker a rehearsal on Windows would point the owner's watchdog task here.
+        for folder in (self.state, SERVER):
+            (folder / 'watchdog-off').touch()
         env = {
             **os.environ,
             'NAOTA_STATE_DIR': str(self.state),
@@ -223,6 +226,7 @@ class Host:
             cwd=str(SERVER),
             stdout=subprocess.DEVNULL,
             stderr=open(self.state / 'host.log', 'ab'),
+            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
         )
         # Up to about a minute for the app to answer: 300 tries, 0.2 s apart.
         tries_left = 300
@@ -518,6 +522,7 @@ def _part4_narrow_ui(host: Host, state: Path) -> None:
         text=True,
         timeout=180,
         env={**os.environ, 'CHROMIUM_PATH': browser},
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
     check(
         '4.5 UI at 390 px: no sideways scroll, nothing under 16px, no page error',
@@ -528,7 +533,10 @@ def _part4_narrow_ui(host: Host, state: Path) -> None:
 
 def _short_sha() -> str:
     found = subprocess.run(
-        ['git', '-C', str(ROOT), 'rev-parse', '--short', 'HEAD'], capture_output=True, text=True
+        ['git', '-C', str(ROOT), 'rev-parse', '--short', 'HEAD'],
+        capture_output=True,
+        text=True,
+        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
     )
     return found.stdout.strip()
 

@@ -1,1519 +1,824 @@
-"""Rules a hook applies to an incoming event before any action starts (webhook platform, M2).
-
-The optional `rules` object of a hook is pure data. Every key may be left out:
-
-    schema       {"fields": {"data.order.id": {"type": "string", "required": true}}}
-    filter       {"all": [{"path": "status", "op": "eq", "value": 1},
-                          {"path": "items[*].name", "op": "contains", "quantifier": "any",
-                           "value": "TRỢ LÝ AI NAOTA", "case_sensitive": false,
-                           "reason": "product_not_found"}]}
-    mapping      {"order_id": "data.order.id",
-                  "paid": {"path": "data.order.paid", "type": "number", "default": 0},
-                  "title": {"template": "Đơn {order_id}"}}
-    dedup        {"policy_version": 1, "missing": "quarantine", "ttl_s": 604800,
-                  "business_paths": ["shop_id", "id", "status"]}
-    correlation  "id"
-
-`evaluate` runs the same steps in the same order for the worker and for a simulation:
-
-  1. the body is read into a document: JSON, a form, or {"_text": ...} for anything else. A hook
-     with rules treats a body it cannot read (broken JSON, JSON outside UTF-8, a content type it
-     does not know) as `invalid`, shown to the owner as quarantined;
-  2. the schema checks required fields and their types (`invalid` on failure);
-  3. the filter decides whether the event matters (`filtered`, with reason codes, when not);
-  4. the mapping picks named, typed fields that the run receives as DATA;
-  5. dedup builds a business key from `business_paths`: the typed values are serialised and only
-     their hash is kept, in the hook's own key space or in a namespace shared on purpose, for
-     `ttl_s` seconds.
-
-Comparisons are strict (spec section 5): `1` is not `"1"`, an absent field is neither null nor 0
-nor "", `contains` on an array needs a `quantifier`, and objects are never turned into text to be
-compared. `"as": "number"` on a condition asks for a numeric string to be read as a number. The
-stored trace keeps which condition passed, the type seen and the reason code, but not the value
-(the body already holds it); only a simulation (`reveal=True`) shows values.
-
-The M2 `business_key` block (namespace, entity, one path or field, a typed normaliser) still works
-and gives the same kind of hashed key.
-
-Nothing here runs payload content as code or as a pattern. Templates replace `{name}` with a plain
-scan that cannot reach attributes, and nesting, size and work all have limits. Rules only read the
-payload, which therefore cannot alter the hook's level, target or instruction. The module has no
-access to storage, the network or a model.
-"""
-
-from __future__ import annotations
-
+"""Webhook rules: check them before saving, then judge one event. Pure computation."""
+import functools
 import hashlib
-import json
-import math
-import operator
 import re
 import unicodedata
-from contextlib import suppress
-from decimal import Decimal, InvalidOperation
-from itertools import accumulate
-from typing import Any, Optional
-from urllib.parse import parse_qs
+from decimal import Decimal
 
-# ---- limits -------------------------------------------------------------------------------------
+from webhook_json import (
+    MISSING, BodyError, as_decimal, body_kind, dumps, is_number, kind_of, loads, number_text,
+    parse_body, parse_number, plain, whole,
+)
+from webhook_words import config_error
 
-RULES_MAX_BYTES = 16 * 1024
-PATH_MAX, PATH_SEGMENTS_MAX = 200, 12
-# Groups and conditions together in one filter (spec section 5); CONDITIONS_MAX is the old name.
-NODES_MAX = CONDITIONS_MAX = 100
-DEPTH_MAX = 8
-FIELDS_MAX = 40
-VALUE_MAX = 2000  # longest mapped value, longest string compared
-LIST_MAX = 50  # longest `in` list
-ARRAY_SCAN_MAX = 500  # array items one condition inspects
-TRACE_VALUE_MAX = 120  # longest value printed in a simulation trace
-TTL_MIN_S, TTL_MAX_S = 60, 366 * 86400
-# Spec 6.2 default; a block written in the older business_key form keeps 30 days.
-TTL_DEFAULT_S, LEGACY_TTL_DEFAULT_S = 7 * 86400, 30 * 86400
-# Exponents above this are refused: building an int from 1e999999 alone takes seconds.
-NUM_EXP_MAX = 100
-NUM_DIGITS_MAX = 60  # longest integer literal still accepted as a number
-DEPTH_PAYLOAD_MAX = 64  # payloads nested deeper are invalid
-# JSON size of a single mapped field (an object or list mapped as `any`), and of all of them.
-FIELD_JSON_MAX, FIELDS_JSON_MAX = 4000, 32000
-KEY_PATHS_MAX = 6
-CORRELATION_MAX = 120
+# All imposed by the rule format customers already have on disk.
+MAX_RULE_BYTES = 16 * 1024
+MAX_PATH, MAX_SEGMENTS, MAX_NODES, MAX_LEVELS, MAX_IN = 200, 12, 100, 8, 50
+MAX_FIELDS, MAX_TRANSFORMS, MAX_KEY_PARTS, MAX_ITEMS = 40, 6, 6, 500
+MAX_TEXT, MAX_BLOCK, MAX_ALL_FIELDS = 2000, 4000, 32000
+MAX_SHOWN = 120  # a value in the trace
+EXACT_DIGITS = 15  # a computed number longer than this is delivered as text, or a receiver would round it
+TTL_RANGE = (60, 31622400)
 
-_ORDERING_OPS = ('gt', 'gte', 'lt', 'lte')
-_TEXT_OPS = ('contains', 'starts_with', 'ends_with')
-PRESENCE_OPS = ('exists', 'missing', 'empty', 'not_empty')
-OPS = ('eq', 'ne', 'in', 'not_in', *PRESENCE_OPS[:2], *_ORDERING_OPS, *_TEXT_OPS, *PRESENCE_OPS[2:])
-TYPES = ('string', 'number', 'integer', 'boolean', 'object', 'array', 'any')
-KEY_TYPES = ('string', 'integer', 'email', 'phone')
-AS_TYPES = ('number', 'integer', 'string', 'boolean')
-# Text steps, then type conversions, then list steps.
-TRANSFORMS = ('trim', 'lower', 'upper', 'digits', 'string', 'number', 'integer', 'boolean', 'first')
-TRANSFORMS += ('join', 'length')
-COND_KEYS = {'path', 'op', 'value', 'quantifier', 'case_sensitive', 'case', 'as', 'reason'}
-# A mapped field's name; `{name}` in a template refers to it.
-NAME_RE = re.compile(r'^[A-Za-z_][A-Za-z0-9_]{0,39}$')
-NS_RE = re.compile(r'^[a-z0-9][a-z0-9_.-]{0,39}$')
-CODE_RE = re.compile(r'^[a-z][a-z0-9_]{0,39}$')
-_PATH_PIECE = re.compile(r'^([^\[\]]*)((?:\[(?:\d{1,4}|\*)\])*)$')
-_PATH_INDEX = re.compile(r'\[(\d{1,4}|\*)\]')
-# One JSON string, closed or running to the end of the text (a trailing lone backslash included).
-_JSON_STRING = re.compile(r'"(?:[^"\\]|\\.)*(?:"|\\?\Z)', re.S)
-_NOT_CODE_CHAR = re.compile(r'[^a-z0-9_]')
-_SURROGATE = re.compile('[\ud800-\udfff]')
-WILD = '*'
-_MISSING = object()
+TYPES = ("string", "number", "integer", "boolean", "object", "array", "any")
+PRESENCE = ("exists", "missing", "empty", "not_empty")
+ORDERED = ("gt", "gte", "lt", "lte")
+TEXTUAL = ("contains", "starts_with", "ends_with")
+OPS = ("eq", "ne", "in", "not_in") + PRESENCE + ORDERED + TEXTUAL
+TRANSFORMS = ("trim", "lower", "upper", "digits", "string", "number", "integer", "boolean", "first", "join", "length")
+NORMALIZE = ("string", "integer", "email", "phone")
+_BLOCKS = ("schema", "filter", "mapping", "dedup", "business_key", "correlation")
+_NAME = re.compile(r"[^.\[\]]+")
+_INDEX = re.compile(r"\[(\d{1,9}|\*)\]")
+_FIELD_NAME = re.compile(r"\w{1,40}")
+_SLUG = re.compile(r"[a-z0-9._-]{1,40}")
+FIELD_SLOT = re.compile(r"\{([^{}.\[\]\x00-\x1f]{1,64})\}")
 
 
 class RuleError(ValueError):
-    """Something is wrong in the rules; the owner sees this message on save."""
+    """Something in the settings is wrong. `key` names a sentence in webhook_words.CONFIG_ERROR, `where` opens it."""
+
+    def __init__(self, where, key, **slots):
+        self.where, self.key, self.slots = where, key, slots
+        super().__init__(where + config_error(key, **slots))
 
 
-class TemplateError(ValueError):
-    """A `{{...}}` value has nothing to fill it (absent field, object in text): skip the action."""
+def need(ok, where, key, **slots):
+    if not ok:
+        raise RuleError(where, key, **slots)
 
 
-# ---- paths --------------------------------------------------------------------------------------
+def is_bool(value):
+    return isinstance(value, bool)
 
 
-def _piece_segments(piece: str, original) -> list:
-    found = _PATH_PIECE.match(piece)
-    if not piece or found is None:
-        raise RuleError(f'bad path: {original!r}')
-    key, brackets = found.groups()
-    head = [key] if key else []
-    return head + [WILD if ix == '*' else int(ix) for ix in _PATH_INDEX.findall(brackets)]
+def is_plain(value):
+    return not isinstance(value, (dict, list))
 
 
-def parse_path(path: str, wild: bool = True) -> list:
-    """Keys and indexes of a dotted path.
+def loads_strict(text, key):
+    """Settings may arrive as the text of a JSON document."""
+    try:
+        return loads(text)
+    except BodyError as error:
+        why = error.why or str(error)
+    except (RecursionError, UnicodeEncodeError) as error:
+        why = type(error).__name__
+    raise RuleError("", key, error=why)
 
-    `data.items[0].sku` is ['data', 'items', 0, 'sku']; `items[*].name` is ['items', '*', 'name'].
-    An optional `$.` prefix is dropped, and `$` alone is the whole document. A key holding a dot
-    cannot be addressed, on purpose. `wild=False` refuses `[*]`.
-    """
-    stripped = str(path or '').strip()
-    if stripped == '$':
-        return []
-    body = stripped[2:] if stripped.startswith('$.') else stripped
-    if not body or len(body) > PATH_MAX:
-        raise RuleError(f'bad path: {path!r}')
-    segments = [seg for piece in body.split('.') for seg in _piece_segments(piece, path)]
-    for broken, complaint in (
-        (len(segments) > PATH_SEGMENTS_MAX, 'path too deep'),
-        (not wild and WILD in segments, '`[*]` is not allowed here'),
-        (segments.count(WILD) > 1, 'at most one `[*]` in a path'),
-    ):
-        if broken:
-            raise RuleError(f'{complaint}: {path!r}')
+
+# ---- paths ----
+
+@functools.lru_cache(maxsize=4096)
+def _segments(text):
+    if text == "$":
+        return ()
+    rest = text[2:] if text.startswith("$.") else text[1:] if text.startswith("$[") else text
+    out, pos = [], 0
+    while pos < len(rest):
+        if rest[pos] == "[":
+            match = _INDEX.match(rest, pos)
+            token = match and (None if match.group(1) == "*" else int(match.group(1)))
+        else:
+            if out:
+                if rest[pos] != ".":
+                    return None
+                pos += 1
+            match = _NAME.match(rest, pos)
+            token = match and match.group()
+        if not match:
+            return None
+        out.append(token)
+        pos = match.end()
+    return tuple(out)
+
+
+def parse_path(raw, where="", star=True):
+    """Segments of a path: names, indexes, and None for the one allowed [*]."""
+    segments = _segments(raw.strip()) if isinstance(raw, str) and len(raw.strip()) <= MAX_PATH else None
+    need(segments is not None and (segments or raw.strip() == "$"), where, "path_bad", path=repr(raw))
+    need(len(segments) <= MAX_SEGMENTS, where, "path_deep", path=repr(raw))
+    need(segments.count(None) <= 1 or not star, where, "path_one_star", path=repr(raw))
+    need(star or None not in segments, where, "path_no_star", path=repr(raw))
     return segments
 
 
-def _step_into(node: Any, segment: Any) -> Any:
-    if isinstance(segment, int):
-        reachable = isinstance(node, list) and 0 <= segment < len(node)
+def get(doc, segments):
+    """The value at a path without [*]."""
+    for part in segments:
+        if isinstance(part, str):
+            if not isinstance(doc, dict) or part not in doc:
+                return MISSING
+        elif not isinstance(doc, list) or part >= len(doc):
+            return MISSING
+        doc = doc[part]
+    return doc
+
+
+def _spread(doc, segments):
+    """Values under [*]: (problem, list)."""
+    at = segments.index(None)
+    array = get(doc, segments[:at])
+    if array is MISSING:
+        return "missing_field", []
+    if not isinstance(array, list):
+        return "type_mismatch", []
+    return "", [get(item, segments[at + 1:]) for item in array[:MAX_ITEMS + 1]]
+
+
+def get_all(doc, segments):
+    """The value at any path; [*] gives the list of what is there."""
+    if None not in segments:
+        return get(doc, segments)
+    problem, many = _spread(doc, segments)
+    return MISSING if problem else [v for v in many if v is not MISSING]
+
+
+# ---- types and conversions ----
+
+def _has_type(value, want):
+    if want == "any":
+        return True
+    if want == "integer":
+        return whole(value) is not None
+    return kind_of(value) == want
+
+
+def _convert(value, want):
+    """Turn a scalar into another type, or MISSING when that would be a guess."""
+    kind = kind_of(value)
+    if want == "string":
+        if kind == "number":
+            return str(value) if isinstance(value, int) else format(as_decimal(value), "f")
+        return ("true" if value else "false") if kind == "boolean" else value if kind == "string" else MISSING
+    if want in ("number", "integer"):
+        number = value if kind == "number" else parse_number(value) if kind == "string" else MISSING
+        if want == "number" or number is MISSING:
+            return number
+        integer = whole(number)
+        return MISSING if integer is None else integer
+    if kind == "string":
+        value = value.strip().lower()
+        return True if value in ("true", "1") else False if value in ("false", "0", "") else MISSING
+    return value if kind == "boolean" else MISSING
+
+
+def _fold(text, strict_case):
+    text = unicodedata.normalize("NFC", text)
+    return text if strict_case else unicodedata.normalize("NFC", text.casefold())
+
+
+# ---- checking ----
+
+def _known(block, allowed, where, key, **slots):
+    for name in block:
+        need(name in allowed, where, key, name=name, **slots)
+
+
+def check_schema(raw):
+    """Canonical form of a schema, or RuleError. Also used for schemas plugins declare, some without the word `fields`."""
+    if isinstance(raw, dict) and raw and "fields" not in raw and all(isinstance(spec, dict) for spec in raw.values()):
+        raw = {"fields": raw}
+    need(isinstance(raw, dict) and isinstance(raw.get("fields"), dict), "", "schema_fields")
+    _known(raw, ("fields",), "", "part_unknown", part="schema")
+    need(len(raw["fields"]) <= MAX_FIELDS, "", "fields_many", part="schema", most=MAX_FIELDS)
+    out = {}
+    for path, spec in raw["fields"].items():
+        where = f"schema field {path}: "
+        parse_path(path, star=False)
+        spec = {"type": spec} if isinstance(spec, str) else spec
+        need(isinstance(spec, dict), where, "object_expected")
+        _known(spec, ("type", "required"), where, "key_unknown")
+        kind = spec.get("type", "any")
+        need(isinstance(kind, str) and kind in TYPES, where, "type_unknown", name=kind)
+        need(is_bool(spec.get("required", False)), where, "true_false", name="required")
+        out[path] = {"type": kind, "required": spec.get("required", False)}
+    return {"fields": out}
+
+
+_LEAF = ("path", "op", "value", "quantifier", "case_sensitive", "case", "as", "reason")
+
+
+def _check_leaf(node, lead, lenient):
+    _known(node, _LEAF, lead, "condition_unknown")
+    op = node.get("op", "eq")
+    need(isinstance(op, str) and op in OPS, lead, "op_unknown", name=op)
+    segments = parse_path(node.get("path", ""), lead)
+    where = f"{lead}filter on {node['path']}: "
+    quantifier, cast, reason = node.get("quantifier"), node.get("as"), node.get("reason")
+    need(quantifier or None not in segments or lenient, where, "quantifier_needed")
+    need(quantifier in (None, "", "any", "all"), where, "quantifier")
+    need(cast in (None, "", "number", "integer", "string", "boolean"), where, "as")
+    need(reason in (None, "") or (isinstance(reason, str) and re.fullmatch(r"[a-z0-9_]{1,64}", reason)), where, "reason")
+    strict_case = node.get("case_sensitive", True)
+    need(is_bool(strict_case), where, "true_false", name="case_sensitive")
+    need(node.get("case") in (None, "sensitive", "insensitive"), where, "case")
+    out = {"path": node["path"], "op": op, **({"quantifier": quantifier} if quantifier else {})}
+    if op not in PRESENCE:
+        need("value" in node, where, "value_needed", op=op)
+        value = out["value"] = node["value"]
+        if op in ("in", "not_in"):
+            need(isinstance(value, list) and 0 < len(value) <= MAX_IN, where, "value_list", op=op, most=MAX_IN)
+            need(all(is_plain(v) for v in value), where, "values_plain")
+        else:
+            need(is_plain(value), where, "value_plain")
+        if op in ORDERED:
+            need(is_number(value), where, "value_number", op=op)
+        elif op in TEXTUAL:
+            need(isinstance(value, str), where, "value_text", op=op)
+        need(all(len(v) <= MAX_TEXT for v in (value if isinstance(value, list) else [value]) if isinstance(v, str)), where, "value_long")
+    out["case_sensitive"] = strict_case and node.get("case") != "insensitive"
+    if cast:
+        out["as"] = cast
+    if reason:
+        out["reason"] = reason
+    return out
+
+
+def check_filter(raw, lead="", lenient=False):
+    count = [0]
+
+    def walk(node, level):
+        count[0] += 1
+        need(count[0] <= MAX_NODES, lead, "nodes_many", most=MAX_NODES)
+        need(level <= MAX_LEVELS, lead, "levels_many", most=MAX_LEVELS)
+        need(isinstance(node, dict), lead, "condition_object")
+        for join in ("all", "any", "not"):
+            if join not in node:
+                continue
+            need(len(node) == 1, lead, "stands_alone", name=join)
+            if join == "not":
+                return {"not": walk(node["not"], level + 1)}
+            need(isinstance(node[join], list) and node[join], lead, "list_needed", name=join)
+            return {join: [walk(n, level + 1) for n in node[join]]}
+        return _check_leaf(node, lead, lenient)
+
+    return walk(raw, 1)
+
+
+def _check_mapping(raw):
+    need(isinstance(raw, dict), "", "mapping_object")
+    need(len(raw) <= MAX_FIELDS, "", "fields_many", part="mapping", most=MAX_FIELDS)
+    out = {}
+    for name, spec in raw.items():
+        need(_FIELD_NAME.fullmatch(name), "", "field_name", name=repr(name))
+        where = f"mapping {name}: "
+        spec = {"path": spec} if isinstance(spec, str) else spec
+        need(isinstance(spec, dict), where, "path_or_object")
+        _known(spec, ("path", "template", "value", "type", "transform", "default", "required"), where, "key_unknown")
+        sources = [k for k in ("path", "template", "value") if k in spec]
+        need(len(sources) == 1, where, "source_needed")
+        row = {sources[0]: spec[sources[0]]}
+        if sources[0] == "path":
+            parse_path(spec["path"])
+        elif sources[0] == "value":
+            need(is_plain(spec["value"]), where, "constant_plain")
+        else:
+            need(isinstance(spec["template"], str), where, "template_text")
+            need(len(spec["template"]) <= MAX_TEXT, where, "template_long")
+            for used in FIELD_SLOT.findall(spec["template"]):
+                need(used in out, where, "template_order", name=used)
+        row["type"] = spec.get("type", "any")
+        need(isinstance(row["type"], str) and row["type"] in TYPES, where, "type_unknown", name=row["type"])
+        steps = spec.get("transform") or []
+        steps = [steps] if isinstance(steps, str) else steps
+        need(isinstance(steps, list) and len(steps) <= MAX_TRANSFORMS and all(isinstance(s, str) and s in TRANSFORMS for s in steps),
+             where, "transforms", names=", ".join(TRANSFORMS), most=MAX_TRANSFORMS)
+        row["transform"] = list(steps)
+        if "default" in spec:
+            need(is_plain(spec["default"]), where, "default_plain")
+            row["default"] = spec["default"]
+        row["required"] = spec.get("required", False)
+        need(is_bool(row["required"]), where, "true_false", name="required")
+        out[name] = row
+    return out
+
+
+def _slug(raw, part, name):
+    text = raw.strip().lower() if isinstance(raw, str) else raw or ""
+    need(text == "" or (isinstance(text, str) and _SLUG.fullmatch(text)), "", "slug", part=part, name=name)
+    return text
+
+
+def _key_field(name, part, mapping):
+    need(isinstance(name, str) and name in mapping, "", "key_field", part=part, name=repr(name))
+    return name
+
+
+def _old_key(raw, mapping):
+    """The older `business_key` block, written as `dedup` parts."""
+    part = "business_key"
+    need(isinstance(raw, dict), "", "part_object", part=part)
+    _known(raw, ("namespace", "entity", "path", "field", "type", "ttl_s", "on_missing"), "", "part_unknown", part=part)
+    entity = _slug(raw.get("entity"), part, "entity")
+    need(entity, "", "entity_needed")
+    need(not (raw.get("path") and raw.get("field")), "", "path_and_field")
+    if raw.get("field"):
+        source = {"field": _key_field(raw["field"], part, mapping)}
     else:
-        reachable = isinstance(node, dict) and segment in node
-    return node[segment] if reachable else _MISSING
-
-
-def get_path(doc: Any, path) -> Any:
-    """What sits at `path`, else _MISSING; no payload shape can make it raise.
-
-    Through `[*]` the answer is a list holding each item's value at the remaining path (_MISSING
-    for an item without one), or _MISSING when no array is found there.
-    """
-    segments = parse_path(path) if isinstance(path, str) else path
-    node = doc
-    for index, segment in enumerate(segments):
-        if segment == WILD:
-            if not isinstance(node, list):
-                return _MISSING
-            tail = segments[index + 1 :]
-            return [get_path(item, tail) for item in node[:ARRAY_SCAN_MAX]]
-        node = _step_into(node, segment)
-        if node is _MISSING:
-            break
-    return node
-
-
-# ---- reading the body ---------------------------------------------------------------------------
-
-
-def _bounded(d: Decimal) -> bool:
-    return d.is_finite() and (d.is_zero() or abs(d.adjusted()) <= NUM_EXP_MAX)
-
-
-class _NumberOutOfRange(ValueError):
-    """A JSON number outside any business use (`1e999999`, 400 digits, NaN, Infinity).
-
-    It is refused rather than kept as text: as text, `eq "1e999"` could match it, and 1 would no
-    longer differ from '1' (spec section 5). Such a payload is `bad_number`.
-    """
-
-
-def _parse_float(s: str):
-    """An exact Decimal for a JSON float, refused when its size is unreasonable (slow, overflow)."""
-    with suppress(InvalidOperation):
-        exact = Decimal(s)
-        if _bounded(exact):
-            return exact
-    raise _NumberOutOfRange(s[:40])
-
-
-def _parse_whole(s: str):
-    if len(s.lstrip('-')) > NUM_DIGITS_MAX:
-        raise _NumberOutOfRange(s[:40])
-    return int(s)
-
-
-def _refuse_constant(name: str):
-    raise _NumberOutOfRange(name)
-
-
-def _held(text: str, kind: str) -> tuple:
-    return {'_text': text[:VALUE_MAX]}, kind
-
-
-def _utf8_safe(doc: Any) -> bool:
-    """False when a lone surrogate survived parsing (UTF-8 cannot encode one)."""
-    return _SURROGATE.search(json.dumps(doc, ensure_ascii=False, default=str)) is None
-
-
-def _decode_json(text: str) -> tuple:
-    """(document, kind) of text known to be UTF-8 and shallow enough.
-
-    An escaped lone surrogate (`\\ud800`) parses, yet cannot be stored or passed on as UTF-8, so
-    the payload is `bad_utf8`, the same as bytes that fail to decode.
-    """
-    doc = json.loads(
-        text, parse_float=_parse_float, parse_int=_parse_whole, parse_constant=_refuse_constant
-    )
-    escaped = '\\u' in text or '\\U' in text
-    if escaped and not _utf8_safe(doc):
-        return _held(text, 'bad_utf8')
-    return doc, 'json'
-
-
-def _too_deep(text: str) -> bool:
-    """Whether [ and { outside strings nest past DEPTH_PAYLOAD_MAX (the parser would recurse)."""
-    brackets = _JSON_STRING.sub('', text)
-    moves = (1 if ch in '[{' else -1 for ch in brackets if ch in '[]{}')
-    return any(level > DEPTH_PAYLOAD_MAX for level in accumulate(moves))
-
-
-SUPPORTED_CT = ('json', 'x-www-form-urlencoded', 'text/plain')
-_FORM_CT = 'x-www-form-urlencoded'
-
-
-def _form_fields(text: str) -> Optional[dict]:
-    with suppress(ValueError):
-        parsed = parse_qs(text, keep_blank_values=True)
-        return {name: got[0] if len(got) == 1 else got for name, got in parsed.items()}
-    return None
-
-
-def _try_json(raw: bytes, text: str, fail_kind: Optional[str]) -> Optional[tuple]:
-    """Read the body as JSON.
-
-    With `fail_kind` the body is declared (or bare) JSON and every problem is final: bytes outside
-    UTF-8, nesting too deep, a number out of range, or a parse error, reported as `fail_kind`.
-    Without it this is only a guess, so anything but an out-of-range number gives None.
-    """
-    problem = 'bad_utf8'
-    with suppress(UnicodeDecodeError):
-        raw.decode('utf-8')
-        problem = ''
-    if not problem and _too_deep(text):
-        problem = 'too_deep'
-    if not problem:
-        try:
-            return _decode_json(text)
-        except _NumberOutOfRange:
-            return _held(text, 'bad_number')
-        except (ValueError, RecursionError):
-            problem = fail_kind or ''
-    return _held(text, problem) if fail_kind else None
-
-
-def parse_payload(body: bytes, content_type: str) -> tuple:
-    """(document, kind) for a request body; never raises.
-
-    JSON objects and arrays are kept as they are, a form gives {key: value} (a list for a repeated
-    key), and anything else gives {"_text": text}. kind is json, form or text, or else too_deep
-    (past DEPTH_PAYLOAD_MAX), bad_json (declared JSON that fails to parse), bad_utf8 (JSON outside
-    UTF-8, RFC 8259), bad_number, or unsupported (a content type rules cannot read).
-    """
-    raw = bytes(body or b'')
-    text = raw.decode('utf-8', 'replace')
-    ctype = (content_type or '').lower()
-    if text.strip():
-        brace_first = text.lstrip()[:1] in ('{', '[')
-        says_json = 'json' in ctype
-        if says_json or (brace_first and not ctype):
-            return _try_json(raw, text, 'bad_json' if says_json else 'text')
-        if brace_first and _FORM_CT not in ctype and 'multipart' not in ctype:
-            # JSON sent as text/plain or under some other label is still read when it parses.
-            guessed = _try_json(raw, text, None)
-            if guessed is not None:
-                return guessed
-    form = _form_fields(text) if _FORM_CT in ctype else None
-    if form is not None:
-        return form, 'form'
-    known = ctype.startswith('text/') or any(label in ctype for label in SUPPORTED_CT)
-    return {'_text': text}, 'unsupported' if ctype and not known else 'text'
-
-
-# ---- value types --------------------------------------------------------------------------------
-
-# bool is checked before int: Python counts True as an int, a payload calls it a boolean.
-_TYPE_NAMES = (
-    (bool, 'boolean'),
-    (int, 'integer'),
-    ((float, Decimal), 'number'),
-    (str, 'string'),
-    (list, 'array'),
-    (dict, 'object'),
-)
-
-
-def type_of(v: Any) -> str:
-    if v is None or v is _MISSING:
-        return 'null' if v is None else 'missing'
-    return next((name for kinds, name in _TYPE_NAMES if isinstance(v, kinds)), 'unknown')
-
-
-def _number_from(v: Any) -> Optional[Decimal]:
-    if isinstance(v, (Decimal, int)):
-        usable = isinstance(v, Decimal) or abs(v) < 10**NUM_DIGITS_MAX
-        return Decimal(v) if usable else None
-    if isinstance(v, float):
-        return Decimal(repr(v)) if math.isfinite(v) else None
-    cleaned = v.strip().replace('_', '') if isinstance(v, str) else ''
-    if cleaned and len(cleaned) <= 60:
-        with suppress(InvalidOperation):
-            return Decimal(cleaned)
-    return None
-
-
-def _as_decimal(v: Any) -> Optional[Decimal]:
-    """Decimal of a JSON number or a numeric string ("150000", "1.5e3"), or None.
-
-    Booleans do not count, NaN and Infinity are refused. The mapping's conversions and `as: number`
-    use it; plain comparisons never do (spec section 5: 1 is not "1").
-    """
-    if v is None or isinstance(v, bool):
-        return None
-    number = _number_from(v)
-    return number if number is not None and _bounded(number) else None
-
-
-def _is_numeric(v: Any) -> bool:
-    return isinstance(v, (int, float, Decimal)) and not isinstance(v, bool)
-
-
-def _real_number(v: Any) -> Optional[Decimal]:
-    """A true JSON number only; a string that looks numeric gives None."""
-    return _as_decimal(v) if _is_numeric(v) else None
-
-
-def _matches_type(v: Any, t: str) -> bool:
-    seen = type_of(v)
-    if t == 'integer' and seen == 'number':
-        whole = _as_decimal(v)
-        return whole is not None and whole == whole.to_integral_value()
-    return t in ('any', seen) or (t == 'number' and seen == 'integer')
-
-
-def _plain_decimal(d: Decimal) -> Any:
-    if _bounded(d):
-        if d == d.to_integral_value() and abs(d) < Decimal(10) ** 15:
-            return int(d)
-        if abs(d.adjusted()) <= 15 and len(d.as_tuple().digits) <= 15:
-            return float(d)
-    return str(d)
-
-
-def _plain(v: Any, depth: int = 0) -> Any:
-    """A copy safe for JSON, used by traces, fields and prompts.
-
-    A Decimal turns into an int, into a float when no precision is lost, or else into its exact
-    text, so no inf or NaN reaches a JSON answer and two big numbers never round to one.
-    """
-    if depth > DEPTH_PAYLOAD_MAX:
-        return '…'
-    below = depth + 1
-    if isinstance(v, (dict, list)):
-        if isinstance(v, dict):
-            return {str(name): _plain(item, below) for name, item in v.items()}
-        return [_plain(item, below) for item in v]
-    if isinstance(v, float):
-        return v if math.isfinite(v) else str(v)
-    return _plain_decimal(v) if isinstance(v, Decimal) else v
-
-
-def _preview(v: Any) -> Any:
-    """A value cut down to fit in a simulation trace."""
-    shown = _plain(None if v is _MISSING else v)
-    if isinstance(shown, str):
-        written = shown
-    elif isinstance(shown, (dict, list)):
-        written = json.dumps(shown, ensure_ascii=False)
-    else:
-        return shown
-    return written[:TRACE_VALUE_MAX] + '…' if len(written) > TRACE_VALUE_MAX else shown
-
-
-# ---- checking rules when the owner saves them ---------------------------------------------------
-
-_RULE_PARTS = {'schema', 'filter', 'mapping', 'business_key', 'dedup', 'correlation'}
-
-
-def _rules_object(rules: Any) -> Any:
-    if not isinstance(rules, str):
-        return rules
-    try:
-        return json.loads(rules)
-    except ValueError as e:
-        raise RuleError(f'rules are not valid JSON: {e}')
-
-
-def _require_object(value: Any, label: str) -> None:
-    if not isinstance(value, dict):
-        raise RuleError(f'{label} must be an object')
-
-
-def validate(rules: Any) -> dict:
-    """Normalised rules, or a RuleError naming the broken part. None, '' and {} mean no rules."""
-    if rules is None or rules in ('', {}):
+        parse_path(raw.get("path", ""), star=False)
+        source = {"path": raw["path"]}
+    need(raw.get("type", "string") in NORMALIZE, "", "key_type", names=", ".join(NORMALIZE))
+    need(raw.get("on_missing", "accept") in ("accept", "reject"), "", "on_missing")
+    return {"parts": [{**source, "normalize": raw.get("type", "string")}], "policy_version": 1, "entity": entity,
+            "ttl_s": _ttl(raw.get("ttl_s", 2592000)), "missing": "quarantine" if raw.get("on_missing") == "reject" else "accept",
+            "namespace": _slug(raw.get("namespace"), part, "namespace")}
+
+
+def _ttl(raw):
+    need(is_number(raw), "", "ttl_number")
+    need(whole(raw) is not None and TTL_RANGE[0] <= raw <= TTL_RANGE[1], "", "ttl_range", low=TTL_RANGE[0], high=TTL_RANGE[1])
+    return whole(raw)
+
+
+def _check_dedup(raw, mapping):
+    need(isinstance(raw, dict), "", "part_object", part="dedup")
+    _known(raw, ("policy_version", "business_paths", "fields", "parts", "ttl_s", "missing", "namespace", "entity"), "", "part_unknown", part="dedup")
+    parts = raw.get("parts")
+    if parts is None:
+        lists = [raw.get(k) or [] for k in ("business_paths", "fields")]
+        need(all(isinstance(x, list) for x in lists) and any(lists), "", "key_needed")
+        parts = [{"path": p} for p in lists[0]] + [{"field": f} for f in lists[1]]
+    need(isinstance(parts, list) and parts and not (raw.get("parts") and (raw.get("business_paths") or raw.get("fields"))), "", "key_needed")
+    need(len(parts) <= MAX_KEY_PARTS, "", "key_parts", most=MAX_KEY_PARTS)
+    clean = []
+    for part in parts:
+        need(isinstance(part, dict) and ("path" in part) != ("field" in part) and set(part) <= {"path", "field", "normalize"}, "", "key_needed")
+        if "path" in part:
+            parse_path(part["path"], star=False)
+        else:
+            _key_field(part["field"], "dedup", mapping)
+        need(part.get("normalize", "string") in NORMALIZE, "", "key_type", names=", ".join(NORMALIZE))
+        clean.append(dict(part))
+    version = whole(raw.get("policy_version", 1))
+    need(version is not None and 1 <= version <= 9999, "", "policy_version")
+    out = {"parts": clean, "policy_version": version}
+    if raw.get("entity") is not None:
+        out["entity"] = _slug(raw["entity"], "dedup", "entity")
+    out["ttl_s"] = _ttl(raw.get("ttl_s", 604800))
+    out["missing"] = raw.get("missing", "quarantine")
+    need(out["missing"] in ("quarantine", "accept"), "", "dedup_missing")
+    out["namespace"] = _slug(raw.get("namespace"), "dedup", "namespace")
+    return out
+
+
+def _slim(rules):
+    """Rules without the cells saving fills in, so a stored set is never refused for its size."""
+    def leaf(node):
+        if isinstance(node, dict):
+            return {k: leaf(v) for k, v in node.items() if not (k == "case_sensitive" and v is True)}
+        return [leaf(n) for n in node] if isinstance(node, list) else node
+
+    out = dict(rules)
+    if "schema" in out:
+        out["schema"] = {"fields": {p: s if s["required"] else s["type"] for p, s in out["schema"]["fields"].items()}}
+    if "filter" in out:
+        out["filter"] = leaf(out["filter"])
+    if "mapping" in out:
+        idle = {"type": "any", "transform": [], "required": False}
+        out["mapping"] = {
+            n: s["path"] if s == {"path": s.get("path"), **idle}
+            else {k: v for k, v in s.items() if k not in idle or idle[k] != v}
+            for n, s in out["mapping"].items()
+        }
+    return out
+
+
+def normalize(raw, lenient=False):
+    """The stored form of a rule set. `lenient` is for rules already on disk."""
+    if raw is None or raw == "":
         return {}
-    rules = _rules_object(rules)
-    _require_object(rules, 'rules')
-    if len(json.dumps(rules, ensure_ascii=False).encode('utf-8')) > RULES_MAX_BYTES:
-        raise RuleError(f'rules larger than {RULES_MAX_BYTES} bytes')
-    strange = set(rules) - _RULE_PARTS
-    if strange:
-        raise RuleError(f'unknown rule part: {sorted(strange)[0]}')
-    if rules.get('business_key') and rules.get('dedup'):
-        raise RuleError('use `dedup` or the older `business_key`, not both')
-    clean: dict = {}
-    for part, check in (
-        ('schema', _v_schema),
-        ('filter', validate_condition),
-        ('mapping', _check_mapping),
-    ):
-        if rules.get(part):
-            clean[part] = check(rules[part])
-    names = clean.get('mapping', {})
-    if rules.get('dedup'):
-        clean['dedup'] = _check_dedup(rules['dedup'], names)
-    elif rules.get('business_key'):
-        clean['dedup'] = _check_legacy_key(rules['business_key'], names)
-    linked = rules.get('correlation')
-    if linked:
-        if not isinstance(linked, str):
-            raise RuleError('correlation is the path of one value (for example an order id)')
-        parse_path(linked, wild=False)
-        clean['correlation'] = linked
-    return clean
-
-
-def _check_node(node: Any, depth: int, budget: list) -> dict:
-    if depth > DEPTH_MAX:
-        raise RuleError(f'filter nested deeper than {DEPTH_MAX}')
-    if not isinstance(node, dict):
-        raise RuleError('a filter condition must be an object')
-    budget[0] -= 1
-    if budget[0] < 0:
-        raise RuleError(f'filter has more than {NODES_MAX} nodes')
-    group = next((word for word in ('all', 'any', 'not') if word in node), None)
-    if group is None:
-        return _check_leaf(node)
-    if set(node) != {group}:
-        raise RuleError(f'`{group}` stands alone in its object')
-    inner = node[group]
-    if group == 'not':
-        return {'not': _check_node(inner, depth + 1, budget)}
-    if not isinstance(inner, list) or not inner:
-        raise RuleError(f'`{group}` needs a non-empty list')
-    return {group: [_check_node(member, depth + 1, budget) for member in inner]}
-
-
-def validate_condition(c: Any) -> dict:
-    """Normalise a filter (or the `when` of an action); raises RuleError."""
-    return _check_node(c, 1, [NODES_MAX])
-
-
-def _checked_value(op: str, wanted: Any, fault) -> Any:
-    if op in ('in', 'not_in'):
-        if not isinstance(wanted, list) or not wanted or len(wanted) > LIST_MAX:
-            raise fault(f'`{op}` needs a list of 1 to {LIST_MAX} values')
-        if any(isinstance(item, (dict, list)) for item in wanted):
-            raise fault('list values must be plain')
-    elif isinstance(wanted, (dict, list)):
-        raise fault('the value must be plain')
-    elif op in _ORDERING_OPS and _real_number(wanted) is None:
-        raise fault(f'`{op}` needs a number')
-    elif op in _TEXT_OPS and not isinstance(wanted, str):
-        raise fault(f'`{op}` compares text: the value must be a string')
-    if isinstance(wanted, str) and len(wanted) > VALUE_MAX:
-        raise fault('value too long')
-    return wanted
-
-
-def _check_leaf(c: dict) -> dict:
-    strange = set(c) - COND_KEYS
-    if strange:
-        raise RuleError(f'unknown key in a filter condition: {sorted(strange)[0]}')
-    op = str(c.get('op') or 'eq')
-    if op not in OPS:
-        raise RuleError(f'unknown filter op: {op}')
-    path = str(c.get('path') or '')
-    segments = parse_path(path)
-
-    def fault(text: str) -> RuleError:
-        return RuleError(f'filter on {path}: {text}')
-
-    leaf: dict = {'path': path, 'op': op}
-    quantifier = c.get('quantifier')
-    if quantifier is not None:
-        if quantifier not in ('any', 'all'):
-            raise fault('quantifier is any or all')
-        leaf['quantifier'] = quantifier
-    elif WILD in segments and op not in ('exists', 'missing'):
-        raise fault('a `[*]` path needs quantifier any or all')
-    if 'as' in c:
-        if c['as'] not in AS_TYPES:
-            raise fault(f'`as` is one of {", ".join(AS_TYPES)}')
-        leaf['as'] = c['as']
-    code = c.get('reason')
-    if code is not None:
-        if not (isinstance(code, str) and CODE_RE.match(code)):
-            raise fault('reason is a short code (a-z, 0-9, _)')
-        leaf['reason'] = code
-    sensitive = c.get('case_sensitive')
-    if sensitive is not None and not isinstance(sensitive, bool):
-        raise fault('case_sensitive is true or false')
-    if sensitive is False or c.get('case') == 'insensitive':
-        leaf['case_sensitive'] = False
-    if op not in PRESENCE_OPS:
-        if 'value' not in c:
-            raise fault(f'`{op}` needs a value')
-        leaf['value'] = _checked_value(op, c['value'], fault)
-    return leaf
-
-
-def _field_table(table: Any, label: str, not_table: str) -> dict:
-    """A dict of at most FIELDS_MAX entries, else RuleError (`not_table` when it is no dict)."""
-    if not isinstance(table, dict):
-        raise RuleError(not_table)
-    if len(table) > FIELDS_MAX:
-        raise RuleError(f'{label} has more than {FIELDS_MAX} fields')
-    return table
-
-
-def _schema_field(path, spec: Any) -> dict:
-    parse_path(path, wild=False)
-    if isinstance(spec, str):
-        spec = {'type': spec}
-    elif not isinstance(spec, dict):
-        raise RuleError(f'schema field {path}: expected an object')
-    kind = str(spec.get('type') or 'any')
-    if kind not in TYPES:
-        raise RuleError(f'schema field {path}: unknown type {kind}')
-    return {'type': kind, 'required': bool(spec.get('required', False))}
-
-
-def _v_schema(s: Any) -> dict:
-    declared = s.get('fields') if isinstance(s, dict) else None
-    table = _field_table(declared, 'schema', 'schema needs a `fields` object')
-    return {'fields': {path: _schema_field(path, spec) for path, spec in table.items()}}
-
-
-_TRANSFORM_LIST = ', '.join(TRANSFORMS)
-
-
-def _field_source(name, spec: dict, earlier: dict) -> dict:
-    """Where one mapped field takes its value from: a template, a path or a constant."""
-    if 'template' in spec:
-        pattern = str(spec['template'])
-        if len(pattern) > VALUE_MAX:
-            raise RuleError(f'mapping {name}: template too long')
-        for ref in _brace_names(pattern):
-            if ref not in earlier:
-                raise RuleError(
-                    f'mapping {name}: template uses {{{ref}}}, which is not a field mapped above it'
-                )
-        return {'template': pattern}
-    if 'path' in spec:
-        parse_path(spec['path'])
-        return {'path': str(spec['path'])}
-    if 'value' not in spec:
-        raise RuleError(f'mapping {name}: needs `path`, `template` or `value`')
-    if isinstance(spec['value'], (dict, list)):
-        raise RuleError(f'mapping {name}: a constant must be plain')
-    return {'value': spec['value']}
-
-
-def _check_field(name, spec: Any, earlier: dict) -> dict:
-    if not NAME_RE.match(str(name)):
-        raise RuleError(f'mapping name {name!r}: use letters, digits and _ (max 40)')
-    if isinstance(spec, str):
-        spec = {'path': spec}
-    elif not isinstance(spec, dict):
-        raise RuleError(f'mapping {name}: expected a path or an object')
-    rule = _field_source(name, spec, earlier)
-    kind = str(spec.get('type') or 'any')
-    if kind not in TYPES:
-        raise RuleError(f'mapping {name}: unknown type {kind}')
-    rule['type'] = kind
-    steps = spec.get('transform') or []
-    if isinstance(steps, str):
-        steps = [steps]
-    usable = isinstance(steps, list) and len(steps) <= 6
-    if not usable or any(str(step) not in TRANSFORMS for step in steps):
-        raise RuleError(f'mapping {name}: transforms are {_TRANSFORM_LIST} (at most 6)')
-    rule['transform'] = [str(step) for step in steps]
-    if 'default' in spec:
-        if isinstance(spec['default'], (dict, list)):
-            raise RuleError(f'mapping {name}: the default must be plain')
-        rule['default'] = spec['default']
-    rule['required'] = bool(spec.get('required', False))
-    return rule
-
-
-def _check_mapping(m: Any) -> dict:
-    table = _field_table(m, 'mapping', 'mapping must be an object of name -> path or spec')
-    checked: dict = {}
-    for name in table:
-        checked[str(name)] = _check_field(name, table[name], checked)
-    return checked
-
-
-def _ttl_seconds(raw, fallback: int) -> int:
     try:
-        seconds = int(raw) if raw is not None else fallback
-    except (TypeError, ValueError):
-        raise RuleError('dedup ttl_s must be a number of seconds')
-    if not TTL_MIN_S <= seconds <= TTL_MAX_S:
-        raise RuleError(f'dedup ttl_s between {TTL_MIN_S} and {TTL_MAX_S}')
-    return seconds
-
-
-def _namespace(raw: Any, label: str) -> str:
-    shared = str(raw or '').strip().lower()
-    if shared and NS_RE.match(shared) is None:
-        raise RuleError(f'{label} namespace: lowercase letters, digits, . _ - (max 40)')
-    return shared
-
-
-_DEDUP_KEYS = {'policy_version', 'business_paths', 'ttl_s', 'missing', 'namespace', 'fields'}
-
-
-def _check_dedup(d: Any, mapping: dict) -> dict:
-    """Spec 6.2 block: policy_version, business_paths (or mapped `fields`), ttl_s, missing, and an
-    optional namespace that shares the key space with other hooks of the brain."""
-    _require_object(d, 'dedup')
-    strange = set(d) - _DEDUP_KEYS
-    if strange:
-        raise RuleError(f'unknown key in dedup: {sorted(strange)[0]}')
-    paths, named = d.get('business_paths') or [], d.get('fields') or []
-    if not isinstance(paths, list) or not isinstance(named, list) or not (paths or named):
-        raise RuleError(
-            'dedup needs business_paths (a list of paths) or fields (mapped field names)'
-        )
-    if len(paths) + len(named) > KEY_PATHS_MAX:
-        raise RuleError(f'dedup: at most {KEY_PATHS_MAX} parts in a key')
-    for path in paths:
-        parse_path(path, wild=False)
-    for name in named:
-        if name not in mapping:
-            raise RuleError(f'dedup field {name!r} is not a mapped field')
-    version = d.get('policy_version', 1)
-    whole = isinstance(version, int) and not isinstance(version, bool)
-    if not (whole and 1 <= version <= 9999):
-        raise RuleError('dedup policy_version is a whole number from 1')
-    on_gap = str(d.get('missing') or 'quarantine')
-    if on_gap not in ('quarantine', 'accept'):
-        raise RuleError('dedup missing: quarantine or accept')
-    shared = _namespace(d.get('namespace'), 'dedup')
-    return {
-        'parts': [{'path': str(p)} for p in paths] + [{'field': str(f)} for f in named],
-        'policy_version': version,
-        'ttl_s': _ttl_seconds(d.get('ttl_s'), TTL_DEFAULT_S),
-        'missing': on_gap,
-        'namespace': shared,
-    }
-
-
-def _check_legacy_key(b: Any, mapping: dict) -> dict:
-    """The M2 `business_key` block in the `dedup` shape: one part with a typed normaliser, and
-    an entity."""
-    _require_object(b, 'business_key')
-    shared = _namespace(b.get('namespace'), 'business_key')
-    entity = str(b.get('entity') or '').strip().lower()
-    if NS_RE.match(entity) is None:
-        raise RuleError('business_key needs an `entity` (for example order, contact, payment)')
-    if not b.get('field'):
-        parse_path(b.get('path') or '', wild=False)
-        part = {'path': str(b.get('path'))}
-    elif str(b['field']) in mapping:
-        part = {'field': str(b['field'])}
-    else:
-        raise RuleError(f'business_key field {b["field"]!r} is not a mapped field')
-    part['normalize'] = str(b.get('type') or 'string')
-    if part['normalize'] not in KEY_TYPES:
-        raise RuleError(f'business_key type: one of {", ".join(KEY_TYPES)}')
-    absent = str(b.get('on_missing') or 'accept')
-    if absent not in ('accept', 'reject'):
-        raise RuleError('business_key on_missing: accept or reject')
-    return {
-        'parts': [part],
-        'policy_version': 1,
-        'entity': entity,
-        'ttl_s': _ttl_seconds(b.get('ttl_s'), LEGACY_TTL_DEFAULT_S),
-        'missing': 'quarantine' if absent == 'reject' else 'accept',
-        'namespace': shared,
-    }
-
-
-# ---- evaluating conditions ----------------------------------------------------------------------
-
-
-def _folded(v: str, case_sensitive: bool) -> str:
-    """Text in the form it is compared: NFC, so "ợ" as one code point equals o plus two marks
-    (spec section 15, Unicode rows), and case folded unless case matters."""
-    composed = unicodedata.normalize('NFC', v[:VALUE_MAX])
-    return composed.casefold() if not case_sensitive else composed
-
-
-def _equal(a: Any, b: Any, case_sensitive: bool) -> bool:
-    """Equality without conversion: numbers match numbers (1 == 1.0), text text, booleans
-    booleans, null null. Values of different kinds never match."""
-    if _is_numeric(a) and _is_numeric(b):
-        left, right = _as_decimal(a), _as_decimal(b)
-        return left is not None and right is not None and left == right
-
-    def both(kind) -> bool:
-        return isinstance(a, kind) and isinstance(b, kind)
-
-    if both(str):
-        return _folded(a, case_sensitive) == _folded(b, case_sensitive)
-    return a == b if both(bool) else a is None and b is None
-
-
-def _read_number(v: Any) -> Any:
-    number = _as_decimal(v)
-    return _MISSING if number is None else number
-
-
-def _read_integer(v: Any) -> Any:
-    number = _as_decimal(v)
-    if number is None or number != number.to_integral_value():
-        return _MISSING
-    return int(number)
-
-
-def _read_string(v: Any) -> Any:
-    if isinstance(v, str):
-        return v
-    if isinstance(v, bool):
-        return 'true' if v else 'false'
-    return str(_plain(v)) if _is_numeric(v) else _MISSING
-
-
-_BOOLEAN_WORDS = {'1': True, 'true': True, 'yes': True, 'on': True}
-_BOOLEAN_WORDS.update({'0': False, 'false': False, 'no': False, 'off': False})
-
-
-def _read_boolean(v: Any) -> Any:
-    if not isinstance(v, str):
-        return v if isinstance(v, bool) else _MISSING
-    return _BOOLEAN_WORDS.get(v.strip().casefold(), _MISSING)
-
-
-# What `as` asks for; a reader gives _MISSING when the value cannot be read that way.
-_AS_READERS = {
-    'number': _read_number,
-    'integer': _read_integer,
-    'string': _read_string,
-    'boolean': _read_boolean,
-}
-
-
-def _coerce(v: Any, as_type: str) -> Any:
-    reader = _AS_READERS.get(as_type)
-    return v if reader is None else reader(v)
-
-
-_ORDERING = {'gt': operator.gt, 'gte': operator.ge, 'lt': operator.lt, 'lte': operator.le}
-_TEXT_TESTS = {
-    'contains': lambda hay, needle: needle in hay,
-    'starts_with': str.startswith,
-    'ends_with': str.endswith,
-}
-
-
-def _test_one(op: str, v: Any, want: Any, case_sensitive: bool) -> Optional[bool]:
-    """A single value tested against one condition; None when the types do not compare."""
-    if op in ('eq', 'ne', 'in', 'not_in'):
-        choices = want if op in ('in', 'not_in') else (want,)
-        hit = any(_equal(v, choice, case_sensitive) for choice in choices)
-        return hit if op in ('eq', 'in') else not hit
-    if op in _ORDERING:
-        pair = (_real_number(v), _real_number(want))
-        return None if None in pair else _ORDERING[op](*pair)
-    # Numbers and objects are never turned into text for these (spec section 5).
-    if op in _TEXT_TESTS and isinstance(v, str) and isinstance(want, str):
-        return _TEXT_TESTS[op](_folded(v, case_sensitive), _folded(want, case_sensitive))
-    return None
-
-
-def _is_blank(v: Any) -> bool:
-    return v is _MISSING or v is None or (isinstance(v, (str, list, dict)) and not v)
-
-
-def _failure_code(cond: dict, why: str) -> str:
-    """Code of a failed condition: the owner's own `reason`, else `why` (missing_field,
-    type_mismatch, empty_array, quantifier_required), else `<field>_mismatch` (spec section 5)."""
-    chosen = cond.get('reason') or why
-    if chosen:
-        return chosen
-    names = [seg for seg in parse_path(cond['path']) if isinstance(seg, str) and seg != WILD]
-    last = names[-1] if names else 'value'
-    stem = _NOT_CODE_CHAR.sub('_', last.lower())[:30].strip('_') or 'value'
-    return f'{stem}_mismatch'
-
-
-def _presence(cond: dict, op: str, v: Any, wild: bool) -> tuple:
-    """`exists` and `missing`."""
-    if wild and v is not _MISSING:
-        found = [item is not _MISSING for item in v]
-        present = bool(found) and all(found) if cond.get('quantifier') == 'all' else any(found)
-    else:
-        present = v is not _MISSING
-    wanted = op == 'exists'
-    if present == wanted:
-        return True, v, '', ''
-    return False, v, 'missing_field' if wanted else 'field_present', ''
-
-
-def _blankness(cond: dict, op: str, v: Any, wild: bool) -> tuple:
-    """`empty` and `not_empty`."""
-    want_blank = op == 'empty'
-    if not wild or v is _MISSING:
-        return (want_blank if wild else _is_blank(v) == want_blank), v, '', ''
-    quantifier = cond.get('quantifier')
-    if not quantifier:
-        return False, v, '', 'quantifier_required'
-    hits = [_is_blank(item) == want_blank for item in v]
-    passed = bool(hits) and (all(hits) if quantifier == 'all' else any(hits))
-    return passed, v, '' if v else 'empty_array', ''
-
-
-_SHAPE_TESTS = {
-    'exists': _presence,
-    'missing': _presence,
-    'empty': _blankness,
-    'not_empty': _blankness,
-}
-
-
-def _judge_item(item: Any, cond: dict) -> Optional[bool]:
-    if item is not _MISSING and cond.get('as'):
-        item = _coerce(item, cond['as'])
-    if item is _MISSING:
-        return None
-    return _test_one(cond['op'], item, cond.get('value'), cond.get('case_sensitive', True))
-
-
-def eval_leaf(cond: dict, doc: Any) -> tuple:
-    """(passed, actual, why, error) of a single condition.
-
-    `why` is empty or the code of the failure. `error` reports a rule that does not fit this
-    payload (`quantifier_required`): the event is quarantined, neither a match nor a miss.
-    """
-    segments = parse_path(cond['path'])
-    actual = get_path(doc, segments)
-    wild = WILD in segments
-    shape_test = _SHAPE_TESTS.get(cond['op'])
-    if shape_test is not None:
-        return shape_test(cond, cond['op'], actual, wild)
-    if actual is _MISSING:
-        return False, actual, 'missing_field', ''
-    quantifier = cond.get('quantifier')
-    if not (wild or isinstance(actual, list)):
-        items = [actual]
-    elif not quantifier:
-        return False, actual, '', 'quantifier_required'
-    else:
-        items = actual if wild else actual[:ARRAY_SCAN_MAX]
-        if not items:
-            return False, actual, 'empty_array', ''
-    verdicts = [_judge_item(item, cond) for item in items]
-    unread = [item for item, verdict in zip(items, verdicts) if verdict is None]
-    if quantifier == 'all':
-        passed = all(verdict is True for verdict in verdicts)
-        settled = any(verdict is False for verdict in verdicts)
-    else:
-        passed = settled = any(verdict is True for verdict in verdicts)
-    # While unreadable items could still flip the answer (`any` without a True, `all` without a
-    # False) the leaf is unknown, never a plain False, and a `not` around it stays unknown.
-    if passed or settled or not unread:
-        return passed, actual, '', ''
-    why = 'missing_field' if all(item is _MISSING for item in unread) else 'type_mismatch'
-    return passed, actual, why, ''
-
-
-# A leaf whose field is absent or of another type is UNKNOWN, not false, and `not` keeps it so:
-# `not (status eq 4)` on a payload without `status` is filtered as missing_field, never a match
-# (spec section 5, strict types). Results are True, False or None (unknown); only True passes.
-_UNDECIDED_REASONS = ('missing_field', 'type_mismatch')
-
-
-class _Judge:
-    """Walks a condition tree over one document, collecting trace steps and rule faults."""
-
-    def __init__(self, doc: Any, reveal: bool):
-        self.doc, self.reveal = doc, reveal
-        self.steps: list = []
-        self.faults: list = []
-
-    def run(self, cond: dict) -> Optional[bool]:
-        if 'all' in cond:
-            return self._group(cond['all'], False)
-        if 'any' in cond:
-            return self._group(cond['any'], True)
-        if 'not' in cond:
-            return self._negate(cond)
-        return self._leaf(cond)
-
-    def _group(self, members: list, decisive: bool) -> Optional[bool]:
-        unknown = False
-        for member in members:
-            verdict = self.run(member)
-            if verdict is decisive:
-                return decisive
-            if verdict is None:
-                unknown = True
-        return None if unknown else not decisive
-
-    def _negate(self, cond: dict) -> Optional[bool]:
-        inner = self.run(cond['not'])
-        if inner is None:
-            return None
-        if inner:
-            # The wrapped condition held, so `not` fails; name it, or no reason would remain.
-            code = cond.get('reason') or 'excluded_by_not'
-            self.steps.append(
-                {'path': '(not)', 'op': 'not', 'pass': False, 'type': '', 'code': code}
-            )
-        return not inner
-
-    def _leaf(self, cond: dict) -> Optional[bool]:
-        passed, actual, why, fault = eval_leaf(cond, self.doc)
-        step = {'path': cond['path'], 'op': cond['op'], 'pass': passed, 'type': type_of(actual)}
-        if not passed:
-            step['code'] = fault or _failure_code(cond, why)
-        if fault:
-            self.faults.append(f'{cond["path"]}: {fault}')
-        if self.reveal:
-            step['actual'] = _preview(actual)
-            if 'value' in cond:
-                step['value'] = _preview(cond['value'])
-        self.steps.append(step)
-        decided = passed or fault or why not in _UNDECIDED_REASONS
-        return passed if decided or cond['op'] in PRESENCE_OPS else None
-
-
-def eval_condition(cond: dict, doc: Any) -> tuple:
-    """(passed, reason_code, error) of a validated condition such as an action's `when`; never
-    raises."""
-    judge = _Judge(doc, False)
-    try:
-        verdict = judge.run(cond)
-    except Exception as e:
-        # Fail closed: the action does not run when something unexpected breaks.
-        return False, 'evaluation_error', type(e).__name__
-    if judge.faults:
-        return False, 'quantifier_required', judge.faults[0]
-    if verdict is True:
-        return True, '', ''
-    codes = [step['code'] for step in judge.steps if not step['pass'] and step.get('code')]
-    return False, codes[0] if codes else 'condition_failed', ''
-
-
-# ---- transforms and text ------------------------------------------------------------------------
-
-
-def _as_text(v: Any) -> str:
-    """Scalar text for templates and transforms (objects are refused before this)."""
-    if isinstance(v, str):
-        return v[:VALUE_MAX]
-    if isinstance(v, bool):
-        return 'true' if v else 'false'
-    if isinstance(v, Decimal):
-        return format(v, 'f') if _bounded(v) else str(v)
-    return '' if v is None else str(_plain(v))
-
-
-def _as_json_text(v: Any) -> str:
-    return json.dumps(_plain(v), ensure_ascii=False)
-
-
-def _text_or_json(v: Any) -> str:
-    return _as_json_text(v) if isinstance(v, (dict, list)) else _as_text(v)
-
-
-def _word_boolean(text: str) -> Optional[bool]:
-    word = text.strip().lower()
-    if word in ('0', 'false', 'no', 'off', 'n', ''):
-        return False
-    return word in ('1', 'true', 'yes', 'on', 'y') or None
-
-
-def _to_boolean(v: Any) -> Optional[bool]:
-    return v if isinstance(v, bool) else _word_boolean(_as_text(v))
-
-
-def _to_integer(v: Any) -> Optional[int]:
-    number = _as_decimal(v)
-    return int(number.to_integral_value()) if number is not None else None
-
-
-def _first_item(v: Any) -> Any:
-    return (v[0] if v else None) if isinstance(v, list) else v
-
-
-def _joined(v: Any) -> Any:
-    """A list's scalars joined with commas (objects in it are skipped); anything else unchanged."""
-    if not isinstance(v, list):
-        return v
-    return ', '.join(_as_text(item) for item in v[:LIST_MAX] if not isinstance(item, (dict, list)))
-
-
-def _text_only(change):
-    return lambda v: change(v) if isinstance(v, str) else v
-
-
-_TRANSFORM_STEPS = {
-    'trim': _text_only(str.strip),
-    'lower': _text_only(str.lower),
-    'upper': _text_only(str.upper),
-    'digits': lambda v: ''.join(filter(str.isdigit, _as_text(v))),
-    'string': _text_or_json,
-    'number': _as_decimal,
-    'integer': _to_integer,
-    'boolean': _to_boolean,
-    'first': _first_item,
-    'join': _joined,
-    'length': lambda v: len(v) if isinstance(v, (str, list, dict)) else None,
-}
-
-
-def _apply_transform(v: Any, name: str) -> Any:
-    step = _TRANSFORM_STEPS.get(name)
-    return v if v is None or step is None else step(v)
-
-
-_BRACE_NAME = r'\{([A-Za-z_][A-Za-z0-9_]{0,39})\}'
-_BRACE = re.compile(_BRACE_NAME)
-_LONE_BRACE_NAME = re.compile(r'(?<!\{)' + _BRACE_NAME + r'(?!\})')
-
-
-def _brace_names(template: str) -> list:
-    return _LONE_BRACE_NAME.findall(template)
-
-
-def render_template(tpl: str, fields: dict) -> str:
-    """Swap each `{name}` for the text of that mapped field and read nothing else (no attributes,
-    no format spec, no nesting). Names that are not fields stay as written."""
-
-    def swap(hit) -> str:
-        name = hit.group(1)
-        if name not in fields:
-            return hit.group(0)
-        return '' if fields[name] is None else _text_or_json(fields[name])
-
-    return _BRACE.sub(swap, tpl)[:VALUE_MAX]
-
-
-_EXPRESSION = re.compile(
-    r'\{\{\s*([A-Za-z_][A-Za-z0-9_]{0,39})((?:\.[A-Za-z0-9_\-]+|\[(?:\d{1,4}|\*)\])*)\s*\}\}'
-)
-TEMPLATE_ROOTS = ('payload', 'fields', 'event', 'delivery')
-DEPTH_TEMPLATE_MAX = 6
-
-
-def template_refs(value: Any) -> list:
-    """(root, rest) of every `{{root.path}}` in a value, checked when an action is saved."""
-    return [hit.groups() for hit in _EXPRESSION.finditer(value)] if isinstance(value, str) else []
-
-
-def validate_template(value: Any, where: str) -> None:
-    allowed = ', '.join(TEMPLATE_ROOTS)
-    for root, rest in template_refs(value):
-        if root not in TEMPLATE_ROOTS:
-            raise RuleError(f'{where}: {{{{{root}...}}}} is not one of {allowed}')
-        if rest:
-            parse_path(rest.lstrip('.'))
-
-
-def _resolve(ctx: dict, root: str, rest: str) -> Any:
-    start = ctx.get(root, _MISSING)
-    if start is _MISSING:
-        raise TemplateError(f'{{{{{root}}}}} is not available')
-    found = get_path(start, parse_path(rest.lstrip('.'))) if rest else start
-    holes = isinstance(found, list) and any(item is _MISSING for item in found)
-    if found is _MISSING or found is None or holes:
-        raise TemplateError(f'{{{{{root}{rest}}}}} is missing in this event')
-    return found
-
-
-def _expression_text(ctx: dict, hit) -> str:
-    resolved = _resolve(ctx, hit.group(1), hit.group(2))
-    if isinstance(resolved, (dict, list)):
-        return json.dumps(_plain(resolved), ensure_ascii=False, separators=(',', ':'))
-    return _as_text(resolved)
-
-
-def _old_style_filler(ctx: dict):
-    """Replacer for the older `{name}` form: run ids first, then mapped fields."""
-    event = ctx.get('event') or {}
-    ids = {
-        '_delivery_id': (ctx.get('delivery') or {}).get('id'),
-        '_event_id': event.get('id'),
-        '_hook_id': event.get('hook_id'),
-    }
-    mapped = ctx.get('fields') or {}
-
-    def fill(hit) -> str:
-        name = hit.group(1)
-        if ids.get(name):
-            return str(ids[name])
-        if name not in mapped:
-            return hit.group(0)  # not a field: literal text
-        held = mapped[name]
-        if held is None:
-            raise TemplateError(f'{{{name}}} is missing in this event')
-        if isinstance(held, (dict, list)):
-            raise TemplateError(f'{{{name}}} is an object or a list')
-        return _as_text(held)
-
-    return fill
-
-
-def render_value(value: Any, ctx: dict) -> Any:
-    """Fill a single tool argument (spec 8.3).
-
-    `{{payload.bill_full_name}}` only reads a data path: no function, import or secret. A value
-    that is exactly ONE expression keeps its type (a list stays a list); inside longer text an
-    object or list is written as compact JSON. A missing field raises TemplateError, so no
-    recipient, amount or id goes out empty. The older `{name}` form reads a mapped field, and
-    `{_delivery_id}`, `{_event_id}`, `{_hook_id}` read the ids of the run.
-    """
-    return _render_text(value, ctx) if isinstance(value, str) else value
-
-
-def _render_text(value: str, ctx: dict) -> Any:
-    alone = _EXPRESSION.fullmatch(value) if value == value.strip() else None
-    if alone:
-        return _plain(_resolve(ctx, alone.group(1), alone.group(2)))
-    fill = _old_style_filler(ctx)
-    # `{name}` is only looked for in the template's own text, never in a value already filled in,
-    # so a field holding "{phone}" keeps that exact text.
-    out, done = [], 0
-    for hit in _EXPRESSION.finditer(value):
-        out += [_LONE_BRACE_NAME.sub(fill, value[done : hit.start()]), _expression_text(ctx, hit)]
-        done = hit.end()
-    out.append(_LONE_BRACE_NAME.sub(fill, value[done:]))
-    return ''.join(out)[:VALUE_MAX]
-
-
-def render_tree(value: Any, ctx: dict, depth: int = 0) -> Any:
-    """render_value applied through a JSON template of objects and lists.
-
-    The template is parsed JSON before anything is filled in, so event text only ever lands as a
-    value: it can neither add a key nor end a string.
-    """
-    if depth > DEPTH_TEMPLATE_MAX:
-        raise TemplateError('the arguments are nested too deep')
-    if not isinstance(value, (dict, list)):
-        return render_value(value, ctx)
-    below = depth + 1
-    if isinstance(value, dict):
-        return {key: render_tree(item, ctx, below) for key, item in value.items()}
-    return [render_tree(item, ctx, below) for item in value]
-
-
-# ---- mapping ------------------------------------------------------------------------------------
-
-
-def _source_value(spec: dict, doc: Any, fields: dict) -> Any:
-    if 'template' in spec:
-        return render_template(spec['template'], fields)
-    return get_path(doc, spec['path']) if 'path' in spec else spec.get('value')
-
-
-def _typed(v: Any, kind: str) -> Any:
-    """Convert a transformed value to its declared type when that is safe."""
-    if kind == 'string':
-        return v if isinstance(v, (dict, list)) else _as_text(v)
-    if kind in ('number', 'integer'):
-        number = _as_decimal(v) if isinstance(v, str) else None
-        v = v if number is None else number
-        if kind == 'integer' and isinstance(v, Decimal) and v == v.to_integral_value():
-            v = int(v)
-    return v
-
-
-def _map_one(name: str, spec: dict, doc: Any, fields: dict, problems: list) -> tuple:
-    """(JSON-safe value, source label) of one mapped field; problems are appended."""
-    value = _source_value(spec, doc, fields)
-    source = 'ok'
-    if value is _MISSING:
-        source = 'missing'
-        if 'default' in spec:
-            value, source = spec['default'], 'default'
-    if value is not _MISSING:
-        for transform in spec.get('transform') or []:
-            value = _apply_transform(value, transform)
-        if isinstance(value, str):
-            value = value[:VALUE_MAX]
-        kind = spec.get('type', 'any')
-        if kind != 'any' and value is not None:
-            value = _typed(value, kind)
-            if not _matches_type(value, kind):
-                problems.append(f'{name}: expected {kind}, got {type_of(value)}')
-                source = 'type_error'
-    required = spec.get('required')
-    if value is _MISSING or (value is None and required):
-        if required:
-            problems.append(f'{name}: required field missing')
-        value = None
+        text = raw if isinstance(raw, str) else dumps(raw)
+        size = len(text.encode("utf-8"))
+    except (RecursionError, UnicodeEncodeError, TypeError, ValueError) as error:
+        raise RuleError("", "rules_json", error=type(error).__name__) from None
+    need(size <= 4 * MAX_RULE_BYTES, "", "rules_large", kb=MAX_RULE_BYTES // 1024)
+    if isinstance(raw, str):
+        raw = loads_strict(raw, "rules_json")
+    if raw is None:
+        return {}
+    need(isinstance(raw, dict), "", "part_object", part="rules")
+    _known(raw, _BLOCKS, "", "rule_unknown")
+    need(not (raw.get("dedup") and raw.get("business_key")), "", "two_keys")
+    # An empty block means "not used"; anything else of the wrong shape is a mistake to point out.
+    given = {name: block for name, block in raw.items() if block not in (None, {}, "")}
+    out = {}
+    if "schema" in given:
+        out["schema"] = check_schema(given["schema"])
+    if "filter" in given:
+        out["filter"] = check_filter(given["filter"], lenient=lenient)
+    if "mapping" in given:
+        out["mapping"] = _check_mapping(given["mapping"])
+    if "dedup" in given:
+        out["dedup"] = _check_dedup(given["dedup"], out.get("mapping", {}))
+    if "business_key" in given:
+        out["dedup"] = _old_key(given["business_key"], out.get("mapping", {}))
+    if "correlation" in given:
+        need(isinstance(given["correlation"], str), "", "correlation")
+        parse_path(given["correlation"], star=False)
+        out["correlation"] = given["correlation"]
+    if size > MAX_RULE_BYTES:
+        need(len(dumps(_slim(out)).encode("utf-8")) <= MAX_RULE_BYTES, "", "rules_large", kb=MAX_RULE_BYTES // 1024)
+    return out
+
+
+@functools.lru_cache(maxsize=256)
+def _stored(text):
+    return normalize(text, lenient=True)
+
+
+# ---- judging ----
+
+def _kind(value):
+    """The type as the owner reads it: whole numbers apart from other numbers."""
+    return "integer" if isinstance(value, int) and not is_bool(value) else kind_of(value)
+
+
+def _bare(value):
+    """A value for the page and the receiver, without the entries that lack the field asked for."""
     if isinstance(value, list):
-        value = [item for item in value if item is not _MISSING]
-    safe = _plain(value)
-    if (
-        isinstance(safe, (dict, list))
-        and len(json.dumps(safe, ensure_ascii=False)) > FIELD_JSON_MAX
-    ):
-        problems.append(
-            f'{name}: value larger than {FIELD_JSON_MAX} characters (map a smaller part)'
-        )
-        return None, 'too_large'
-    return safe, source
-
-
-def _map_fields(mapping: dict, doc: Any, trace: list, reveal: bool) -> tuple:
-    """(fields, errors) of the mapping, with one trace step per field."""
-    mapped, problems = {}, []
-    for name in mapping:
-        safe, source = _map_one(name, mapping[name], doc, mapped, problems)
-        mapped[name] = safe
-        step = {'field': name, 'source': source, 'type': type_of(safe)}
-        trace.append(dict(step, value=_preview(safe)) if reveal else step)
-    return mapped, problems
-
-
-# ---- business key -------------------------------------------------------------------------------
-
-
-def _phone_digits(text: str) -> Any:
-    digits = ''.join(filter(str.isdigit, text))
-    # +84 912... and 0912... are one Vietnamese number.
-    if len(digits) >= 11 and digits.startswith('84'):
-        digits = '0' + digits[2:]
-    return digits if 6 <= len(digits) <= 15 else _MISSING
-
-
-def _email_text(text: str) -> Any:
-    lowered = text.lower()
-    return lowered if '@' in lowered and len(lowered) <= 254 else _MISSING
-
-
-def _legacy_normalise(v: Any, kind: str) -> Any:
-    """The older typed normalisers: `"A-001 "` and `"a-001"` merge only where the type says so.
-    _MISSING when nothing usable is left."""
-    if kind == 'integer':
-        return _read_integer(v)
-    text = _as_text(v).strip()
-    reader = {'phone': _phone_digits, 'email': _email_text}.get(kind)
-    if reader is not None:
-        return reader(text)
-    return text if text else _MISSING
-
-
-def _number_text(v: Any) -> str:
-    number = _as_decimal(v)
-    if number is None:
-        return str(v)
-    if number == number.to_integral_value():
-        return str(int(number))
-    return format(number.normalize(), 'f')
-
-
-def _typed_part(v: Any) -> list:
-    """[type, text] for one key part: the TYPED form that is hashed (spec 6.2: `1+23` differs from
-    `12+3`, and `1` from `"1"`)."""
-    if isinstance(v, bool):
-        return ['boolean', 'true' if v else 'false']
-    if isinstance(v, int):
-        # 1 and 1.0 give one key, as `eq` finds them equal.
-        return ['number', str(v)]
-    if isinstance(v, (Decimal, float)):
-        return ['number', _number_text(v)]
-    # Texts that `eq` finds equal give one key.
-    return ['string', unicodedata.normalize('NFC', str(v))]
-
-
-def _key_part_value(part: dict, doc: Any, fields: dict) -> tuple:
-    """(value, why) of one key part; why is '' or the code that stops the key."""
-    if 'field' in part:
-        value = fields.get(part['field'], _MISSING)
-    else:
-        value = get_path(doc, part['path'])
-    if value is _MISSING or value is None:
-        return None, 'missing_key_field'
-    if isinstance(value, (dict, list)):
-        return None, 'key_not_scalar'
-    if part.get('normalize'):
-        value = _legacy_normalise(value, part['normalize'])
-        if value is _MISSING:
-            return None, 'missing_key_field'
-    return value, ''
-
-
-def business_key(spec: dict, doc: Any, fields: dict) -> tuple:
-    """(key, why).
-
-    key is None or {"shared": namespace or "", "policy": n, "hash": sha256 hex, "ttl_s": n,
-    "parts": [...]}; why is '' or a code (missing_key_field, key_not_scalar). Only types and paths
-    come back in `parts`, never the values, so the hash is all that gets stored.
-    """
-    typed_parts, shape = [], []
-    for part in spec['parts']:
-        value, why = _key_part_value(part, doc, fields)
-        if why:
-            return None, why
-        typed = _typed_part(value)
-        typed_parts.append(typed)
-        shape.append({'part': part.get('path') or part.get('field'), 'type': typed[0]})
-    version = int(spec.get('policy_version') or 1)
-    material = [[spec.get('entity') or '', version], typed_parts]
-    digest = hashlib.sha256(
-        json.dumps(material, ensure_ascii=False, separators=(',', ':')).encode('utf-8')
-    ).hexdigest()
-    key = {
-        'shared': spec.get('namespace') or '',
-        'policy': version,
-        'hash': digest,
-        'ttl_s': int(spec['ttl_s']),
-        'parts': shape,
-    }
-    return key, ''
-
-
-# ---- the whole pipeline -------------------------------------------------------------------------
-
-_UNREADABLE_BODY = {
-    'too_deep': f'payload_too_deep (nested deeper than {DEPTH_PAYLOAD_MAX})',
-    'bad_json': 'invalid_json',
-    'bad_utf8': 'invalid_utf8',
-    'bad_number': 'number_out_of_range',
-    'unsupported': 'unsupported_content_type',
-}
-
-
-def _schema_problems(schema: dict, doc: Any, trace: dict) -> list:
-    steps, problems = [], []
-    for path, spec in schema['fields'].items():
-        value = get_path(doc, path)
-        if value is _MISSING:
-            ok = not spec['required']
-            note = 'absent' if ok else 'missing'
-        else:
-            ok = _matches_type(value, spec['type'])
-            note = 'ok' if ok else f'expected {spec["type"]}, got {type_of(value)}'
-        steps.append({'path': path, 'pass': ok, 'why': note})
-        if not ok:
-            problems.append(f'{path}: {note}')
-    trace['schema'] = steps
-    return problems
-
-
-class _Pass:
-    """One trip of an event through the rules; each stage returns a stopping verdict or None."""
-
-    def __init__(self, rules: dict, parsed: tuple, extra: Optional[dict], reveal: bool):
-        doc, kind = parsed
-        # Such as `_event` from the provider adapter (M4); the payload cannot set it itself.
-        self.doc = dict(doc, **extra) if extra and isinstance(doc, dict) else doc
-        self.rules, self.reveal = rules, reveal
-        self.trace: dict = {'parse': kind}
-        self.result = {
-            'decision': 'run',
-            'reason': '',
-            'reasons': [],
-            'fields': {},
-            'business_key': None,
-            'correlation': '',
-            'trace': self.trace,
-        }
-
-    def stop(self, verdict: tuple) -> dict:
-        decision, reason, reasons = verdict
-        self.result.update(decision=decision, reason=reason, reasons=reasons)
-        return self.result
-
-    def body(self) -> Optional[tuple]:
-        unreadable = _UNREADABLE_BODY.get(self.trace['parse'])
-        return ('invalid', unreadable, [unreadable.split(' ')[0]]) if unreadable else None
-
-    def schema(self) -> Optional[tuple]:
-        problems = _schema_problems(self.rules['schema'], self.doc, self.trace)
-        joined = '; '.join(problems[:5])
-        return ('invalid', 'schema: ' + joined, ['schema_mismatch']) if problems else None
-
-    def filter(self) -> Optional[tuple]:
-        judge = _Judge(self.doc, self.reveal)
-        matched = judge.run(self.rules['filter']) is True
-        self.trace['filter'] = judge.steps
-        if judge.faults:
-            # A rule that does not fit this payload (an array where one value was expected) is
-            # neither a match nor a miss: quarantine, with the reason (spec section 5).
-            return 'invalid', 'filter: ' + '; '.join(judge.faults[:3]), ['quantifier_required']
-        if matched:
-            return None
-        codes = [step['code'] for step in judge.steps if not step['pass'] and step.get('code')]
-        if not codes:
-            return 'filtered', 'filter_mismatch', ['filter_mismatch']
-        return 'filtered', codes[0], list(dict.fromkeys(codes))[:10]
-
-    def mapping(self) -> Optional[tuple]:
-        steps: list = []
-        fields, problems = _map_fields(self.rules['mapping'], self.doc, steps, self.reveal)
-        self.trace['mapping'] = steps
-        self.result['fields'] = fields
-        if not problems and len(json.dumps(fields, ensure_ascii=False)) > FIELDS_JSON_MAX:
-            problems.append(f'mapped fields larger than {FIELDS_JSON_MAX} characters together')
-            self.result['fields'] = {}
-        joined = '; '.join(problems[:5])
-        return ('invalid', 'mapping: ' + joined, ['mapping_error']) if problems else None
-
-    def correlation(self) -> None:
-        found = get_path(self.doc, self.rules['correlation'])
-        if found is _MISSING or found is None or isinstance(found, (dict, list)):
-            return
-        self.result['correlation'] = _as_text(found)[:CORRELATION_MAX]
-
-    def dedup(self) -> Optional[tuple]:
-        spec = self.rules['dedup']
-        key, why = business_key(spec, self.doc, self.result['fields'])
-        if key is None:
-            self.trace['business_key'] = {'value': None, 'missing': spec['missing'], 'code': why}
-            return ('invalid', why, [why]) if spec['missing'] == 'quarantine' else None
-        self.result['business_key'] = key
-        shown = {
-            'policy': key['policy'],
-            'hash': key['hash'][:16],
-            'ttl_s': key['ttl_s'],
-            'parts': key['parts'],
-            'shared': key['shared'],
-        }
-        if self.reveal:
-            fields = self.result['fields']
-            shown['values'] = [_preview(fields_get(self.doc, fields, p)) for p in spec['parts']]
-        self.trace['business_key'] = shown
+        return [plain(v) for v in value if v is not MISSING]
+    if value is MISSING:
         return None
+    value, text = plain(value), number_text(value) if isinstance(value, Decimal) else ""
+    return text if isinstance(value, int) and len(text.strip("-0")) > EXACT_DIGITS else value
 
 
-def evaluate(
-    rules: dict, body: bytes, content_type: str, extra: Optional[dict] = None, reveal: bool = False
-) -> dict:
-    """Parse, then schema, filter, mapping and the dedup key; pure and deterministic.
-
-    The result has:
-      decision      "run", "invalid" or "filtered"
-      reason        a reason code (missing_field, status_mismatch...) or the schema/mapping problem
-      reasons       codes of all failing conditions
-      fields        the mapped fields (JSON-safe), {} without a mapping
-      business_key  None or {"shared", "policy", "hash", "ttl_s", "parts"}
-      correlation   the value at rules.correlation (an order id to find in the log), else ""
-      trace         {"parse": kind, "schema": [...], "filter": [...], "mapping": [...],
-                     "business_key": {...}}
-    `reveal`, for simulations only, adds the values seen to the trace; stored traces never have
-    them.
-    """
-    if not rules:
-        rules = {}
-    trip = _Pass(rules, parse_payload(body, content_type), extra, reveal)
-    for wanted, stage in (
-        (bool(rules), trip.body),
-        (bool(rules.get('schema')), trip.schema),
-        (bool(rules.get('filter')), trip.filter),
-        (bool(rules.get('mapping')), trip.mapping),
-    ):
-        verdict = stage() if wanted else None
-        if verdict:
-            return trip.stop(verdict)
-    if rules.get('correlation'):
-        trip.correlation()
-    verdict = trip.dedup() if rules.get('dedup') else None
-    return trip.stop(verdict) if verdict else trip.result
+def _shown(value):
+    """A value in the trace, short enough for one line."""
+    value = _bare(value)
+    text = value if isinstance(value, str) else dumps(value, spaced=True) if isinstance(value, (dict, list)) else ""
+    return text[:MAX_SHOWN] + "\u2026" if len(text) > MAX_SHOWN else value
 
 
-def fields_get(doc: Any, fields: dict, part: dict) -> Any:
-    return fields.get(part['field']) if 'field' in part else get_path(doc, part['path'])
+def with_event(doc, event):
+    """The document a path walks through: the body, and what the signature says about it."""
+    return {**doc, "_event": event or {"provider": "none", "type": "", "id": "", "occurred_at": ""}} if isinstance(doc, dict) else doc
 
 
-def fields_text(fields: dict) -> str:
-    """`name: value` lines, one per mapped field, for the run's prompt (inside the DATA block)."""
+def _same(value, want, strict_case):
+    """Two values of different kinds can be compared: they differ."""
+    if value is MISSING or want is MISSING or kind_of(value) != kind_of(want):
+        return False
+    if isinstance(want, str):
+        return _fold(value, strict_case) == _fold(want, strict_case)
+    return as_decimal(value) == as_decimal(want) if is_number(want) else value == want
 
-    def line(name, value) -> str:
+
+def _there(value, node):
+    return value is not MISSING
+
+
+def _hollow(value, node):
+    return value is MISSING or value is None or value == "" or (isinstance(value, (list, dict)) and not value)
+
+
+def _among(value, node):
+    want = node["value"]
+    return any(_same(value, w, node["case_sensitive"]) for w in (want if isinstance(want, list) else [want]))
+
+
+def _distance(value, node):
+    """-1, 0 or 1: below, at or above the number of the rule."""
+    if not is_number(value):
+        return None
+    value, want = as_decimal(value), as_decimal(node["value"])
+    return (value > want) - (value < want)
+
+
+def _place_in_text(value, node):
+    """Where the text of the rule stands in the value: any of "in", "start", "end"."""
+    if not isinstance(value, str):
+        return None
+    value, want = _fold(value, node["case_sensitive"]), _fold(node["value"], node["case_sensitive"])
+    return {name for name, holds in (("in", want in value), ("start", value.startswith(want)), ("end", value.endswith(want))) if holds}
+
+
+# What each operator looks at, and which findings satisfy it. A look that gives None cannot tell.
+_LOOKS = {
+    "exists": (_there, True.__eq__), "missing": (_there, False.__eq__), "empty": (_hollow, True.__eq__), "not_empty": (_hollow, False.__eq__),
+    "eq": (_among, True.__eq__), "in": (_among, True.__eq__), "ne": (_among, False.__eq__), "not_in": (_among, False.__eq__),
+    "gt": (_distance, {1}.__contains__), "gte": (_distance, {0, 1}.__contains__),
+    "lt": (_distance, {-1}.__contains__), "lte": (_distance, {-1, 0}.__contains__),
+    "contains": (_place_in_text, lambda found: "in" in found), "starts_with": (_place_in_text, lambda found: "start" in found),
+    "ends_with": (_place_in_text, lambda found: "end" in found),
+}
+_CODES = {"exists": "missing_field", "missing": "field_present"}
+
+
+def _test_one(node, value, last):
+    """One condition on one value: (True, False or None for unknown; reason code)."""
+    op, cast = node["op"], node.get("as")
+    look, fits = _LOOKS[op]
+    if op not in PRESENCE:
+        if value is MISSING:
+            return None, "missing_field"
+        if cast:  # only what arrived is converted; the value in the rule keeps its own type
+            blank = cast == "boolean" and isinstance(value, str) and not value.strip()
+            value = MISSING if blank else _convert(value, cast)
+    found = None if value is MISSING and op not in PRESENCE else look(value, node)
+    if found is None:
+        return None, "type_mismatch"
+    return fits(found), _CODES.get(op) or (f"{last}_mismatch" if last else "filter_mismatch")
+
+
+def _test_many(node, many, last):
+    """The same on a list, by its quantifier."""
+    op, quantifier = node["op"], node.get("quantifier")
+    if not quantifier:
+        return False, "quantifier_required"
+    if not many and op == "missing":
+        return True, ""
+    if not many:
+        return False, "missing_field" if op == "exists" else "empty_array"
+    found = [_test_one(node, v, last) for v in many[:MAX_ITEMS]]
+    if len(many) > MAX_ITEMS:
+        found.append((None, "evaluation_error"))  # the rest was not looked at: do not guess
+    deciding = quantifier == "any"
+    return next((f for f in found if f[0] is deciding), next((f for f in found if f[0] is None), (not deciding, found[0][1])))
+
+
+def _judge_leaf(node, doc, rows, values):
+    segments = parse_path(node["path"])
+    last = next((s for s in reversed(segments) if isinstance(s, str)), "")
+    if None in segments:
+        problem, seen = _spread(doc, segments)
+        seen = MISSING if problem else seen
+    else:
+        seen = get(doc, segments)
+    if isinstance(seen, list) and (None in segments or node["op"] not in PRESENCE):
+        state, code = _test_many(node, seen, last)
+    else:
+        state, code = _test_one(node, seen, last)
+    row = {"path": node["path"], "op": node["op"], "pass": state is True, "type": _kind(seen)}
+    if state is not True:
+        row["code"] = node["reason"] if node.get("reason") and code not in BROKEN else code
+    if values:
+        if "value" in node:
+            row["value"] = node["value"]
+        row["actual"] = _shown(seen)
+    rows.append(row)
+    return state
+
+
+BROKEN = ("quantifier_required", "evaluation_error")  # the rule could not be judged: never run, whatever the rest says
+
+
+def _judge(node, doc, rows, values):
+    """True, False, or None for unknown. `rows` tells every step looked at; the first one that settles a list ends it."""
+    if "not" in node:
+        state = _judge(node["not"], doc, rows, values)
+        if state is True:
+            rows.append({"path": "(not)", "op": "not", "pass": False, "type": "", "code": "excluded_by_not"})
+        return None if state is None else not state
+    if "op" in node:
+        return _judge_leaf(node, doc, rows, values)
+    join, unknown = "all" if "all" in node else "any", False
+    for part in node[join]:
+        state = _judge(part, doc, rows, values)
+        if state is (join == "any"):
+            return state
+        unknown |= state is None
+    return None if unknown else join == "all"
+
+
+def _codes(rows):
+    return list(dict.fromkeys(row["code"] for row in rows if "code" in row))
+
+
+def matches(condition, doc, event=None):
+    """Judge one condition tree (an action's `when`): (runs, reason codes)."""
+    rows = []
+    state = _judge(check_filter(condition, lenient=True), with_event(doc, event), rows, False)
+    codes = _codes(rows)
+    broken = [code for code in codes if code in BROKEN]
+    return state is True and not broken, broken or ([] if state is True else codes)
+
+
+def schema_rows(schema, doc, event=None):
+    rows, doc = [], with_event(doc, event)
+    for path, spec in schema["fields"].items():
+        segments = parse_path(path)
+        found = _spread(doc, segments)[1] if None in segments else [get(doc, segments)]
+        found = [v for v in found[:MAX_ITEMS] if v is not MISSING]
+        wrong = next((v for v in found if not _has_type(v, spec["type"])), MISSING)
+        why = f"expected {spec['type']}, got {_kind(wrong)}" if wrong is not MISSING else \
+            "ok" if found else "missing" if spec["required"] else "absent"
+        rows.append({"path": path, "pass": why in ("ok", "absent"), "why": why})
+    return rows
+
+
+def _transform(value, step):
+    """One step. A value the step has nothing to do with stays as it is; a failed conversion gives None."""
+    kind = kind_of(value)
+    if step in ("trim", "lower", "upper"):
+        return value if kind != "string" else value.strip() if step == "trim" else value.lower() if step == "lower" else value.upper()
+    if step == "first":
+        return value if kind != "array" else value[0] if value else None
+    if step == "length":
+        return len(value) if kind in ("string", "array", "object") else None
+    if step == "join":
+        return ", ".join(_spelled(v) for v in value if v is not MISSING and is_plain(v)) if kind == "array" else value
+    if step in ("string", "digits"):
+        text = _spelled(value)
+        return text if step == "string" else "".join(c for c in text if c in "0123456789")
+    if step == "integer":
+        number = _convert(value, "number")
+        return None if number is MISSING else int(number)
+    if step == "number":
+        return None if (number := _convert(value, "number")) is MISSING else as_decimal(number)
+    if step == "boolean" and kind == "number":
+        return bool(value) if value in (0, 1) else None
+    out = _convert(value, step)
+    return None if out is MISSING else out
+
+
+def _map_one(spec, doc, fields):
+    """(value, where it comes from)."""
+    if "template" in spec:
+        return FIELD_SLOT.sub(lambda m: _spelled(fields.get(m.group(1))), spec["template"]), "ok"
+    value, source = spec.get("value"), "ok"
+    if "path" in spec:
+        segments = parse_path(spec["path"])
+        problem, value = _spread(doc, segments) if None in segments else ("", get(doc, segments))
+        value = MISSING if problem else value
+    if value is MISSING or (value is None and "path" not in spec):
+        value, source = (spec["default"], "default") if "default" in spec else (None, "missing")
+    for step in spec["transform"]:
+        if value is not None and value is not MISSING:
+            value = _transform(value, step)
+    as_words = spec["type"] == "string" and (is_number(value) or is_bool(value))
+    if as_words or (spec["type"] in ("number", "integer") and isinstance(value, str)):
+        fitting = _convert(value, spec["type"])
+        fitting = as_decimal(fitting) if spec["type"] == "number" and fitting is not MISSING else fitting
+        value = value if fitting is MISSING else fitting
+    return value, source  # MISSING: a list whose first entry lacks the field
+
+
+def _trouble(value, spec):
+    """What is wrong with a mapped value, in the order the owner reads it."""
+    out = []
+    if value is not None and not _has_type(value, spec["type"]):
+        out.append(f"expected {spec['type']}, got {_kind(value)}")
+    if spec["required"] and (value is None or value is MISSING):
+        out.append("required field missing")
+    if isinstance(value, (dict, list)):
+        if isinstance(value, list) and len(value) > MAX_ITEMS:
+            out.append(f"more than {MAX_ITEMS} entries, map a smaller part")
+        elif len(dumps(_bare(value))) > MAX_BLOCK:
+            out.append(f"longer than {MAX_BLOCK} characters, map a smaller part")
+    return out
+
+
+def _spelled(value):
+    """A value as part of a text the owner composes."""
+    if value is None or value is MISSING:
+        return ""
+    return dumps(_bare(value), spaced=True) if isinstance(value, (dict, list)) else as_text(value)
+
+
+def as_text(value):
+    """A value placed inside a sentence."""
+    if isinstance(value, str):
+        return value
+    text = _convert(value, "string")
+    return dumps(value) if text is MISSING else text
+
+
+def _legacy_key(value, how):
+    text = _convert(value, "string").strip()
+    if how == "integer":
+        number = whole(value) if is_number(value) else whole(parse_number(text))
+        return None if number is None else ("number", str(number))
+    if how == "email":
+        text = text.lower()
+        return ("string", text) if "@" in text and len(text) <= 254 else None
+    if how == "phone":
+        text = "".join(c for c in text if c in "0123456789")
+        if len(text) >= 11 and text.startswith("84"):
+            text = "0" + text[2:]
+        return ("string", text) if 6 <= len(text) <= 15 else None
+    return ("string", text) if text else None
+
+
+def business_key(dedup, doc, fields, hook_id, test=False):
+    """(problem code, {"scope", "key", "ttl_s", "types", "values"} or None)."""
+    parts, raw = [], []
+    for part in dedup["parts"]:
+        value = get(doc, parse_path(part["path"])) if "path" in part else fields.get(part["field"], MISSING)
         if isinstance(value, (dict, list)):
-            shown = json.dumps(value, ensure_ascii=False)
-        else:
-            shown = _as_text(value)
-        return f'{name}: {shown[:VALUE_MAX]}'
+            return "key_not_scalar", None
+        pair = None
+        if value is not None and value is not MISSING:
+            if part.get("normalize"):
+                pair = _legacy_key(value, part["normalize"])
+            elif isinstance(value, str):
+                pair = ("string", unicodedata.normalize("NFC", value))
+            elif isinstance(value, bool):
+                pair = ("boolean", "true" if value else "false")
+            else:
+                pair = ("number", number_text(value))
+        if pair is None:
+            return "missing_key_field", None
+        parts.append([pair[0], unicodedata.normalize("NFC", pair[1])])
+        raw.append(value)
+    version, space = dedup["policy_version"], dedup.get("namespace")
+    scope = f"ns:{space}:v{version}" if space else f"hook:{hook_id}:v{version}"
+    seed = dumps([[dedup.get("entity") or "", version], parts])
+    return "", {"scope": ("test:" if test else "") + scope,
+                "key": hashlib.sha256(seed.encode("utf-8")).hexdigest(), "ttl_s": dedup["ttl_s"],
+                "types": [kind for kind, _ in parts], "values": raw}
 
-    return '\n'.join(line(name, value) for name, value in (fields or {}).items())
+
+def _verdict(decision, reasons, reason="", **more):
+    out = {"decision": decision, "reason": reason or (reasons[0] if reasons else ""), "reasons": reasons, "fields": {},
+           "trace": {}, "business_key": None, "correlation": "", "doc": MISSING}
+    out.update(more)
+    return out
+
+
+_BAD_BODY = {"invalid_json": "bad_json", "number_out_of_range": "bad_number", "invalid_utf8": "bad_utf8", "payload_too_deep": "bad_depth"}
+
+
+def evaluate(rules, body, content_type, hook_id="", event=None, test=False, values=False):
+    """Judge one event. Any trouble quarantines it (`invalid`), never runs it."""
+    trace = {}
+    try:
+        rules = _stored(dumps(rules) if rules else "")
+        if rules:
+            trace["parse"] = body_kind(content_type, body) if body.strip() else "text"
+        try:
+            doc = parse_body(body, content_type)
+        except BodyError as error:
+            if not rules:
+                return _verdict("run", [])
+            if body.strip():
+                trace["parse"] = _BAD_BODY.get(error.code, trace["parse"])
+                return _verdict("invalid", [error.code], trace=trace)
+            doc = MISSING
+        return _evaluate(rules, doc, trace, hook_id, event, test, values)
+    except Exception:  # hostile data or a broken rule: keep the event for the owner
+        return _verdict("invalid", ["evaluation_error"], trace=trace)
+
+
+def _evaluate(rules, given, trace, hook_id, event, test, values):
+    seen, doc = {"trace": trace, "doc": given}, with_event({} if given is MISSING else given, event)
+    if "correlation" in rules:
+        text = _convert(get(doc, parse_path(rules["correlation"])), "string")
+        seen["correlation"] = "" if text is MISSING else text[:120]
+    if "schema" in rules:
+        trace["schema"] = schema_rows(rules["schema"], given if given is not MISSING else {}, event)
+        wrong = [f"{row['path']}: {row['why']}" for row in trace["schema"] if not row["pass"]]
+        if wrong:
+            return _verdict("invalid", ["schema_mismatch"], "schema: " + "; ".join(wrong), **seen)
+    if "filter" in rules:
+        rows = trace["filter"] = []
+        state, codes = _judge(rules["filter"], doc, rows, values), _codes(rows)
+        broken = [row for row in rows if row.get("code") in BROKEN]
+        if broken:
+            return _verdict("invalid", _codes(broken), "filter: " + "; ".join(f"{r['path']}: {r['code']}" for r in broken), **seen)
+        if state is not True:
+            return _verdict("filtered", codes or ["filter_mismatch"], **seen)
+    fields = seen["fields"] = {}
+    if "mapping" in rules:
+        wrong = _map_all(rules["mapping"], doc, fields, trace, values)
+        if wrong:
+            return _verdict("invalid", ["mapping_error"], "mapping: " + "; ".join(wrong), **{**seen, "correlation": ""})
+    if "dedup" in rules:
+        dedup = rules["dedup"]
+        problem, key = business_key(dedup, doc, fields, hook_id, test)
+        if problem:
+            trace["business_key"] = {"value": None, "missing": dedup["missing"], "code": problem}
+            if dedup["missing"] != "accept":
+                return _verdict("invalid", [problem], **seen)
+        else:
+            types, given = key.pop("types"), key.pop("values")
+            trace["business_key"] = {
+                "policy": dedup["policy_version"], "hash": key["key"][:16], "ttl_s": dedup["ttl_s"], "shared": dedup.get("namespace") or "",
+                "parts": [{"part": p.get("path", p.get("field")), "type": kind} for p, kind in zip(dedup["parts"], types)],
+                **({"values": [_shown(v) for v in given]} if values else {})}
+            seen["business_key"] = key
+    return _verdict("run", [], **seen)
+
+
+def _map_all(mapping, doc, fields, trace, values):
+    """Fill `fields`, tell each one in the trace, and return what is wrong."""
+    wrong, total, trace["mapping"] = [], 0, []
+    for name, spec in mapping.items():
+        value, source = _map_one(spec, doc, fields)
+        trouble = _trouble(value, spec)
+        value = None if value is MISSING else value
+        cut = isinstance(value, (dict, list)) and any("map a smaller part" in t for t in trouble)
+        fields[name] = None if cut else value[:MAX_TEXT] if isinstance(value, str) else _bare(value)
+        if value is not None and not trouble:
+            total += len(as_text(fields[name]))
+            if total > MAX_ALL_FIELDS:
+                trouble, fields[name] = [f"all fields together pass {MAX_ALL_FIELDS} characters, map smaller parts"], None
+        if trouble and trouble != ["required field missing"]:
+            source = "type_error"
+        # A declared field is always delivered, so the receiver sees every column.
+        row = {"field": name, "source": source, "type": _kind(value if cut else fields[name])}
+        trace["mapping"].append({**row, "value": _shown(fields[name])} if values else row)
+        wrong += [f"{name}: {t}" for t in trouble]
+    return wrong

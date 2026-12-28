@@ -14,7 +14,7 @@ import sys
 
 import ip_safety  # noqa: E402
 import packs_fetch  # noqa: E402
-import webhook_actions  # noqa: E402
+import webhook_app, webhook_net  # noqa: E402
 import oauth_mcp  # noqa: E402
 
 _fails = []
@@ -52,16 +52,16 @@ for a in INSIDE:
 for a in PUBLIC:
     check(f'public: {a}', ip_safety.is_public_ip(a))
     check(f'packs_fetch allows {a}', not packs_fetch._dia_chi_cam(a))
-    check(f'webhook allows {a}', not webhook_actions._blocked_ip(a))
+    check(f'webhook allows {a}', not webhook_net.blocked_by_default(a, webhook_app._inner_v4))
 
 for a in ('64:ff9b::7f00:1', '64:ff9b::ac1f:909', '64:ff9b::6440:1', '2002:c0a8:3207::1'):
-    check(f'webhook blocks {a}', webhook_actions._blocked_ip(a))
+    check(f'webhook blocks {a}', webhook_net.blocked_by_default(a, webhook_app._inner_v4))
 # Metadata stays refused even when the webhook is allowed to reach the LAN.
 for a in ('64:ff9b::a9fe:a9fe', '::ffff:169.254.169.254', '2002:a9fe:a9fe::1'):
-    check(f'webhook metadata floor {a}', webhook_actions._always_blocked(a))
+    check(f'webhook metadata floor {a}', webhook_net.always_blocked(a, webhook_app._inner_v4))
 check(
     'webhook LAN through NAT64 is not the metadata floor',
-    not webhook_actions._always_blocked('64:ff9b::c0a8:101'),
+    not webhook_net.always_blocked('64:ff9b::c0a8:101', webhook_app._inner_v4),
 )
 
 check('unwrap NAT64', str(ip_safety.unwrap_ipv4('64:ff9b::808:808')) == '8.8.8.8')

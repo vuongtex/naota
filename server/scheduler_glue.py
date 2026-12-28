@@ -1,7 +1,7 @@
 """Glue between main.py and the background schedulers: Kanban, reminders, the Mine tab, webhooks,
 page watches, scouts and the incident desk.
 
-Each scheduler is its own module (tasks.py, reminders.py, my_tasks.py, webhook_lazy.py,
+Each scheduler is its own module (tasks.py, reminders.py, my_tasks.py, webhook_app.py,
 watch_desk.py, scout.py, incident_desk.py) and is registered in main.py, where the route order is
 pinned. What they need from the app arrives as small callables, and those callables live here:
 
@@ -323,10 +323,10 @@ async def webhook_send(chat_id, text, job_card=None, web='', brain='', dedup='')
 
 def webhook_task(brain, text, level):
     """Webhook action "task": a one-off background run introduced as coming from a webhook."""
-    import webhook_triggers
+    import webhook_template
 
     runner = _deps.reminders_feature()
-    return runner._run_task(brain, text, level, intro=webhook_triggers.TASK_INTRO)
+    return runner._run_task(brain, text, level, intro=webhook_template.PROMPT_INTRO)
 
 
 def webhook_base_url(request):

@@ -117,9 +117,9 @@ expect('a news item keeps its published date as written', '2026-11-09' in news_c
 
 # ---- 3. Webhook prompt and the Naota Gate chat reader ----
 import chat_bridge  # noqa: E402
-import webhook_triggers  # noqa: E402
+import webhook_template  # noqa: E402
 
-webhook_prompt = webhook_triggers.event_prompt({'name': 'Đơn mới'}, '{}', EVENT_TS)
+webhook_prompt = webhook_template.build_prompt('', hook_name='Đơn mới', received_at=EVENT_TS, zone=main.localefmt.tz())
 expect(
     "webhook event prompt: the time it arrived on the owner's clock",
     'lúc 2026-11-09 21:47' in webhook_prompt,

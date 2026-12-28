@@ -595,7 +595,7 @@ class PluginContext:
         if schema:
             import webhook_rules
 
-            checked_schema = webhook_rules._v_schema(schema)
+            checked_schema = webhook_rules.check_schema(schema)
         self._webhook_handlers[str(name)] = {
             'handler': handler,
             'min_mode': min_mode if min_mode in VALID_MIN_MODE else 'full',

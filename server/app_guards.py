@@ -53,7 +53,7 @@ _AUTH_PUBLIC_PREFIX = (
     "/static/",   # the dashboard's own files
     "/s/",        # public share links
     "/hooks/",    # webhook triggers outside systems call with no cookie; each checks its own secret
-)                 # in webhook_triggers.accept()
+)                 # in webhook_intake.py
 # Exact paths, in four groups:
 # - the public auth routes (status, login, setup), named one by one: the whole /auth prefix is NOT public, /auth/disable and
 #   /auth/logout need a session; robots.txt, which crawlers ask before any session (bot_shield.py);

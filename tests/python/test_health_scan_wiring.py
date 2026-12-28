@@ -18,7 +18,7 @@ os.environ['NAOTA_STATE_DIR'] = str(STATE)
 import httpx  # noqa: E402
 
 import main  # noqa: E402
-import memory_layout, reminders, self_improve, task_store, team_host, webhook_rollback, webhook_store  # noqa: E402,E401
+import memory_layout, reminders, self_improve, task_store, team_host, webhook_hub, webhook_rollback  # noqa: E402,E401
 
 NOW = time.time()
 failures = []
@@ -88,12 +88,15 @@ async def write_the_others():
 
 
 asyncio.run(write_the_others())
-events = webhook_store.Store(STATE / 'webhook_events.sqlite3')
-events.import_hooks([{'id': 'wh_1', 'name': 'Lead', 'brain': str(BRAIN), 'enabled': True, 'target': 'task', 'text': 'x',
+lead = [{'id': 'wh_1', 'name': 'Lead', 'brain': str(BRAIN), 'enabled': True, 'target': 'task', 'text': 'x',
                       'token_hash': 'h', 'history': [{'at': NOW - 30, 'status': 'failed', 'result': 'engine timeout'},
-                                                     {'at': NOW - 20, 'status': 'done', 'result': 'ok'}]}])
-events.close()
-expect('the rollback tool wrote the webhook ledger', webhook_rollback.run(STATE).get('ok'))
+                                                     {'at': NOW - 20, 'status': 'done', 'result': 'ok'}]}]
+(STATE / 'webhooks.json').write_text(json.dumps({'version': 1, 'hooks': lead}), encoding='utf-8')
+hooks = webhook_hub.WebhookHub(state_dir=lambda: str(STATE))
+hooks.open()
+hooks._close_store()
+expect('the old ledger went into the store', not (STATE / 'webhooks.json').exists())
+expect('the rollback tool wrote the webhook ledger', webhook_rollback.main(['--state-dir', str(STATE)]) == 0)
 
 
 # ---- the page's address
