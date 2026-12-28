@@ -222,6 +222,7 @@ server/stopped-on-purpose
 server/loop_beat.json
 server/loop_restarts.json
 server/update_state.json
+server/update-kept/
 server/_selfupdate.bat
 server/logs/
 server/brain-trash/

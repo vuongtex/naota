@@ -100,6 +100,8 @@ def call_main(health_results, restore_results):
         'service_mode': lambda: 'nohup',
         'stop_server': ignore_args,
         'start_server': ignore_args,
+        'resume_unfinished': lambda: False,
+        'clear_stale_git_locks': lambda: False,
         'set_aside_runtime_state': lambda: {},  # leave the files of this checkout alone
         'stash_local_changes': lambda: (BACKUP_OID, ''),
         'restore_local_changes': lambda oid: next(next_restore),

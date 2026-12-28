@@ -128,6 +128,7 @@ def finish():
     if _held is None:
         return
     folder = _held[0]
+    record(stage='over')  # in case a virus scanner keeps the folder from going away
     release()
     shutil.rmtree(folder, ignore_errors=True)
 
