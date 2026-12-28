@@ -1,4 +1,5 @@
-"""A Zalo label and the inbox tag of the same name are one thing.
+"""A Zalo label and the inbox tag of the same name, with writing to Zalo switched ON (it is locked
+by default, see test_zalo_label_read_only.py).
 
     python tests/run.py zalo_label_sync      (no network: naota-zalo is faked)
 
@@ -92,6 +93,7 @@ zc._goi = fake_mcp
 zc.ket_noi_theo_id = lambda cid: {'id': cid, 'env': {'HOME': 'H'}} if cid == 'z1' else None
 zalo_cli.run_cli = fake_cli
 sync.GATHER_S = 0
+sync.WRITE_TO_ZALO = True
 
 
 def chat(external, chat_type='private', channel='zalo_personal', account='z1'):

@@ -1885,7 +1885,8 @@ def _ly_do_im(bot_cfg: BotRecord, meta: Optional[TurnMeta], luc=None) -> str:
     if reason:
         return reason
     # A chat carrying a label the owner told the bot to skip ("Gia đình"), unless the owner gave it an exception.
-    labelled_out = chatbot_store.skips_by_label(bot_cfg, (meta or {}).get('zalo_labels'))
+    chat_labels = [n for k in ('zalo_labels', 'inbox_tags') for n in (meta or {}).get(k) or []]
+    labelled_out = chatbot_store.skips_by_label(bot_cfg, chat_labels)
     if labelled_out and not chatbot_store.ngoai_le_cua(bot_cfg, meta):
         return 'tag_bo_qua'
     if chatbot_store.trong_gio_truc((bot_cfg or {}).get('gio_truc'), luc):

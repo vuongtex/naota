@@ -1397,7 +1397,12 @@ class Transport:
         # labelled e.g. "Gia đình" and sees the labels in its prompt. Cached per connection; any
         # failure leaves the list empty and the turn runs as before.
         try:
+            import zalo_label_sync
+
             meta['zalo_labels'] = await zc.labels_of_chat(self.conn_id, thread)
+            meta['inbox_tags'] = await asyncio.to_thread(
+                zalo_label_sync.tags_of_chat, str(self.conn_id), str(thread)
+            )
         except Exception as e:  # noqa: BLE001
             meta['zalo_labels'] = []
             self._say(f'tag Zalo lỗi: {type(e).__name__}')

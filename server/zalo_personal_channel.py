@@ -389,8 +389,8 @@ def refresh_labels_soon(conn_id: AccountId = '') -> None:
 
 
 async def labels_of_chat(conn_id: AccountId, thread_id: ChatId) -> list[str]:
-    """Label names on one chat of a connection (e.g. ['Gia đình']); [] when none or unknown. A tag
-    the owner just clicked in the inbox counts before Zalo has it."""
+    """Label names on one chat of a connection (e.g. ['Gia đình']); [] when none or unknown.
+    With writing to Zalo on, a tag just clicked in the inbox counts before Zalo has it."""
     import zalo_label_sync
 
     account, chat = str(conn_id or ''), str(thread_id or '')

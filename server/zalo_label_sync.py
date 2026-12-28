@@ -1,4 +1,8 @@
-"""Zalo labels and inbox tags are one thing: put on or taken off on one side, it shows on the other.
+"""Labels put on or taken off in the Zalo app show as inbox tags. The way back is LOCKED.
+
+Writing replaces the customer's whole label set on Zalo and has never been tried on a real account,
+so it runs only with NAOTA_ZALO_LABEL_WRITE=1. While locked nothing is written and nothing waits to
+be: a tag clicked in the inbox stays as the owner clicked it, whatever Zalo says later.
 
 A Zalo label and an inbox tag of the same name are paired per account, by the label's id once found
 (`sync_state` key `zalo_labels:<account>`). `zalo_label_links` remembers, per conversation and tag:
@@ -6,6 +10,9 @@ A Zalo label and an inbox tag of the same name are paired per account, by the la
   seen    Zalo carried the label at the last read. Gone from Zalo now: the tag comes off here.
   add     the owner put the tag on here and Zalo does not have it yet.
   remove  the owner took the tag off here and Zalo still has it.
+  here    the owner put the tag on while writing is locked: reading Zalo never takes it off.
+  away    the owner took it off while writing is locked: reading Zalo does not put it back, until
+          the label has left Zalo once.
 
 A tag without a row was never on Zalo, so reading Zalo never takes it off: tags from before this
 module, and tags with no label of that name, stay as they were.
@@ -27,6 +34,7 @@ import sys
 import conversations
 
 CHANNEL = 'zalo_personal'
+WRITE_TO_ZALO = os.environ.get('NAOTA_ZALO_LABEL_WRITE', '').strip() == '1'
 GATHER_S = 1.0  # clicks this close together go to Zalo in one write
 RETRY_S = 600  # rest after a failed write
 # The label set travels as ONE command-line argument: Windows takes 32,767 characters for the whole
@@ -130,18 +138,25 @@ def _merge(db, account: str, on_zalo: set) -> None:
             owner,
         )
     }
+    if not WRITE_TO_ZALO:  # clicks left waiting from a time writing was on
+        kept = {'add': 'here', 'remove': 'away'}
+        for pair, state in states.items():
+            if state in kept:
+                states[pair] = kept[state]
+                _set_state(db, pair, kept[state])
     for pair in wanted - states.keys():
-        db.execute(
+        added = db.execute(
             'INSERT OR IGNORE INTO conversation_tags(conversation_id, tag_id, created_at)'
             ' VALUES(?, ?, ?)',
             (*pair, conversations._now()),
-        )
-        _set_state(db, pair, 'seen')
+        ).rowcount
+        # Already there: the owner's own tag, which stays while the inbox cannot answer Zalo.
+        _set_state(db, pair, 'seen' if added or WRITE_TO_ZALO else 'here')
     for pair, state in states.items():
         if pair in wanted:
             if state == 'add':
                 _set_state(db, pair, 'seen')
-        elif state != 'add':
+        elif state not in ('add', 'here'):
             if state == 'seen':
                 db.execute(
                     'DELETE FROM conversation_tags WHERE conversation_id=? AND tag_id=?', pair
@@ -164,7 +179,7 @@ async def labels_read(account: str, labels) -> None:
     """A fresh reading arrived: update the tags, then retry writes left over. Never raises."""
     try:
         await asyncio.to_thread(absorb, account, labels if isinstance(labels, list) else [])
-        if await asyncio.to_thread(_waiting, account):
+        if WRITE_TO_ZALO and await asyncio.to_thread(_waiting, account):
             _write_soon(account)
     except Exception as exc:  # noqa: BLE001 - a reply to a customer must not depend on tags
         _say(account, f'updating the inbox tags failed: {type(exc).__name__}: {exc}')
@@ -185,11 +200,12 @@ def inbox_open() -> None:
 
 
 def tag_clicked(conversation_id: int, tag_id: int, on: bool) -> None:
-    """The owner put a tag on a chat or took it off: pass it on when the chat is a personal Zalo one
-    and the tag is one of that account's labels. Call it on the event loop. Never raises."""
+    """The owner put a tag on a chat or took it off. When the chat is a personal Zalo one and the
+    tag is one of that account's labels, remember it, and pass it on to Zalo if writing is on. Call
+    it on the event loop. Never raises."""
     try:
         account = _note_click(int(conversation_id), int(tag_id), on)
-        if account:
+        if account and WRITE_TO_ZALO:
             _rest_until.pop(account, None)
             _write_soon(account)
     except Exception as exc:  # noqa: BLE001 - the tag itself is already saved
@@ -206,7 +222,8 @@ def _note_click(chat: int, tag_id: int, on: bool) -> str:
             return ''
         if tag_id not in {pair['tag'] for pair in _load_pairs(db, account).values()}:
             return ''
-        _set_state(db, (chat, tag_id), 'add' if on else 'remove')
+        states = ('add', 'remove') if WRITE_TO_ZALO else ('here', 'away')
+        _set_state(db, (chat, tag_id), states[0] if on else states[1])
         db.commit()
     return account
 
@@ -228,7 +245,7 @@ def _waiting(account: str, chat: str = '') -> list[dict]:
 def with_clicks(account: str, chat: str, names: list[str]) -> list[str]:
     """`names`, the Zalo labels of a chat, corrected by clicks still on their way to Zalo."""
     try:
-        clicks = _waiting(account, chat) if chat else []
+        clicks = _waiting(account, chat) if chat and WRITE_TO_ZALO else []
         if not clicks:
             return names
         with conversations._session() as db:
@@ -242,10 +259,28 @@ def with_clicks(account: str, chat: str, names: list[str]) -> list[str]:
     return names
 
 
+def tags_of_chat(account: str, chat: str) -> list[str]:
+    """Names of the inbox tags on one personal Zalo chat, which count for "stay out of chats
+    labelled ..." beside the Zalo labels. Never raises."""
+    try:
+        with conversations._session() as db:
+            row = db.execute(
+                'SELECT id FROM conversations WHERE channel_account_id=? AND external_chat_id=?',
+                (conversations._tai_khoan_id(CHANNEL, account), chat),
+            ).fetchone()
+        found = conversations.conversation_tags([row['id']]) if row else {}
+        return [tag['name'] for tags in found.values() for tag in tags]
+    except Exception as exc:  # noqa: BLE001 - the bot then goes by the Zalo labels alone
+        _say(account, f'reading the inbox tags failed: {type(exc).__name__}: {exc}')
+        return []
+
+
 # ---- writing to Zalo ----
 
 
 def _write_soon(account: str) -> None:
+    if not WRITE_TO_ZALO:
+        return
     running = _tasks.get(account)
     if running is not None and not running.done():
         _clicked_again.add(account)
@@ -300,7 +335,7 @@ async def write_once(account: str) -> str:
     import zalo_cli
     import zalo_personal_channel as zalo
 
-    clicks = await asyncio.to_thread(_waiting, account)
+    clicks = await asyncio.to_thread(_waiting, account) if WRITE_TO_ZALO else []
     if not clicks:
         return ''
     session = {'home': zalo_cli.home_of(zalo.ket_noi_theo_id(account))}
