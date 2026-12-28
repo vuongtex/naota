@@ -117,6 +117,9 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
     }
     for name in TOOLS:
         shutil.copy2(ROOT / 'server' / name, release / 'server' / name)
+    # The repair takes its tools from this commit. Other tests may be running git meanwhile.
+    with open(release / 'server/update_recovery.py', 'a', encoding='utf-8') as sink:
+        sink.write('\ngit_running = lambda: False\n')
     new = commit(release, two, 'release 2')
 
     def cut(box, phase, *, stash=True, fetch=True, ago=3600, **state):
@@ -135,12 +138,14 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
         write(box, '.git/index.lock', '')
         os.utime(box / '.git/index.lock', (when, when))
 
-    def repair(box, tool='server/boot_repair.py'):
-        run(box, tool)
-        tools = box / '.naota-update/update_recovery.py'
-        if tools.exists():
-            with open(tools, 'a', encoding='utf-8') as sink:  # other tests may be running git
-                sink.write('\ngit_running = lambda: False\n')
+    def repair(box):
+        """As start-naota.vbs does it: from the copy in .venv, which git never deletes."""
+        text = (ROOT / 'server/boot_repair.py').read_text(encoding='utf-8')
+        if os.name != 'nt':  # it asks only Windows when the PC was switched on: say a minute ago
+            answer = "_boot_time = lambda: time.time() - 60\n\nif __name__ == '__main__':"
+            text = text.replace("if __name__ == '__main__':", answer)
+        write(box, '.venv/naota_boot_repair.py', text)
+        run(box, '.venv/naota_boot_repair.py')
 
     # ----- cut while git replaces the files -----
     box = boxes['merge']
@@ -210,11 +215,10 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
     cut(box, 'rolling_back', cause='boom')
     git(box, 'reset', '-q', '--hard', new)
     # Git deletes what the old release does not have first of all, this very file included.
-    write(box, '.venv/naota_boot_repair.py', read(box, 'server/boot_repair.py'))
     (box / 'server/boot_repair.py').unlink()
     write(box, 'server/config.py', 'OLD = 1\n')
     lock(box)
-    repair(box, '.venv/naota_boot_repair.py')
+    repair(box)
     check('rollback: seen', note(box).get('stage') == 'rolling_back', note(box))
     tool = box / '.naota-update/updater.py'
     text = tool.read_text(encoding='utf-8')
@@ -232,10 +236,7 @@ with tempfile.TemporaryDirectory(prefix='naota-boot-', ignore_cleanup_errors=Tru
         cut(box, 'pulling', stashed=True)
         write(box, 'server/config.py', two['server/config.py'])  # 'added.py' was not written yet
         lock(box)
-        for _ in range(3):  # a git of another test may be running: then the next start repairs
-            started = run(box, 'server/main.py')
-            if read(box, 'server/config.py') == 'OLD = 1\n':
-                break
+        started = run(box, 'server/main.py')
         check('half server: old code back', read(box, 'server/config.py') == 'OLD = 1\n', started)
         check('half server: it did not run on', not (box / 'server/ran.txt').exists())
         for _ in range(50):
