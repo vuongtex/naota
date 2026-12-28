@@ -21,10 +21,10 @@ CAP_BYTES = 1024 ** 3  # imposed
 RESERVE_BYTES = 128 * 1024 ** 2  # imposed
 WARN_RATIO = 0.8  # imposed
 MAX_RESULT = 20000  # what an event keeps of its answer
-# One action in an error is "<id 32>: <state 16> (<detail>)" and a line break; CLIP is the longest sentence of ours, 140, and
-# " Gave up after 10 attempts" behind it. Ten such lines fit, and one message of 600 beside them.
-LINE, CLIP = 32 + 2 + 16 + 2 + 1 + 1, 140 + 27
-MAX_ERROR = 10 * (LINE + CLIP) + 600
+MAX_ERROR = 2000  # what the owner sees of an error
+# One action in an error is "<id 32>: <state 16> (<detail>)" and a line break; CLIP leaves room for ten of them.
+LINE = 32 + 2 + 16 + 2 + 1 + 1
+CLIP = MAX_ERROR // 10 - LINE
 DEDUP_KEEP_S = 8 * 86400  # 7 days imposed, one more so a cleaning round is never early
 
 OPEN = ("received", "queued", "running")

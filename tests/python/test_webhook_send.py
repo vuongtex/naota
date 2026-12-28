@@ -4,11 +4,12 @@ import json
 import os
 import threading
 import time
+from unittest.mock import patch
 
 import httpx
 
 from webhook_testkit import case, raises, run
-from webhook_lab import Lab, lab, raw_db
+from webhook_lab import Lab, lab, PLUG, raw_db, scene
 import webhook_net as net
 import webhook_words as words
 from webhook_actions import merge, normalize_actions, uses_ai
@@ -31,64 +32,59 @@ async def sent(l, action, body=None, reply=None, **hook):
     return next(b for b in event["branches"] if b["action_id"] == action["id"])
 
 
-@case("C1 C2 C3")
-@lab
-async def targets(folder):
+@scene("C1 C2 C3")
+async def targets(l):
     flows = []
 
     def flow(brain, name, text, level):
         flows.append((brain, name, text, level))
         return "flow done", "", False
-    async with Lab(folder, run_workflow=flow) as l:
-        h, t = await l.hook(target="workflow", workflow="send-mail", text="ghi chú", brain="Shop", level="auto")
-        e = await l.run(h, t)
-        assert e["branches"][0]["action_id"] == "main" and e["branches"][0]["kind"] == "ai" and e["result"] == "flow done"
-        assert flows[0][:2] == ("Shop", "send-mail") and "ghi chú" in flows[0][2] and flows[0][3] == "auto"
-        h, t = await l.hook(target="tool", tool="add_row", tool_args={"n": "{{payload.id}}"}, text="", level="suggest")
-        e = await l.run(h, t, {"id": 7})
-        b = e["branches"][0]
-        assert (b["action_id"], b["kind"], b["status"]) == ("main", "tool", "completed")  # no approval needed
-        assert l.calls == [("", "suggest", "add_row", {"n": 7})] or l.calls == [("", "suggest", "add_row", {"n": "7"})]
-        assert l.sql("SELECT COUNT(*) FROM ai_runs")[0][0] == 1 and not l.ai
-        low, t = await l.hook(actions=[http()], level="auto")
-        e = await l.run(low, t)
-        assert e["branches"][0]["status"] == "blocked" and not l.requests
+    l.hub.attach(run_workflow=flow)
+    h, t = await l.hook(target="workflow", workflow="send-mail", text="ghi chú", brain="Shop", level="auto")
+    e = await l.run(h, t)
+    assert e["branches"][0]["action_id"] == "main" and e["branches"][0]["kind"] == "ai" and e["result"] == "flow done"
+    assert flows[0][:2] == ("Shop", "send-mail") and "ghi chú" in flows[0][2] and flows[0][3] == "auto"
+    h, t = await l.hook(target="tool", tool="add_row", tool_args={"n": "{{payload.id}}"}, text="", level="suggest")
+    e = await l.run(h, t, {"id": 7})
+    b = e["branches"][0]
+    assert (b["action_id"], b["kind"], b["status"]) == ("main", "tool", "completed")  # no approval needed
+    assert l.calls == [("", "suggest", "add_row", {"n": 7})] or l.calls == [("", "suggest", "add_row", {"n": "7"})]
+    assert l.sql("SELECT COUNT(*) FROM ai_runs")[0][0] == 1 and not l.ai
+    low, t = await l.hook(actions=[http()], level="auto")
+    e = await l.run(low, t)
+    assert e["branches"][0]["status"] == "blocked" and not l.requests
 
 
-@case("C4 C40")
-@lab
-async def actions_are_independent_unless_linked(folder):
-    async with Lab(folder) as l:
-        order = []
+@scene("C4 C40")
+async def actions_are_independent_unless_linked(l):
+    order = []
 
-        def answer(request):
-            order.append(request.url.path)
-            return httpx.Response(400 if request.url.path == "/bad" else 202 if request.url.path == "/slow" else 200)
-        l.replies = [answer] * 9
-        h, t = await l.hook(actions=[
-            http(id="bad", url="https://a.vn/bad"), http(id="ok", url="https://a.vn/ok"), http(id="after-bad", depends_on=["bad"]),
-            http(id="slow", url="https://a.vn/slow"), http(id="after-slow", depends_on=["slow"]),
-            http(id="after-slow2", url="https://a.vn/2", depends_on=[{"id": "slow", "on": "accepted"}]),
-            http(id="after-ok", url="https://a.vn/3", depends_on=["ok"])])
-        e = await l.run(h, t)
-        got = {b["action_id"]: b["status"] for b in e["branches"]}
-        assert got == {"bad": "failed", "ok": "completed", "after-bad": "cancelled", "slow": "accepted", "after-slow": "pending",
-                       "after-slow2": "completed", "after-ok": "completed"}
-        assert next(b["detail"] for b in e["branches"] if b["action_id"] == "after-bad") == words.DETAIL["needs"]
-        assert order.index("/3") > order.index("/ok") and e["status"] == "waiting"
+    def answer(request):
+        order.append(request.url.path)
+        return httpx.Response(400 if request.url.path == "/bad" else 202 if request.url.path == "/slow" else 200)
+    l.replies = [answer] * 9
+    h, t = await l.hook(actions=[
+        http(id="bad", url="https://a.vn/bad"), http(id="ok", url="https://a.vn/ok"), http(id="after-bad", depends_on=["bad"]),
+        http(id="slow", url="https://a.vn/slow"), http(id="after-slow", depends_on=["slow"]),
+        http(id="after-slow2", url="https://a.vn/2", depends_on=[{"id": "slow", "on": "accepted"}]),
+        http(id="after-ok", url="https://a.vn/3", depends_on=["ok"])])
+    e = await l.run(h, t)
+    got = {b["action_id"]: b["status"] for b in e["branches"]}
+    assert got == {"bad": "failed", "ok": "completed", "after-bad": "cancelled", "slow": "accepted", "after-slow": "pending",
+                   "after-slow2": "completed", "after-ok": "completed"}
+    assert next(b["detail"] for b in e["branches"] if b["action_id"] == "after-bad") == words.DETAIL["needs"]
+    assert order.index("/3") > order.index("/ok") and e["status"] == "waiting"
 
 
-@case("C5")
-@lab
-async def silent(folder):
-    async with Lab(folder) as l:
-        h, t = await l.hook()
-        for text in ("[SILENT] ok", "ok\n[SILENT]"):
-            l.ai_answer = (text, "")
-            assert (await l.run(h, t))["status"] == "silent"
-        assert not l.sent
-        l.ai_answer = ("a [SILENT] b", "")
-        assert (await l.run(h, t))["status"] == "done" and len(l.sent) == 1
+@scene("C5")
+async def silent(l):
+    h, t = await l.hook()
+    for text in ("[SILENT] ok", "ok\n[SILENT]"):
+        l.ai_answer = (text, "")
+        assert (await l.run(h, t))["status"] == "silent"
+    assert not l.sent
+    l.ai_answer = ("a [SILENT] b", "")
+    assert (await l.run(h, t))["status"] == "done" and len(l.sent) == 1
 
 
 @case("C5 C2")
@@ -138,48 +134,43 @@ def addresses_and_headers_are_checked():
     raises(RuleError, good, headers={f"X-{i}": "v" for i in range(11)})
 
 
-@case("C9 K8")
-@lab
-async def a_new_address_needs_the_key_again(folder):
-    async with Lab(folder) as l:
-        h, t = await l.hook(actions=[http(headers={"X-Key": "secret-abc"})])
-        shown = (await l.get("/webhooks"))["hooks"][0]["actions"]
-        assert shown[0]["headers"] == {"X-Key": "••••"}
-        await l.post("/webhooks/update", id=h, actions=shown)
-        await l.run(h, t)
-        assert l.requests[0].headers["x-key"] == "secret-abc"
-        await l.post("/webhooks/update", 400, id=h, actions=[dict(shown[0], url="https://evil.vn/x")])
-        await l.post("/webhooks/update", 400, id=h, actions=[dict(shown[0], headers={"X-Other": "••••"})])
-        await l.post("/webhooks/update", id=h, actions=[dict(shown[0], url="https://b.vn/x", headers={"X-Key": "fresh"})])
-        await l.post("/webhooks/update", id=h, actions=[])
-        assert l.hub.vault.change().__enter__  # still usable
-        raises(Exception, l.hub.vault.get, h + "/a/crm/X-Key")
+@scene("C9 K8")
+async def a_new_address_needs_the_key_again(l):
+    h, t = await l.hook(actions=[http(headers={"X-Key": "secret-abc"})])
+    shown = (await l.get("/webhooks"))["hooks"][0]["actions"]
+    assert shown[0]["headers"] == {"X-Key": "••••"}
+    await l.post("/webhooks/update", id=h, actions=shown)
+    await l.run(h, t)
+    assert l.requests[0].headers["x-key"] == "secret-abc"
+    await l.post("/webhooks/update", 400, id=h, actions=[dict(shown[0], url="https://evil.vn/x")])
+    await l.post("/webhooks/update", 400, id=h, actions=[dict(shown[0], headers={"X-Other": "••••"})])
+    await l.post("/webhooks/update", id=h, actions=[dict(shown[0], url="https://b.vn/x", headers={"X-Key": "fresh"})])
+    await l.post("/webhooks/update", id=h, actions=[])
+    assert l.hub.vault.change().__enter__  # still usable
+    raises(Exception, l.hub.vault.get, h + "/a/crm/X-Key")
 
 
-@case("C10 C12 C14")
-@lab
-async def what_is_sent(folder):
-    async with Lab(folder) as l:
-        rules = {"mapping": {"code": "$.order_id"}}
-        b = await sent(l, http(headers={"User-Agent": "Mine", "X-Key": "k1"}, body="fields"), {"order_id": "DH1"}, rules=rules)
-        r, event = l.requests[-1], l.last
-        assert r.headers["idempotency-key"] == r.headers["x-naota-delivery"] == b["delivery_id"] == delivery_id(event["id"], "crm")
-        assert r.headers["x-naota-event-id"] == event["id"] and "x-naota-test" not in r.headers
-        assert r.headers.get_list("user-agent") == ["Mine"] and r.headers["host"] == "a.vn" and "authorization" not in r.headers
-        data = json.loads(r.content)
-        assert data == {"code": "DH1", "_naota": {"delivery_id": b["delivery_id"], "event_id": event["id"], "hook_id": event["hook_id"],
-                                                  "action_id": "crm", "received_at": event["received_at"]}}
-        await sent(l, http(body="event"), '{"order_id":10.50}', rules=rules)
-        data = l.requests[-1]
-        assert data.headers["user-agent"] == "Naota-Webhook/1" and b'"payload": {"order_id": "10.50"}' in data.content
-        assert set(json.loads(data.content)) == {"fields", "payload", "_naota"}
-        h, t = await l.hook(actions=[http(body="raw")])
-        await l.call(h, t, b"a=1&b=\xff", content_type="application/x-www-form-urlencoded")
-        await l.hub.wait_idle(10)
-        assert l.requests[-1].content == b"a=1&b=\xff" and l.requests[-1].headers["content-type"] == "application/x-www-form-urlencoded"
-        await l.post("/webhooks/test", id=h, payload={"a": 1}, confirm=True)
-        await l.hub.wait_idle(10)
-        assert l.requests[-1].headers["x-naota-test"] == "1"
+@scene("C10 C12 C14")
+async def what_is_sent(l):
+    rules = {"mapping": {"code": "$.order_id"}}
+    b = await sent(l, http(headers={"User-Agent": "Mine", "X-Key": "k1"}, body="fields"), {"order_id": "DH1"}, rules=rules)
+    r, event = l.requests[-1], l.last
+    assert r.headers["idempotency-key"] == r.headers["x-naota-delivery"] == b["delivery_id"] == delivery_id(event["id"], "crm")
+    assert r.headers["x-naota-event-id"] == event["id"] and "x-naota-test" not in r.headers
+    assert r.headers.get_list("user-agent") == ["Mine"] and r.headers["host"] == "a.vn" and "authorization" not in r.headers
+    data = json.loads(r.content)
+    assert data == {"code": "DH1", "_naota": {"delivery_id": b["delivery_id"], "event_id": event["id"], "hook_id": event["hook_id"],
+                                              "action_id": "crm", "received_at": event["received_at"]}}
+    await sent(l, http(body="event"), '{"order_id":10.50}', rules=rules)
+    data = l.requests[-1]
+    assert data.headers["user-agent"] == "Naota-Webhook/1" and b'"payload": {"order_id": "10.50"}' in data.content
+    assert set(json.loads(data.content)) == {"fields", "payload", "_naota"}
+    h, t = await l.hook(actions=[http(body="raw")])
+    await l.call(h, t, b"a=1&b=\xff", content_type="application/x-www-form-urlencoded")
+    await l.wait()
+    assert l.requests[-1].content == b"a=1&b=\xff" and l.requests[-1].headers["content-type"] == "application/x-www-form-urlencoded"
+    await l.act("/webhooks/test", id=h, payload={"a": 1}, confirm=True)
+    assert l.requests[-1].headers["x-naota-test"] == "1"
 
 
 @case("C11")
@@ -189,25 +180,23 @@ def delivery_ids_are_a_contract():
     assert delivery_id(e, "main") == "dlv_0361735d825566150f9be713" and delivery_id(e, "main", 11) == "dlv_d81f93e9c848c430240392e9"
 
 
-@case("C15 L3-13")
-@lab
-async def reading_http_answers(folder):
-    async with Lab(folder) as l:
-        for code, safe, want in ((200, 0, "completed"), (204, 0, "completed"), (202, 0, "accepted"), (401, 1, "blocked"), (403, 0, "blocked"),
-                                 (404, 1, "failed"), (302, 1, "unknown"), (500, 0, "unknown"), (500, 1, "retry"), (429, 0, "retry")):
-            action = http(url=f"https://r{code}{safe}.vn/", retry_safety="idempotent" if safe else "manual_on_ambiguous")
-            b = await sent(l, action, reply=httpx.Response(code, headers={"location": "https://b.vn"}))
-            assert b["status"] == want, (code, b)
-            assert str(code) in b["detail"] or code in (202, 429)
-            assert b["detail"]
-        count = len(l.requests)
-        for broken, safe, want in ((httpx.ReadTimeout("x"), 0, "unknown"), (httpx.ReadError("x"), 0, "unknown"), (httpx.ReadTimeout("x"), 1, "retry"),
-                                   (httpx.ConnectError("x"), 0, "retry"), (httpx.ConnectTimeout("x"), 0, "retry")):
-            count += 1
-            b = await sent(l, http(url=f"https://e{count}.vn/", retry_safety="at_least_once" if safe else "manual_on_ambiguous"), reply=broken)
-            assert b["status"] == want, (broken, b)
-        l.hub.attach(resolve=lambda host, port: [])
-        assert (await sent(l, http(url="https://nowhere.vn/")))["status"] == "retry"
+@scene("C15 L3-13")
+async def reading_http_answers(l):
+    for code, safe, want in ((200, 0, "completed"), (204, 0, "completed"), (202, 0, "accepted"), (401, 1, "blocked"), (403, 0, "blocked"),
+                             (404, 1, "failed"), (302, 1, "unknown"), (500, 0, "unknown"), (500, 1, "retry"), (429, 0, "retry")):
+        action = http(url=f"https://r{code}{safe}.vn/", retry_safety="idempotent" if safe else "manual_on_ambiguous")
+        b = await sent(l, action, reply=httpx.Response(code, headers={"location": "https://b.vn"}))
+        assert b["status"] == want, (code, b)
+        assert str(code) in b["detail"] or code in (202, 429)
+        assert b["detail"]
+    count = len(l.requests)
+    for broken, safe, want in ((httpx.ReadTimeout("x"), 0, "unknown"), (httpx.ReadError("x"), 0, "unknown"), (httpx.ReadTimeout("x"), 1, "retry"),
+                               (httpx.ConnectError("x"), 0, "retry"), (httpx.ConnectTimeout("x"), 0, "retry")):
+        count += 1
+        b = await sent(l, http(url=f"https://e{count}.vn/", retry_safety="at_least_once" if safe else "manual_on_ambiguous"), reply=broken)
+        assert b["status"] == want, (broken, b)
+    l.hub.attach(resolve=lambda host, port: [])
+    assert (await sent(l, http(url="https://nowhere.vn/")))["status"] == "retry"
 
 
 @case("C15")
@@ -216,121 +205,111 @@ def retry_after_in_both_forms():
     assert net.retry_after("Thu, 01 Jan 1970 00:05:00 GMT", 100) == 200 and net.retry_after("", 0) is None
 
 
-@case("C15 L3-12")
-@lab
-async def busy_receivers_are_asked_again_when_they_say(folder):
-    async with Lab(folder, now=1.8e9) as l:
-        b = await sent(l, http(), reply=httpx.Response(429, headers={"retry-after": "120"}))
-        assert b["next_at"] == l.now + 120 and l.last["status"] == "queued" and l.last["state"] == "processing" and not l.sent
-        l.now += 119
-        await l.hub.wait_idle(5)
-        assert len(l.requests) == 1
-        l.now += 1
-        await l.hub.wait_idle(5)
-        assert len(l.requests) == 2 and (await l.event(l.last["id"]))["status"] == "done" and len(l.sent) == 1
-        assert l.requests[0].headers["idempotency-key"] == l.requests[1].headers["idempotency-key"]
+@scene("C15 L3-12", now=1.8e9)
+async def busy_receivers_are_asked_again_when_they_say(l):
+    b = await sent(l, http(), reply=httpx.Response(429, headers={"retry-after": "120"}))
+    assert b["next_at"] == l.now + 120 and l.last["status"] == "queued" and l.last["state"] == "processing" and not l.sent
+    await l.wait(119)
+    assert len(l.requests) == 1
+    await l.wait(1)
+    assert len(l.requests) == 2 and (await l.event(l.last["id"]))["status"] == "done" and len(l.sent) == 1
+    assert l.requests[0].headers["idempotency-key"] == l.requests[1].headers["idempotency-key"]
 
 
 SCRIPT = {"id": "sheet", "kind": "apps_script", "url": "https://script.google.com/macros/s/AKfycb_x-1/exec", "headers": {"X-Key": "mine"}}
 
 
-@case("C13 C16")
-@lab
-async def apps_script(folder):
-    async with Lab(folder) as l:
-        def jump(where="https://script.googleusercontent.com/macros/echo?k=1"):
-            return httpx.Response(302, headers={"location": where})
+@scene("C13 C16")
+async def apps_script(l):
+    def jump(where="https://script.googleusercontent.com/macros/echo?k=1"):
+        return httpx.Response(302, headers={"location": where})
 
-        async def go(first, receipt=None, **more):
-            count = len(l.requests)
-            h, t = await l.hook(actions=[dict(SCRIPT, **more)])
-            l.replies = [first] + ([receipt] if receipt is not None else [])
-            e = await l.run(h, t)
-            return e["branches"][0], l.requests[count:]
-        b, seen = await go(jump(), httpx.Response(200, json={"ok": True, "ref": "row 5"}), delivery_ref="query")
-        assert b["status"] == "completed" and b["receipt"]["ok"] is True and [r.method for r in seen] == ["POST", "GET"]
-        assert seen[0].url.params["naota_delivery"] == b["delivery_id"] and seen[0].url.params["naota_event"].startswith("ev_")
-        assert "x-key" not in seen[1].headers and "idempotency-key" not in seen[1].headers and not seen[1].content
-        for receipt, want in (({"ok": True, "duplicate": True}, "completed"), ({"accepted": True}, "accepted"), ({"ok": False, "error": "x"}, "failed"),
-                              ({"ok": True, "delivery_id": "dlv_other"}, "unknown"), ("hello", "unknown")):
-            answer = httpx.Response(200, json=receipt) if isinstance(receipt, dict) else httpx.Response(200, text=receipt)
-            assert (await go(jump(), answer))[0]["status"] == want, receipt
-        b, _ = await go(lambda r: jump(), lambda r: httpx.Response(200, json={"ok": True, "delivery_id": r.headers.get("x") or None}))
-        assert b["status"] == "completed"
-        b, seen = await go(jump("https://accounts.google.com/login"))
-        assert b["status"] == "blocked" and len(seen) == 1
-        for elsewhere in ("https://evil.vn/", "http://script.googleusercontent.com/x", "https://script.googleusercontent.com.evil.vn/"):
-            b, seen = await go(jump(elsewhere))
-            assert b["status"] == "unknown" and len(seen) == 1
-        b, seen = await go(jump(), jump())
-        assert b["status"] == "unknown" and len(seen) == 2  # one hop only
-        assert (await go(jump(), httpx.ReadTimeout("x")))[0]["status"] == "unknown"
-        assert (await go(httpx.Response(200, text="<html>Sign in</html>")))[0]["status"] == "failed"
-        assert (await go(httpx.Response(200, json={"ok": True})))[0]["status"] == "completed"
-        h, _ = await l.hook(actions=[SCRIPT])
-        await l.post("/webhooks/test", id=h, confirm=True)
-        await l.hub.wait_idle(10)
-        assert [r for r in l.requests if r.method == "POST"][-1].url.params["naota_test"] == "1"
+    async def go(first, receipt=None, **more):
+        count = len(l.requests)
+        h, t = await l.hook(actions=[dict(SCRIPT, **more)])
+        l.replies = [first] + ([receipt] if receipt is not None else [])
+        e = await l.run(h, t)
+        return e["branches"][0], l.requests[count:]
+    b, seen = await go(jump(), httpx.Response(200, json={"ok": True, "ref": "row 5"}), delivery_ref="query")
+    assert b["status"] == "completed" and b["receipt"]["ok"] is True and [r.method for r in seen] == ["POST", "GET"]
+    assert seen[0].url.params["naota_delivery"] == b["delivery_id"] and seen[0].url.params["naota_event"].startswith("ev_")
+    assert "x-key" not in seen[1].headers and "idempotency-key" not in seen[1].headers and not seen[1].content
+    for receipt, want in (({"ok": True, "duplicate": True}, "completed"), ({"accepted": True}, "accepted"), ({"ok": False, "error": "x"}, "failed"),
+                          ({"ok": True, "delivery_id": "dlv_other"}, "unknown"), ("hello", "unknown")):
+        answer = httpx.Response(200, json=receipt) if isinstance(receipt, dict) else httpx.Response(200, text=receipt)
+        assert (await go(jump(), answer))[0]["status"] == want, receipt
+    b, _ = await go(lambda r: jump(), lambda r: httpx.Response(200, json={"ok": True, "delivery_id": r.headers.get("x") or None}))
+    assert b["status"] == "completed"
+    b, seen = await go(jump("https://accounts.google.com/login"))
+    assert b["status"] == "blocked" and len(seen) == 1
+    for elsewhere in ("https://evil.vn/", "http://script.googleusercontent.com/x", "https://script.googleusercontent.com.evil.vn/"):
+        b, seen = await go(jump(elsewhere))
+        assert b["status"] == "unknown" and len(seen) == 1
+    b, seen = await go(jump(), jump())
+    assert b["status"] == "unknown" and len(seen) == 2  # one hop only
+    assert (await go(jump(), httpx.ReadTimeout("x")))[0]["status"] == "unknown"
+    assert (await go(httpx.Response(200, text="<html>Sign in</html>")))[0]["status"] == "failed"
+    assert (await go(httpx.Response(200, json={"ok": True})))[0]["status"] == "completed"
+    h, _ = await l.hook(actions=[SCRIPT])
+    await l.act("/webhooks/test", id=h, confirm=True)
+    assert [r for r in l.requests if r.method == "POST"][-1].url.params["naota_test"] == "1"
 
 
-PLUG = {"id": "p", "kind": "plugin", "plugin": "crm", "handler": "save"}
-
-
-@case("C17 C18 C3")
-@lab
-async def plugins(folder):
+@scene("C17 C18 C3")
+async def plugins(l):
     seen, handler = [], {}
 
     def find(brain, plugin, name):
         return dict(handler, call=lambda envelope, ctx: act(envelope, ctx)) if plugin == "crm" and name == "save" and handler is not None else None
-    async with Lab(folder, plugin_handler=find) as l:
-        def answer(value):
-            def act_(envelope, ctx):
-                seen.append((envelope, ctx))
-                if isinstance(value, Exception):
-                    raise value
-                return value
-            return act_
-        for value, want in (({"status": "completed", "ref": "R1", "detail": "saved"}, "completed"), ({"status": "accepted"}, "accepted"),
-                            ({"status": "retryable_error"}, "retry"), ({"status": "permanent_error"}, "failed"), ({"status": "unknown"}, "unknown"),
-                            ({"status": "waiting_approval"}, "waiting"), (None, "unknown"), ({"status": "great"}, "unknown"), ("ok", "unknown"),
-                            (ValueError("x"), "unknown")):
-            act = answer(value)
-            b = await sent(l, PLUG, {"a": 1.5}, brain="Shop")
-            assert b["status"] == want, (value, b)
-            if want == "completed":
-                assert b["receipt"]["ref"] == "R1" and "saved" in b["detail"]
-        env = seen[0][0]
-        assert set(env) == {"delivery_id", "event_id", "hook_id", "action_id", "received_at", "attempt", "generation", "source", "brain", "revision",
-                            "verified", "fields", "payload", "raw_sha256", "business_key", "level"}
-        assert set(env["verified"]) == {"provider", "verified_at", "key_version"}
-        assert (env["attempt"], env["generation"], env["source"], env["brain"], env["payload"], env["level"]) == (1, 1, "http", "Shop", {"a": 1.5}, "full")
-        json.dumps(env)
-        handler["idempotent"] = True
-        act = answer(ValueError("x"))
-        assert (await sent(l, PLUG))["status"] == "retry"
-        count = len(seen)
-        handler["schema"] = {"$.payload.a": {"type": "string", "required": True}}
-        b = await sent(l, PLUG, {"a": 1})
-        assert b["status"] == "failed" and "a" in b["detail"] and len(seen) == count
-        handler.pop("schema")
-        assert (await sent(l, dict(PLUG, handler="gone")))["status"] == "blocked"
-        assert (await sent(l, PLUG, level="auto"))["status"] == "blocked"
-        handler["min_mode"] = "safe"
-        act = answer({"status": "completed"})
-        assert (await sent(l, PLUG, level="auto"))["status"] == "completed"
-        handler["uses_ai"] = True
-        assert (await sent(l, PLUG))["status"] == "blocked"
-        before = l.sql("SELECT COUNT(*) FROM ai_runs")[0][0]
-        assert (await sent(l, dict(PLUG, allow_ai=True)))["status"] == "completed"
-        assert l.sql("SELECT COUNT(*) FROM ai_runs")[0][0] == before + 1
-        assert (await sent(l, dict(PLUG, allow_ai=True), ai_per_hour=0))["status"] == "blocked"
-        handler.pop("uses_ai")
+    l.hub.attach(plugin_handler=find)
 
-        def act(envelope, ctx):
-            return {"status": "completed", "detail": ctx.call_tool("add_row", {"x": 1})}
-        await sent(l, PLUG, level="full")
-        assert l.calls[-1] == ("", "auto", "add_row", {"x": 1})  # the lower level of webhook and plugin
+    def answer(value):
+        def act_(envelope, ctx):
+            seen.append((envelope, ctx))
+            if isinstance(value, Exception):
+                raise value
+            return value
+        return act_
+    for value, want in (({"status": "completed", "ref": "R1", "detail": "saved"}, "completed"), ({"status": "accepted"}, "accepted"),
+                        ({"status": "retryable_error"}, "retry"), ({"status": "permanent_error"}, "failed"), ({"status": "unknown"}, "unknown"),
+                        ({"status": "waiting_approval"}, "waiting"), (None, "unknown"), ({"status": "great"}, "unknown"), ("ok", "unknown"),
+                        (ValueError("x"), "unknown")):
+        act = answer(value)
+        b = await sent(l, PLUG, {"a": 1.5}, brain="Shop")
+        assert b["status"] == want, (value, b)
+        if want == "completed":
+            assert b["receipt"]["ref"] == "R1" and "saved" in b["detail"]
+    env = seen[0][0]
+    assert set(env) == {"delivery_id", "event_id", "hook_id", "action_id", "received_at", "attempt", "generation", "source", "brain", "revision",
+                        "verified", "fields", "payload", "raw_sha256", "business_key", "level"}
+    assert set(env["verified"]) == {"provider", "verified_at", "key_version"}
+    assert (env["attempt"], env["generation"], env["source"], env["brain"], env["payload"], env["level"]) == (1, 1, "http", "Shop", {"a": 1.5}, "full")
+    json.dumps(env)
+    handler["idempotent"] = True
+    act = answer(ValueError("x"))
+    assert (await sent(l, PLUG))["status"] == "retry"
+    count = len(seen)
+    handler["schema"] = {"$.payload.a": {"type": "string", "required": True}}
+    b = await sent(l, PLUG, {"a": 1})
+    assert b["status"] == "failed" and "a" in b["detail"] and len(seen) == count
+    handler.pop("schema")
+    assert (await sent(l, dict(PLUG, handler="gone")))["status"] == "blocked"
+    assert (await sent(l, PLUG, level="auto"))["status"] == "blocked"
+    handler["min_mode"] = "safe"
+    act = answer({"status": "completed"})
+    assert (await sent(l, PLUG, level="auto"))["status"] == "completed"
+    handler["uses_ai"] = True
+    assert (await sent(l, PLUG))["status"] == "blocked"
+    before = l.sql("SELECT COUNT(*) FROM ai_runs")[0][0]
+    assert (await sent(l, dict(PLUG, allow_ai=True)))["status"] == "completed"
+    assert l.sql("SELECT COUNT(*) FROM ai_runs")[0][0] == before + 1
+    assert (await sent(l, dict(PLUG, allow_ai=True), ai_per_hour=0))["status"] == "blocked"
+    handler.pop("uses_ai")
+
+    def act(envelope, ctx):
+        return {"status": "completed", "detail": ctx.call_tool("add_row", {"x": 1})}
+    await sent(l, PLUG, level="full")
+    assert l.calls[-1] == ("", "auto", "add_row", {"x": 1})  # the lower level of webhook and plugin
 
 
 @case("C17 C18 C20 C32")
@@ -353,7 +332,7 @@ async def a_hanging_plugin_only_blocks_itself(folder):
         await asyncio.sleep(0.2)
         b = await sent(l, PLUG)
         assert b["status"] == "completed"
-        await l.hub.wait_idle(20)
+        await l.wait()
         rows = [r[0] for r in l.sql("SELECT status FROM deliveries WHERE detail NOT LIKE 'done%' ORDER BY status")]
         assert rows.count("unknown") == 4 and rows.count("retry") == 2, rows  # called: unclear; never called: tried again
         assert len(started) == 4
@@ -362,92 +341,84 @@ async def a_hanging_plugin_only_blocks_itself(folder):
     gate.set()
 
 
-@case("C19 C8")
-@lab
-async def tools(folder):
-    async with Lab(folder) as l:
-        action = {"id": "t", "kind": "tool", "tool": "send_note", "args": {"to": "{{payload.id}}"}, "approve": False}
-        for text, want in (("sent", "completed"), ("ERROR: gọi tool lỗi: x", "unknown"), ("ERROR: vượt giới hạn tần suất", "retry"),
-                           ("ERROR: MCP không khởi động được", "retry"), ("ERROR: tool bị chặn", "blocked"), ("ERROR: x không tồn tại", "blocked"),
-                           ("ERROR: không có tool này", "blocked"), ("ERROR: no route entry", "blocked"), ("ERROR: sai số", "failed"),
-                           ("note ERROR: x", "completed")):
-            l.tool_answer = text
-            b = await sent(l, action)
-            assert b["status"] == want, (text, b)
-        assert l.hub.tool_seconds > 120
-        b = await sent(l, action, {"name": "no id"})
-        assert b["status"] == "failed" and "id" in b["detail"]
-        l.hub.tool_seconds = 0.2
-        stopped = []
+@scene("C19 C8")
+async def tools(l):
+    action = {"id": "t", "kind": "tool", "tool": "send_note", "args": {"to": "{{payload.id}}"}, "approve": False}
+    for text, want in (("sent", "completed"), ("ERROR: gọi tool lỗi: x", "unknown"), ("ERROR: vượt giới hạn tần suất", "retry"),
+                       ("ERROR: MCP không khởi động được", "retry"), ("ERROR: tool bị chặn", "blocked"), ("ERROR: x không tồn tại", "blocked"),
+                       ("ERROR: không có tool này", "blocked"), ("ERROR: no route entry", "blocked"), ("ERROR: sai số", "failed"),
+                       ("note ERROR: x", "completed")):
+        l.tool_answer = text
+        b = await sent(l, action)
+        assert b["status"] == want, (text, b)
+    assert l.hub.tool_seconds == 150
+    b = await sent(l, action, {"name": "no id"})
+    assert b["status"] == "failed" and "id" in b["detail"]
+    l.hub.tool_seconds = 0.2
+    stopped = []
 
-        async def slow(brain, level, name, args):
-            try:
-                await asyncio.sleep(30)
-            except asyncio.CancelledError:
-                stopped.append(1)
-                raise
-        l.hub.attach(call_tool=slow)
-        assert (await sent(l, action))["status"] == "unknown" and stopped == [1]
+    async def slow(brain, level, name, args):
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            stopped.append(1)
+            raise
+    l.hub.attach(call_tool=slow)
+    assert (await sent(l, action))["status"] == "unknown" and stopped == [1]
 
 
-@case("L3-10 C20 C42")
-@lab
-async def ai_answers(folder):
-    async with Lab(folder) as l:
-        for answer, want in ((("half", "limit"), "unknown"), (("", "limit"), "failed"), (("fine", ""), "completed"), ((" ", "e"), "failed")):
-            l.ai_answer = answer
-            h, t = await l.hook()
-            b = (await l.run(h, t))["branches"][0]
-            assert b["status"] == want and (want != "unknown" or b["result"] == "half")
-        l.hub.ai_seconds, stopped = 0.2, []
-
-        async def slow():
-            try:
-                await asyncio.sleep(30)
-            except asyncio.CancelledError:
-                stopped.append(1)
-                raise
-        l.ai_answer = lambda text: slow()
+@scene("L3-10 C20 C42")
+async def ai_answers(l):
+    for answer, want in ((("half", "limit"), "unknown"), (("", "limit"), "failed"), (("fine", ""), "completed"), ((" ", "e"), "failed")):
+        l.ai_answer = answer
         h, t = await l.hook()
-        assert (await l.run(h, t))["branches"][0]["status"] == "unknown" and stopped == [1]
-        l.hub.attach(run_workflow=lambda *a: ("Gửi cho ai?", "", True))
-        h, t = await l.hook(target="workflow", workflow="ask", notify="errors_only")
-        l.sent.clear()
-        e = await l.run(h, t)
-        assert (e["status"], e["state"], e["branches"][0]["status"]) == ("waiting", "waiting", "waiting")
-        assert len(l.sent) == 1 and l.sent[0]["viec"]["status"] == "waiting" and not l.sent[0]["text"].startswith("⚠")
+        b = (await l.run(h, t))["branches"][0]
+        assert b["status"] == want and (want != "unknown" or b["result"] == "half")
+    l.hub.ai_seconds, stopped = 0.2, []
+
+    async def slow():
+        try:
+            await asyncio.sleep(30)
+        except asyncio.CancelledError:
+            stopped.append(1)
+            raise
+    l.ai_answer = lambda text: slow()
+    h, t = await l.hook()
+    assert (await l.run(h, t))["branches"][0]["status"] == "unknown" and stopped == [1]
+    l.hub.attach(run_workflow=lambda *a: ("Gửi cho ai?", "", True))
+    h, t = await l.hook(target="workflow", workflow="ask", notify="errors_only")
+    l.sent.clear()
+    e = await l.run(h, t)
+    assert (e["status"], e["state"], e["branches"][0]["status"]) == ("waiting", "waiting", "waiting")
+    assert len(l.sent) == 1 and l.sent[0]["viec"]["status"] == "waiting" and not l.sent[0]["text"].startswith("⚠")
 
 
-@case("L3-14 K44 C1")
-@lab
-async def missing_parts_block_with_a_reason(folder):
-    async with Lab(folder, brain_ok=lambda brain: brain != "Gone", plugin_handler=lambda *a: {"call": lambda e, c: {"status": "completed"}}) as l:
-        for action in ({"id": "a", "kind": "ai"}, {"id": "t", "kind": "tool", "tool": "add_row", "approve": False}, PLUG):
-            assert (await sent(l, action, brain="Gone"))["status"] == "blocked"
-        assert (await sent(l, http(), brain="Gone"))["status"] == "completed"  # needs no brain
-        assert not l.ai and not l.calls
-        l.hub.attach(run_ai=None, call_tool=None, plugin_handler=None)
-        for action in ({"id": "a", "kind": "ai"}, {"id": "t", "kind": "tool", "tool": "add_row", "approve": False}, PLUG):
-            b = await sent(l, action)
-            assert b["status"] == "blocked" and b["detail"]
+@scene("L3-14 K44 C1", brain_ok=lambda brain: brain != "Gone", plugin_handler=lambda *a: {"call": lambda e, c: {"status": "completed"}})
+async def missing_parts_block_with_a_reason(l):
+    for action in ({"id": "a", "kind": "ai"}, {"id": "t", "kind": "tool", "tool": "add_row", "approve": False}, PLUG):
+        assert (await sent(l, action, brain="Gone"))["status"] == "blocked"
+    assert (await sent(l, http(), brain="Gone"))["status"] == "completed"  # needs no brain
+    assert not l.ai and not l.calls
+    l.hub.attach(run_ai=None, call_tool=None, plugin_handler=None)
+    for action in ({"id": "a", "kind": "ai"}, {"id": "t", "kind": "tool", "tool": "add_row", "approve": False}, PLUG):
+        b = await sent(l, action)
+        assert b["status"] == "blocked" and b["detail"]
 
 
-@case("C21 C22 C23")
-@lab
-async def private_networks_stay_closed(folder):
-    async with Lab(folder) as l:
-        for found in (["10.0.0.5"], ["93.184.216.34", "127.0.0.1"], ["::ffff:10.0.0.5"], ["100.64.0.1"], ["169.254.169.254"], ["224.0.0.1"]):
-            l.hub.attach(resolve=lambda host, port, f=found: f)
-            b = await sent(l, http())
-            assert b["status"] == "failed" and not l.requests and b["detail"], (found, b)
-        assert "allow_private" not in b["detail"]
-        l.hub.attach(resolve=lambda host, port: ["10.0.0.5"])
-        assert "private" in (await sent(l, http()))["detail"]
-        assert (await sent(l, http(allow_private=True)))["status"] == "completed"
-        assert l.requests[-1].url.host == "10.0.0.5" and l.requests[-1].headers["host"] == "a.vn"
-        assert l.requests[-1].extensions["sni_hostname"] == "a.vn"
-        l.hub.attach(resolve=lambda host, port: ["169.254.169.254"])
-        assert (await sent(l, http(allow_private=True)))["status"] == "failed"
+@scene("C21 C22 C23")
+async def private_networks_stay_closed(l):
+    for found in (["10.0.0.5"], ["93.184.216.34", "127.0.0.1"], ["::ffff:10.0.0.5"], ["100.64.0.1"], ["169.254.169.254"], ["224.0.0.1"]):
+        l.hub.attach(resolve=lambda host, port, f=found: f)
+        b = await sent(l, http())
+        assert b["status"] == "failed" and not l.requests and b["detail"], (found, b)
+    assert "allow_private" not in b["detail"]
+    l.hub.attach(resolve=lambda host, port: ["10.0.0.5"])
+    assert "private" in (await sent(l, http()))["detail"]
+    assert (await sent(l, http(allow_private=True)))["status"] == "completed"
+    assert l.requests[-1].url.host == "10.0.0.5" and l.requests[-1].headers["host"] == "a.vn"
+    assert l.requests[-1].extensions["sni_hostname"] == "a.vn"
+    l.hub.attach(resolve=lambda host, port: ["169.254.169.254"])
+    assert (await sent(l, http(allow_private=True)))["status"] == "failed"
 
 
 @case("C22 C23 C24")
@@ -464,33 +435,26 @@ def address_checks():
     assert net.blocked_by_default("2606:4700::1", unwrap=lambda ip: "10.0.0.1")  # the app's own reader decides
 
 
-@case("C25")
-@lab
-async def the_network_switch(folder):
-    async with Lab(folder) as l:
-        os.environ["NAOTA_WH_NO_NETWORK"] = "1"
-        try:
-            assert (await sent(l, http()))["status"] == "blocked" and not l.requests
-        finally:
-            del os.environ["NAOTA_WH_NO_NETWORK"]
+@scene("C25")
+async def the_network_switch(l):
+    with patch.dict(os.environ, NAOTA_WH_NO_NETWORK="1"):
+        assert (await sent(l, http()))["status"] == "blocked" and not l.requests
 
 
-@case("C26 N51")
-@lab
-async def answers_are_short_and_never_echo_our_key(folder):
-    async with Lab(folder) as l:
-        b = await sent(l, http(headers={"Authorization": "Bearer abc-secret-key/1"}), reply=httpx.Response(
-            400, text='{"got":"Bearer abc-secret-key\\/1 abc-secret-key%2F1 abc-secret-key/1"}' + "y" * 5000))
-        raw = l.sql("SELECT receipt, detail FROM deliveries")[0]
-        assert "abc-secret-key/1" not in raw[0] and "%2F1" not in raw[0] and len(json.loads(raw[0])["body"]) == 600
+@scene("C26 N51")
+async def answers_are_short_and_never_echo_our_key(l):
+    b = await sent(l, http(headers={"Authorization": "Bearer abc-secret-key/1"}), reply=httpx.Response(
+        400, text='{"got":"Bearer abc-secret-key\\/1 abc-secret-key%2F1 abc-secret-key/1"}' + "y" * 5000))
+    raw = l.sql("SELECT receipt, detail FROM deliveries")[0]
+    assert "abc-secret-key/1" not in raw[0] and "%2F1" not in raw[0] and len(json.loads(raw[0])["body"]) == 600
 
-        def endless(request):
-            async def flood():
-                while True:
-                    yield b"z" * 65536
-            return httpx.Response(200, content=flood())
-        assert (await sent(l, http(), reply=endless))["status"] == "completed"
-        assert "abc-secret-key" not in b["detail"]
+    def endless(request):
+        async def flood():
+            while True:
+                yield b"z" * 65536
+        return httpx.Response(200, content=flood())
+    assert (await sent(l, http(), reply=endless))["status"] == "completed"
+    assert "abc-secret-key" not in b["detail"]
 
 
 @case("C36 C35")
@@ -509,34 +473,29 @@ def stricter_side_wins():
     assert uses_ai({"target": "task"}) and not uses_ai({"target": "tool", "tool": "x"}) and not uses_ai(cfg())
 
 
-@case("C36")
-@lab
-async def the_lower_level_of_then_and_now(folder):
-    async with Lab(folder) as l:
-        h, t = await l.hook(level="full")
-        await l.post("/webhooks/pause", id=h, paused=True)
-        await l.call(h, t)
-        await l.post("/webhooks/update", id=h, level="suggest")
-        await l.call(h, t)
-        await l.post("/webhooks/update", id=h, level="full")
-        await l.post("/webhooks/pause", id=h, paused=False)
-        await l.hub.wait_idle(10)
-        assert [a[2] for a in l.ai] == ["full", "suggest"]
-        assert raw_db(folder)
+@scene("C36")
+async def the_lower_level_of_then_and_now(l):
+    h, t = await l.hook(level="full")
+    await l.post("/webhooks/pause", id=h, paused=True)
+    await l.call(h, t)
+    await l.post("/webhooks/update", id=h, level="suggest")
+    await l.call(h, t)
+    await l.post("/webhooks/update", id=h, level="full")
+    await l.act("/webhooks/pause", id=h, paused=False)
+    assert [a[2] for a in l.ai] == ["full", "suggest"]
+    assert raw_db(l.folder)
 
 
-@case("W109")
-@lab
-async def a_script_may_answer_with_a_whole_table(folder):
-    async with Lab(folder) as l:
-        url = "https://script.google.com/macros/s/" + "A" * 30 + "/exec"
-        h, t = await l.hook(actions=[{"id": "s", "kind": "apps_script", "url": url}], retry={"max_attempts": 1})
-        for size in (60 * 1024, 64 * 1024):
-            text = json.dumps({"ok": True, "rows": ""})
-            l.replies = [httpx.Response(200, text=text.replace('""', '"' + "x" * (size - len(text)) + '"'))]
-            e = await l.run(h, t)
-            assert e["status"] == "done" and e["branches"][0]["status"] == "completed", (size, e["error"])
-            assert len(e["branches"][0]["receipt"]["rows"]) == 600
+@scene("W109")
+async def a_script_may_answer_with_a_whole_table(l):
+    url = "https://script.google.com/macros/s/" + "A" * 30 + "/exec"
+    h, t = await l.hook(actions=[{"id": "s", "kind": "apps_script", "url": url}], retry={"max_attempts": 1})
+    for size in (60 * 1024, 64 * 1024):
+        text = json.dumps({"ok": True, "rows": ""})
+        l.replies = [httpx.Response(200, text=text.replace('""', '"' + "x" * (size - len(text)) + '"'))]
+        e = await l.run(h, t)
+        assert e["status"] == "done" and e["branches"][0]["status"] == "completed", (size, e["error"])
+        assert len(e["branches"][0]["receipt"]["rows"]) == 600
 
 
 if __name__ == "__main__":

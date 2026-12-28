@@ -11,7 +11,7 @@ DIGEST_HOUR = 8  # imposed
 DIGEST_MAX_S = 7 * 86400  # imposed
 REMIND_S = 4 * 3600
 KINDS_KEPT = 40  # ten actions, four ways to go wrong
-RETRY_S = tuple(30 * 4 ** n for n in range(5))  # 2 h 50 in all; one step more would outlast REMIND_S
+RETRY_S = (60, 120, 240, 480)  # the fifth failure is the last
 CLAIM_S = 120  # a sender that died holding a notice lets go after this
 
 

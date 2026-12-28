@@ -11,7 +11,7 @@ from datetime import timezone
 
 from webhook_config import AI_PER_HOUR_DEFAULT, DEFAULT_BODY_KB, zone_of
 from webhook_files import FileLock, write_whole
-from webhook_journal import SAMPLE
+from webhook_journal import ACK_SAMPLE
 from webhook_store import StoreError
 
 DB_THREADS = 8
@@ -47,7 +47,7 @@ class WebhookHub:
         self.deps = Deps(**deps)
         self.store = self.vault = self.ledger = self.runner = None
         self.zone = timezone.utc
-        self.ack_ms = deque(maxlen=SAMPLE)
+        self.ack_ms = deque(maxlen=ACK_SAMPLE)
         self.ai_seconds, self.tool_seconds, self.plugin_seconds = _seconds()
         self.log = logging.getLogger("naota.webhook").warning
         self._opening = threading.Lock()

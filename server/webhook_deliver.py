@@ -17,7 +17,7 @@ from webhook_words import detail
 
 PLUGIN_S = 60  # imposed
 PLUGIN_SLOTS = 4
-TOOL_S = 120 + PLUGIN_S  # the app's tool door waits 120 s, and one of our plugins may still run behind it
+TOOL_S = 150  # a little longer than the 120 s the app's own tool door waits, so that its answer still arrives
 AI_S = 7200
 USER_AGENT = "Naota-Webhook/1"  # imposed
 # Sentences the app's tool door says; the match is a contract with it.

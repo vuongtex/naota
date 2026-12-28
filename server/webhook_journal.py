@@ -2,7 +2,6 @@
 import csv
 import io
 import re
-import time
 
 from webhook_config import number_of
 from webhook_json import MISSING, BodyError, body_kind, dumps, parse_body
@@ -22,9 +21,9 @@ MAX_ROWS_PER_HOOK = 20000
 MAX_PAYLOAD_TEXT = 64000  # imposed
 EXPORT_PAGE = 5  # rows of 2 MB stay under 40 MB of memory
 _RAN = ("done", "silent", "failed", "dead", "cancelled") + NEEDS_YOU  # imposed: what counts for the processing time
-SAMPLE = 1825  # 1.96² × 0.05 × 0.95 / 0.01²: the time called p95 lies between the real p94 and p96, 19 times out of 20
-HOLD_S = 0.05  # how long a cleaning step may hold the write lock: at 20 events a second at most one sender meets it
-STEP_MOST = 500  # values in one statement; old SQLite takes 999
+SAMPLE = 5000  # finished events behind the processing time; enough, and quick to read
+ACK_SAMPLE = 2000  # the latest answers behind the p95 of the status page
+CLEAN_BATCH = 200  # rows deleted at once: the write lock is held for 2 to 32 ms
 ERRORS_SHOWN = 100  # as many as the longest page of events
 _STATES = {"received": "processing", "queued": "processing", "running": "processing", "filtered": "ignored",
            "duplicate": "ignored", "invalid": "quarantined", "waiting": "waiting", "blocked": "waiting", "unknown": "waiting",
@@ -406,15 +405,11 @@ _QUIET = ("notified_at>0 AND NOT EXISTS(SELECT 1 FROM notifications n WHERE n.ev
 
 def _rounds(store, sql, args, act):
     """Work in small transactions, so senders are never kept waiting by the cleaning."""
-    step = 1  # a slow disk is found out with one row, not with hundreds
-    while ids := [r[0] for r in store.rows(f"{sql} LIMIT {step}", args)]:
+    while ids := [r[0] for r in store.rows(f"{sql} LIMIT {CLEAN_BATCH}", args)]:
         with store.tx() as con:
-            started = time.perf_counter()  # waiting for the lock is not holding it
             act(con, ids)
-        if len(ids) < step:
+        if len(ids) < CLEAN_BATCH:
             return
-        fitting = int(step * HOLD_S / max(time.perf_counter() - started, 1e-6))
-        step = max(1, min(2 * step, fitting, STEP_MOST))
 
 
 def clean(store, now):

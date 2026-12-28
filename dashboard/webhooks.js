@@ -274,14 +274,13 @@
     const listing = h('div', { class: 'whk-list', draw: rows });
     const addBtn = btn(T('wh.add'), { icon: 'plus', cls: 'whk-main whk-add', k: 'add', attrs: { 'aria-label': T('wh.add') }, click: () => openSheet(cx, null, addBtn) });
     cx.addBtn = addBtn;
-    cx.secretBox = h('div', { class: 'whk-seen', role: 'status', draw: secret });
     return h('div', { class: 'whk-page whk-blocks' },
       h('div', { class: 'whk-stats', draw: strip }),
       h('div', { draw: alarm }),
       h('div', { class: 'whk-row whk-tools' }, seg(VIEWS.map(([v, word]) => ({
         v, label: T(word), end: h('span', { class: () => `whk-n ${v === 'need' && part(v).length ? 'whk-n-warn' : ''}` }, () => part(v).length),
       })), () => S.view, (v) => { S.view = v; refresh(listing); }, { k: 'view', cls: 'whk-seg-wrap' }), h('span', { class: 'whk-grow' }), intro.btn, addBtn),
-      intro.body, cx.secretBox, listing);
+      intro.body, h('div', { role: 'status', draw: secret }), listing);
   }
 
   // ---- mount -----------------------------------------------------------------------------
@@ -336,7 +335,6 @@
         sh.close();
         cx.patch(hook);
         refresh(page);
-        if (cx.secretBox.scrollIntoView) cx.secretBox.scrollIntoView({ block: 'nearest' });
         cx.load();
       },
       gone(sh, hook) {
@@ -349,7 +347,7 @@
       },
       focusBack(opener) {
         const again = opener.isConnected ? opener : keyed(page).find((n) => keyOf(n) === keyOf(opener));
-        // The row may be far from what the owner now looks at, such as a new secret.
+        // Closing the dialog never moves the page: only the owner scrolls it.
         (again || cx.addBtn).focus({ preventScroll: true });
       },
     };

@@ -8,15 +8,14 @@ import sqlite3
 import subprocess
 import sys
 import time
+from unittest.mock import patch
 
 from webhook_testkit import case, raises, run
-from webhook_lab import Lab, lab, raw_db
+from webhook_lab import Lab, lab, raw_db, scene, SERVER
 from webhook_hub import WebhookHub
 from webhook_rollback import Refused, rollback
 from webhook_store import SCHEMA_VERSION, TABLES, Store
 from webhook_vault import ENV_KEY, Vault, VaultError
-
-SERVER = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server")
 
 
 def read(folder, name):
@@ -98,16 +97,13 @@ def changing_and_losing_the_master_key(folder):
     assert vault.rotate() == 2
     keys = read(folder, "webhook_keys.json")
     assert keys["active"] != before and list(keys["keys"]) == [keys["active"]] and vault.get("a") == "one"
-    os.environ[ENV_KEY] = base64.b64encode(b"e" * 32).decode()
-    try:
+    with patch.dict(os.environ, {ENV_KEY: base64.b64encode(b"e" * 32).decode()}):
         assert ENV_KEY in str(raises(VaultError, vault.rotate))
         fill(vault, c="three")
         assert read(folder, "webhook_secrets.json")["items"]["c"]["kid"] == "env" and vault.get("a") == "one"
         os.environ[ENV_KEY] = "not base64 at all!"
         error = str(raises(VaultError, vault.get, "c"))
         assert ENV_KEY in error and "not base64 at all" not in error
-    finally:
-        del os.environ[ENV_KEY]
     raises(VaultError, vault.rotate)  # one item cannot be opened
     os.remove(vault.keys_path)
     raises(VaultError, vault.get, "a")
@@ -133,27 +129,25 @@ def a_failed_save_puts_the_old_secret_back(folder):
     assert vault.get("a") == "one"
 
 
-@case("L3-27 N34 N37 K8")
-@lab
-async def settings_and_vault_move_together(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret"})
-        plain, token = await l.hook()
-        name = hook + "/verify"
-        r = await l.post("/webhooks/update", 409, id=hook, revision=9, verify={"provider": "github", "secret": "second-secret"})
-        assert not r["ok"] and l.hub.vault.get(name) == "first-secret"
-        import asyncio
-        both = await asyncio.gather(*(l.http.post("/webhooks/update", json={
-            "id": hook, "revision": 1, "verify": {"provider": "github", "secret": f"secret-of-{i}"}}) for i in range(4)))
-        won = [i for i, r in enumerate(both) if r.status_code == 200]
-        assert len(won) == 1 and l.hub.vault.get(name) == f"secret-of-{won[0]}"
-        for borrowed in ({"$secret": name}, {"$secret": plain + "/verify"}):
-            await l.post("/webhooks", 400, target="task", text="t", verify={"provider": "github", "secret": borrowed})
-            await l.post("/webhooks/update", 400, id=plain, actions=[{"id": "a", "kind": "http", "url": "https://a.vn", "headers": {"X-K": borrowed}}])
-        os.remove(l.hub.vault.keys_path)
-        await l.call(plain, token)
-        r = await l.call(hook, "", b"{}", 503, x_hub_signature_256="sha256=" + "0" * 64)
-        assert r == {"ok": False, "error": "signature check unavailable, retry later", "code": "secret_unavailable", "retry_after": 30}
+@scene("L3-27 N34 N37 K8", with_runner=False)
+async def settings_and_vault_move_together(l):
+    hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret"})
+    plain, token = await l.hook()
+    name = hook + "/verify"
+    r = await l.post("/webhooks/update", 409, id=hook, revision=9, verify={"provider": "github", "secret": "second-secret"})
+    assert not r["ok"] and l.hub.vault.get(name) == "first-secret"
+    import asyncio
+    both = await asyncio.gather(*(l.http.post("/webhooks/update", json={
+        "id": hook, "revision": 1, "verify": {"provider": "github", "secret": f"secret-of-{i}"}}) for i in range(4)))
+    won = [i for i, r in enumerate(both) if r.status_code == 200]
+    assert len(won) == 1 and l.hub.vault.get(name) == f"secret-of-{won[0]}"
+    for borrowed in ({"$secret": name}, {"$secret": plain + "/verify"}):
+        await l.post("/webhooks", 400, target="task", text="t", verify={"provider": "github", "secret": borrowed})
+        await l.post("/webhooks/update", 400, id=plain, actions=[{"id": "a", "kind": "http", "url": "https://a.vn", "headers": {"X-K": borrowed}}])
+    os.remove(l.hub.vault.keys_path)
+    await l.call(plain, token)
+    r = await l.call(hook, "", b"{}", 503, x_hub_signature_256="sha256=" + "0" * 64)
+    assert r == {"ok": False, "error": "signature check unavailable, retry later", "code": "secret_unavailable", "retry_after": 30}
 
 
 # ---- older stores ----
@@ -315,9 +309,9 @@ async def back_and_forth_again(folder):
         ids, token = await _busy_shop(l)
         done = cli(folder)
         assert done.returncode == 2 and done.stderr.startswith("refused:")  # the server is running
-        with l.hub.store.tx() as con:  # as if it was waiting when the owner switched pausing off
-            con.execute("UPDATE hooks SET paused=0 WHERE id=?", (ids["simple"],))
-            con.execute("UPDATE events SET status='waiting' WHERE status='received'")
+        # as if it was waiting when the owner switched pausing off
+        l.change("UPDATE hooks SET paused=0 WHERE id=?", ids["simple"])
+        l.change("UPDATE events SET status='waiting' WHERE status='received'")
     before = {n: os.path.getsize(os.path.join(folder, n)) for n in os.listdir(folder)}
     assert cli(folder, "--check").returncode == 0
     assert before == {n: os.path.getsize(os.path.join(folder, n)) for n in os.listdir(folder)}
@@ -363,19 +357,17 @@ def nothing_to_roll_back(folder):
     assert done.returncode == 2 and done.stderr.startswith("refused:")
 
 
-@case("N32 N51")
-@lab
-async def tokens_are_shown_once_and_never_kept(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook(verify={"provider": "github", "secret": "sign-secret-9"}, actions=[
-            {"id": "crm", "kind": "http", "url": "https://a.vn/x", "headers": {"X-Key": "head-secret-9"}}])
-        assert l.sql("SELECT token_hash FROM hooks")[0][0] == hashlib.sha256(token.encode()).hexdigest()
-        shown = json.dumps([await l.get("/webhooks"), await l.get("/webhooks/audit"),
-                            await l.post("/webhooks/simulate", id=hook, payload={})])
-        for secret in (token, "sign-secret-9", "head-secret-9"):
-            assert secret not in shown and secret.encode() not in everything(folder)
-        fresh = (await l.post("/webhooks/rotate", id=hook))["token"]
-        assert fresh != token
+@scene("N32 N51", with_runner=False)
+async def tokens_are_shown_once_and_never_kept(l):
+    hook, token = await l.hook(verify={"provider": "github", "secret": "sign-secret-9"}, actions=[
+        {"id": "crm", "kind": "http", "url": "https://a.vn/x", "headers": {"X-Key": "head-secret-9"}}])
+    assert l.sql("SELECT token_hash FROM hooks")[0][0] == hashlib.sha256(token.encode()).hexdigest()
+    shown = json.dumps([await l.get("/webhooks"), await l.get("/webhooks/audit"),
+                        await l.post("/webhooks/simulate", id=hook, payload={})])
+    for secret in (token, "sign-secret-9", "head-secret-9"):
+        assert secret not in shown and secret.encode() not in everything(l.folder)
+    fresh = (await l.post("/webhooks/rotate", id=hook))["token"]
+    assert fresh != token
 
 
 if __name__ == "__main__":

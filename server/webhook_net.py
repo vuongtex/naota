@@ -12,10 +12,7 @@ from urllib.parse import parse_qsl, quote, urlencode, urlsplit, urlunsplit
 from webhook_words import detail
 
 KEEP_TEXT = 600  # imposed
-# Scripts of customers answer with whole tables, and up to 64 KB of that has always been read as a receipt.
-# A receiver may also repeat all ten headers of 2000 before its own words, and those count only once the keys are hidden.
-# JSON may write one character as six bytes (\u1ea1).
-READ_BYTES = 64 * 1024 + 10 * 2000 + 6 * KEEP_TEXT
+READ_BYTES = 64 * 1024  # scripts of customers answer with whole tables; up to here they are read as a receipt
 RETRY_AFTER_MAX_S = 86400  # imposed
 
 _nets = lambda text: tuple(ip_network(n) for n in text.split())  # noqa: E731

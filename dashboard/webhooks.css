@@ -139,7 +139,6 @@
 .whk-runs-n b { font-size: 20px; }
 .whk-hook-top > .whk-ic { align-self: center; margin-left: -2px; color: var(--text3); }
 .whk-secret { padding: 12px 14px; border: 1px solid var(--green); border-radius: var(--radius-lg); }
-.whk-seen { scroll-margin: 64px 0 12px; }
 .whk-any { word-break: break-all; }
 
 /* dialog */

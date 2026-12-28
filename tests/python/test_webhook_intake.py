@@ -5,9 +5,10 @@ import os
 import subprocess
 import sys
 import time
+from unittest.mock import patch
 
-from webhook_testkit import case, run
-from webhook_lab import Lab, lab, raw_db, sign
+from webhook_testkit import case, raises, run
+from webhook_lab import Lab, lab, raw_db, scene, SERVER, sign
 import webhook_intake as intake
 import webhook_signatures as signatures
 from webhook_json import loads
@@ -15,84 +16,83 @@ from webhook_store import Store, StoreError
 from webhook_config import DEFAULT_BODY_KB, KEPT_HEADERS
 
 
-@case("N1 N2 N4 N7 N8")
-@lab
-async def tokens_and_equal_refusals(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook(token_header="X-Shop-Key")
-        ok = await l.call(hook, token)
-        assert ok == {"ok": True, "accepted": True, "event_id": ok["event_id"], "state": "received", "run_id": ok["event_id"]}
-        assert ok["event_id"].startswith("ev_") and len(ok["event_id"]) == 19
-        for name in ("X-Naota-Token", "X-Shop-Key"):
-            await l.call(hook, "", **{name: token})
-        r = await l.http.post(f"/hooks/{hook}?token={token}", content="{}")
-        assert r.status_code == 401
-        await l.post("/webhooks/update", id=hook, enabled=False)
-        off = await l.call(hook, token, status=None)
-        wrong = await l.call(hook, "bad", status=None)
-        ghost = await l.call("wh_000000000000", token, status=None)
-        for a in (off, wrong, ghost):
-            assert a.status_code == 401 and a.json() == {"ok": False, "error": "unauthorized"}
-            assert dict(a.headers) == dict(ghost.headers)
-        await l.post("/webhooks/update", id=hook, enabled="on")
-        await l.post("/webhooks/pause", id=hook, paused=True)
-        await l.call(hook, token)
+def _hook_store(folder, **more):
+    store = Store(folder, more.pop("clock", time.time), **more)
+    store.open()
+    with store.tx() as con:
+        con.execute("INSERT INTO hooks(id) VALUES('wh_1')")
+    return store
 
 
-@case("N2 N16")
-@lab
-async def legacy_hooks_keep_query_token_and_request_id(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook()
-        for _ in range(2):  # a new webhook ignores X-Request-ID: proxies invent one per call
-            await l.call(hook, token, x_request_id="same")
-        with l.hub.store.tx() as con:
-            con.execute("UPDATE hooks SET legacy=1")
-        r = await l.http.post(f"/hooks/{hook}?token={token}", content="{}", headers={"x-request-id": "r1"})
-        assert r.status_code == 202
-        assert (await l.call(hook, token, status=200, x_request_id="r1"))["duplicate"] is True
-        assert (await l.get("/webhooks"))["hooks"][0]["query_token"] is True
+@scene("N1 N2 N4 N7 N8", with_runner=False)
+async def tokens_and_equal_refusals(l):
+    hook, token = await l.hook(token_header="X-Shop-Key")
+    ok = await l.call(hook, token)
+    assert ok == {"ok": True, "accepted": True, "event_id": ok["event_id"], "state": "received", "run_id": ok["event_id"]}
+    assert ok["event_id"].startswith("ev_") and len(ok["event_id"]) == 19
+    for name in ("X-Naota-Token", "X-Shop-Key"):
+        await l.call(hook, "", **{name: token})
+    r = await l.http.post(f"/hooks/{hook}?token={token}", content="{}")
+    assert r.status_code == 401
+    await l.post("/webhooks/update", id=hook, enabled=False)
+    off = await l.call(hook, token, status=None)
+    wrong = await l.call(hook, "bad", status=None)
+    ghost = await l.call("wh_000000000000", token, status=None)
+    for a in (off, wrong, ghost):
+        assert a.status_code == 401 and a.json() == {"ok": False, "error": "unauthorized"}
+        assert dict(a.headers) == dict(ghost.headers)
+    await l.post("/webhooks/update", id=hook, enabled="on")
+    await l.post("/webhooks/pause", id=hook, paused=True)
+    await l.call(hook, token)
 
 
-@case("N4 N11")
-@lab
-async def body_is_not_read_before_the_token_and_is_counted(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook()
-        read = []
-
-        async def chunks(count):
-            for i in range(count):
-                read.append(i)
-                yield b"x" * 1024
-        door = intake.Door(l.hub)
-        a = await door.receive(hook, headers={}, token=None, peer="1.2.3.4", chunks=chunks(999))
-        assert a.status == 401 and not read
-        good = {"authorization": "bearer " + token, "content-length": "10"}
-        a = await door.receive(hook, headers=good, token=None, peer="1.2.3.4", chunks=chunks(9999))
-        assert a.status == 413 and a.body["error"] == "body larger than 262144 bytes" and len(read) == 257
-        a = await door.receive(hook, headers=good, token=None, peer="1.2.3.4", chunks=chunks(256))
-        assert a.status == 202
+@scene("N2 N16", with_runner=False)
+async def legacy_hooks_keep_query_token_and_request_id(l):
+    hook, token = await l.hook()
+    for _ in range(2):  # a new webhook ignores X-Request-ID: proxies invent one per call
+        await l.call(hook, token, x_request_id="same")
+    l.change("UPDATE hooks SET legacy=1")
+    r = await l.http.post(f"/hooks/{hook}?token={token}", content="{}", headers={"x-request-id": "r1"})
+    assert r.status_code == 202
+    assert (await l.call(hook, token, status=200, x_request_id="r1"))["duplicate"] is True
+    assert (await l.get("/webhooks"))["hooks"][0]["query_token"] is True
 
 
-@case("N5 L3-20")
-@lab
-async def guessing_is_slowed_but_owners_are_not(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook()
-        await l.post("/webhooks/update", id=hook, enabled=False)
-        for _ in range(35):  # right token, switched off: not a wrong attempt
-            assert (await l.call(hook, token, status=None)).status_code == 401
-        await l.post("/webhooks/update", id=hook, enabled=True)
-        codes = [(await l.call(hook, "no", status=None)).status_code for _ in range(31)]
-        assert codes == [401] * 30 + [429]
-        r = await l.call("wh_ffffffffffff", "no", status=None)
-        assert r.json() == {"ok": False, "error": "too many failed attempts, retry later", "retry_after": 60}
-        assert r.headers["retry-after"] == "60"
-        assert (await l.call(hook, token))["accepted"]
-        started = time.perf_counter()
-        results = await asyncio.gather(*(l.call(hook, "no", status=None) for _ in range(400)), l.call(hook, token))
-        assert results[-1]["accepted"] and time.perf_counter() - started < 10
+@scene("N4 N11", with_runner=False)
+async def body_is_not_read_before_the_token_and_is_counted(l):
+    hook, token = await l.hook()
+    read = []
+
+    async def chunks(count):
+        for i in range(count):
+            read.append(i)
+            yield b"x" * 1024
+    door = intake.Door(l.hub)
+    a = await door.receive(hook, headers={}, token=None, peer="1.2.3.4", chunks=chunks(999))
+    assert a.status == 401 and not read
+    good = {"authorization": "bearer " + token, "content-length": "10"}
+    a = await door.receive(hook, headers=good, token=None, peer="1.2.3.4", chunks=chunks(9999))
+    assert a.status == 413 and a.body["error"] == "body larger than 262144 bytes" and len(read) == 257
+    a = await door.receive(hook, headers=good, token=None, peer="1.2.3.4", chunks=chunks(256))
+    assert a.status == 202
+
+
+@scene("N5 L3-20", with_runner=False)
+async def guessing_is_slowed_but_owners_are_not(l):
+    hook, token = await l.hook()
+    await l.post("/webhooks/update", id=hook, enabled=False)
+    for _ in range(35):  # right token, switched off: not a wrong attempt
+        assert (await l.call(hook, token, status=None)).status_code == 401
+    await l.post("/webhooks/update", id=hook, enabled=True)
+    codes = [(await l.call(hook, "no", status=None)).status_code for _ in range(31)]
+    assert codes == [401] * 30 + [429]
+    r = await l.call("wh_ffffffffffff", "no", status=None)
+    assert r.json() == {"ok": False, "error": "too many failed attempts, retry later", "retry_after": 60}
+    assert r.headers["retry-after"] == "60"
+    assert (await l.call(hook, token))["accepted"]
+    started = time.perf_counter()
+    results = await asyncio.gather(*(l.call(hook, "no", status=None) for _ in range(400)), l.call(hook, token))
+    assert results[-1]["accepted"] and time.perf_counter() - started < 10
 
 
 @case("N5 L3-20")
@@ -123,39 +123,35 @@ def the_real_caller():
     assert who("127.0.0.1", "nonsense") == "127.0.0.1" and who("", "") == "unknown"
 
 
-@case("L3-21")
-@lab
-async def switched_off_or_deleted_while_reading(folder):
-    async with Lab(folder, with_runner=False) as l:
-        for act in ("off", "delete", "rotate"):
-            hook, token = await l.hook()
+@scene("L3-21", with_runner=False)
+async def switched_off_or_deleted_while_reading(l):
+    for act in ("off", "delete", "rotate"):
+        hook, token = await l.hook()
 
-            async def chunks():
-                yield b"{"
-                if act == "off":
-                    await l.post("/webhooks/update", id=hook, enabled=False)
-                else:
-                    await l.post("/webhooks/" + act, id=hook)
-                yield b"}"
-            door = intake.Door(l.hub)
-            a = await door.receive(hook, headers={"x-naota-token": token}, token=None, peer="1.1.1.1", chunks=chunks())
-            assert (a.status, a.body["error"]) == (401, "unauthorized")
-        assert not l.sql("SELECT 1 FROM events") and not l.sql("SELECT 1 FROM receipts")
+        async def chunks():
+            yield b"{"
+            if act == "off":
+                await l.post("/webhooks/update", id=hook, enabled=False)
+            else:
+                await l.post("/webhooks/" + act, id=hook)
+            yield b"}"
+        door = intake.Door(l.hub)
+        a = await door.receive(hook, headers={"x-naota-token": token}, token=None, peer="1.1.1.1", chunks=chunks())
+        assert (a.status, a.body["error"]) == (401, "unauthorized")
+    assert not l.sql("SELECT 1 FROM events") and not l.sql("SELECT 1 FROM receipts")
 
 
-@case("N9 N16 N18 N20")
-@lab
-async def same_key_is_one_event(folder):
-    async with Lab(folder, with_runner=False) as l:
-        (a, ta), (b, tb) = await l.hook(), await l.hook()
-        first = await l.call(a, ta, {"name": "Lan"}, key="don-15")
-        again = await l.call(a, ta, {"name": "Lan"}, key="don-15", status=200)
-        assert again == {"ok": True, "duplicate": True, "event_id": first["event_id"], "run_id": first["event_id"]}
-        assert (await l.call(b, tb, key="don-15"))["event_id"] != first["event_id"]
-        both = await asyncio.gather(*(l.call(a, ta, key="race", status=None) for _ in range(12)))
-        assert sorted(r.status_code for r in both) == [200] * 11 + [202]
-        assert len({r.json()["event_id"] for r in both}) == 1
-        assert l.sql("SELECT idem_key FROM dedup WHERE hook_id=? ORDER BY 1", (a,))[0][0] == "h:don-15"
+@scene("N9 N16 N18 N20", with_runner=False)
+async def same_key_is_one_event(l):
+    (a, ta), (b, tb) = await l.hook(), await l.hook()
+    first = await l.call(a, ta, {"name": "Lan"}, key="don-15")
+    again = await l.call(a, ta, {"name": "Lan"}, key="don-15", status=200)
+    assert again == {"ok": True, "duplicate": True, "event_id": first["event_id"], "run_id": first["event_id"]}
+    assert (await l.call(b, tb, key="don-15"))["event_id"] != first["event_id"]
+    both = await asyncio.gather(*(l.call(a, ta, key="race", status=None) for _ in range(12)))
+    assert sorted(r.status_code for r in both) == [200] * 11 + [202]
+    assert len({r.json()["event_id"] for r in both}) == 1
+    assert l.sql("SELECT idem_key FROM dedup WHERE hook_id=? ORDER BY 1", (a,))[0][0] == "h:don-15"
 
 
 @case("N18 N38 L3-11")
@@ -165,12 +161,8 @@ def two_processes_one_key(folder):
             "s = Store(sys.argv[2], time.time); s.open(); v = Vault(sys.argv[2])\n"
             "for i in range(15):\n    s.admit('wh_1', body=b'{}', idem='h:%d' % i)\n"
             "    with v.change() as b: b.put('wh_1/a/x%s/k%d' % (sys.argv[3], i), 'secret-value')\n")
-    store = Store(folder, time.time)
-    store.open()
-    with store.tx() as con:
-        con.execute("INSERT INTO hooks(id) VALUES('wh_1')")
-    server = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "server")
-    kids = [subprocess.Popen([sys.executable, "-B", "-c", code, server, folder, str(n)], stderr=subprocess.PIPE,
+    store = _hook_store(folder)
+    kids = [subprocess.Popen([sys.executable, "-B", "-c", code, SERVER, folder, str(n)], stderr=subprocess.PIPE,
                              creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)) for n in range(3)]
     for kid in kids:
         err = kid.communicate(timeout=60)[1]
@@ -182,111 +174,87 @@ def two_processes_one_key(folder):
     store.close()
 
 
-@case("N12 N14")
-@lab
-async def every_limit_has_its_code(folder):
+@scene("N12 N14", with_runner=False, now=1.8e9)
+async def every_limit_has_its_code(l):
     cases = {"rate": ({"per_minute": 2}, "more than 2 events in a minute"), "burst": ({"burst": 2}, "more than 2 events in 10 seconds"),
              "hour": ({"per_hour": 2}, "more than 2 events in the last hour"), "day": ({"per_day": 2}, "more than 2 events in the last day"),
              "backlog": ({"backlog": 2}, "too many events waiting")}
-    async with Lab(folder, with_runner=False, now=1.8e9) as l:
-        for code, (limits, words) in cases.items():
-            hook, token = await l.hook(limits=limits)
-            await l.call(hook, token, key="a")
+    for code, (limits, words) in cases.items():
+        hook, token = await l.hook(limits=limits)
+        await l.call(hook, token, key="a")
+        await l.call(hook, token)
+        r = await l.call(hook, token, status=429)
+        assert (r["ok"], r["error"], r["code"]) == (False, words, code) and r["retry_after"] >= 1
+        await l.call(hook, token, key="a", status=200)  # a duplicate is always answered
+        if code == "rate":
+            l.now += 61
             await l.call(hook, token)
-            r = await l.call(hook, token, status=429)
-            assert (r["ok"], r["error"], r["code"]) == (False, words, code) and r["retry_after"] >= 1
-            await l.call(hook, token, key="a", status=200)  # a duplicate is always answered
-            if code == "rate":
-                l.now += 61
-                await l.call(hook, token)
-        hook, token = await l.hook(limits={"backlog_mb": 1, "body_kb": 1024})
-        await l.call(hook, token, b"x" * 600000)
-        r = await l.call(hook, token, b"x" * 600000, status=None)
-        assert r.json()["code"] == "backlog_bytes" and r.json()["error"] == "too much data waiting"
-        assert r.headers["retry-after"] == str(r.json()["retry_after"])
+    hook, token = await l.hook(limits={"backlog_mb": 1, "body_kb": 1024})
+    await l.call(hook, token, b"x" * 600000)
+    r = await l.call(hook, token, b"x" * 600000, status=None)
+    assert r.json()["code"] == "backlog_bytes" and r.json()["error"] == "too much data waiting"
+    assert r.headers["retry-after"] == str(r.json()["retry_after"])
 
 
-@case("L3-22")
-@lab
-async def quarantined_events_and_other_hooks(folder):
-    async with Lab(folder) as l:
-        hook, token = await l.hook(rules={"schema": {"fields": {"id": {"type": "number", "required": True}}}}, limits={"backlog": 3, "backlog_mb": 1, "body_kb": 1024},
-                                   notify="none")
-        for _ in range(3):  # 1.5 MB of quarantined bodies do not fill the 1 MB of waiting data
-            await l.call(hook, token, json.dumps({"x": "y" * 500000}))
-            await l.hub.wait_idle(10)
-        assert {r[0] for r in l.sql("SELECT status FROM events")} == {"invalid"}
-        await l.call(hook, token)  # nor do they count as waiting
-        await l.hub.wait_idle(10)
-        await l.post("/webhooks/pause", id=hook, paused=True)
-        for _ in range(3):
-            await l.call(hook, token)
-        assert (await l.call(hook, token, status=429))["code"] == "backlog"
-        other, t2 = await l.hook()
-        await l.call(other, t2)
+@scene("L3-22 W76")
+async def quarantined_events_and_other_hooks(l):
+    hook, token = await l.hook(rules={"schema": {"fields": {"id": {"type": "number", "required": True}}}}, limits={"backlog": 3, "backlog_mb": 1, "body_kb": 1024},
+                               notify="none")
+    for _ in range(3):  # 1.5 MB of quarantined bodies do not fill the 1 MB of waiting data
+        await l.call(hook, token, json.dumps({"x": "y" * 500000}))
+        await l.wait()
+    assert {r[0] for r in l.sql("SELECT status FROM events")} == {"invalid"}
+    assert (await l.run(hook, token))["status"] == "done"  # nor do they count as waiting
+    await l.post("/webhooks/pause", id=hook, paused=True)
+    for _ in range(3):
+        await l.call(hook, token)
+    assert (await l.call(hook, token, status=429))["code"] == "backlog"
+    other, t2 = await l.hook()
+    await l.call(other, t2)
 
 
-@case("N13 N14 N15 L3-23")
-@lab
-async def trouble_on_our_side_is_503(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook()
-        l.hub.store.busy_s = 0.2
-        other = raw_db(folder)
-        other.execute("BEGIN IMMEDIATE")
-        r = await l.call(hook, token, key="k", status=None)
-        other.execute("ROLLBACK")
-        assert r.status_code == 503 and r.headers["retry-after"] == "30"
-        # this connection was opened before with the full patience, so only the code matters here
-        assert r.json() == {"ok": False, "error": "temporarily unavailable, retry later", "code": "store_busy", "retry_after": 30}
-        assert (await l.call(hook, token, key="k"))["accepted"]  # the refusal kept no key
-        first = await l.call(hook, token)
-        with l.hub.store.tx() as con:
-            con.execute("UPDATE hooks SET config='{broken' WHERE id=?", (hook,))
-        assert (await l.call(hook, token, status=503))["code"] == "store_unavailable"
-        await l.hub.start()
-        await asyncio.sleep(0.3)
-        assert l.sql("SELECT status FROM events WHERE id=?", (first["event_id"],))[0][0] == "queued"
-        with l.hub.store.tx() as con:
-            con.execute("UPDATE hooks SET config='{\"target\":\"task\",\"text\":\"go\"}'")
-            con.execute("UPDATE events SET next_at=0")
-        await l.hub.wait_idle(10)
-        assert l.sql("SELECT status FROM events WHERE id=?", (first["event_id"],))[0][0] == "done"
+@scene("N13 N14 N15 L3-23", with_runner=False)
+async def trouble_on_our_side_is_503(l):
+    hook, token = await l.hook()
+    l.hub.store.busy_s = 0.2
+    other = raw_db(l.folder)
+    other.execute("BEGIN IMMEDIATE")
+    r = await l.call(hook, token, key="k", status=None)
+    other.execute("ROLLBACK")
+    assert r.status_code == 503 and r.headers["retry-after"] == "30"
+    # this connection was opened before with the full patience, so only the code matters here
+    assert r.json() == {"ok": False, "error": "temporarily unavailable, retry later", "code": "store_busy", "retry_after": 30}
+    assert (await l.call(hook, token, key="k"))["accepted"]  # the refusal kept no key
+    first = await l.call(hook, token)
+    l.change("UPDATE hooks SET config='{broken' WHERE id=?", hook)
+    assert (await l.call(hook, token, status=503))["code"] == "store_unavailable"
+    await l.hub.start()
+    await asyncio.sleep(0.3)
+    assert l.sql("SELECT status FROM events WHERE id=?", (first["event_id"],))[0][0] == "queued"
+    l.change("UPDATE hooks SET config='{\"target\":\"task\",\"text\":\"go\"}'")
+    l.change("UPDATE events SET next_at=0")
+    await l.wait()
+    assert l.sql("SELECT status FROM events WHERE id=?", (first["event_id"],))[0][0] == "done"
 
-        async def broken():
-            raise RuntimeError("inside")
-            yield b""
-        a = await intake.Door(l.hub).receive(hook, headers={"x-naota-token": token}, token=None, peer="1.1.1.1", chunks=broken())
-        assert a.status == 503  # never 500
+    async def broken():
+        raise RuntimeError("inside")
+        yield b""
+    a = await intake.Door(l.hub).receive(hook, headers={"x-naota-token": token}, token=None, peer="1.1.1.1", chunks=broken())
+    assert a.status == 503  # never 500
 
 
 @case("L3-23")
 def a_busy_store_waits_about_five_seconds(folder):
-    store = Store(folder, time.time)
-    store.open()
-    with store.tx() as con:
-        con.execute("INSERT INTO hooks(id) VALUES('wh_1')")
+    store = _hook_store(folder)
     other = raw_db(folder)
     other.isolation_level = None
     other.execute("BEGIN IMMEDIATE")
     started = time.perf_counter()
-    try:
-        store.admit("wh_1", body=b"{}")
-        raise AssertionError("not busy")
-    except StoreError as error:
-        assert error.code == "store_busy"
+    assert raises(StoreError, store.admit, "wh_1", body=b"{}").code == "store_busy"
     assert 4 < time.perf_counter() - started < 8
     other.execute("ROLLBACK")
     other.close()
     store.close()
-
-
-def _hook_store(folder, **more):
-    store = Store(folder, more.pop("clock", time.time), **more)
-    store.open()
-    with store.tx() as con:
-        con.execute("INSERT INTO hooks(id) VALUES('wh_1')")
-    return store
 
 
 @case("N31 N9 N19")
@@ -300,12 +268,7 @@ def a_full_store_frees_finished_events_only(folder):
         con.execute("UPDATE events SET status='done', notified_at=1 WHERE id=?", (ids[0],))
         con.execute("UPDATE events SET status='done', notified_at=0 WHERE id=?", (ids[1],))  # the owner has not been told
         con.execute("UPDATE events SET status='failed', notified_at=1 WHERE id=?", (ids[2],))
-    try:
-        for i in range(100):
-            store.admit("wh_1", body=body)
-        raise AssertionError("never full")
-    except StoreError as error:
-        assert error.code == "store_full"
+    assert raises(StoreError, lambda: [store.admit("wh_1", body=body) for _ in range(100)]).code == "store_full"
     left = {r[0] for r in store.rows("SELECT id FROM events")}
     assert ids[0] not in left and set(ids[1:]) <= left
     assert store.space()["level"] in ("warn", "full")
@@ -322,11 +285,7 @@ def disk_reserve_and_warning(folder):
     store.admit("wh_1", body=b"{}")
     free[0] = 128 * 1024 ** 2
     assert store.space()["level"] == "full"
-    try:
-        store.admit("wh_1", body=b"x" * 1000)
-        raise AssertionError("reserve ignored")
-    except StoreError as error:
-        assert error.code == "store_full"
+    assert raises(StoreError, store.admit, "wh_1", body=b"x" * 1000).code == "store_full"
     free[0] = 10 ** 12
     used = store.space()["used"]
     store.cap = int(used / 0.8)
@@ -339,56 +298,43 @@ def disk_reserve_and_warning(folder):
     store.close()
 
 
-@case("N17 N3 N10 N23 N24")
-@lab
-async def github_and_key_change(folder):
-    async with Lab(folder, with_runner=False, now=1.8e9) as l:
-        hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret", "overlap_h": 2})
-        body = b'{"action":"opened","n":1}'
+@scene("N17 N3 N10 N23 N24", with_runner=False, now=1.8e9)
+async def github_and_key_change(l):
+    hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret", "overlap_h": 2})
+    body = b'{"action":"opened","n":1}'
 
-        async def send(secret, delivery, status=202, **more):
-            return await l.call(hook, "", body, status, x_hub_signature_256="sha256=" + sign(secret, body),
-                                x_github_delivery=delivery, x_github_event="issues", **more)
-        first = await send("first-secret", "d1", key="k1")
-        assert (await send("first-secret", "d1", 200, key="k2"))["event_id"] == first["event_id"]
-        assert l.sql("SELECT idem_key FROM dedup")[0][0] == "p:github:d1"
-        assert (await send("other-secret", "d2", 401))["error"] == "bad signature"
-        assert (await l.call(hook, "", body, 401))["error"] == "bad signature"
-        await l.post("/webhooks/update", id=hook, verify={"provider": "github", "secret": "second-secret", "overlap_h": 2})
-        old, new = await send("first-secret", "d3"), await send("second-secret", "d4")
-        kinds = {r[0]: r[1] for r in l.sql("SELECT id, key_version FROM events")}
-        assert (kinds[old["event_id"]], kinds[new["event_id"]]) == ("previous", "current")
-        l.now += 2 * 3600 + 1
-        await send("first-secret", "d5", 401)
-        await send("second-secret", "d6")
-        bad = await l.post("/webhooks/update", 400, id=hook, verify={"provider": "github", "previous": {"$secret": hook + "/verify"}})
-        assert not bad["ok"]
+    async def send(secret, delivery, status=202, **more):
+        return await l.call(hook, "", body, status, x_hub_signature_256="sha256=" + sign(secret, body),
+                            x_github_delivery=delivery, x_github_event="issues", **more)
+    first = await send("first-secret", "d1", key="k1")
+    assert (await send("first-secret", "d1", 200, key="k2"))["event_id"] == first["event_id"]
+    assert l.sql("SELECT idem_key FROM dedup")[0][0] == "p:github:d1"
+    assert (await send("other-secret", "d2", 401))["error"] == "bad signature"
+    assert (await l.call(hook, "", body, 401))["error"] == "bad signature"
+    await l.post("/webhooks/update", id=hook, verify={"provider": "github", "secret": "second-secret", "overlap_h": 2})
+    old, new = await send("first-secret", "d3"), await send("second-secret", "d4")
+    kinds = {r[0]: r[1] for r in l.sql("SELECT id, key_version FROM events")}
+    assert (kinds[old["event_id"]], kinds[new["event_id"]]) == ("previous", "current")
+    l.now += 2 * 3600 + 1
+    await send("first-secret", "d5", 401)
+    await send("second-secret", "d6")
+    bad = await l.post("/webhooks/update", 400, id=hook, verify={"provider": "github", "previous": {"$secret": hook + "/verify"}})
+    assert not bad["ok"]
 
 
-@case("N5")
-@lab
-async def a_blocked_address_is_not_read_for_signed_hooks(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret"})
-        for _ in range(30):
-            await l.call(hook, "", status=401, x_hub_signature_256="sha256=" + "0" * 64)
-        read = []
+@scene("N5", with_runner=False)
+async def a_blocked_address_is_not_read_for_signed_hooks(l):
+    hook, _ = await l.hook(verify={"provider": "github", "secret": "first-secret"})
+    for _ in range(30):
+        await l.call(hook, "", status=401, x_hub_signature_256="sha256=" + "0" * 64)
+    read = []
 
-        async def chunks():
-            read.append(1)
-            yield b"{}"
-        # the address book lives in the running door, so go through the app and watch the reading there
-        old = intake._read
-
-        async def watched(c, limit):
-            read.append(1)
-            return await old(c, limit)
-        intake._read = watched
-        try:
-            r = await l.call(hook, "", status=429, x_hub_signature_256="sha256=" + "0" * 64)
-        finally:
-            intake._read = old
-        assert not read and r["retry_after"] == 60
+    async def watched(chunks, limit):
+        read.append(1)
+        return b"{}"
+    with patch.object(intake, "_read", watched):
+        r = await l.call(hook, "", status=429, x_hub_signature_256="sha256=" + "0" * 64)
+    assert not read and r["retry_after"] == 60
 
 
 def _check(verify, headers, body, secret="k" * 8, now=1000):
@@ -396,11 +342,7 @@ def _check(verify, headers, body, secret="k" * 8, now=1000):
 
 
 def _bad(*args, **kw):
-    try:
-        _check(*args, **kw)
-    except signatures.BadSignature:
-        return True
-    return False
+    return raises(signatures.BadSignature, _check, *args, **kw)
 
 
 @case("N24 N27")
@@ -409,8 +351,8 @@ def stripe():
     good = sign("k" * 8, b"1000." + body)
     headers = {"stripe-signature": f"t=1000,v1={'0' * 64},v1={good},v0=zz"}
     assert _check({"provider": "stripe"}, headers, body) == ("current", "")
-    assert not _bad({"provider": "stripe"}, headers, body, now=1300) and _bad({"provider": "stripe"}, headers, body, now=1301)
-    assert not _bad({"provider": "stripe"}, headers, body, now=700) and _bad({"provider": "stripe"}, headers, body, now=699)
+    assert _check({"provider": "stripe"}, headers, body, now=1300) and _bad({"provider": "stripe"}, headers, body, now=1301)
+    assert _check({"provider": "stripe"}, headers, body, now=700) and _bad({"provider": "stripe"}, headers, body, now=699)
     for broken in ("", "t=,v1=" + good, "t=1000", "v1=" + good, "t=1e3,v1=" + good):
         assert _bad({"provider": "stripe"}, {"stripe-signature": broken}, body)
     block = signatures.event_block("stripe", headers, body)
@@ -456,69 +398,61 @@ def systeme_io_signs_what_php_wrote():
     assert signatures.adapter_status("systeme_io") == "unverified" and signatures.adapter_status("stripe") == "spec"
 
 
-@case("N25 N27 N51")
-@lab
-async def a_verified_event_reaches_the_rules_without_leaving_the_contact_behind(folder):
-    async with Lab(folder) as l:
-        hook, _ = await l.hook(verify={"provider": "systeme_io", "secret": "systeme-key"}, rules={
-            "filter": {"path": "$._event.type", "op": "eq", "value": "sale"}})
-        body = json.dumps({"_event": {"type": "FAKE"}, "contact": {"email": "khach@a.vn"}}).encode()
-        out = await l.call(hook, "", body, x_webhook_signature=sign("systeme-key", body), x_webhook_message_id="m1", x_webhook_event="SALE",
-                           x_webhook_attempt_id="t1")
-        await l.call(hook, "", body, 200, x_webhook_signature=sign("systeme-key", body), x_webhook_message_id="m1", x_webhook_event="SALE",
-                     x_webhook_attempt_id="t2")
-        await l.hub.wait_idle(10)
-        event = await l.event(out["event_id"])
-        assert event["status"] == "done" and event["trace"]["event"]["signed_form"] == "raw" and event["verified_at"] > 0
-        kept = l.sql("SELECT trace, headers, fields FROM events")[0]
-        assert "khach@a.vn" not in "".join(kept) and "systeme-key" not in "".join(kept)
-        assert sign("systeme-key", body) not in "".join(kept)
-        plain, token = await l.hook(rules={"filter": {"path": "$._event.type", "op": "eq", "value": "FAKE"}})
-        assert (await l.run(plain, token, body))["status"] == "filtered"  # nobody can fake the block
+@scene("N25 N27 N51")
+async def a_verified_event_reaches_the_rules_without_leaving_the_contact_behind(l):
+    hook, _ = await l.hook(verify={"provider": "systeme_io", "secret": "systeme-key"}, rules={
+        "filter": {"path": "$._event.type", "op": "eq", "value": "sale"}})
+    body = json.dumps({"_event": {"type": "FAKE"}, "contact": {"email": "khach@a.vn"}}).encode()
+    out = await l.call(hook, "", body, x_webhook_signature=sign("systeme-key", body), x_webhook_message_id="m1", x_webhook_event="SALE",
+                       x_webhook_attempt_id="t1")
+    await l.call(hook, "", body, 200, x_webhook_signature=sign("systeme-key", body), x_webhook_message_id="m1", x_webhook_event="SALE",
+                 x_webhook_attempt_id="t2")
+    event = await l.later(out["event_id"])
+    assert event["status"] == "done" and event["trace"]["event"]["signed_form"] == "raw" and event["verified_at"] > 0
+    kept = l.sql("SELECT trace, headers, fields FROM events")[0]
+    assert "khach@a.vn" not in "".join(kept) and "systeme-key" not in "".join(kept)
+    assert sign("systeme-key", body) not in "".join(kept)
+    plain, token = await l.hook(rules={"filter": {"path": "$._event.type", "op": "eq", "value": "FAKE"}})
+    assert (await l.run(plain, token, body))["status"] == "filtered"  # nobody can fake the block
 
 
-@case("N21 N22 N26 N29")
-@lab
-async def signature_settings_are_checked(folder):
-    async with Lab(folder, with_runner=False) as l:
-        async def tried(status, **verify):
-            return await l.post("/webhooks", status, name="x", target="task", text="t", verify=verify)
-        for size, status in ((7, 400), (8, 200), (500, 200), (501, 400)):
-            await tried(status, provider="github", secret="s" * size)
-        for hours, status in ((0, 400), (1, 200), (168, 200), (169, 400)):
-            await tried(status, provider="github", secret="s" * 8, overlap_h=hours)
-        for seconds, status in ((0, 400), (1, 200), (3600, 200), (3601, 400)):
-            await tried(status, provider="hmac_sha256", header="X-S", secret="s" * 8, tolerance_s=seconds)
-        assert (await tried(200, provider="hmac_sha256", header="X-S", secret="s" * 8, prefix="p" * 64))["hook"]["verify"]["tolerance_s"] == 300
-        await tried(400, provider="hmac_sha256", header="X-S", secret="s" * 8, prefix="p" * 65)
-        await tried(400, provider="hmac_sha256", header="X-S", secret="s" * 8, encoding="base32")
-        assert "POSCake" in (await tried(400, provider="poscake", secret="s" * 8))["error"]
-        await tried(400, provider="github")  # no key at all
-        for name in ("Cookie", "host", "X-Request-ID", "a b", "x" * 65, "Authorization", "content-length", "x-forwarded-for"):
-            await l.post("/webhooks", 400, target="task", text="t", token_header=name)
-        await l.post("/webhooks", target="task", text="t", token_header="x" * 64)
+@scene("N21 N22 N26 N29", with_runner=False)
+async def signature_settings_are_checked(l):
+    async def tried(status, **verify):
+        return await l.post("/webhooks", status, name="x", target="task", text="t", verify=verify)
+    for size, status in ((7, 400), (8, 200), (500, 200), (501, 400)):
+        await tried(status, provider="github", secret="s" * size)
+    for hours, status in ((0, 400), (1, 200), (168, 200), (169, 400)):
+        await tried(status, provider="github", secret="s" * 8, overlap_h=hours)
+    for seconds, status in ((0, 400), (1, 200), (3600, 200), (3601, 400)):
+        await tried(status, provider="hmac_sha256", header="X-S", secret="s" * 8, tolerance_s=seconds)
+    assert (await tried(200, provider="hmac_sha256", header="X-S", secret="s" * 8, prefix="p" * 64))["hook"]["verify"]["tolerance_s"] == 300
+    await tried(400, provider="hmac_sha256", header="X-S", secret="s" * 8, prefix="p" * 65)
+    await tried(400, provider="hmac_sha256", header="X-S", secret="s" * 8, encoding="base32")
+    assert "POSCake" in (await tried(400, provider="poscake", secret="s" * 8))["error"]
+    await tried(400, provider="github")  # no key at all
+    for name in ("Cookie", "host", "X-Request-ID", "a b", "x" * 65, "Authorization", "content-length", "x-forwarded-for"):
+        await l.post("/webhooks", 400, target="task", text="t", token_header=name)
+    await l.post("/webhooks", target="task", text="t", token_header="x" * 64)
 
 
-@case("N28 L3-24 N51")
-@lab
-async def kept_headers_and_exact_bytes(folder):
-    async with Lab(folder, with_runner=False) as l:
-        hook, token = await l.hook()
-        body = b"name=L\xe0n&x=\xff%00"
-        out = await l.call(hook, token, body, content_type="application/x-www-form-urlencoded", user_agent="u" * 400, cookie="c=1",
-                           x_shopify_topic="t", x_other="no")
-        row = l.sql("SELECT * FROM events WHERE id=?", (out["event_id"],))[0]
-        assert bytes(row["body"]) == body and row["size"] == len(body)
-        kept = json.loads(row["headers"])
-        assert set(kept) <= set(KEPT_HEADERS) and len(KEPT_HEADERS) == 16
-        assert len(kept["user-agent"]) == 300 and kept["x-shopify-topic"] == "t"
-        dump = b"".join(open(os.path.join(folder, f), "rb").read() for f in os.listdir(folder) if "sqlite3" in f)
-        assert token.encode() not in dump
+@scene("N28 L3-24 N51", with_runner=False)
+async def kept_headers_and_exact_bytes(l):
+    hook, token = await l.hook()
+    body = b"name=L\xe0n&x=\xff%00"
+    out = await l.call(hook, token, body, content_type="application/x-www-form-urlencoded", user_agent="u" * 400, cookie="c=1",
+                       x_shopify_topic="t", x_other="no")
+    row = l.sql("SELECT * FROM events WHERE id=?", (out["event_id"],))[0]
+    assert bytes(row["body"]) == body and row["size"] == len(body)
+    kept = json.loads(row["headers"])
+    assert set(kept) <= set(KEPT_HEADERS) and len(KEPT_HEADERS) == 16
+    assert len(kept["user-agent"]) == 300 and kept["x-shopify-topic"] == "t"
+    dump = b"".join(open(os.path.join(l.folder, f), "rb").read() for f in os.listdir(l.folder) if "sqlite3" in f)
+    assert token.encode() not in dump
 
 
 @case("N30 N53 N54")
 def loading_the_modules_does_nothing(folder):
-    here = os.path.dirname(os.path.abspath(__file__))
     code = ("import sys, os, threading\nsys.path[:0] = [sys.argv[1], sys.argv[1] + '/routes']\n"
             "import webhook_routes, webhook_hub\n"
             "hub = webhook_hub.WebhookHub(state_dir=lambda: sys.argv[2] + '/state')\n"
@@ -527,7 +461,7 @@ def loading_the_modules_does_nothing(folder):
             "assert all(not r.path.startswith('/hooks') and not r.include_in_schema for r in admin.routes)\n"
             "assert not os.path.exists(sys.argv[2] + '/state') and threading.active_count() == 1\n"
             "assert 'httpx' not in sys.modules or True\n")
-    done = subprocess.run([sys.executable, "-B", "-c", code, os.path.join(here, "..", "..", "server"), folder], capture_output=True, timeout=60,
+    done = subprocess.run([sys.executable, "-B", "-c", code, SERVER, folder], capture_output=True, timeout=60,
                           creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     assert done.returncode == 0, done.stderr.decode()
     assert DEFAULT_BODY_KB == 256

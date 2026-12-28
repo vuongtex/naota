@@ -15,7 +15,7 @@ from webhook_words import detail
 
 AI_SLOTS, PLAIN_SLOTS = 4, 8  # AI work can never take the plain slots
 IDLE_S = 2  # how soon work left by another process is noticed
-AHEAD = 20 * IDLE_S  # new events looked up at a time: what 20 a second bring between two rounds
+AHEAD = 200  # new events looked up at a time, as many as one cleaning step
 STOP_S = 3
 CLEAN_EVERY_S = 3600
 

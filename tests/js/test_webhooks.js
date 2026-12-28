@@ -569,15 +569,18 @@ test('T18 the plan: one line for each action, notes on the same line; the replay
   assert.deepEqual(lines.map(classOf), ['whk-soft', 'whk-soft', 'whk-warn']); assert.equal(text(cls(lines[0], 'whk-mono')[0]), 'https://a.example/ok');
   assert.equal(cls(out, 'whk-frame').length, 0); assert.equal(cls(cls(out, 'whk-note')[0], 'whk-ic').length, 0);
 });
-test('T19 T20 the secret: a line for any shell, plain code, in sight, no jump back to the row', async () => {
+test('T19 T20 T33 the secret: a line for any shell, plain code, the page never scrolls by itself', async () => {
   const made = hook({ url: "https://x.test/it's" });
   await open({}, { '/webhooks/rotate': { ok: true, hook: made, token: "a'b" } }, 'cfg'); world.seen = [];
   await click(byKey(sheet(), 'rotate'));
   has(page(), `curl -X POST 'https://x.test/it'\\''s' -H 'Authorization: Bearer a'\\''b' -H`);
   const box = cls(page(), 'whk-secret')[0]; assert.equal(cls(box, 'whk-pre').length, 0); assert.equal(cls(box, 'whk-any').length, 2); assert.equal(text(cls(box, 'whk-dim')[0]), 'A:wh.secret_curl');
   wears('.whk-secret', ['12px 14px', '1px solid var(--green)']); assert.ok(!rule('.whk-secret').includes('background')); wears('.whk-any', ['break-all']);
-  assert.equal(world.seen.length, 1); assert.ok(world.seen[0].contains(box));
+  assert.equal(world.seen.length, 0);
   assert.equal(document.activeElement, byKey(page(), 'hook:h1')); assert.ok(world.focused.still);
+  world.routes['/webhooks'] = (b) => (b ? { ok: true, hook: made, token: 'new1' } : { ok: true, hooks: world.hooks });
+  await click(button(page(), 'wh.add')); await click(byKey(sheet(), 'target:task')); await type(boxFor(sheet(), 'wh.name'), 'Shop'); await click(button(sheet(), 'common.save')); await wait();
+  has(page(), 'new1'); assert.equal(world.seen.length, 0); assert.ok(world.focused.still);
 });
 test('T21 words of a state: only yellow and red are coloured', async () => {
   const names = { done: 'good', failed: 'bad', unknown: 'need', filtered: 'skip', running: 'run' };
@@ -607,6 +610,12 @@ test('T26 T28 T29 T30 hints in the app\'s font, icon sizes, the (i) near its wor
 test('T27 an open brain that is not in the list: the first one, not the default one', async () => {
   await start([]); window.NaotaWebhooks.mount(page(), { brains: () => [{ name: 'Two', path: '/b/two' }, { name: 'One', path: '/b/one', is_default: true }], current: () => '/elsewhere' }); await settle();
   await click(button(page(), 'wh.add')); assert.equal(boxFor(sheet(), 'wh.brain').value, '/b/two');
+});
+
+test('T32 long words on a phone: a cut label beside a whole number, filters on two lines', async () => {
+  wears('.whk-stat span', ['min-width: 0', 'overflow: hidden', 'text-overflow: ellipsis', 'white-space: nowrap'], true); assert.ok(!rule('.whk-stat span').includes('overflow')); wears('.whk-stat b', ['flex: none']);
+  await start([hook()]); assert.ok(classOf(byKey(page(), 'view:all').parentNode).includes('whk-seg-wrap'));
+  wears('.whk-seg-wrap', ['flex-wrap: wrap'], true); wears('.whk-seg-wrap > button', ['flex: none'], true); assert.equal(rule('.whk-seg-wrap'), ''); wears('.whk-seg', ['gap: 4px']);
 });
 
 // ---- safety, language, contract ----
