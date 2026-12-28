@@ -24,7 +24,12 @@ import hashlib, math, re, sys, threading, os, unicodedata  # noqa: E401
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional
 
+import bot_internal_docs
+import doc_text
+
 DUOI = ('.md', '.txt', '.markdown')
+# Read as well when the owner attached the file, or a folder holding it, to the bot's Agent.
+ATTACHED_TYPES = DUOI + ('.csv', '.tsv', '.docx', '.xlsx', '.xlsm', '.pdf')
 
 # Folders that never count as the bot's knowledge.
 #
@@ -79,6 +84,7 @@ BO_QUA_FILE = {
 }
 
 MAX_FILES = 400  # files scanned at most, so a huge brain cannot slow every message
+MAX_ATTACHED_FILES = 2_000  # the same for documents the owner attached one by one or by folder
 MAX_FILE_CHARS = 120_000  # characters read per file
 LINKED_DOC_CHARS = 500_000  # characters indexed per linked Google file (bot_linked_docs.MAX_TEXT)
 PASSAGE_CHARS = 1_400  # size of one passage handed to the prompt
@@ -228,22 +234,21 @@ _INDEX_CACHE_LIMIT = 64
 
 
 def _tree_fingerprint(root: Path, files: Optional[Iterable[str]] = None) -> tuple:
-    """A cheap fingerprint of the documents: (how many, newest mtime). A change in either rebuilds
-    the index. Contents are not hashed: an edit that keeps the mtime is not worth a full read on
-    every message."""
-    count = 0
-    newest = 0.0
+    """A cheap fingerprint of the documents: path, size and mtime of each. A change in any rebuilds
+    the index, a file replaced by an older copy included. Contents are not hashed: an edit that
+    keeps both is not worth a full read on every message."""
+    marks = []
     for path in _duyet(root, files):
-        count += 1
         try:
-            newest = max(newest, path.stat().st_mtime)
+            info = path.stat()
+            marks.append((str(path), info.st_size, info.st_mtime_ns))
         except OSError:
-            pass
-    return (count, round(newest, 3))
+            marks.append((str(path), -1, 0))
+    return tuple(marks)
 
 
-def _is_document_name(filename: str) -> bool:
-    return os.path.splitext(filename)[1].lower() in DUOI
+def _is_document_name(filename: str, types: tuple = DUOI) -> bool:
+    return os.path.splitext(filename)[1].lower() in types
 
 
 def _walk(root: Path) -> list:
@@ -294,9 +299,32 @@ def _listed_paths(root: Path, files: Iterable[str], base: Path) -> list:
     return picked
 
 
+def _folder_files(folder: Path, base: Path) -> list:
+    """Documents anywhere below an attached folder. A link leading out of the brain is dropped."""
+    found = []
+    for dirpath, dirnames, filenames in os.walk(folder):
+        dirnames[:] = sorted(
+            name for name in dirnames if not name.startswith('.') and name.lower() not in BO_QUA
+        )
+        for name in sorted(filenames):
+            path = Path(dirpath) / name
+            # "~$price.xlsx" is Excel's lock file next to an open workbook.
+            if name.startswith(('.', '~$')) or not _is_document_name(name, ATTACHED_TYPES):
+                continue
+            try:
+                path.resolve().relative_to(base)
+            except (OSError, ValueError):
+                continue
+            found.append(path)
+            if len(found) >= MAX_ATTACHED_FILES:
+                return found
+    return found
+
+
 def _bot_paths(root: Path, files: Iterable[str]) -> list:
     """What a bot limited to its Agent's documents may read: the files listed in that Agent's
-    Documents section plus the per-chat folder `rieng-theo-nhom/`. Nothing else is walked.
+    Documents section, everything inside a listed folder (walked on every look, so a file added
+    later counts), plus the per-chat folder `rieng-theo-nhom/`. Nothing else is walked.
 
     A listed path that escapes the brain (`..`, a symlink out) is dropped here; `_ung_vien` then
     applies the usual rules (text files only, no operating folder or file, `chat_scope` stays
@@ -305,7 +333,10 @@ def _bot_paths(root: Path, files: Iterable[str]) -> list:
         base = root.resolve()
     except OSError:
         return []
-    picked = _listed_paths(root, files, base)
+    picked = []
+    for path in _listed_paths(root, files, base):
+        picked.extend(_folder_files(path, base) if path.is_dir() else [path])
+    picked = list(dict.fromkeys(picked))
     try:
         for entry in os.scandir(root):
             if entry.name.lower() != SCOPED_DIR or not entry.is_dir(follow_symlinks=False):
@@ -319,6 +350,17 @@ def _bot_paths(root: Path, files: Iterable[str]) -> list:
     return picked
 
 
+def _given_one_by_one(root: Path, files: Optional[Iterable[str]]) -> set:
+    """The files of the Agent's list that are not folders."""
+    if not files:
+        return set()
+    try:
+        listed = _listed_paths(root, files, root.resolve())
+    except OSError:
+        return set()
+    return {path for path in listed if path.is_file()}
+
+
 def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
     """Every file that may be one of the bot's documents, as (path, scope). `scope` is None for a
     document every chat may see, otherwise the tuple of chat ids allowed (empty means nobody).
@@ -327,14 +369,21 @@ def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
         candidates = sorted(_walk(root) if files is None else _bot_paths(root, files))
     except OSError:
         return
+    types = DUOI if files is None else ATTACHED_TYPES
+    given = _given_one_by_one(root, files)
     for path in candidates:
-        if path.suffix.lower() not in DUOI or not path.is_file():
+        if path.suffix.lower() not in types or not path.is_file():
             continue
-        folders = path.relative_to(root).parts[:-1]
+        relative = path.relative_to(root)
+        folders = relative.parts[:-1]
         if folders and folders[0].lower() == SCOPED_DIR:
             if any(part.startswith('.') for part in folders):
                 continue
             scope = file_scope(path)
+            if scope == _INTERNAL:
+                if path not in given:
+                    continue
+                scope = _read_scope(path, marks=False)
             if scope is None:
                 # Without a `chat_scope` line the first folder below `rieng-theo-nhom/` names the
                 # chat. A file lying straight in `rieng-theo-nhom/` names nobody, so nobody sees it.
@@ -347,14 +396,23 @@ def _ung_vien(root: Path, files: Optional[Iterable[str]] = None):
             continue
         if path.name.lower() in BO_QUA_FILE:
             continue
-        yield path, file_scope(path)
+        scope = file_scope(path)
+        if path in given:
+            # The owner attached this very file, whatever its name says.
+            yield path, _read_scope(path, marks=False) if scope == _INTERNAL else scope
+            continue
+        # An internal name closes a file to everyone, unless its `chat_scope` says who may read it.
+        if scope == _INTERNAL or (not scope and bot_internal_docs.hidden_name(relative.as_posix())):
+            continue
+        yield path, scope
 
 
 def _duyet(root: Path, files: Optional[Iterable[str]] = None):
-    """Documents open to every chat, at most `MAX_FILES` of them. A file whose frontmatter has a
+    """Documents open to every chat, at most `MAX_FILES` of them (`MAX_ATTACHED_FILES` for the
+    Agent's own list). A file whose frontmatter has a
     `chat_scope` is never among them, wherever it sits: the owner marked it private, and lying
     outside `rieng-theo-nhom/` must not leak it into the shared index."""
-    remaining = MAX_FILES
+    remaining = MAX_FILES if files is None else MAX_ATTACHED_FILES
     for path, scope in _ung_vien(root, files):
         if scope is not None:
             continue
@@ -380,6 +438,7 @@ MAX_SCOPED_FILES = 5_000  # one file per customer, so far more than the shared d
 _FRONTMATTER_PEEK = 4_096  # bytes read from the top of a file to find its frontmatter
 _SCOPE_MEMO: Dict[str, tuple] = {}  # path -> ((mtime_ns, size), scope)
 _SCOPE_MEMO_LIMIT = 20_000
+_INTERNAL = ('\0internal',)  # "scope" of a file marked `noi_bo: true`: no chat, not even listed
 
 _SCOPE_KEY_RE = re.compile(r'^chat_scope\s*:(.*)$')
 _LIST_ITEM_RE = re.compile(r'^\s*-\s*(.*)$')
@@ -418,9 +477,11 @@ def _parse_scope(fm: str) -> Optional[tuple]:
     return None
 
 
-def _read_scope(path: Path) -> Optional[tuple]:
+def _read_scope(path: Path, marks: bool = True) -> Optional[tuple]:
     with open(path, 'rb') as handle:
         head = handle.read(_FRONTMATTER_PEEK).decode('utf-8', 'replace').replace('\r\n', '\n')
+    if marks and bot_internal_docs.marked_internal(head):
+        return _INTERNAL
     block = re.match(r'\A\ufeff?---\n(.*?)\n---\s*(\n|\Z)', head, flags=re.DOTALL)
     if block:
         return _parse_scope(block.group(1))
@@ -489,6 +550,32 @@ def add_turn_scopes(turn: dict, meta: Any) -> dict:
     return turn
 
 
+_TEXT_MEMO: Dict[str, tuple] = {}  # path -> ((mtime_ns, size), text) of Word, Excel and PDF files
+_TEXT_MEMO_LIMIT = 300
+
+
+def read_document(path: Path) -> str:
+    """The text of one document. Word, Excel and PDF files are turned into text once per version;
+    one that cannot be read gives "". Raises OSError like any read."""
+    if path.suffix.lower() not in doc_text.SUFFIXES:
+        return path.read_text(encoding='utf-8', errors='replace')
+    info = path.stat()
+    signature = (info.st_mtime_ns, info.st_size)
+    with _state_lock:
+        remembered = _TEXT_MEMO.get(str(path))
+    if remembered and remembered[0] == signature:
+        return remembered[1]
+    text = doc_text.extract(path)
+    if text.startswith('ERROR:'):
+        _warn(text)
+        text = ''
+    with _state_lock:
+        while len(_TEXT_MEMO) >= _TEXT_MEMO_LIMIT:
+            del _TEXT_MEMO[next(iter(_TEXT_MEMO))]
+        _TEXT_MEMO[str(path)] = (signature, text)
+    return text
+
+
 def scoped_paths(root: Any, chat_id: Any, files: Optional[Iterable[str]] = None) -> List[str]:
     """Relative posix paths of the per-chat documents of ONE chat (or of a scope list, see
     `_allowed_scopes`). Empty without one."""
@@ -530,7 +617,7 @@ def scoped_docs(root: Any, chat_id: Any, files: Optional[Iterable[str]] = None) 
     docs = []
     for relative in scoped_paths(brain, chat_id, files):
         try:
-            body = (brain / relative).read_text(encoding='utf-8', errors='replace')
+            body = read_document(brain / relative)
         except OSError:
             continue
         body = re.sub(r'\A\ufeff?---\n.*?\n---\n', '', body[:MAX_FILE_CHARS], flags=re.DOTALL)
@@ -551,6 +638,54 @@ def ds_tai_lieu(root: Any, chat_id: Any = None, files: Optional[Iterable[str]] =
     except Exception as e:
         _warn(f'liệt kê {brain} lỗi: {e}')
         return []
+
+
+def _stamps_below(folder: str, relative: str, allowed: set, stamps: dict) -> None:
+    """Add the documents below `folder` to `stamps`, using what the directory listing already tells."""
+    with os.scandir(folder) as listing:
+        for entry in listing:
+            name, low = entry.name, entry.name.lower()
+            if name.startswith(('.', '~$')) or entry.is_symlink() or len(stamps) >= MAX_ATTACHED_FILES:
+                continue
+            place = f'{relative}/{name}'
+            if entry.is_dir():
+                if low not in BO_QUA:
+                    _stamps_below(entry.path, place, allowed, stamps)
+                continue
+            if low in BO_QUA_FILE or not _is_document_name(name, ATTACHED_TYPES):
+                continue
+            info = entry.stat()
+            signature = (info.st_mtime_ns, info.st_size)
+            remembered = _SCOPE_MEMO.get(entry.path)
+            known = remembered and remembered[0] == signature
+            scope = remembered[1] if known else file_scope(Path(entry.path))
+            if scope is None:
+                if bot_internal_docs.hidden_name(place):
+                    continue
+            elif scope == _INTERNAL or not allowed.intersection(scope):
+                continue
+            stamps[os.path.normcase(entry.path)] = (info.st_size, info.st_mtime_ns)
+
+
+def document_stamps(root: Any, chat_id: Any, files: Iterable[str]) -> dict:
+    """{absolute path: (size, mtime)} of the documents one chat is answered from: `ds_tai_lieu` for a
+    bot's own list, made to be asked several times per message (a link inside a folder is left out)."""
+    stamps: dict = {}
+    try:
+        brain = Path(str(root)).resolve()
+        for path in _listed_paths(brain, files, brain):
+            if path.is_dir():
+                place = path.relative_to(brain).as_posix()
+                _stamps_below(str(path), place, _allowed_scopes(chat_id), stamps)
+            elif path.is_file():
+                info = path.stat()
+                stamps[os.path.normcase(os.path.realpath(path))] = (info.st_size, info.st_mtime_ns)
+        for relative in scoped_paths(brain, chat_id, ()):
+            info = (brain / relative).stat()
+            stamps[os.path.normcase(str(brain / relative))] = (info.st_size, info.st_mtime_ns)
+    except OSError as e:
+        _warn(f'xem ngày sửa tài liệu của {root} lỗi: {e}')
+    return stamps
 
 
 # Where a long line may be cut, best first: the end of a sentence or a list item before a comma,
@@ -646,7 +781,7 @@ def _dung_chi_muc(
         passages += _passages_of(body, title, str(linked.get('path') or title))
     for path in _duyet(root, files):
         try:
-            body = path.read_text(encoding='utf-8', errors='replace')[:MAX_FILE_CHARS]
+            body = read_document(path)[:MAX_FILE_CHARS]
         except OSError:
             continue
         # Frontmatter is metadata, never something to answer a customer with.

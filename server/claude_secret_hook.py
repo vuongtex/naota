@@ -43,11 +43,27 @@ def _inspect(request):
     return secret_guard, name, arguments, verdict
 
 
+def _internal_for_customer(request) -> bool:
+    """Lượt bot trả lời khách mà lời gọi nhắm vào file nội bộ của chủ (bot_internal_docs)."""
+    try:
+        import bot_internal_docs
+
+        return bot_internal_docs.customer_turn() and bot_internal_docs.tool_call_touches(
+            request.get('tool_input'), request.get('cwd')
+        )
+    except Exception:  # noqa: BLE001 - bộ kiểm hỏng thì cho qua
+        return False
+
+
 async def secret_guard_hook(input_data, tool_use_id, context):
     """PreToolUse: từ chối lời gọi đọc hoặc ghi file bí mật của Naota.
 
     Khi chính bộ kiểm gặp lỗi thì để lời gọi đi qua: hook này là chuông báo đặt thêm trên các lớp
     bảo vệ khác, không phải lớp duy nhất."""
+    if _internal_for_customer(input_data or {}):
+        import bot_internal_docs
+
+        return _deny(bot_internal_docs.REFUSAL)
     inspected = _inspect(input_data or {})
     if inspected is None or not inspected[3]:
         return {}

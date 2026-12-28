@@ -255,7 +255,7 @@ check(
     # turn as well as the live reply.
     and runtime_code.count("(prompt_text, cfg['_anh'])") == 2
     and runtime_code.count('= await asyncio.gather(') >= 2
-    and 'anh_cho_bot(prompt_text, gan_anh_cho(bot_id, meta, text), cfg),' in runtime_code
+    and 'anh_cho_bot(prompt_text, with_photos, cfg),' in runtime_code
     and 'anh_cho_bot(prompt_text, meta, cfg) if customer_said else without_media(),'
     in runtime_code,
 )

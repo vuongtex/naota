@@ -471,6 +471,15 @@ def _note_found(tool: str, result: Any) -> None:
             )
 
 
+def any_since(bot_id: Any, chat_id: Any, since: float) -> bool:
+    """Whether a bot turn placed an order in `chat_id` since `since`; nothing is removed."""
+    bot, chat = str(bot_id or ''), str(chat_id or '')
+    with _lock:
+        return any(
+            e['bot_id'] == bot and e['chat_id'] == chat and e['at'] >= since for e in _kept
+        )
+
+
 def take(bot_id: Any, chat_id: Any, since: float) -> List[dict]:
     """The orders a bot's turn placed in `chat_id` since `since`, oldest first, and forget them."""
     bot, chat = str(bot_id or ''), str(chat_id or '')

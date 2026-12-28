@@ -37,7 +37,7 @@ from contextlib import suppress
 from pathlib import Path
 from urllib.parse import unquote, urljoin, urlsplit
 
-import channel_context, chatbot_grounding, ip_safety, channels
+import bot_internal_docs, channel_context, chatbot_grounding, ip_safety, channels
 
 IMAGE_EXTS = ('.jpg', '.jpeg', '.png', '.webp', '.gif')
 # Pictures per reply: 4, or NAOTA_BOT_MAX_IMAGES when the machine sets it (a room rental may need
@@ -476,7 +476,12 @@ def _someone_elses(image: Path, brain: Path, scope) -> bool:
     """Pictures no customer may get even when the Agent names them: what other people sent
     (inbox/), notes and hidden folders, and the folder of a chat this turn does not belong to
     (`rieng-theo-nhom/<chat id>/`, the rule `chatbot_grounding` applies to documents)."""
-    folders = [part.lower() for part in image.relative_to(brain).parts[:-1]]
+    relative = image.relative_to(brain)
+    if bot_internal_docs.named_internal(relative.as_posix()) and bot_internal_docs.is_internal(
+        image, brain
+    ):
+        return True
+    folders = [part.lower() for part in relative.parts[:-1]]
     if not folders:
         return False
     if folders[0] in _CUSTOMER_FOLDERS or any(name.startswith('.') for name in folders):

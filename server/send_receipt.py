@@ -234,6 +234,15 @@ def take(bot_id: Any, chat_id: Any, since: float) -> list[dict]:
     return trimmed[-MAX_PER_TURN:]
 
 
+def any_since(bot_id: Any, chat_id: Any, since: float) -> bool:
+    """Whether a bot turn sent something in `chat_id` since `since`; nothing is removed."""
+    bot, chat = str(bot_id or ''), str(chat_id or '')
+    with _store_lock:
+        return any(
+            rec['bot_id'] == bot and rec['chat_id'] == chat and rec['at'] >= since for rec in _recent
+        )
+
+
 def attach(tool: str, args: Any, result: Any) -> Any:
     """`result` followed by its DELIVERY line. Never raises; on any error the result comes back as is."""
     try:

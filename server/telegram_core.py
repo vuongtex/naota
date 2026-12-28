@@ -37,6 +37,7 @@ import delivery_ledger
 import engine
 import fast_mode
 import limit_learner
+import sessions
 import signin_loss
 
 
@@ -463,6 +464,38 @@ def manual_session_probe(key: str):
     session = chat_session(key)
     sid = session.get('sid') or SID_MAP.get(key, '') or ''
     return str(sid), len(session.get('bot') or [])
+
+
+_REPLY_MARKS = (
+    chatbot_runtime.HISTORY_MARK, chatbot_runtime.FULL_MARK, chatbot_runtime.FULL_MARK_PREV)
+
+
+def bot_session_snapshot(key: str) -> dict:
+    """What a bot session remembers right before a reply is composed, for `bot_session_restore`."""
+    session = chat_session(key)
+    kept = {slot: list(session[slot]) if isinstance(session.get(slot), list) else session.get(slot)
+            for slot in ('bot', 'or')}
+    return {**kept, **{mark: session.get(mark) for mark in _REPLY_MARKS}}
+
+
+def bot_session_restore(key: str, before: dict, stored: bool, detach: bool) -> None:
+    """Forget a reply no customer got: the RAM history goes back to `before`, and with `stored` the
+    question and that reply leave the stored conversation. `detach` also drops the native threads,
+    which then start again from the stored conversation and the present instructions."""
+    session = chat_session(key)
+    for slot, value in before.items():
+        if value is None and slot in _REPLY_MARKS:
+            session.pop(slot, None)
+        else:
+            session[slot] = value
+    sid = session.get('sid') or SID_MAP.get(key, '')
+    if stored and sid:
+        store = sessions.get_store()
+        if store.pop_last_message(sid, 'assistant'):
+            store.pop_last_message(sid, 'user')
+    if detach:
+        session['or'] = None
+        detach_threads(session)
 
 
 def manual_session_undo(key: str, keep: int) -> None:
