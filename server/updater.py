@@ -22,7 +22,7 @@ How the server is stopped and started depends on the platform (`service_mode`):
 
 Standard library only, so the updater still runs when the new release broke a dependency."""
 
-import argparse, datetime, os, re, shutil, signal, subprocess, sys, time, urllib.request  # noqa: E401
+import argparse, datetime, hashlib, os, re, shutil, signal, subprocess, sys, time, urllib.request  # noqa: E401
 import traceback
 from contextlib import suppress
 from pathlib import Path, PurePosixPath
@@ -717,17 +717,35 @@ def _keep_ignored_files(added, oid):
             log(f'Kept your own copy of {rel} in {folder}.')
 
 
+def _blob_ids(oid):
+    """{path: blob id} of a commit, in one git call: a release can add hundreds of files."""
+    rows = (row.partition('\t') for row in _git_lines(['git', 'ls-tree', '-r', '-z', oid]) or [])
+    return {path: facts.split()[-1] for facts, _, path in rows}
+
+
+def _holds_blob(path, blob_id):
+    """Whether the file's bytes are that blob, without starting git. False also when git writes the
+    file with other line endings than it stores."""
+    if not blob_id:
+        return False
+    data = path.read_bytes()
+    digest = hashlib.new('sha1' if len(blob_id) == 40 else 'sha256', b'blob %d\0' % len(data))
+    digest.update(data)
+    return digest.hexdigest() == blob_id
+
+
 def _clear_half_merge(added, oid):
     """After going back to the old commit: remove the new files a killed merge had already written,
     or git would refuse every later update because of them. Only paths where nothing was before."""
     tracked = set(_git_lines(['git', 'ls-files', '-z']) or [])
     folder = _kept_files_folder()
+    blobs = _blob_ids(oid) if added else {}
     for rel, was_there in added.items():
         leftover = ROOT / rel
         if was_there or rel in tracked or not leftover.is_file():
             continue
         with suppress(OSError):
-            if _same_blob(rel, oid):
+            if _holds_blob(leftover, blobs.get(rel)) or _same_blob(rel, oid):
                 leftover.unlink()
             else:
                 (folder / rel).parent.mkdir(parents=True, exist_ok=True)
