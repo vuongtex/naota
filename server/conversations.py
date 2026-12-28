@@ -122,6 +122,9 @@ CREATE TABLE IF NOT EXISTS conversation_tags(
   conversation_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, created_at REAL NOT NULL,
   PRIMARY KEY(conversation_id, tag_id));
 CREATE INDEX IF NOT EXISTS ix_conv_tag ON conversation_tags(tag_id, conversation_id);
+CREATE TABLE IF NOT EXISTS zalo_label_links(
+  conversation_id INTEGER NOT NULL, tag_id INTEGER NOT NULL, state TEXT NOT NULL,
+  PRIMARY KEY(conversation_id, tag_id));
 CREATE TABLE IF NOT EXISTS deleted_chats(
   channel_account_id TEXT NOT NULL, external_chat_id TEXT NOT NULL, deleted_at REAL NOT NULL,
   PRIMARY KEY(channel_account_id, external_chat_id));
@@ -2314,7 +2317,7 @@ def delete_conversation(conversation_id: int, quiet_s: float = 0.0):
                     '(channel_account_id, external_chat_id, deleted_at) VALUES(?, ?, ?)',
                     (where['channel_account_id'], where['external_chat_id'], until),
                 )
-            for table in ('messages', 'conversation_tags'):
+            for table in ('messages', 'conversation_tags', 'zalo_label_links'):
                 db.execute(f'DELETE FROM {table} WHERE conversation_id=?', (chat,))
             removed = db.execute('DELETE FROM conversations WHERE id=?', (chat,)).rowcount
             db.commit()
@@ -4108,7 +4111,7 @@ def erase_customer(conversation_id: int) -> dict[str, Any] | None:
                     (item['id'],),
                 ).fetchall()
                 removed_rows.extend(found)
-                for table in ('messages', 'conversation_tags'):
+                for table in ('messages', 'conversation_tags', 'zalo_label_links'):
                     db.execute(f'DELETE FROM {table} WHERE conversation_id=?', (item['id'],))
                 db.execute('DELETE FROM conversations WHERE id=?', (item['id'],))
                 # A replayed old message must not bring the chat back (see `delete_conversation`).
