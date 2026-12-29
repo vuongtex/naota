@@ -79,6 +79,39 @@ def stored_token(vault, login_id):
     return None
 
 
+# FABi and others: an HttpOnly cookie swapped at every load. Showing a swapped one again ends the
+# whole session, for every browser that holds it.
+COOKIE_APP = """<!doctype html><meta charset="utf-8"><title>Report</title><body><script>
+fetch('/refresh', {method: 'POST'}).then(r => r.text()).then(ok => {
+  if (ok) document.body.append('TOTAL 42'); else history.replaceState({}, '', '/login');
+});
+</script>"""
+
+
+class CookieApp(App):
+    def do_GET(self) -> None:
+        self.answer(COOKIE_APP, f's=C{self.server.newest}' if self.path == '/start' else '')
+
+    def do_POST(self) -> None:
+        srv, sent = self.server, self.headers.get('Cookie', '')
+        if f's=C{srv.newest}' not in sent.split('; '):
+            srv.newest = 'ended'
+            self.answer('')
+            return
+        srv.newest += 1
+        self.answer('ok', f's=C{srv.newest}')
+
+    def answer(self, body: str, cookie: str = '') -> None:
+        raw = body.encode()
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html; charset=utf-8')
+        self.send_header('Content-Length', str(len(raw)))
+        if cookie:
+            self.send_header('Set-Cookie', cookie + '; HttpOnly; Path=/; Max-Age=9999')
+        self.end_headers()
+        self.wfile.write(raw)
+
+
 TOTAL_SHOWN = "document.body && document.body.innerText.includes('TOTAL 42')"
 
 
@@ -138,6 +171,41 @@ def test_a_localstorage_sign_in_outlives_the_browser(tmp_path, monkeypatch, app,
     assert not list((tmp_path / 'signed-in-page' / 'browser-panel').iterdir())
     logged = capsys.readouterr()
     assert 'T2' not in logged.err + logged.out
+
+
+@needs_browser
+def test_a_script_run_and_the_open_browser_page_share_one_session(
+    tmp_path, monkeypatch, app, vault
+):
+    app.RequestHandlerClass = CookieApp
+
+    async def drive() -> None:
+        panel = make_panel(tmp_path, monkeypatch)
+        await panel.ensure_started()
+        owner = sp.Page(panel)
+        try:
+            await owner.goto(app.url + '/start')
+            assert await owner.wait_for(TOTAL_SHOWN, 10)
+            login_id = (await panel.save_login('', [], '', 'Shop'))['id']
+            # The owner's browser stays open the whole time, used between and after the runs.
+            for _ in range(2):
+                async with sp.opened(app.url + '/report', 'Shop') as reading:
+                    assert await reading.wait_for(TOTAL_SHOWN, 10)
+                await owner.goto(app.url + '/report')
+                assert await owner.wait_for(TOTAL_SHOWN, 10)
+            async with sp.opened(app.url + '/report', 'Shop') as reading:
+                assert await reading.wait_for(TOTAL_SHOWN, 10)
+                # Opened or closed in the middle of a run, the browser waits: it would load, or
+                # write back, the session the run is about to replace.
+                closing = asyncio.create_task(panel.stop('manual'))
+                await asyncio.sleep(0.3)
+                assert not closing.done()
+            await closing
+            assert [c['value'] for c in vault.cookies(login_id)] == [f'C{app.newest}']
+        finally:
+            await panel.stop('manual')
+
+    asyncio.run(asyncio.wait_for(drive(), 120))
 
 
 @needs_browser

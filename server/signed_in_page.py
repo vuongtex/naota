@@ -10,7 +10,8 @@ page (browser_panel.py), in an instance of its own, holding ONE sign-in and clos
 
 It never signs in. A page that lands on a sign-in screen raises SignedOut and marks the sign-in on
 the Saved logins page, so the owner knows to sign in again. A session the site renewed on the way
-is written back to the vault. Cookies and localStorage values never reach the caller.
+is written back to the vault, and handed to the owner's Browser page when that is open. Cookies
+and localStorage values never reach the caller.
 """
 
 from __future__ import annotations
@@ -111,7 +112,7 @@ async def opened(url: str, login: str = ''):
     if problem:
         raise ReadError(problem)
     deps = owner_panel.deps
-    async with _one_at_a_time:
+    async with _one_at_a_time, owner_panel.lent_out(row['id']):
         panel = browser_panel.BrowserPanel(
             browser_panel.PanelDeps(
                 state_dir=lambda: Path(deps.state_dir()) / 'signed-in-page',

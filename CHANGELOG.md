@@ -6,6 +6,10 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.188.1] - 2026-12-29
+### Sửa lỗi
+- **Plugin đọc trang bằng phiên đã lưu không làm trang đó bị đăng xuất nữa.** Có trang đổi phiên mới mỗi lần mở, ví dụ FABi. Trước đây plugin đọc xong mà trang đó còn mở ở mục Trình duyệt thì cả hai cùng mất đăng nhập. Giờ hai bên luôn dùng chung phiên mới nhất.
+
 ## [1.188.0] - 2026-12-29
 ### Sửa lỗi
 - **Lưu đăng nhập ở trang Trình duyệt giờ giữ được cả những trang trước đây hay bắt đăng nhập lại.** Có trang không giữ phiên bằng cookie mà cất trong bộ nhớ riêng của trang, ví dụ FABi. Trước đây Naota chỉ lưu cookie, nên trình duyệt tắt rồi mở lại là mất phiên. Đăng nhập đã lưu từ bản cũ thì bạn mở trang đó, đăng nhập và bấm **Lưu đăng nhập** lại một lần.

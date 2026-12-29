@@ -1830,7 +1830,11 @@ class BrowserPanel:
             stored = await asyncio.to_thread(keeper.storage, row['id'])
             storage += [entry for entry in stored if login_vault.origin_site(entry) == site]
         await self._put_storage(storage)
-        if not batch:
+        await self._put_cookies(batch)
+
+    async def _put_cookies(self, batch: list) -> None:
+        browser = self._run
+        if browser is None or not batch:
             return
         context = browser.context
         try:
@@ -1844,9 +1848,34 @@ class BrowserPanel:
                     'Storage.setCookies', {'cookies': [cookie], 'browserContextId': context}
                 )
 
+    @contextlib.asynccontextmanager
+    async def lent_out(self, login_id: str):
+        """While another browser uses this sign-in. Many sites swap the session at every load and
+        end it for good when a swapped one comes back, so two browsers may not each hold a copy:
+        the vault first gets this browser's session, and this browser then gets the renewed one.
+        Starting and stopping wait, because both would copy the session about to be replaced."""
+        async with self._start_lock:
+            await self._save_back_logged()
+            try:
+                yield
+            finally:
+                await self._take_back(login_id)
+
+    async def _take_back(self, login_id: str) -> None:
+        """Load the vault's copy of one sign-in over the one this browser holds."""
+        sites = {site for site, link in self._site_login.items() if link['id'] == login_id}
+        keeper = self.deps.vault()
+        if keeper is None or not self.running or not sites:
+            return
+        cookies = await asyncio.to_thread(keeper.cookies, login_id)
+        stored = await asyncio.to_thread(keeper.storage, login_id)
+        await self._put_storage([e for e in stored if login_vault.origin_site(e) in sites])
+        mine = [c for c in cookies if login_vault.site_of(c.get('domain', '')) in sites]
+        await self._put_cookies(login_vault.to_browser(mine))
+
     async def _put_storage(self, storage: list) -> None:
-        """Fill the fresh context's localStorage once, before any tab opens, so what a site renews
-        or clears afterwards is never overwritten with the older saved copy."""
+        """Fill localStorage: before any tab of a fresh context opens, and when a lent sign-in comes
+        back. At no other time, or an older saved copy would replace what the site renewed."""
         for entry in storage:
             pairs = json.dumps([[i['name'], i['value']] for i in entry['localStorage']])
             fill = f'for (const [k, v] of {pairs}) localStorage.setItem(k, v)'
