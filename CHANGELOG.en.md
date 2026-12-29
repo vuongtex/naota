@@ -4,6 +4,10 @@
 
 NAOTA release history. Newest first.
 
+## [1.188.1] - 2026-12-29
+### Fixed
+- **A plugin reading a page with a saved sign-in no longer signs that page out.** Some sites, FABi for one, swap the session every time a page opens. If the site was also open on the Browser page, both used to lose the sign-in once the plugin had read it. Now both always share the newest session.
+
 ## [1.188.0] - 2026-12-29
 ### Fixed
 - **Keep sign-in on the Browser page now also works for sites that used to ask you to sign in again.** Some sites, FABi for one, keep the session in the page's own storage instead of a cookie. Naota only saved cookies, so the session was gone once the browser closed. For a sign-in saved by an older version, open the site, sign in and press **Keep sign-in** once more.
