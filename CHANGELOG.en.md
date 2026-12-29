@@ -4,6 +4,14 @@
 
 NAOTA release history. Newest first.
 
+## [1.188.0] - 2026-12-29
+### Fixed
+- **Keep sign-in on the Browser page now also works for sites that used to ask you to sign in again.** Some sites, FABi for one, keep the session in the page's own storage instead of a cookie. Naota only saved cookies, so the session was gone once the browser closed. For a sign-in saved by an older version, open the site, sign in and press **Keep sign-in** once more.
+- **When a site ends your session, the saved copy is no longer overwritten**, even if the site moves to its sign-in screen without reloading.
+
+### Improved
+- **Plugins can read a page that needs a sign-in, right on the server**, with a session you saved and let Naota use. That browser runs in the background and closes when the reading is done. If the session has ended, the card on the Saved logins page says signed out.
+
 ## [1.187.0] - 2026-12-29
 ### Fixed
 - **New bot rules apply at once, even in a chat already under way.** Some AI brains used to keep answering under the old rules. If you change the rules or documents while the bot is writing, it writes the reply again.

@@ -11,6 +11,9 @@ it (`naota_login`). The rules that shape this module:
   before the browser stops.
 - Naota speaks the DevTools protocol itself (cdp_client.py): through a pipe on Linux and macOS,
   so no port is open, and through 127.0.0.1 on Windows (D6).
+- A web app that signs in with a token keeps it in localStorage, not in a cookie, so a saved
+  sign-in carries both. localStorage can only be touched from a page of its own origin: _on_origin
+  opens a hidden, empty page there that Naota answers itself, so the site is never contacted.
 - One viewer at a time (D7). The browser starts with the first viewer and stops after
   NAOTA_BROWSER_IDLE_MIN minutes with nobody watching (D8); NAOTA_BROWSER_MAX_TABS caps the tabs.
 - The picture is a JPEG screencast. Chromium sends a new frame only after the previous one is
@@ -659,6 +662,10 @@ class BrowserPanel:
         self._site_state: dict = {}
         # site -> login id being signed in again (the Cookies page button)
         self._resign_ins: dict = {}
+        self._visited_origins: set = set()  # origins this run's tabs opened
+        self._hidden_target: asyncio.Future | None = None  # id of the hidden page being created
+        self._hidden_session: asyncio.Future | None = None  # its session, once attached
+        self._hidden_lock = asyncio.Lock()
         self._parked_counter = 0
         self._waking_now = 0  # sleeping tabs being loaded; their slot is already counted
         self._opening_now = 0  # Naota's own Target.createTarget calls not answered yet
@@ -1118,6 +1125,7 @@ class BrowserPanel:
             self._site_login,
             self._site_state,
             self._resign_ins,
+            self._visited_origins,
         ):
             registry.clear()
         self._active = ''
@@ -1310,6 +1318,8 @@ class BrowserPanel:
         if method.startswith('Browser.download'):
             return self._on_download_event(method, params)
         tab_id = self._page_sessions.get(session)
+        if tab_id is None and method == 'Fetch.requestPaused' and self._is_hidden(session):
+            return self._answer_empty(params, session)
         if tab_id is None:
             # A child session (worker, frame from another process): only the block list applies.
             if method == 'Fetch.requestPaused':
@@ -1379,6 +1389,12 @@ class BrowserPanel:
     def _on_same_document(self, tab: Tab, params: dict):
         if params.get('frameId') != tab.id:
             return None
+        # A single-page app sends a signed-out visitor to its sign-in screen without a page load,
+        # so the "out" mark of _page_loaded has to be made here as well.
+        site = self._site_of_tab(tab)
+        moved_to = str(params.get('url') or '')
+        if site and login_vault.looks_signed_out(moved_to):
+            self._site_state[site] = 'out'
         return self._sync_history(tab)
 
     def _on_navigated(self, tab: Tab, params: dict):
@@ -1387,6 +1403,9 @@ class BrowserPanel:
             return  # a subframe moved, the tab's address did not
         tab.url = frame.get('url') or tab.url
         tab.crashed = False
+        origin = login_vault.origin_of(tab.url)
+        if origin:
+            self._visited_origins.add(origin)
 
     def _on_dialog_closed(self, tab: Tab, _params: dict):
         self._drop_dialogs_of(tab.id)
@@ -1425,6 +1444,8 @@ class BrowserPanel:
             await quiet(_RUN_WAITING, session=session)
             await quiet(_CLOSE_TARGET, {'targetId': target_id})
             return
+        if await self._adopt_hidden(browser, session, target_id):
+            return
         if target_id not in self._tabs and len(self._tabs) - self._waking_now >= max_tabs():
             # A popup or new tab opened by a page past the limit (spec 4.10).
             await quiet(_CLOSE_TARGET, {'targetId': target_id})
@@ -1461,6 +1482,76 @@ class BrowserPanel:
             # _open_tab; showing it here too could pull the view back after a second New tab.
             await self._show_tab(target_id)
         self._emit_tabs()
+
+    async def _adopt_hidden(self, browser: _Run, session: str, target_id: str) -> bool:
+        """Whether this new page is the hidden one _on_origin just asked for. It gets no tab, and
+        every request it makes is answered by Naota (_answer_empty)."""
+        expected = self._hidden_target
+        if expected is None or target_id in self._tabs:
+            return False
+        # The attach event may overtake the answer that carries the id.
+        with contextlib.suppress(asyncio.TimeoutError):
+            if await asyncio.wait_for(asyncio.shield(expected), 10) != target_id:
+                return False
+            quiet = browser.conn.call_quiet
+            await quiet('Fetch.enable', {'patterns': [{'urlPattern': '*'}]}, session=session)
+            await quiet(_RUN_WAITING, session=session)
+            if self._hidden_session is not None and not self._hidden_session.done():
+                self._hidden_session.set_result(session)
+            return True
+        return False
+
+    def _is_hidden(self, session: str) -> bool:
+        waiting = self._hidden_session
+        return bool(
+            waiting and waiting.done() and not waiting.cancelled() and waiting.result() == session
+        )
+
+    async def _answer_empty(self, params: dict, session: str) -> None:
+        browser = self._run
+        if browser is not None:
+            blank = {
+                'requestId': params.get('requestId', ''),
+                'responseCode': 200,
+                'responseHeaders': [{'name': 'Content-Type', 'value': 'text/html'}],
+                'body': '',
+            }
+            await browser.conn.call_quiet('Fetch.fulfillRequest', blank, session=session)
+
+    async def _on_origin(self, origin: str, expression: str):
+        """Run `expression` in an empty hidden page of `origin` and return its value. The request
+        for that page is answered here, so nothing leaves the machine and no site script runs."""
+        async with self._hidden_lock:
+            browser = self._run
+            if browser is None:
+                raise CdpError('the browser is not running')
+            call, loop = browser.conn.call, asyncio.get_running_loop()
+            self._hidden_target, self._hidden_session = loop.create_future(), loop.create_future()
+            target_id = ''
+            try:
+                created = await call(
+                    'Target.createTarget', {'url': _BLANK, 'browserContextId': browser.context}
+                )
+                target_id = created['targetId']
+                self._hidden_target.set_result(target_id)
+                session = await asyncio.wait_for(self._hidden_session, 15)
+                moved = await call('Page.navigate', {'url': origin + '/'}, session=session)
+                if moved.get('errorText'):
+                    raise CdpError(moved['errorText'])
+                params = {'expression': expression, 'returnByValue': True}
+                answer = await call('Runtime.evaluate', params, session=session)
+                if answer.get('exceptionDetails'):
+                    # The page's own message could quote a stored value: never pass it on.
+                    raise CdpError('the page refused access to its storage')
+                return (answer.get('result') or {}).get('value')
+            except asyncio.TimeoutError as exc:
+                raise CdpError('the hidden page did not open') from exc
+            finally:
+                if not self._hidden_target.done():
+                    self._hidden_target.set_result('')
+                self._hidden_target = self._hidden_session = None
+                if target_id:
+                    await browser.conn.call_quiet(_CLOSE_TARGET, {'targetId': target_id})
 
     async def _attach_child(self, browser: _Run, session: str, kind: str) -> None:
         """Out-of-process frames and workers get the same block list before they may run."""
@@ -1729,13 +1820,16 @@ class BrowserPanel:
         if keeper is None or browser is None:
             return
         per_site = await asyncio.to_thread(keeper.pick_per_site)
-        batch = []
+        batch, storage = [], []
         for site, (row, cookies) in per_site.items():
             self._site_login[site] = {'id': row['id'], 'name': row['name']}
             # A sign-in may also hold cookies of a site picked from another sign-in; loading those
             # too would leave that site signed in under the wrong name.
             for_site = [c for c in cookies if login_vault.site_of(c.get('domain', '')) == site]
             batch += login_vault.to_browser(for_site)
+            stored = await asyncio.to_thread(keeper.storage, row['id'])
+            storage += [entry for entry in stored if login_vault.origin_site(entry) == site]
+        await self._put_storage(storage)
         if not batch:
             return
         context = browser.context
@@ -1749,6 +1843,37 @@ class BrowserPanel:
                 await browser.conn.call_quiet(
                     'Storage.setCookies', {'cookies': [cookie], 'browserContextId': context}
                 )
+
+    async def _put_storage(self, storage: list) -> None:
+        """Fill the fresh context's localStorage once, before any tab opens, so what a site renews
+        or clears afterwards is never overwritten with the older saved copy."""
+        for entry in storage:
+            pairs = json.dumps([[i['name'], i['value']] for i in entry['localStorage']])
+            fill = f'for (const [k, v] of {pairs}) localStorage.setItem(k, v)'
+            try:
+                await self._on_origin(entry['origin'], fill)
+            except CdpError as exc:
+                print(f"{_TAG} no localStorage for {entry['origin']}: {exc}", file=sys.stderr)
+
+    async def _read_storage(self, sites: set, login_id: str = '') -> list:
+        """localStorage of every origin of `sites` that this run opened or `login_id` holds."""
+        origins = set(self._visited_origins)
+        keeper = self.deps.vault()
+        if login_id and keeper is not None:
+            stored = await asyncio.to_thread(keeper.storage, login_id)
+            origins |= {entry['origin'] for entry in stored}
+        found = []
+        for origin in sorted(origins):
+            if login_vault.origin_site({'origin': origin}) not in sites:
+                continue
+            try:
+                pairs = json.loads(await self._on_origin(origin, _STORAGE_READ_JS) or '[]')
+            except CdpError as exc:
+                print(f'{_TAG} localStorage of {origin} not read: {exc}', file=sys.stderr)
+                continue
+            items = [{'name': name, 'value': value} for name, value in pairs]
+            found.append({'origin': origin, 'localStorage': items})
+        return found
 
     async def _context_cookies(self) -> list:
         browser = self._run
@@ -1789,7 +1914,10 @@ class BrowserPanel:
             relevant = [c for c in jar if login_vault.site_of(c['domain']) in sites]
             if not relevant or not await asyncio.to_thread(keeper.store.get, login_id):
                 continue
-            stored = await asyncio.to_thread(keeper.save_browser_cookies, login_id, relevant, sites)
+            storage = await self._read_storage(sites, login_id)
+            stored = await asyncio.to_thread(
+                keeper.save_browser_cookies, login_id, relevant, sites, storage
+            )
             if not stored:
                 print(
                     f'{_TAG} kept the stored copy of {login_id}: with its other sites it would '
@@ -1862,6 +1990,7 @@ class BrowserPanel:
         cookies = [
             c for c in await self._browser_cookies() if login_vault.site_of(c['domain']) in picked
         ]
+        storage = await self._read_storage(picked)
         if not login_id:
             # The vault tests a new sign-in on this page, unless it is the sign-in page itself.
             usable = tab.url.startswith(('https://', 'http://'))
@@ -1870,10 +1999,12 @@ class BrowserPanel:
             else:
                 check_url = f'https://{site}/'
             view = await asyncio.to_thread(
-                keeper.create_from_cookies, name or site, cookies, check_url
+                keeper.create_from_cookies, name or site, cookies, check_url, storage
             )
         else:
-            view = await asyncio.to_thread(keeper.replace_from_cookies, login_id, cookies, picked)
+            view = await asyncio.to_thread(
+                keeper.replace_from_cookies, login_id, cookies, picked, storage
+            )
         for chosen_site in picked:
             self._site_login[chosen_site] = {'id': view['id'], 'name': view['name']}
             self._site_state[chosen_site] = 'in'
@@ -1913,9 +2044,14 @@ class BrowserPanel:
             await self._go_to(shown, address)
 
     async def _forget_sign_in(self, row: dict, domains: list) -> None:
-        """Clear one sign-in's cookies from the browser, keeping everything else."""
+        """Clear one sign-in's cookies and localStorage from the browser, keeping everything else."""
         browser = self._run
         sites = {login_vault.site_of(domain) for domain in domains}
+        stored = await asyncio.to_thread(self.deps.vault().storage, row['id'])
+        for origin in self._visited_origins | {entry['origin'] for entry in stored}:
+            if login_vault.origin_site({'origin': origin}) in sites:
+                with contextlib.suppress(CdpError):
+                    await self._on_origin(origin, 'localStorage.clear()')
         kept = [
             c
             for c in await self._browser_cookies()
@@ -2461,6 +2597,9 @@ _SELECTION_JS = (
 })()"""
 )
 
+
+# Every localStorage item of the page's origin, as [name, value] pairs.
+_STORAGE_READ_JS = 'JSON.stringify(Object.entries(localStorage))'
 
 PANEL: BrowserPanel | None = None
 
