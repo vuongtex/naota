@@ -46,7 +46,7 @@ The **Add new cookies** form also offers **Log in through the Web browser** as i
 
 ## Where the session is kept
 
-- Every time the browser starts, it uses a private profile, like an incognito window. **Cookies stay in RAM** and are never written to disk.
+- Every time the browser starts, it uses a private profile, like an incognito window. **Cookies stay in RAM** and are never written to disk. Some sites keep the session in the page's own storage (localStorage) instead: that stays in RAM too, and is saved together with the cookies when you press **Keep sign-in**.
 - At start-up, Naota loads every sign-in from the Saved logins page, one per site. That includes sign-ins with Let Naota use it turned off, because that switch only concerns the AI. Typing an address takes you directly to the signed-in page.
 - When the browser is turned off, any session you **did not save** is gone. A session tied to a vault sign-in is written back to the vault before the browser stops, but only if the last page loaded for that site was still signed in.
 

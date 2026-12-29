@@ -246,6 +246,36 @@ def _local_storage_origins(origins: list) -> list:
     return kept
 
 
+# One stored value longer than this is a page cache (a menu, a map), never a session.
+MAX_STORAGE_VALUE = 200_000
+
+
+def origin_of(url: str) -> str:
+    """scheme://host[:port] of a web address as a page's location.origin prints it, else ''."""
+    parsed = urlparse(str(url or ''))
+    if parsed.scheme not in ('http', 'https') or not parsed.hostname:
+        return ''
+    return f"{parsed.scheme}://{parsed.netloc.rpartition('@')[2].lower()}"
+
+
+def origin_site(entry: dict) -> str:
+    """The site a stored localStorage entry belongs to."""
+    return site_of(urlparse(str(entry.get('origin') or '')).hostname or '')
+
+
+def storage_from_browser(origins: list) -> list:
+    """localStorage read on the Browser page -> the shape stored here, page caches left out."""
+    trimmed = []
+    for entry in origins or ():
+        items = [
+            item
+            for item in entry.get('localStorage') or ()
+            if len(str(item.get('value', ''))) <= MAX_STORAGE_VALUE
+        ]
+        trimmed.append({'origin': entry.get('origin', ''), 'localStorage': items})
+    return _local_storage_origins(trimmed)
+
+
 def _read_json_paste(text: str) -> tuple[list, list]:
     try:
         parsed = json.loads(text)
@@ -632,7 +662,8 @@ class LoginVaultDeps:
 def _encrypt(payload) -> str:
     import secrets_store
 
-    plain = json.dumps(payload, ensure_ascii=False)
+    # ASCII escapes: a localStorage value may hold lone surrogates, which UTF-8 cannot carry.
+    plain = json.dumps(payload)
     try:
         return secrets_store.encrypt_required(plain)
     except RuntimeError as exc:
@@ -718,6 +749,12 @@ class LoginVault:
         if stored is None:
             return []
         return _decrypt(stored['cookies_enc'])
+
+    def storage(self, login_id: str) -> list[dict]:
+        """The sign-in's localStorage per origin. Many web apps (any page that signs in with a
+        token instead of a cookie) keep the whole session there. As secret as the cookies."""
+        stored = self.store.get(login_id)
+        return _decrypt(stored.get('origins_enc') or '') if stored else []
 
     def pick(
         self, url: str, login: str = '', only_allowed: bool = True, act: bool = False
@@ -847,9 +884,12 @@ class LoginVault:
         jar, storage = parse_cookies(text, site)
         return self._insert_new(name, jar, storage, test_url)
 
-    def create_from_cookies(self, name: str, cookies: list, test_url: str = '') -> dict:
+    def create_from_cookies(
+        self, name: str, cookies: list, test_url: str = '', storage: list | None = None
+    ) -> dict:
         """Store what the owner logged into on the Browser page as a new sign-in."""
-        return self._insert_new(name, self._validated_browser_jar(cookies), [], test_url)
+        jar = self._validated_browser_jar(cookies)
+        return self._insert_new(name, jar, storage_from_browser(storage), test_url)
 
     def _insert_new(self, wanted_name, jar: list, storage: list, check_page) -> dict:
         label = str(wanted_name or '').strip() or domains_of(jar)[0]
@@ -888,10 +928,15 @@ class LoginVault:
         return self._store_new_jar(login_id, jar, storage)
 
     def replace_from_cookies(
-        self, login_id: str, cookies: list[dict], sites: set[str] | None = None
+        self,
+        login_id: str,
+        cookies: list[dict],
+        sites: set[str] | None = None,
+        storage: list | None = None,
     ) -> dict:
         """Refresh a sign-in from the Browser page ("Update <name>"). Given `sites`, only those
-        sites' cookies are swapped; the sign-in keeps what it holds for its other sites."""
+        sites' cookies and localStorage are swapped; the sign-in keeps what it holds for its other
+        sites."""
         row = self.store.get(login_id)
         if not row:
             raise _not_found()
@@ -910,7 +955,14 @@ class LoginVault:
                     'Save it as a new sign-in.',
                 )
             )
-        return self._store_new_jar(login_id, combined, [])
+        kept = [] if sites is None else self._storage_outside(row, sites)
+        return self._store_new_jar(login_id, combined, storage_from_browser(storage) + kept)
+
+    @staticmethod
+    def _storage_outside(row: dict, sites: set) -> list:
+        """The row's stored localStorage of every site outside `sites`."""
+        stored = _decrypt(row.get('origins_enc') or '')
+        return [entry for entry in stored if origin_site(entry) not in sites]
 
     @staticmethod
     def _merge_other_sites(row: dict, browser_jar: list, sites: set | None) -> list:
@@ -963,14 +1015,21 @@ class LoginVault:
         self.store.update(login_id, browser_at=0)
 
     def save_browser_cookies(
-        self, login_id: str, cookies: list[dict], sites: set[str] | None = None
+        self,
+        login_id: str,
+        cookies: list[dict],
+        sites: set[str] | None = None,
+        storage: list | None = None,
     ) -> bool:
         """Keep the browser's copy after a signed-in page load. Sites renew session cookies as
         they are used, so the stored copy would otherwise expire before the browser's.
 
         With `sites` (the Browser page) only those sites are replaced and the others kept; if
         that would exceed MAX_COOKIES nothing is written, because the stored copy still works and
-        trimming would lose another site's cookies. Returns True when something was written."""
+        trimming would lose another site's cookies. Returns True when something was written.
+
+        `storage` is the localStorage read in the browser. An origin missing from it, or read back
+        empty, keeps its stored copy: an empty read must never throw a working session away."""
         row = self.store.get(login_id)
         if not row or not cookies:
             return False
@@ -980,7 +1039,14 @@ class LoginVault:
             jar = self._merge_other_sites(row, cookies, sites)
             if len(jar) > MAX_COOKIES:
                 return False
-        self.store.update(login_id, **_encrypted_cookie_columns(jar))
+        changes = _encrypted_cookie_columns(jar)
+        renewed = storage_from_browser(storage)
+        if renewed:
+            fresh = {entry['origin'] for entry in renewed}
+            stored = _decrypt(row.get('origins_enc') or '')
+            kept = [entry for entry in stored if entry.get('origin') not in fresh]
+            changes['origins_enc'] = _encrypt(renewed + kept)
+        self.store.update(login_id, **changes)
         return True
 
     @staticmethod

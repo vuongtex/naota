@@ -46,7 +46,7 @@ Form **Thêm cookie** cũng có lựa chọn **Vào tài khoản qua trang Trìn
 
 ## Phiên đăng nhập được giữ ở đâu
 
-- Mỗi lần bật, trình duyệt chạy trong một hồ sơ riêng, giống cửa sổ ẩn danh: **cookie chỉ nằm trong RAM**, không ghi ra đĩa.
+- Mỗi lần bật, trình duyệt chạy trong một hồ sơ riêng, giống cửa sổ ẩn danh: **cookie chỉ nằm trong RAM**, không ghi ra đĩa. Có trang giữ phiên trong bộ nhớ riêng của trang (localStorage), phần này cũng vậy, và được lưu cùng cookie khi bạn bấm **Lưu đăng nhập**.
 - Lúc bật, Naota nạp sẵn mọi đăng nhập trong trang Phiên đăng nhập (mỗi tên miền một đăng nhập), kể cả đăng nhập đang tắt công tắc Cho Naota dùng, vì công tắc đó chỉ dành cho AI. Nhờ vậy gõ địa chỉ là vào thẳng trang đã đăng nhập.
 - Tắt trình duyệt thì phiên **chưa lưu** sẽ mất. Phiên đã gắn với một đăng nhập trong kho thì Naota lưu ngược bản mới nhất vào kho trước khi tắt, nhưng chỉ khi lần tải trang gần nhất vẫn còn đăng nhập.
 

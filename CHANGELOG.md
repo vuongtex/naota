@@ -6,6 +6,14 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.188.0] - 2026-12-29
+### Sửa lỗi
+- **Lưu đăng nhập ở trang Trình duyệt giờ giữ được cả những trang trước đây hay bắt đăng nhập lại.** Có trang không giữ phiên bằng cookie mà cất trong bộ nhớ riêng của trang, ví dụ FABi. Trước đây Naota chỉ lưu cookie, nên trình duyệt tắt rồi mở lại là mất phiên. Đăng nhập đã lưu từ bản cũ thì bạn mở trang đó, đăng nhập và bấm **Lưu đăng nhập** lại một lần.
+- **Trang tự hết phiên thì phiên đã lưu không bị ghi đè nữa**, kể cả khi trang chuyển về màn đăng nhập mà không tải lại.
+
+### Cải thiện
+- **Plugin đọc được trang cần đăng nhập ngay trên máy chủ**, bằng đúng phiên bạn đã lưu và cho Naota dùng. Trình duyệt này mở ngầm, đọc xong tự tắt. Hết phiên thì thẻ ở trang Phiên đăng nhập báo đã đăng xuất.
+
 ## [1.187.0] - 2026-12-29
 ### Sửa lỗi
 - **Đổi luật cho bot là có tác dụng ngay, kể cả với khách đang nhắn dở.** Trước đây có bộ não AI vẫn trả lời theo luật cũ. Bạn đổi luật hay tài liệu đúng lúc bot đang soạn thì bot soạn lại theo bản mới.
