@@ -15,6 +15,8 @@ import os
 import re
 from pathlib import Path
 
+import internal_files
+
 # Limits for files attached automatically after a turn.
 MAX_FILES_PER_TURN = 10
 MAX_FILE_MB = 50  # the largest document a Telegram bot may send
@@ -291,7 +293,9 @@ def _telegram_section(meta, platforms, port, brain_root, brain_kv) -> list:
             'IMAGE Naota just made) - Naota attaches each of them to Telegram right after the '
             'answer (at most 10 files per turn, each under 50MB). For an image you just made, '
             'embedding ![](attachments/...) is ENOUGH for the user to receive it; NO curl needed '
-            '(curl easily sends it to the bot owner by mistake).'
+            '(curl easily sends it to the bot owner by mistake). Files Naota keeps for itself '
+            '(memory, skills, agents, workflows, loops) are not attached unless the user asks for '
+            'that very file; then use way 2.'
         ),
         (
             '2. SEND NOW / a file that already existed: use the Bash tool to call `curl -s -X POST '
@@ -969,6 +973,7 @@ def collect_turn_files(
     cwd: str = None,
     exclude: set = None,
     vault_root: str = None,
+    asked: str = '',
 ) -> list:
     """Files worth sending back to the chat channel after one turn.
 
@@ -977,7 +982,8 @@ def collect_turn_files(
     ![](attachments/x.png), the usual way a generated image is shown. Only files modified during the
     turn (mtime from `t0`) are kept, so naming an old file does not send it again; the agent sends
     an old file through /telegram/send-file instead. `exclude` holds normcased paths already sent
-    this turn through that endpoint.
+    this turn through that endpoint. A file Naota writes for itself (memory, skill, assistant...)
+    stays out unless `asked`, the message of this turn, wants it (internal_files.py).
     """
     candidates = []
     for written in written_paths or []:
@@ -1000,6 +1006,8 @@ def collect_turn_files(
             key = os.path.normcase(full)
             path = Path(full)
             if key in taken or not path.is_file():
+                continue
+            if internal_files.stays_home(path, vault_root or cwd, asked):
                 continue
             if _EXCLUDE_PARTS.intersection(path.parts):
                 continue

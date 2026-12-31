@@ -681,7 +681,8 @@ def _engine_reply(turn, answer, written, started, warning='', errors=()):
         files = []
     else:
         files = channel_context.collect_turn_files(
-            answer, written, started, cwd=root, exclude=turn.sess["sent"], vault_root=root)
+            answer, written, started, cwd=root, exclude=turn.sess["sent"], vault_root=root,
+            asked=turn.text)
     cleaned = channel_context.strip_control_blocks(answer)
     shown = channel_context.strip_attached_media(cleaned, files, root)
     packed = host._tg_ket(shown, files, warning, errors, khach=turn.bot_full)
