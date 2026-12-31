@@ -233,7 +233,7 @@ _PROCESS_STARTED = time.time()   # when this server process started (the start-u
 # was saving.
 import mimetypes  # noqa: E402
 _OFFICE = "application/vnd.openxmlformats-officedocument."
-for _mime_type, _suffix in (("image/webp", ".webp"), (_OFFICE + "spreadsheetml.sheet", ".xlsx"),
+for _mime_type, _suffix in (("image/webp", ".webp"), ("video/mp4", ".m4v"), (_OFFICE + "spreadsheetml.sheet", ".xlsx"),
                             (_OFFICE + "wordprocessingml.document", ".docx"),
                             (_OFFICE + "presentationml.presentation", ".pptx")):
     mimetypes.add_type(_mime_type, _suffix)

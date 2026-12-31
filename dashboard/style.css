@@ -3901,7 +3901,7 @@ body.ne-full-on .cview { z-index: 250; }
 .sua-anh {
   display: flex; flex: 1; align-items: center; justify-content: center;
   padding: var(--pad-3xl); overflow: auto; }
-.sua-anh img { max-width: 100%; max-height: 100%; border-radius: var(--radius-sm); }
+.sua-anh img, .sua-anh video { max-width: 100%; max-height: 100%; border-radius: var(--radius-sm); }
 /* Pictures inserted into a note (note-images.js): a picture never overflows the editor; a picture
    with a dragged size keeps that size and only shrinks when the frame is narrower. The resize grip
    floats (position:fixed) at the bottom-right corner. The grip and the status toast sit at z-index

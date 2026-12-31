@@ -2053,6 +2053,8 @@ ${sectionIcons}
 		const fixEl = el.querySelector('#fmFix');
 		const TEXT_EDIT_EXTS = VT_TEXT_EXTS; // một danh sách duy nhất với trình sửa - hai bản sao là hai luật lệch nhau
 		const IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico']; // .svg = sửa text
+		const viewable = (ext) =>
+			IMG_EXTS.includes(ext) || VT_VIDEO_EXTS.includes(ext) || ext === '.pdf';
 		const rawUrl = (relPath, asDownload) =>
 			`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
 		let cur = ''; // thư mục đang xem, tính từ gốc duyệt
@@ -2297,7 +2299,7 @@ ${sectionIcons}
 			block.className = 'fm-row fm-search-row';
 			const fileInfo = { name: entry.name, ext: entry.ext || '', type: 'file', size: 0 };
 			const canEdit = TEXT_EDIT_EXTS.includes(fileInfo.ext);
-			const canView = IMG_EXTS.includes(fileInfo.ext) || fileInfo.ext === '.pdf';
+			const canView = viewable(fileInfo.ext);
 			const hit =
 				entry.match === 'content'
 					? `${window.t('cs.fm_in_content')}${entry.line ? ' · ' + window.t('cs.fm_line', { so: entry.line }) : ''}`
@@ -2336,8 +2338,7 @@ ${sectionIcons}
 			block.className = 'fm-row' + (entry.type === 'dir' ? ' is-dir' : '');
 			const relPath = cur ? cur + '/' + entry.name : entry.name;
 			const canEdit = entry.type === 'file' && TEXT_EDIT_EXTS.includes(entry.ext);
-			const canView =
-				entry.type === 'file' && (IMG_EXTS.includes(entry.ext) || entry.ext === '.pdf');
+			const canView = entry.type === 'file' && viewable(entry.ext);
 			let actions = '';
 			if (canEdit)
 				actions += `<button data-act="edit" title="${window.t('cs.fm_edit_title')}">${window.t('common.edit')}</button>`;
@@ -15121,6 +15122,7 @@ ${sectionIcons}
 	});
 
 	const VT_IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico'];
+	const VT_VIDEO_EXTS = ['.mp4', '.webm', '.mov', '.m4v'];
 	const VT_FRAME_EXTS = ['.pdf']; // trình duyệt tự hiện được -> xem tại chỗ, không mời tải về
 	const VT_TEXT_EXTS = [
 		'.md',
@@ -16540,6 +16542,19 @@ ${sectionIcons}
 					w: img.naturalWidth,
 					h: img.naturalHeight,
 				});
+			};
+			_neCommonBtns(acts, rel, entry);
+			_vtMarkActive(null);
+			return;
+		}
+		if (VT_VIDEO_EXTS.includes(ext)) {
+			bodyEl.innerHTML = `<div class="sua-anh"><video src="${_vtRaw(rel)}" controls playsinline preload="metadata"></video></div>`;
+			// A video this browser cannot play (an old codec) still opens the usual way: download it.
+			bodyEl.querySelector('video').onerror = () => {
+				if (_neOpenRel !== (rel || '')) return;
+				bodyEl.innerHTML = '';
+				acts.innerHTML = '';
+				_neRenderDownload(bodyEl, acts, rel, entry);
 			};
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(null);
