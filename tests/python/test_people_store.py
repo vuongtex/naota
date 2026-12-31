@@ -58,7 +58,8 @@ check('a link works once', s.link_state(link) == {'state': 'used', 'username': '
 raw = s.db_path().read_bytes() + b''.join(p.read_bytes() for p in s.db_path().parent.glob('people.sqlite3-wal'))
 check('neither link nor password is on disk', link.encode() not in raw and b'matkhaulan' not in raw)
 check('a second Lan gets another name', s.invite(OWNER, 'Do Thi Lan')['username'] == 'dothilan2')
-check('nobody takes the owner\'s name', s.invite(OWNER, 'Sếp Vương')['username'] == 'sepvuong2' and s.invite(OWNER, 'Admin')['username'] == 'admin2')
+check('nobody takes a word that means the owner, and none hints at the sign-in name', [s.invite(OWNER, name)['username'] for name in
+      ('Chủ', 'Owner', 'Admin', 'Sếp Vương')] == ['chu2', 'owner2', 'admin2', 'sepvuong'])
 late = s.invite(OWNER, 'Trễ')['link']['token']
 with s._writing() as conn:
     conn.execute('UPDATE invites SET expires = ? WHERE hash = ?', (time.time() - 1, s._digest(late)))
@@ -107,7 +108,7 @@ hoa, ngoai = join('Hoa'), join('Ngoài')
 g = s.create_group(OWNER, 'Kho', [lan['id'], minh['id']], lead=lan['id'])
 rieng = s.create_group(OWNER, 'Kế toán', [ngoai['id']])
 secret = s.send(OWNER, rieng, 'lương tháng này')
-early = s.send(lan, g, 'Tin cũ mật khẩu wifi @minh @sepvuong')
+early = s.send(lan, g, 'Tin cũ mật khẩu wifi @minh @chu')
 check('mentions reach the people named', any(n['kind'] == 'mention' and n['by'] == 'Đỗ Thị Lan' for n in s.notices(minh))
       and any(n['kind'] == 'mention' for n in s.notices(OWNER)))
 for label, call, args in (
@@ -142,6 +143,52 @@ s.mark_read(minh, g, 10 ** 9)
 s.send(lan, g, 'mới')
 check('unread counts others\' messages', next(x for x in s.groups(minh) if x['id'] == g)['unread'] == 1
       and next(x for x in s.groups(lan) if x['id'] == g)['unread'] == 0)
+
+check('a guess at the sign-in name is not confirmed', s.messages(lan, g)['messages'][-1]['mentions'] == []
+      if s.send(lan, g, 'gọi @sepvuong thử') else False)
+check('both words call the owner', s.messages(lan, g)['messages'][-1]['mentions'] == ['owner'] if s.send(lan, g, '@owner ơi') else False)
+
+# The owner's own messages, and lines from before the sign-in name was hidden.
+own = s.send(OWNER, g, 'chỉ đạo của chủ')
+seen = s.messages(lan, g)['messages'][-1]
+check('the owner is called Chủ', seen['name'] == 'Chủ' and s.group_view(lan, g)['owner'] == {'id': 'owner', 'name': 'Chủ', 'username': 'chu'})
+check('a leader cannot take back what the owner said', not seen['can_remove'] and refused(403, s.remove_message, lan, g, own))
+theirs = s.send(minh, g, 'của Minh')
+check('but a member\'s message, yes', s.messages(lan, g)['messages'][-1]['can_remove'] and s.remove_message(lan, g, theirs) is None)
+check('and the owner everything', all(m['can_remove'] for m in s.messages(OWNER, g)['messages'] if m['kind'] == 'text' and not m['removed']))
+s.remove_message(OWNER, g, own)
+old_line = s.send(minh, g, 'nhờ @SepVuong xem')
+with s._writing() as conn:
+    ai_line = s._post(conn, g, 'ai', 'ai', 'Sếp Vương đã dặn vậy')
+    conn.execute("DELETE FROM meta WHERE k = 'owner_hidden'")
+s.close()
+texts = {m['id']: m['text'] for m in s.messages(lan, g)['messages']}
+check('old lines lose the name once', texts[old_line] == 'nhờ @chu xem' and texts[ai_line] == 'Chủ đã dặn vậy')
+
+# ---- Space for files
+box = s.files_dir()
+box.mkdir(exist_ok=True)
+
+
+def with_file(who, size, number):
+    item = {'id': f'f{number:032x}', 'name': 'a.bin', 'size': size, 'image': ''}
+    (box / item['id']).write_bytes(b'1')
+    return s.send(who, g, '', files=[item]), box / item['id']
+
+
+first_file, on_disk = with_file(minh, s.FILES_QUOTA - 10, 1)
+check('files up to the limit', on_disk.exists())
+check('and not a byte more', refused(413, with_file, minh, 11, 2) and bool(with_file(minh, 10, 3)))
+check('each person has their own, the owner no limit', bool(with_file(lan, 11, 4)) and bool(with_file(OWNER, s.FILES_QUOTA + 1, 5)))
+s.remove_message(OWNER, g, first_file)
+check('the owner takes a message back: the file is gone and the space is free', not on_disk.exists() and bool(with_file(minh, 11, 6)))
+stray = box / ('f' + 'a' * 32)
+stray.write_bytes(b'1')
+check('a file being written is left alone', s.sweep_files() == 0 and stray.exists())
+for path in box.iterdir():
+    os.utime(path, (1, 1))
+kept = {row for row in os.listdir(box)} - {stray.name, f'f{2:032x}'}
+check('an old one nobody owns goes, the others stay', s.sweep_files() == 2 and set(os.listdir(box)) == kept)
 
 # ---- Tasks ------------------------------------------------------------------------------------
 now = time.time()

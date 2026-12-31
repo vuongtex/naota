@@ -12,6 +12,7 @@ rows what that person may see or change; the routes add no permission of their o
   replies, attachments and task cards all go through the same bound;
 - the owner reads every group and is never listed as a member;
 - a private task shows to its own creator only, not even to the owner (who sees how many there are);
+- the owner is "Chủ" ("Owner") everywhere here: the sign-in name is half of a login and never leaves this module;
 - refusals say "not found" for anything the actor may not know about.
 
 Secrets (invite links, session cookies) are stored as SHA-256 only."""
@@ -36,6 +37,7 @@ import localefmt
 import sqlite_tune
 
 OWNER = 'owner'
+OWNER_HANDLES = ('chu', 'owner')
 AI = 'ai'
 AI_HANDLE = 'troly'   # what people type after "@" to ask the assistant
 INVITE_TTL_S = 3 * 86400
@@ -49,6 +51,8 @@ TEXT_MAX = 8000
 TITLE_MAX = 300
 NOTE_MAX = 4000
 FILES_MAX = 10
+FILES_QUOTA = 2 * 1024 ** 3   # attachments one staff member may keep in the groups
+ORPHAN_AGE_S = 3600          # an upload still being written has no row yet
 PAGE = 50
 STATUSES = ('todo', 'doing', 'blocked', 'done', 'cancelled')
 REPEATS = ('', 'day', 'week', 'month')
@@ -153,8 +157,32 @@ def _connection() -> sqlite3.Connection:
         conn.executescript(_SCHEMA)
         with contextlib.suppress(OSError):
             path.chmod(0o600)
+        _hide_owner_name(conn)
         _open.update(path=path, conn=conn)
     return _open['conn']
+
+
+def _hide_owner_name(conn) -> None:
+    """Once per file: lines written while the owner still answered to the sign-in name lose it."""
+    if conn.execute("SELECT 1 FROM meta WHERE k = 'owner_hidden'").fetchone():
+        return
+    login = str((cfgmod.read_settings().get('auth') or {}).get('username') or 'admin')
+    old = re.sub(r'[^a-z0-9]+', '', fold(login)) or 'chu'
+    handle = re.compile(rf'(?<!\w)@{re.escape(old)}(?!\w)', re.IGNORECASE)
+    name = re.compile(rf'(?<!\w){re.escape(login)}(?!\w)')
+    conn.execute('BEGIN IMMEDIATE')
+    try:
+        for row in conn.execute("SELECT id, kind, text FROM messages WHERE kind IN ('text', 'ai')").fetchall():
+            text = handle.sub('@chu', row['text'])
+            if row['kind'] == 'ai':   # the assistant was given the name with the talk and may have repeated it
+                text = name.sub('Chủ', text)
+            if text != row['text']:
+                conn.execute('UPDATE messages SET text = ?, folded = ? WHERE id = ?', (text, fold(text), row['id']))
+        conn.execute("INSERT INTO meta(k, v) VALUES('owner_hidden', '1')")
+    except BaseException:
+        conn.execute('ROLLBACK')
+        raise
+    conn.execute('COMMIT')
 
 
 def close() -> None:
@@ -244,13 +272,12 @@ def _new_id(prefix: str) -> str:
 
 # ---- People ---------------------------------------------------------------------------------
 def owner_actor() -> dict:
-    account = cfgmod.read_settings().get('auth') or {}
-    return {'id': OWNER, 'name': account.get('username') or 'admin', 'username': account.get('username') or 'admin'}
+    return {'id': OWNER, 'name': localefmt.chu('Chủ', 'Owner'), 'username': owner_handle()}
 
 
 def owner_handle() -> str:
-    """What the staff type after "@" to call the owner; a login name may hold spaces or accents."""
-    return re.sub(r'[^a-z0-9]+', '', fold(owner_actor()['username'])) or 'chu'
+    """What the staff type after "@" to call the owner, in the reader's language; both words always work."""
+    return localefmt.chu(*OWNER_HANDLES)
 
 
 def is_owner(actor: dict) -> bool:
@@ -265,8 +292,9 @@ def _need_owner(actor: dict) -> None:
 def _free_username(conn, name: str) -> str:
     base = re.sub(r'[^a-z0-9]+', '', fold(name))[:24] or 'nhanvien'
     taken = {row['username'] for row in _all(conn, 'SELECT username FROM users')}
-    # Never the owner's own name, nor a word the chat reads as somebody else.
-    taken |= {fold(owner_actor()['username']), owner_handle(), OWNER, AI, 'admin', 'naota', 'chu', AI_HANDLE}
+    # Never a word the chat reads as somebody else. The owner's sign-in name is not on the list: a "2" after it
+    # would tell the staff what it is.
+    taken |= {*OWNER_HANDLES, AI, 'admin', 'naota', AI_HANDLE}
     candidate, n = base, 1
     while candidate in taken:
         n += 1
@@ -687,14 +715,14 @@ def group_view(actor: dict, group_id: str) -> dict:
 
 # ---- Messages -------------------------------------------------------------------------------
 def _mentioned(conn, group_id: str, text: str) -> list:
-    """The people named with @username; the owner answers to the login name too."""
+    """The people named with @username. The owner's sign-in name calls nobody, or a guess would be confirmed."""
     called = {fold(word) for word in re.findall(r'(?<!\w)@([\w.\-]{1,40})', text)}
     if not called:
         return []
     found = [row['id'] for row in _all(conn, 'SELECT u.id, u.username FROM members m JOIN users u '
                                              'ON u.id = m.user_id WHERE m.group_id = ?', group_id)
              if row['username'] in called]
-    if owner_handle() in called:
+    if called & set(OWNER_HANDLES):
         found.append(OWNER)
     return found
 
@@ -710,6 +738,12 @@ def send(actor: dict, group_id: str, text: str, *, reply_to=None, files=()) -> i
             quoted = _one(conn, 'SELECT id FROM messages WHERE id = ? AND group_id = ? AND id > ?',
                           int(reply_to), group_id, access['since'])
             reply_to = quoted['id'] if quoted else None
+        if files and not access['owner']:
+            kept = _one(conn, 'SELECT COALESCE(SUM(f.size), 0) AS n FROM files f JOIN messages m ON m.id = f.message_id '
+                              'JOIN groups g ON g.id = f.group_id WHERE m.user_id = ? AND g.archived IS NULL', actor['id'])
+            if kept['n'] + sum(item['size'] for item in files) > FILES_QUOTA:
+                raise PeopleError(413, 'Bạn đã gửi đủ dung lượng tệp. Nhờ chủ xoá bớt tệp cũ.',
+                                  'You have used up your file space. Ask the owner to delete some old files.')
         mentions = _mentioned(conn, group_id, body)
         message_id = _post(conn, group_id, actor['id'], 'text', body, reply_to=reply_to, mentions=mentions)
         for item in files:
@@ -722,6 +756,11 @@ def send(actor: dict, group_id: str, text: str, *, reply_to=None, files=()) -> i
         return message_id
 
 
+def _may_remove(actor: dict, access: dict, row) -> bool:
+    """One's own messages; a leader those of the group too, except the owner's; the owner all."""
+    return row['user_id'] == actor['id'] or access['owner'] or (access['lead'] and row['user_id'] != OWNER)
+
+
 def _message_views(conn, actor: dict, access: dict, rows: list) -> list:
     names, views = _names(conn), []
     for row in rows:
@@ -730,7 +769,7 @@ def _message_views(conn, actor: dict, access: dict, rows: list) -> list:
                 'text': '' if gone else row['text'], 'at': row['created'], 'removed': gone,
                 'mentions': [] if gone else json.loads(row['mentions']), 'meta': json.loads(row['meta']), 'files': [],
                 'can_remove': not gone and row['kind'] in ('text', 'ai')
-                and (access['lead'] or row['user_id'] == actor['id'])}
+                and _may_remove(actor, access, row)}
         if not gone:
             view['files'] = [{'id': item['id'], 'name': item['name'], 'size': item['size'],
                               'image': bool(item['image'])}
@@ -779,7 +818,7 @@ def remove_message(actor: dict, group_id: str, message_id: int) -> None:
                    int(message_id), group_id, access['since'])
         if row is None:
             raise missing()
-        if not access['lead'] and row['user_id'] != actor['id']:
+        if not _may_remove(actor, access, row):
             raise forbidden()
         stored = [item['id'] for item in _all(conn, 'SELECT id FROM files WHERE message_id = ?', row['id'])]
         conn.execute("UPDATE messages SET text = '', folded = '', mentions = '[]', removed_at = ?, removed_by = ? "
@@ -789,6 +828,22 @@ def remove_message(actor: dict, group_id: str, message_id: int) -> None:
     for file_id in stored:
         with contextlib.suppress(OSError):
             (files_dir() / file_id).unlink()
+
+
+def sweep_files() -> int:
+    """Delete stored attachments no message owns: Windows keeps a file somebody is downloading while its message is
+    taken back, and a crash may leave one behind. Returns how many went."""
+    if not exists() or not files_dir().is_dir():
+        return 0
+    old, gone = time.time() - ORPHAN_AGE_S, 0
+    with _reading() as conn:
+        known = {row['id'] for row in _all(conn, 'SELECT id FROM files')}
+    for path in files_dir().iterdir():
+        with contextlib.suppress(OSError):
+            if re.fullmatch(r'f[0-9a-f]{32}', path.name) and path.name not in known and path.stat().st_mtime < old:
+                path.unlink()
+                gone += 1
+    return gone
 
 
 def file_for(actor: dict, file_id: str) -> dict:

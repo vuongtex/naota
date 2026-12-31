@@ -463,6 +463,7 @@ def register(app, deps: PeopleDeps) -> None:
     async def _people_start():
         if store.exists():
             await asyncio.to_thread(people_ai.clear_interrupted)
+            await asyncio.to_thread(store.sweep_files)
         task = asyncio.create_task(_tick_forever())
         _tasks.add(task)
         task.add_done_callback(_tasks.discard)

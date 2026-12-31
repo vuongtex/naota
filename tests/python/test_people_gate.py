@@ -44,9 +44,10 @@ def set_password(on=True):
     c.auth_enabled = _real_auth_enabled if on else (lambda cfg=None: False)
 
 
+LOGIN = 'Trùm Bí Mật'   # must never reach a staff member
 settings = c.read_settings()
 digest, salt = c.hash_password('matkhauchu1')
-settings['auth'] = {'username': 'sep', 'password_hash': digest, 'salt': salt}
+settings['auth'] = {'username': LOGIN, 'password_hash': digest, 'salt': salt}
 c.write_settings(settings)
 OWNER = store.owner_actor()
 person = store.invite(OWNER, 'Lan')
@@ -213,6 +214,44 @@ if not failures:   # a hole above must not run an owner's route here
     check('login cannot be turned off while staff exist',
           TestClient(main.app, base_url='http://localhost:7777', client=('127.0.0.1', 5000), cookies={'naota_session': OWNER_COOKIE})
           .post('/auth/disable', data={'password': 'matkhauchu1'}).status_code == 409)
+
+    # ---- The owner's sign-in name, in everything /staff answers
+    lan = store.user_of_session(STAFF)
+    mate = store.invite(OWNER, 'Minh')
+    room = store.create_group(OWNER, 'Kho', [lan['id'], mate['id']], lead=lan['id'])
+    said = store.send(OWNER, room, 'chủ dặn @lan', files=[{'id': 'f' + '1' * 32, 'name': 'a.txt', 'size': 1, 'image': ''}])
+    store.files_dir().mkdir(exist_ok=True)
+    (store.files_dir() / ('f' + '1' * 32)).write_bytes(b'1')
+    store.send(lan, room, 'dạ @chu', reply_to=said)
+    job = store.create_task(OWNER, {'title': 'Đếm kho', 'group_id': room, 'assignee': lan['id']})
+    store.create_task(lan, {'title': 'Ký giấy', 'group_id': room, 'assignee': 'owner'})
+    ids = {'token': mate['link']['token'], 'group_id': room, 'user_id': mate['id'], 'message_id': str(said),
+           'file_id': 'f' + '1' * 32, 'task_id': job}
+    bodies = {'/login': {'username': LOGIN, 'password': 'saisaisai'}, '/tasks': {'title': 'x', 'group_id': room, 'assignee': 'owner'},
+              '/mute': {'muted': False}, '/read': {'upto': 1}, '/members': {'user_id': mate['id']}, '/tasks/{task_id}': {'status': 'doing'},
+              '/groups/{group_id}': {'name': 'Kho 2'}, '/password': {'current': 'sai', 'new': 'matkhaumoi'}}
+    words = {store.fold(LOGIN), re.sub('[^a-z0-9]', '', store.fold(LOGIN))}
+    leaks, codes, heard = [], {}, ''
+    asked = [row for row in gate.STAFF_ROUTES if row[1] != '/staff/api/logout']
+    for lang in ('vi', 'en'):
+        tc.cookies.set('naota_lang', lang)
+        for method, template, _open in [row for row in asked if row[0] == 'GET'] + asked:
+            path = re.sub(r'\{(\w+)\}', lambda m: ids[m[1]], template) + ('?q=chu' if template.endswith('/search') else '')
+            tail = next((key for key in sorted(bodies, key=len, reverse=True) if template.endswith(key)), '')
+            sent = {'data': {'text': '@' + LOGIN.split()[0]}} if (method, template[-9:]) == ('POST', '/messages') else (
+                {} if method in ('GET', 'DELETE') else {'json': bodies.get(tail, {})})
+            reply = tc.request(method, path, **sent)
+            told = store.fold(json.dumps(reply.json(), ensure_ascii=False) if 'json' in reply.headers.get('content-type', '')
+                              else reply.text) + store.fold(str(reply.headers))
+            codes.setdefault((method, template), reply.status_code)
+            heard += told
+            if any(word in told for word in words):
+                leaks.append((lang, method, template))
+    check("no answer of /staff carries the owner's sign-in name", not leaks, str(leaks))
+    quiet = [route for route, code in codes.items() if code >= 400 and not route[1].endswith(
+        ('/login', '/password', '/link/{token}', '/messages/{message_id}'))]
+    check('and the walk got real answers', not quiet and '"name": "chu"' in heard and '"name": "owner"' in heard, str(codes))
+    tc.cookies.delete('naota_lang')
 
     owner.post(f"/people/api/users/{person['id']}/lock", json={'locked': True})
     check('a lock ends the open session at once', tc.get('/staff/api/state').status_code == 401)
