@@ -7,6 +7,7 @@ POST /stt/fix has two modes:
   language can be repaired, not only words from a list. The models tried, fastest first:
   the main brain when it runs on an API key; otherwise the quickest API key on this machine
   (Groq first) and then the main brain's CLI as a last resort.
+  Words spoken into a chat with its own model go to that chat's vendor instead of the main brain.
 * no `final` -> `fix_transcript`, the older word-level pass, kept for pages opened before
   the rewrite existed.
 
@@ -55,6 +56,8 @@ from contextlib import suppress
 import httpx
 
 import aux_engine
+import gemini_models
+import hearing_merge
 import model_routing
 import nghe_sua
 import openai_models
@@ -77,7 +80,7 @@ _ENDPOINTS = {
     ),
     'gemini': (
         'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-        'gemini-2.5-flash',
+        gemini_models.DEFAULT,
     ),
     'deepseek': ('https://api.deepseek.com/chat/completions', 'deepseek-flash'),
 }
@@ -139,6 +142,9 @@ REWRITE_RULES = '\n'.join(
         'từ tiếng Anh bị chép thành âm Việt ("lót code" là "Claude Code", "chắc gpt" là '
         '"ChatGPT"), từ bị tách hay dính sai, thiếu dấu câu. '
         'Đoán từ đúng dựa vào âm đọc gần giống, đoạn hội thoại gần đây và danh sách tên riêng.',
+        '- Danh sách tên riêng chỉ để viết đúng tên khi người nói thật sự nhắc tới. '
+        'Từ thường như "code", "group", "cloud", "cá nhân" thì để nguyên, đừng đổi thành tên sản phẩm.',
+        '- Giữ đủ mọi con số và các chữ "không", "đừng", "chưa".',
         '- Sửa mọi chỗ sai như vậy, kể cả những từ không có trong danh sách. '
         'Bỏ chữ bị lặp do máy nghe lặp.',
         '- Giữ nguyên ý, cách xưng hô, giọng văn và ngôn ngữ của người nói. '
@@ -414,58 +420,23 @@ def quick_timeout(sentence: str) -> float:
     return min(QUICK_TIMEOUT_MAX_S, FALLBACK_TIMEOUT_S + word_count / 50.0)
 
 
-# Per provider, in order: model name fragments -> (reasoning_effort, whether it still thinks).
-_THINKING_SWITCHES = {
-    'groq': (
-        (('gpt-oss',), ('low', True)),
-        (('qwen3', 'qwen-3'), ('none', False)),
-    ),
-    'gemini': (
-        (('2.5-flash',), ('none', False)),
-        (('2.5', 'gemini-3', 'thinking'), ('low', True)),
-    ),
-}
-
-
-def _reasoning_switch(provider: str, model: str):
-    """(reasoning_effort or None, whether the model still thinks) for Groq and Gemini."""
-    for fragments, switch in _THINKING_SWITCHES.get(provider, ()):
-        if any(fragment in model for fragment in fragments):
-            return switch
-    return None, False
-
-
 def quick_api_body(provider: str, model: str, system: str, prompt: str, sentence: str) -> dict:
     """The quick key's chat/completions request, thinking turned down, room for the sentence.
 
     Many default models think first, and that thinking is paid from `max_tokens`; with the
     old 4-tokens-a-word budget Groq's gpt-oss used it all and returned nothing or half a
-    sentence, so each dictation paid for the quick call and the slow CLI after it. Switches:
-    Groq gpt-oss `reasoning_effort` low (its floor), Groq qwen3 none; Gemini 2.5 flash none,
-    other thinking Gemini low; DeepSeek `thinking` disabled (as engine.py sends); OpenAI
-    o-series and gpt-5 low, without `temperature` (they reject 0) and with
-    `max_completion_tokens`; Naota's own OpenAI default none (openai_models). Vietnamese costs two or three tokens a word, so six per word."""
-    budget = min(3000, 200 + 6 * len(str(sentence or '').split()))
-    lowered = (model or '').lower()
-    messages = [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': prompt},
-    ]
-    openai_reasoner = lowered.startswith(('o1', 'o3', 'o4')) or 'gpt-5' in lowered
-    if provider == 'openai' and openai_reasoner:
-        return {
-            'model': model,
-            'messages': messages,
-            'reasoning_effort': 'low',
-            'max_completion_tokens': budget + 1000,
-        }
-    request = {'model': model, 'temperature': 0, 'messages': messages}
-    if provider == 'deepseek':
-        request['thinking'] = {'type': 'disabled'}
-    effort, still_thinks = _reasoning_switch(provider, lowered)
-    if effort is not None:
-        request['reasoning_effort'] = effort
-    request['max_tokens'] = budget + (1000 if still_thinks else 0)
+    sentence, so each dictation paid for the quick call and the slow CLI after it.
+    openai_models.fit_short_request knows how each vendor turns it down. Vietnamese costs two
+    or three tokens a word, so six per word."""
+    request = {
+        'model': model,
+        'temperature': 0,
+        'messages': [
+            {'role': 'system', 'content': system},
+            {'role': 'user', 'content': prompt},
+        ],
+        'max_tokens': min(3000, 200 + 6 * len(str(sentence or '').split())),
+    }
     return openai_models.fit_short_request(provider, request)
 
 
@@ -479,6 +450,25 @@ async def _ask_quick_api(pick, prompt: str, sentence: str) -> str:
     if first.get('finish_reason') == 'length':
         raise RuntimeError('answer cut at the token limit')
     return first['message']['content'] or ''
+
+
+def chat_pick(cfg: dict, chat):
+    """The quick call of the chat's own vendor, or None when that vendor has no such key."""
+    vendor = str((chat or {}).get('provider') or '')
+    key = _key_for((cfg or {}).get('model') or {}, vendor) if vendor in _ENDPOINTS else ''
+    return _endpoint_pick(vendor, key) if key else None
+
+
+def chat_tries(cfg: dict, quick: bool, chat: dict) -> list:
+    """Which models a rewrite asks for a chat that runs on its own model: that chat's vendor
+    ("chat"), then the quick key. MAIN is never asked, it may be another plan. Pure."""
+    fast = pick_quick_api(cfg or {})
+    slow = chat.get('provider') in _CLI_PROVIDERS
+    able = chat_pick(cfg, chat) is not None or (_ASK is not None and not (quick and slow))
+    order = ['chat'] if able else []
+    if fast is not None and fast[0] != chat.get('provider'):
+        order.append(fast[0])
+    return order
 
 
 def rewrite_tries(cfg: dict, quick: bool = False) -> list:
@@ -519,16 +509,21 @@ async def _attempt(source: str, call, cap: float, deadline: float, after_rules: 
     took = f'{time.monotonic() - began:.1f}s'
     if not is_safe_rewrite(after_rules, answer):
         return f'{source} {took} not a rewrite ({len(answer)} chars)', None
+    if not hearing_merge.keeps_facts(after_rules, answer):
+        return f'{source} {took} lost a number or a refusal', None
     if not keeps_language(after_rules, answer):
         return f'{source} {took} changed the language', None
     return f'{source} ok {took}', answer
 
 
-async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False) -> dict:
+async def rewrite_transcript(
+    cfg: dict, text, context=None, quick: bool = False, chat=None
+) -> dict:
     """End-of-dictation rewrite: {"text", "source": "main", a provider or "rules", "ai"}.
 
     Tries the models from `rewrite_tries` in order and falls back to the word rules when
-    none gives a usable rewrite. Never raises."""
+    none gives a usable rewrite. Never raises. `chat` {'provider', 'model'} is given when the
+    words go to a chat with its own model: its vendor rewrites them (`chat_tries`)."""
     heard = ' '.join(str(text or '').split())
     # Nothing heard, or far too big to be a dictation: hand it back untouched.
     if not heard or len(heard) > 4 * MAX_REWRITE_CHARS:
@@ -543,7 +538,7 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
         _log(f'{len(heard)} chars is too long to rewrite, kept every word (rules only)')
         return _rules_answer(after_rules)
 
-    order = rewrite_tries(cfg, quick)
+    order = chat_tries(cfg, quick, chat) if chat else rewrite_tries(cfg, quick)
     if not order:
         # No one to ask (in quick mode: no one who answers within about a second).
         how = ' quickly' if quick else ''
@@ -555,7 +550,7 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
 
     terms = _prompt_terms(cfg)
     recent = _recent_context(context)
-    cache_key = (after_rules, tuple(recent))
+    cache_key = (after_rules, tuple(recent), (chat or {}).get('provider'))
     remembered = _rewrite_cache.get(cache_key)
     if remembered is not None:
         return dict(remembered)
@@ -563,6 +558,13 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
     prompt = build_rewrite_prompt(after_rules, terms, recent)
     fast = pick_quick_api(cfg or {})
     callers = {'main': (lambda: _ASK(prompt), MAIN_TIMEOUT_S)}
+    if chat:
+        own = chat_pick(cfg, chat)
+        callers['chat'] = (
+            (lambda: _ask_quick_api(own, prompt, after_rules), quick_timeout(after_rules))
+            if own is not None
+            else (lambda: _ASK(prompt, chat), MAIN_TIMEOUT_S)
+        )
     if fast is not None:
         callers[fast[0]] = (
             lambda: _ask_quick_api(fast, prompt, after_rules),

@@ -12,8 +12,8 @@ Three layers that support each other:
   2. `sua` does FUZZY matching BY SOUND. Every word (or pair of words, because "Naota" is often
      split into "Nau ta") is reduced to a sound key (no tone marks, sounds the recogniser mixes
      up merged: j/gi/d/z, v/w, final s/t/d) and compared with the key of each vocabulary term.
-     A near-perfect match is replaced anywhere; a moderate match only where the word stands in a
-     CALLING position (start of the sentence, before "ơi", after "hey"...), because that is
+     A near-perfect match is replaced anywhere; a moderate match of the ASSISTANT'S NAME only where
+     the word stands in a CALLING position (start of the sentence, before "ơi", after "hey"...), because that is
      where people address the assistant rather than talk about someone else.
   3. The voice brain is told (voice_brain.SYSTEM_PROMPT) that the text comes from speech
      recognition and must be read in context. The cases layer 2 skips on purpose (see
@@ -111,11 +111,22 @@ TU_TIENG_ANH_MOI = (
     'content',
     'marketing',
     'email',
+    # Everyday shop talk. Last in the list: trimming drops these first.
+    'group',
+    'code',
+    'order',
+    'ship COD',
+    'voucher',
+    'feedback',
+    'combo',
+    'fanpage',
+    'check',
+    'video',
 )
 
 # From this similarity up the word is replaced anywhere (in practice: identical sound keys).
 _ANYWHERE_SCORE = 0.95
-# From this similarity up the word is replaced only in a calling position.
+# From this similarity up the assistant's name is put right, only in a calling position.
 _CALLING_SCORE = 0.8
 # Sound keys shorter than this are only replaced on an EXACT key match: "đặt" (dat) against
 # "davit" already scores 0.75, enough to eat the last word of an ordinary command.
@@ -160,6 +171,11 @@ COMMON_WORDS = frozenset(
 biết làm đi đến ra vào lên xuống về ở trong ngoài trên dưới đó kia ấy đây thế vậy gì sao ai tôi anh em mình chị
 bạn nó họ các những cái việc người
 """.split()
+)
+# English words said every day whose sound key is that of a product ("codes" and "a code" sound like
+# Codex, "a group" like Groq). Only taken when already spelled like the term ("code x").
+EVERYDAY_ENGLISH = frozenset(
+    'code codes coding codec codecs group groups note notes chat cloud clause open opens'.split()
 )
 # Context blocks the dashboard puts BEFORE the spoken words: the open file (FILE ĐANG MỞ) and then
 # the UI context (NGỮ CẢNH GIAO DIỆN). Neither is speech. Only the second used to be recognised, so
@@ -410,7 +426,8 @@ class _Sentence:
         self.words = words
         lowered = [word.lower() for word in words]
         self.filler = [bo_dau(word) in _FILLER_KEYS for word in words]
-        self.protected = [word in PROTECTED_WORDS for word in lowered]
+        fixed_words = PROTECTED_WORDS | EVERYDAY_ENGLISH
+        self.protected = [word in fixed_words for word in lowered]
         self.common = [unicodedata.normalize('NFC', word) in COMMON_WORDS for word in lowered]
         self.squashed_terms = [''.join(term.lower().split()) for term, _, _ in terms]
         self._single_scores = {}
@@ -486,7 +503,10 @@ class _Sentence:
             return True
         if _two_word_name(self.toks, start, count, self.text, term):
             return True
-        return score < _ANYWHERE_SCORE and not _in_calling_position(
+        if score >= _ANYWHERE_SCORE:
+            return False
+        # People call the assistant, not a product: "tạo group này", "mở code đi" stay as said.
+        return term not in BASE_VOCABULARY or not _in_calling_position(
             self.toks, start, count, self.text
         )
 

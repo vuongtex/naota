@@ -240,6 +240,7 @@
 		});
 		paintCall();
 		wire(box, c);
+		placeMicBar();
 		// Fetched on every opening, not once per visit, so a name or face changed on the Partners
 		// page meanwhile shows up. The old drawing stays until the answer arrives.
 		if (!discussion.loading) load(c);
@@ -974,6 +975,7 @@
 		var typed = !!(box && box.value.trim());
 		return (
 			typed ||
+			recordingFor(id) || // Send ends the recording and sends it
 			stateOf(id).atts.some(function (att) {
 				return att.path || att.busy;
 			})
@@ -2062,7 +2064,7 @@
 				: ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing;
 			if (!sends) return;
 			ev.preventDefault();
-			send(c, area.value);
+			sendTyped(c, area);
 		};
 		area.oninput = function () {
 			discussion.typed = area.value;
@@ -2091,7 +2093,7 @@
 		};
 		box.querySelector('.trolyc-gui').onclick = function () {
 			if (stateOf(c.id).busy && !hasDraft(c.id)) stop(c);
-			else send(c, area.value);
+			else sendTyped(c, area);
 		};
 		var plusButton = box.querySelector('.ag-plus');
 		var picker = box.querySelector('.ag-plus-in');
@@ -2595,6 +2597,27 @@
 	);
 
 	var dictation = null;
+	var recording = null; // { id, bar, sendAfter } of the running dictation
+
+	function recordingFor(id) {
+		return !!recording && recording.id === id;
+	}
+
+	// The recording bar (dictate-bar.js), also after the panel is drawn again.
+	function placeMicBar() {
+		var area = recording && composerOf(recording.id);
+		if (area) recording.bar.attach(area.parentNode);
+	}
+
+	// Send while recording: stop, wait for the final words, then send them.
+	function sendTyped(c, area) {
+		if (!recordingFor(c.id)) {
+			send(c, area.value);
+			return;
+		}
+		recording.sendAfter = true;
+		dictation.stop();
+	}
 
 	function dictationError(code) {
 		if (code === 'denied') return 'dict.denied';
@@ -2644,8 +2667,39 @@
 		var before = area.value;
 		var heard = '';
 		var liveText = !(dictate.isPhoneUA && dictate.isPhoneUA());
+		function putText(text) {
+			var box = composerOf(c.id) || area; // the panel may have been drawn again
+			box.value = text;
+			stateOf(c.id).typed = text;
+			growTyping(box);
+		}
+		var run = { id: c.id, sendAfter: false };
+		run.bar = window.NaotaDictateBar.open({
+			stop: function () {
+				session.stop();
+			},
+			send: function () {
+				sendTyped(c, area);
+			},
+			cancel: function () {
+				run.sendAfter = false;
+				heard = '';
+				putText(before);
+				session.cancel();
+			},
+		});
 		var session = dictate.create({
+			onStream: run.bar.stream,
+			onHeard: run.bar.heard,
 			keep: 'agent:' + c.id,
+			// Heard and tidied by the agent's own model, as in that partner's chat.
+			session: function () {
+				var discussion = stateOf(c.id);
+				var agent = discussion.agent || {};
+				// No message yet, so no chat id: name the agent instead (routes/voice.py _dictated_chat).
+				if (!discussion.sid && agent.slug) return 'agent:' + agent.slug + '@' + (agent.brain || 'brain');
+				return discussion.sid || '';
+			},
 			context: function () {
 				var pane = paneOf(c.id);
 				if (!dictate.recentMessages || !pane) return [];
@@ -2653,33 +2707,35 @@
 			},
 			onText: function (text, final) {
 				heard = String(text || '');
-				if (liveText && !final) {
-					area.value = dictate.joinText(before, heard);
-					growTyping(area);
-				}
+				if (liveText && !final) putText(dictate.joinText(before, heard));
 			},
 			onState: function (state) {
 				var idle = state === 'idle';
+				run.bar.phase(state);
 				button.classList.toggle('is-rec', !idle);
 				button.innerHTML = ctx.ic(idle ? 'mic' : 'square');
 				if (!idle) return;
 				dictation = null;
-				if (heard) {
-					area.value = dictate.joinText(before, heard);
-					stateOf(c.id).typed = area.value;
-					growTyping(area);
-				}
+				recording = null;
+				if (heard) putText(dictate.joinText(before, heard));
+				if (run.sendAfter) send(c, stateOf(c.id).typed || before);
+				paintSend(c.id);
+				if (run.sendAfter) return;
 				try {
 					area.focus();
 				} catch (err) {
 					// not critical, carry on
 				}
 			},
-			onError: function (code) {
+			onError: function (code, detail) {
+				if (detail && detail.kept) run.sendAfter = false;
 				ctx.toast(tr(dictationError(code)));
 			},
 		});
 		dictation = session;
+		recording = run;
+		placeMicBar();
+		paintSend(c.id);
 		session.start();
 	}
 

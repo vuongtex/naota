@@ -224,6 +224,16 @@ async function speakThenStop(run, words) {
     polished === 'câu chậm' && Date.now() - startedAt < 1000,
   );
 
+  /* The chat the words go to is named, so its own model's vendor rewrites them. */
+  stub.fixBehaviour = '';
+  stub.requests.length = 0;
+  await lib.polishText('câu một', [], 500, true, 'sid-1');
+  await lib.polishText('câu hai', [], 500, true);
+  check(
+    'polishText names the chat only when there is one',
+    stub.requests[0].session === 'sid-1' && !('session' in stub.requests[1]),
+  );
+
   /* 7. recentMessages: the latest n, trimmed, oldest first. */
   const messageNodes = ['một', '  hai  ba ', '', 'bốn', 'x'.repeat(400)].map((textContent) => ({
     textContent,

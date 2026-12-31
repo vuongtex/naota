@@ -731,6 +731,8 @@ duyệt vẫn hiện ngay.
 - Naota luôn tự chọn tai, bạn không phải cài gì. Tai của **đúng hãng của bộ não chính** được dùng trước:
   bộ não là ChatGPT thì **gói ChatGPT** nghe (chỉ cần đã nối ChatGPT ở trang **Models**, không cần key);
   là Groq thì **Groq Whisper**; là OpenAI API thì **gpt-4o-transcribe**.
+- Đã cài **Bộ nghe tiếng Việt (offline)** ở trang **Công cụ** thì bộ này nghe trước, ngay trên máy bạn. Nó
+  chỉ nghe tiếng Việt, chép số bằng chữ và không có dấu câu. Nghe không ra thì tai kế tiếp nghe thay.
 - Claude, Antigravity và Grok không mở cổng nghe giọng cho gói của họ. Vì vậy khi bộ não thuộc một trong
   ba hãng này, Naota dùng tai tốt nhất đang có, theo thứ tự: Groq, gói ChatGPT, rồi key OpenAI. Không có
   tai nào thì dùng chữ của trình duyệt như trước.

@@ -117,7 +117,7 @@ def check_what_actually_runs():
 def check_endpoint_forwards_quick():
     received = {}
 
-    async def spy_rewrite(cfg, text, ctx, quick=False):
+    async def spy_rewrite(cfg, text, ctx, quick=False, chat=None):
         received['quick'] = quick
         return {'text': text, 'source': 'rules', 'ai': False}
 

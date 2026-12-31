@@ -70,6 +70,7 @@ class VoiceDeps(NamedTuple):
     read_md: Callable
     effective_main: Callable
     ear_brain_provider: Callable
+    own_chat_model: Callable
     note_pin_limit: Callable
     tg_answer: Callable
     tg_session: Callable
@@ -112,6 +113,7 @@ _agent_memory = _main_helper('agent_memory')
 _read_md = _main_helper('read_md')
 _effective_main = _main_helper('effective_main')
 _ear_brain_provider = _main_helper('ear_brain_provider')
+_own_chat_model = _main_helper('own_chat_model')
 _note_pin_limit = _main_helper('note_pin_limit')
 _tg_answer = _main_helper('tg_answer')
 _tg_session = _main_helper('tg_session')
@@ -285,8 +287,12 @@ async def tts(
 
 
 async def _dictated_chat(session: str):
-    """The chat row the user is dictating into, or None (then the main model's ear is used)."""
-    wanted = session.strip()[:120]
+    """The chat row the user is dictating into, or None (then the main model's ear is used).
+    "agent:<slug>@<brain>" stands for a discussion with that agent that has no message yet."""
+    wanted = session.strip()[:200]
+    if wanted.startswith('agent:'):
+        channel, _at, brain = wanted.partition('@')
+        return {'channel': channel, 'brain': brain or 'brain'}
     if not wanted:
         return None
     try:
@@ -310,7 +316,7 @@ async def stt_route(
     audio = await file.read()
     # In a partner's chat, or a chat pinned to a model, that model's vendor hears the words.
     vendor = _ear_brain_provider(prefs, row=await _dictated_chat(session))
-    ear = voice_ear.select_ear(prefs, vendor)
+    ear = voice_ear.select_ear(prefs, vendor, lang)
     if ear['kind'] == 'upload':
         # voice_ear.transcribe_upload adds the vocabulary hints, name fixes and the draft check.
         return await voice_ear.transcribe_upload(
@@ -336,7 +342,8 @@ async def _json_body(request: Request):
 async def stt_fix_route(req: Request):
     """Correct what the mic heard (transcript_fix.py).
 
-    Body {"text", "final", "context": [recent messages], "quick"}. With `final` the main brain rewrites
+    Body {"text", "final", "context": [recent messages], "quick", "session"}. `session` is the chat the
+    words go to: one with its own model has them tidied by that model's vendor. With `final` the main brain rewrites
     the whole sentence in context (`quick`: the text came from a speech model, so only a model that
     answers within a second may polish it, never a subscription CLI). Without `final` (an older page)
     the word-level fix runs. Never an error: trouble falls back to the word rules.
@@ -353,7 +360,13 @@ async def stt_fix_route(req: Request):
     context = payload.get('context') or []
     history = [str(line)[:300] for line in context[-6:]] if isinstance(context, list) else []
     quick = bool(payload.get('quick'))
-    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick)
+    row = await _dictated_chat(str(payload.get('session') or ''))
+    try:
+        chat = _own_chat_model(prefs.get('model') or {}, row)
+    except Exception as exc:  # noqa: BLE001 - tidying never loses the sentence
+        print(f'[stt/fix] chat model: {type(exc).__name__}', file=sys.stderr)
+        chat = None
+    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick, chat=chat)
     return {'ok': True, **tidy}
 
 
@@ -429,26 +442,28 @@ async def listen_voice_note(data, ten='', agent=None):
     Keys are read when the message arrives rather than when the bot starts, so a key pasted on the
     Models page serves the very next voice note instead of waiting, unnoticed, for a restart.
     Every ear the owner has gets a turn in the mic's order (voice_ear.order): Groq, OpenAI,
-    Gemini, the ChatGPT plan, then offline Whisper from the Tools page, the vendor of the main
+    Gemini, the ChatGPT plan, then offline Whisper from the Tools page (the light Vietnamese ear
+    before them all when installed), the vendor of the main
     brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
     bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
     vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
-    import local_stt
+    import local_stt, light_ear  # noqa: E401
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     hint = _listening_language(settings.get('locale') or {})
     vocabulary = nghe_sua.fix_vocabulary(settings)
     chosen = voice_ear.setting(settings)
     order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
-                            chosen if chosen != 'off' else 'auto')
+                            chosen if chosen != 'off' else 'auto', lang=hint)
     keys = {"groq": model_cfg.get("groq_api_key") or ""}
     keys["openai"] = model_cfg.get("openai_api_key") or ""
     keys["gemini"] = model_cfg.get("gemini_api_key") or ""
     keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
     whisper = local_stt.transcribe if local_stt.installed() else None
+    light = light_ear.transcribe if 'viet' in order else None
     heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
                                  hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
-                                 order=order)
+                                 order=order, light=light)
     if heard.get('ok') and heard.get('text'):
         heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
     return heard
@@ -1216,6 +1231,8 @@ async def voice_live_ws(
                 frame = _voice_quota_frame(prov)
             else:
                 frame = {'type': 'error', 'message': _live_error_text(exc)}
+                if type(exc).__name__ == 'LiveClosed':
+                    frame['code'] = 'use_basic'  # the page asks for the next path and goes on
         await send(frame)
 
     def defers(name: str) -> bool:

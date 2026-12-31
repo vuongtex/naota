@@ -29,6 +29,7 @@ import re
 import subprocess
 import sys
 import threading
+import time
 
 
 def _say(vi_text: str, en_text: str) -> str:
@@ -419,6 +420,22 @@ async def get_app_server(codex_home: str | None = None) -> AppServer:
     return fresh
 
 
+# OpenAI sometimes answers 404 to every new ChatGPT Live call of an account for hours (Codex issues
+# 57772 and 65955). After every way in was tried, calls take the next path for this long.
+CLOSED_FOR = 600.0
+_closed_until = 0.0
+
+
+def is_not_found(text) -> bool:
+    """Whether an error of `thread/realtime/start` is a 404 from OpenAI."""
+    return bool(re.search(r'\b404\b|not[ _]found', str(text or ''), re.I))
+
+
+def note_open(opened: bool) -> None:
+    global _closed_until
+    _closed_until = 0.0 if opened else time.monotonic() + CLOSED_FOR
+
+
 def _codex_logged_in() -> bool:
     signed_in = False
     with contextlib.suppress(Exception):
@@ -438,7 +455,7 @@ def _has_chatgpt_login(cfg: dict) -> bool:
 
 
 def realtime_available(cfg: dict) -> tuple[bool, str]:
-    """Whether ChatGPT Live can be used: (True, "") or (False, "no_cli" | "no_login" | "locked").
+    """Whether ChatGPT Live can be used: (True, "") or (False, "no_cli" | "no_login" | "locked" | "closed").
 
     No network call: it only checks for a Codex CLI and a ChatGPT login (the token Naota connected on
     the Models page, or a `codex login` session already on the machine). A Codex that is too old or a
@@ -453,6 +470,8 @@ def realtime_available(cfg: dict) -> tuple[bool, str]:
         # The ChatGPT card is paused after a lock. No call may open on any of its accounts (Live picks the
         # card's next account), so the call takes the next path and the settings card says why.
         return False, 'locked'
-    if _has_chatgpt_login(cfg):
-        return True, ''
-    return False, 'no_login'
+    if not _has_chatgpt_login(cfg):
+        return False, 'no_login'
+    if time.monotonic() < _closed_until:
+        return False, 'closed'
+    return True, ''

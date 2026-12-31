@@ -164,7 +164,7 @@ check(
   'while the agent answers, Send turns into Stop (square, red) and calls the stop route',
   /ctx\.ic\('square'\)/.test(ps) &&
     /classList\.toggle\('is-stop', stop\)/.test(ps) &&
-    /if \(stateOf\(c\.id\)\.busy && !hasDraft\(c\.id\)\) stop\(c\);\s*else send\(c, area\.value\);/.test(
+    /if \(stateOf\(c\.id\)\.busy && !hasDraft\(c\.id\)\) stop\(c\);\s*else sendTyped\(c, area\);/.test(
       AG,
     ) &&
     /agent-chat\/stop', \{ method: 'POST' \}/.test(AG) &&

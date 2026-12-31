@@ -2737,7 +2737,7 @@ ${sectionIcons}
 				dang_cai: ['busy', 'cs.ct_dang_cai'],
 				chua_cai: ['none', 'cs.ct_chua_cai'],
 			};
-			const ICON = { browser: 'globe', local_ear: 'mic' };
+			const ICON = { browser: 'globe', light_ear: 'mic', local_ear: 'mic' };
 			mount.innerHTML =
 				`<p class="pl-intro">${esc(tt('cs.ct_intro'))}</p><div class="pl-list">` +
 				ui.tools
@@ -13215,6 +13215,7 @@ ${sectionIcons}
 		old_cli: 'settings.vc_detail_old_cli',
 		quota: 'settings.vc_detail_quota',
 		locked: 'settings.vc_detail_locked',
+		closed: 'settings.vc_detail_closed',
 	};
 	// Vì sao chưa nghe thử được giọng ChatGPT Live, ngoài các lý do ở trên.
 	const SAMPLE_PROBLEM = {

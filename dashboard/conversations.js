@@ -117,7 +117,8 @@
 		_dictBase = '',
 		_dictLastHeard = '',
 		_dictConv = 0,
-		_dictSend = false;
+		_dictSend = false,
+		_dictBar = null; // dictate-bar.js
 	var _statusLoc = '',
 		_typeLoc = ''; // status and type filters, persisted by NaotaConvFilters
 	var _contactLoc = ''; // "1" keeps only chats with a phone number or email
@@ -3315,6 +3316,7 @@
 				};
 			// Read only while dictation fills the box; typing would be overwritten.
 			input.readOnly = dictOn(conv);
+			placeMicBar();
 			offerKeptWords();
 		}
 		wirePins(threadEl);
@@ -5729,7 +5731,7 @@
 	}
 
 	// ---- mic: dictation into the reply box
-	// Same engine as the team chat (dictate.js). Nothing is sent automatically; the owner reviews,
+	// Same engine and bar as the team chat (dictate.js, dictate-bar.js). Nothing is sent automatically; the owner reviews,
 	// then presses Send or A.I. reply (where the words become the instruction).
 	function dictOn(conv) {
 		return !!(_dict && _dictState !== 'idle' && conv && conv.id === _dictConv);
@@ -5805,6 +5807,37 @@
 		}
 		var input = replyBox();
 		if (input) input.readOnly = dictOn(_conv);
+		placeMicBar();
+	}
+
+	// The recording bar (dictate-bar.js), put back whenever the chat is redrawn.
+	function placeMicBar() {
+		if (!_dictBar) return;
+		if (!_dict) {
+			_dictBar.close();
+			_dictBar = null;
+		} else if (dictOn(_conv)) {
+			_dictBar.attach(_host && _host.querySelector('.hthoai-luong .hthu-cin'));
+			_dictBar.phase(_dictState);
+		}
+	}
+
+	// Enter or Send while recording: stop, then send the final words (sendReply waits for them).
+	function sendSpoken() {
+		sendReply(_conv);
+	}
+
+	function cancelMic() {
+		if (!_dict) return;
+		_dictSend = false;
+		_dictLastHeard = '';
+		var area = replyBox();
+		if (area && _chon === _dictConv) {
+			area.value = _dictBase;
+			area.style.height = 'auto';
+			area.style.height = area.scrollHeight + 'px';
+		}
+		_dict.cancel();
 	}
 
 	function isTouchDevice() {
@@ -5876,8 +5909,18 @@
 		var keepKey = 'inbox:' + boxKeyOf(conv);
 		var leftWords = '',
 			leftShown = '';
+		var bar = window.NaotaDictateBar.open({
+			stop: function () {
+				if (_dict && _dictState === 'listening') _dict.stop();
+			},
+			send: sendSpoken,
+			cancel: cancelMic,
+		});
+		_dictBar = bar;
 		var session = dictate.create({
 			context: dictContext,
+			onStream: bar.stream,
+			onHeard: bar.heard,
 			keep: keepKey,
 			onText: function (heard, isFinal) {
 				leftWords = String(heard || '');
@@ -5972,6 +6015,7 @@
 		_dictState = 'idle';
 		_dictSend = false;
 		_dictLastHeard = '';
+		placeMicBar();
 		try {
 			session.stop();
 		} catch (err) {

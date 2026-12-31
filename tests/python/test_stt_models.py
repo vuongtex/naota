@@ -77,7 +77,7 @@ check('tests never ask a vendor for its models', os.environ.get(stt_models.OFF_E
 defaults_now = (stt.STT_MODEL_MAC_DINH, stt.OPENAI_STT_MODEL, stt.GEMINI_STT_MODEL)
 check(
     'the starting points are the models Naota used before',
-    defaults_now == ('whisper-large-v3', 'gpt-4o-transcribe', 'gemini-2.5-flash'),
+    defaults_now == ('whisper-large-v3', 'gpt-4o-transcribe', 'gemini-3.5-flash-lite'),
 )
 
 # ---------------------------------------------------------------------------

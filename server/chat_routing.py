@@ -1388,6 +1388,17 @@ def _agent_file_model(brain, slug):
             'model': model}
 
 
+def _own_chat_model(mcfg, row):
+    """{'provider','model'} the next turn of chat `row` runs on when that chat has a model of its own
+    (its pin, Naota Core's, its assistant's); None for a chat that follows MAIN."""
+    if not (row and (str(row.get('pinned_provider') or '').strip()
+                     or naota_core.is_core_channel(row.get('channel'))
+                     or _partner_slug(row) is not None)):
+        return None
+    prov, _kind, _key, model = host._chat_provider_for_session(mcfg, row)
+    return {'provider': prov, 'model': model or ''}
+
+
 def _ear_brain_provider(cfg, row=None, agent=None):
     """Vendor whose speech-to-text hears a sentence (voice_ear.order tries it first).
 
@@ -1401,11 +1412,9 @@ def _ear_brain_provider(cfg, row=None, agent=None):
             own = host._model_cua_agent(agent.get('brain') or 'brain', agent['slug'])
             if own:
                 return own['provider']
-        if row and (str(row.get('pinned_provider') or '').strip()
-                    or naota_core.is_core_channel(row.get('channel'))
-                    or _partner_slug(row) is not None):
-            # Window pick, partner pin, partner model: the session router resolves each.
-            return host._chat_provider_for_session(model_cfg, row)[0]
+        own = _own_chat_model(model_cfg, row)
+        if own:
+            return own['provider']
     except Exception as exc:  # noqa: BLE001 - picking an ear never loses the sentence
         _warn('[stt] ear vendor', exc)
     return host._effective_main(cfg or {}).get('provider', '')

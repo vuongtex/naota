@@ -1568,6 +1568,18 @@ class _SpeechQueue:
                 )
 
 
+# Protocols tried, in this order, while OpenAI answers 404.
+WAYS_IN = ('v3', 'v3', 'v1')
+_LIVE_CLOSED = (
+    'ChatGPT Live đang không mở được từ phía OpenAI. Naota chuyển sang đường gọi kế tiếp.',
+    'OpenAI is not opening ChatGPT Live right now. Naota moves to the next call path.',
+)
+
+
+class LiveClosed(RuntimeError):
+    """ChatGPT Live answered 404 to every way in; the call should take the next path."""
+
+
 class ChatGPTLive(LiveProvider):
     """ChatGPT Live: Codex app-server realtime v3 on the ChatGPT plan, no API key needed.
 
@@ -1583,6 +1595,7 @@ class ChatGPTLive(LiveProvider):
     SPEECH_START_GRACE = 8.0  # seconds allowed for the model to start a pushed answer
     SPEECH_GAP = 0.4  # seconds of silence after a turn, so two lines sound separate
     SPEECH_WAIT_MAX = 90.0  # upper bound on waiting, so a lost transcript never jams the queue
+    RETRY_PAUSE = 1.0  # seconds before another way in, see start_webrtc
     SPEECH_STALL = 4.0  # seconds without new words before a turn counts as stopped
 
     def __init__(
@@ -1642,6 +1655,9 @@ class ChatGPTLive(LiveProvider):
         self.srv = await (factory(self.codex_home) if self.codex_home else factory())
         # An empty scratch folder: a Codex turn that slips through sees none of the user's files.
         self._scratch_dir = tempfile.mkdtemp(prefix='naota-live-')
+        await self._open_thread()
+
+    async def _open_thread(self) -> None:
         options = {
             'ephemeral': True,
             'cwd': self._scratch_dir,
@@ -1658,7 +1674,9 @@ class ChatGPTLive(LiveProvider):
                     'Codex app-server could not open a thread for ChatGPT Live.',
                 )
             )
-        self.queue = self.srv.subscribe(self.thread_id)
+        before, self.queue = self.queue, self.srv.subscribe(self.thread_id)
+        if before is not None:
+            before.put_nowait({'method': '_moved'})  # events() waits here: let it change queue
 
     async def reconnect(self) -> None:
         # No transparent resume here: the browser has to redo the WebRTC handshake.
@@ -1673,11 +1691,11 @@ class ChatGPTLive(LiveProvider):
     async def restore_history(self, messages: list[dict]) -> None:
         self.initial_items = _recent_turns(messages, 'text')
 
-    def start_params(self, sdp: str) -> dict[str, Any]:
+    def start_params(self, sdp: str, version: str = 'v3') -> dict[str, Any]:
         memory = self.memory_index.strip()
         params = {
             'threadId': self.thread_id,
-            'version': 'v3',
+            'version': version,
             'outputModality': 'audio',
             'transport': {'type': 'webrtc', 'sdp': sdp},
             'prompt': self.system + (_MEMORY_HEADER + memory if memory else ''),
@@ -1689,15 +1707,52 @@ class ChatGPTLive(LiveProvider):
             'flushTranscriptTailOnSessionEnd': False,
             'realtimeStartInstructions': 'Do no work. Reply only: [FINAL]',
         }
-        if self.initial_items:
+        if self.initial_items and version == 'v3':
             params['initialItems'] = self.initial_items
+        elif self.initial_items:
+            # Only v3 takes earlier messages as items; the older protocol reads them in its prompt.
+            lines = (f'{item.get("role")}: {item.get("text")}' for item in self.initial_items)
+            params['prompt'] += '\n\nEARLIER IN THIS CONVERSATION:\n' + '\n'.join(lines)
         return params
 
     async def start_webrtc(self, sdp: str) -> str:
         """Send the browser's offer and return the answer. events() must be running, since the
-        answer arrives as a notification."""
+        answer arrives as a notification.
+
+        A 404 is tried again on a new thread, then with the older protocol (v1, the only other one
+        Codex allows over WebRTC). Still 404: calls take the next path for a while."""
+        import codex_realtime
+
+        for number, version in enumerate(WAYS_IN, 1):
+            try:
+                answer = await self._handshake(sdp, version)
+            except Exception as exc:  # noqa: BLE001 - only a 404 is worth another way in
+                if self.quota is not None or not codex_realtime.is_not_found(exc):
+                    raise
+                print(f'[chatgpt live] {version}: {str(exc)[:200]}', file=sys.stderr)
+                if self._hanging_up:
+                    raise
+                if number == len(WAYS_IN):
+                    break
+                await self._leave_thread()
+                await asyncio.sleep(self.RETRY_PAUSE)
+                await self._open_thread()
+                continue
+            codex_realtime.note_open(True)
+            return answer
+        codex_realtime.note_open(False)
+        raise LiveClosed(localefmt.chu(*_LIVE_CLOSED))
+
+    async def _leave_thread(self) -> None:
+        # A second realtime/start on one thread breaks the connection, so each try has its own.
+        old, self.thread_id = self.thread_id, ''
+        with contextlib.suppress(Exception):
+            await self.srv.request('thread/realtime/stop', {'threadId': old}, timeout=5)
+        self.srv.unsubscribe(old)
+
+    async def _handshake(self, sdp: str, version: str) -> str:
         self._sdp = asyncio.get_running_loop().create_future()
-        await self.srv.request('thread/realtime/start', self.start_params(sdp), timeout=30)
+        await self.srv.request('thread/realtime/start', self.start_params(sdp, version), timeout=30)
         try:
             return await asyncio.wait_for(self._sdp, 25)
         except asyncio.TimeoutError:
@@ -1820,7 +1875,8 @@ class ChatGPTLive(LiveProvider):
         return []
 
     def _on_closed(self, params: dict) -> list[dict]:
-        if self._hanging_up:
+        refused = self._sdp is not None and self._sdp.done() and self._sdp.exception() is not None
+        if self._hanging_up or refused:  # refused: start_webrtc already has the reason
             return []
         why = params.get('reason')
         text = localefmt.chu(
@@ -1851,9 +1907,12 @@ class ChatGPTLive(LiveProvider):
 
     def translate(self, msg: dict) -> list[dict]:
         handler = self._HANDLERS.get(str(msg.get('method') or ''))
-        if handler is None:
+        params = msg.get('params') or {}
+        thread = str(params.get('threadId') or '')
+        # A thread left behind by a failed try has nothing more to say.
+        if handler is None or (self.srv is not None and thread and thread != self.thread_id):
             return []
-        return handler(self, msg.get('params') or {})
+        return handler(self, params)
 
     async def _stop_codex_turn(self, turn_id: str) -> None:
         with contextlib.suppress(Exception):
@@ -1969,6 +2028,7 @@ CHATGPT_UNAVAILABLE = {
     'no_login': 'Chưa nối ChatGPT ở trang Models nên chưa dùng được ChatGPT Live.',
     'old_cli': 'Codex CLI trên máy đã cũ (cần bản 0.153 trở lên) nên chưa dùng được ChatGPT '
     'Live. Cập nhật Codex rồi thử lại.',
+    'closed': 'ChatGPT Live đang không mở được từ phía OpenAI. Lát nữa thử lại.',
     'locked': 'Thẻ ChatGPT đang tạm ngắt vì nhà cung cấp đã khoá một tài khoản của thẻ, nên chưa '
     'dùng được ChatGPT Live. Xem thông báo ở chuông để mở lại.',
 }

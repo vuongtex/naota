@@ -18,6 +18,8 @@ import re, sys  # noqa: E401
 
 import httpx
 
+import gemini_models
+import openai_models
 import stt_models
 
 # ---- Whisper's invented "subscribe to my channel" lines ----------------------------------
@@ -701,13 +703,16 @@ async def transcribe_with(vendor, data, ten_file, api_key, model, ngon_ngu=None)
     return _failed('loi', f'unknown ear {vendor}')
 
 
-def _gemini_request(prompt: str, mime: str, data: bytes) -> dict:
+def _gemini_request(prompt: str, mime: str, data: bytes, model: str) -> dict:
     import base64
 
     audio = {'mime_type': mime, 'data': base64.b64encode(data).decode()}
     return {
         'contents': [{'role': 'user', 'parts': [{'text': prompt}, {'inline_data': audio}]}],
-        'generationConfig': {'temperature': 0, 'thinkingConfig': {'thinkingBudget': 0}},
+        'generationConfig': {
+            'temperature': 0,
+            'thinkingConfig': gemini_models.quiet_thinking_config(model),
+        },
     }
 
 
@@ -736,7 +741,7 @@ async def _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     oversized = _too_big(data, GEMINI_MAX_MB)
     if oversized:
         return oversized
-    mdl = mdl or GEMINI_STT_MODEL
+    mdl = openai_models.live_model('gemini', mdl or GEMINI_STT_MODEL)
     prompt = _GEMINI_PROMPT
     hint = _language_hint(ngon_ngu)
     if hint:
@@ -744,7 +749,7 @@ async def _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     names = str(hotwords or '').strip()
     if names:
         prompt += ' Các tên riêng có thể xuất hiện, hãy viết đúng chính tả: ' + names[:600]
-    body = _gemini_request(prompt, mime, data)
+    body = _gemini_request(prompt, mime, data, mdl)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(STT_TIMEOUT)) as client:
             response = await client.post(
@@ -777,7 +782,8 @@ LISTEN_ORDER = ('groq', 'chatgpt', 'openai', 'gemini')
 
 
 async def listen_any(
-    data, ten_file, keys: dict, ngon_ngu=None, hotwords='', groq_model='', local=None, order=()
+    data, ten_file, keys: dict, ngon_ngu=None, hotwords='', groq_model='', local=None, order=(),
+    light=None
 ):
     """Try each ear the owner has until one hears something. Same contract as `groq_nghe`, plus
     `ear` on the answer.
@@ -785,7 +791,8 @@ async def listen_any(
     `keys`: {"groq": ..., "openai": ..., "gemini": ..., "chatgpt": {"access_token",
     "account_id"}}; an empty entry skips that ear. `order`: ear names to try first, the rest of
     `LISTEN_ORDER` follows. `local`: an async (bytes, file name, language) -> dict like
-    `groq_nghe`, or None when the offline Whisper is not installed; it always goes last. With no
+    `groq_nghe`, or None when the offline Whisper is not installed; it always goes last. `light`: the
+    same for the light Vietnamese ear, heard where `order` puts it, else just before Whisper. With no
     ear at all the answer is the "thieu_key" line, which lists every way to get one."""
     keys = keys or {}
     plan = keys.get('chatgpt') if isinstance(keys.get('chatgpt'), dict) else {}
@@ -806,8 +813,10 @@ async def listen_any(
         available['gemini'] = lambda: gemini_nghe(
             data, ten_file, keys['gemini'], '', ngon_ngu, hotwords
         )
+    if light is not None:
+        available['viet'] = lambda: light(data, ten_file, _language_hint(ngon_ngu))
     queue = []
-    for name in [*(order or ()), *LISTEN_ORDER]:
+    for name in [*(order or ()), *LISTEN_ORDER, 'viet']:
         if name in available and name not in (queued for queued, _ in queue):
             queue.append((name, available[name]))
     if local is not None:
@@ -817,7 +826,9 @@ async def listen_any(
     outcome = {}
     for name, hear in queue:
         outcome = await hear()
-        if outcome.get('ok') or outcome.get('ly_do') not in _TRY_NEXT:
+        # The light ear may miss what a larger one catches, so its silence is not the last word.
+        unsure = name == 'viet' and outcome.get('ly_do') == 'khong_nghe_ro' and len(queue) > 1
+        if outcome.get('ok') or (outcome.get('ly_do') not in _TRY_NEXT and not unsure):
             return dict(outcome, ear=name)
         print(f'[stt] tai {name} hỏng ({outcome.get("ly_do")}), thử tai kế tiếp', file=sys.stderr)
     return outcome

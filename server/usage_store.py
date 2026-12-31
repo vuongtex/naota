@@ -503,6 +503,10 @@ def record(
     """Add one turn to today's bucket and the lifetime total; a turn with nothing to count is skipped."""
     import turn_context
 
+    if (model or '?') in ('?', 'mặc định'):
+        import engine
+
+        model = engine.model_in_use(provider) or model
     run = turn_context.execution_metadata(
         execution or (turn_context.current() or {}).get('execution')
     )

@@ -337,7 +337,7 @@
 					forget(take); // silence
 					return null;
 				}
-				return engine.polishText(text, [], 12000, true).then(function (polished) {
+				return engine.polishText(text, [], 12000, true, take.session).then(function (polished) {
 					take.text = clean(polished) || text;
 					return saveNote(take);
 				});

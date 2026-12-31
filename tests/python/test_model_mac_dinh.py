@@ -41,7 +41,7 @@ CODEX_ONLY = {'gpt-5.5', 'gpt-5-codex'}
 
 
 def fallback_spellings(provider, model):
-    if provider in ('openai', 'openrouter'):
+    if provider in ('openai', 'openrouter', 'gemini'):
         # openai_models fills in the default and replaces retired ids.
         return [f"openai_models.live_model('{provider}', model)"]
     constant = CONSTANT_FALLBACK.get(provider)
@@ -52,10 +52,10 @@ def fallback_spellings(provider, model):
 
 
 check(
-    'an empty OpenAI or OpenRouter model becomes the default in the table',
+    'an empty OpenAI, OpenRouter or Gemini model becomes the default in the table',
     all(
         openai_models.live_model(name, '') == engine.DEFAULT_MODELS[name]
-        for name in ('openai', 'openrouter')
+        for name in ('openai', 'openrouter', 'gemini')
     ),
 )
 # Part 1: the defaults table agrees with the engine's own fallbacks.

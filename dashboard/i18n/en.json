@@ -4731,6 +4731,7 @@
   "settings.vc_detail_old_cli": "ChatGPT Live needs Codex CLI 0.153 or newer, so please update it.",
   "settings.vc_detail_quota": "ChatGPT Live is on hold because your ChatGPT plan has used up its share. Wait until more usage comes back, or link one more ChatGPT account through the Models page.",
   "settings.vc_detail_locked": "ChatGPT Live is paused: the provider locked one account in the ChatGPT card, so the whole card is on hold. Tap the bell and read the notice to see how to turn it back on.",
+  "settings.vc_detail_closed": "OpenAI is not opening ChatGPT Live right now. Naota will try again in a few minutes.",
   "settings.vc_saved": "All saved.",
   "settings.vc_group_edge": "Edge (no cost)",
   "settings.vc_eleven_opt": "Voice from ElevenLabs",

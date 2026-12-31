@@ -127,7 +127,7 @@ Giữ nút micro trong Telegram, nói, rồi thả tay. Naota chép câu đó th
 
 - **Gói ChatGPT** đã nối ở trang **Models**: đăng nhập là xong, không cần key.
 - **API key** của Groq (lấy ở [console.groq.com](https://console.groq.com), có gói miễn phí), OpenAI hoặc Google Gemini, dán ở trang **Models**.
-- **Bộ nghe offline**: vào trang **Công cụ** bấm cài, nghe ngay trên máy, không cần key.
+- **Bộ nghe offline**: vào trang **Công cụ** bấm cài, nghe ngay trên máy, không cần key. Bản tiếng Việt nhẹ (khoảng 150 MB), cài xong được dùng trước; bản Whisper nặng khoảng 1 GB, nghe nhiều thứ tiếng.
 
 Chưa có bộ nào mà gửi tin thoại thì Naota trả lời là cần bộ nghe, kèm chỉ dẫn, chứ không im lặng. Có rồi thì tin thoại kế tiếp nghe được ngay, **không cần tắt bật lại bot**.
 
