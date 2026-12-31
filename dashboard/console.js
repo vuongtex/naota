@@ -2736,7 +2736,7 @@ ${sectionIcons}
 				dang_cai: ['busy', 'cs.ct_dang_cai'],
 				chua_cai: ['none', 'cs.ct_chua_cai'],
 			};
-			const ICON = { browser: 'globe', local_ear: 'mic' };
+			const ICON = { browser: 'globe', viet_ear: 'mic', local_ear: 'mic' };
 			mount.innerHTML =
 				`<p class="pl-intro">${esc(tt('cs.ct_intro'))}</p><div class="pl-list">` +
 				ui.tools

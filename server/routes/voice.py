@@ -316,7 +316,7 @@ async def stt_route(
     audio = await file.read()
     # In a partner's chat, or a chat pinned to a model, that model's vendor hears the words.
     vendor = _ear_brain_provider(prefs, row=await _dictated_chat(session))
-    ear = voice_ear.select_ear(prefs, vendor)
+    ear = voice_ear.select_ear(prefs, vendor, lang)
     if ear['kind'] == 'upload':
         # voice_ear.transcribe_upload adds the vocabulary hints, name fixes and the draft check.
         return await voice_ear.transcribe_upload(
@@ -442,26 +442,28 @@ async def listen_voice_note(data, ten='', agent=None):
     Keys are read when the message arrives rather than when the bot starts, so a key pasted on the
     Models page serves the very next voice note instead of waiting, unnoticed, for a restart.
     Every ear the owner has gets a turn in the mic's order (voice_ear.order): Groq, OpenAI,
-    Gemini, the ChatGPT plan, then offline Whisper from the Tools page, the vendor of the main
+    Gemini, the ChatGPT plan, then offline Whisper from the Tools page (the light Vietnamese ear
+    before them all when installed), the vendor of the main
     brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
     bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
     vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
-    import local_stt
+    import local_stt, viet_ear  # noqa: E401
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     hint = _listening_language(settings.get('locale') or {})
     vocabulary = nghe_sua.fix_vocabulary(settings)
     chosen = voice_ear.setting(settings)
     order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
-                            chosen if chosen != 'off' else 'auto')
+                            chosen if chosen != 'off' else 'auto', lang=hint)
     keys = {"groq": model_cfg.get("groq_api_key") or ""}
     keys["openai"] = model_cfg.get("openai_api_key") or ""
     keys["gemini"] = model_cfg.get("gemini_api_key") or ""
     keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
     whisper = local_stt.transcribe if local_stt.installed() else None
+    light = viet_ear.transcribe if 'viet' in order else None
     heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
                                  hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
-                                 order=order)
+                                 order=order, viet=light)
     if heard.get('ok') and heard.get('text'):
         heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
     return heard

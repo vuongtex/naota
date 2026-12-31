@@ -204,7 +204,8 @@ try:
     )
     check(
         'no thinking time spent on a transcript',
-        request_body['generationConfig']['thinkingConfig']['thinkingBudget'] == 0,
+        request_body['generationConfig']['thinkingConfig']
+        == stt.gemini_models.quiet_thinking_config(stt.GEMINI_STT_MODEL),
     )
     check('the language hint is passed', 'vi' in request_body['contents'][0]['parts'][0]['text'])
     keyless = run(stt.gemini_nghe(b'x', 'voice.ogg', ''))
@@ -242,8 +243,8 @@ heard = run(local_stt.transcribe(b'x', 'a.ogg', 'vi'))
 check('not installed -> thieu_key', heard.get('ly_do') == 'thieu_key', heard)
 tool_ids = [tool['id'] for tool in ot.danh_sach()]
 check(
-    'CANARY: the Tools page lists the offline ear next to the browser',
-    tool_ids[:2] == ['browser', 'local_ear'],
+    'CANARY: the Tools page lists both offline ears next to the browser, the light one first',
+    tool_ids[:3] == ['browser', 'viet_ear', 'local_ear'],
     tool_ids,
 )
 card = ot.trang_thai('local_ear')

@@ -97,9 +97,20 @@ def _mo_ta_tai_offline() -> dict[str, str]:
     return _ear().describe()
 
 
-# The offline ear (`local_stt`) is the second optional tool. Its own module knows how it is
-# checked, installed and removed; the branches below only hand the work over to it.
-CONG_CU = {'browser': _mo_ta_trinh_duyet, 'local_ear': _mo_ta_tai_offline}
+def _light_ear():
+    import viet_ear
+
+    return viet_ear
+
+
+# The offline ears: the light Vietnamese one (`viet_ear`) and Whisper (`local_stt`). Each module knows
+# how it is checked, installed and removed; the branches below only hand the work over to it.
+_EARS = {'viet_ear': _light_ear, 'local_ear': _ear}
+CONG_CU = {
+    'browser': _mo_ta_trinh_duyet,
+    'viet_ear': lambda: _light_ear().describe(),
+    'local_ear': _mo_ta_tai_offline,
+}
 
 
 def _unknown_tool(tool: str) -> dict:
@@ -443,7 +454,7 @@ def trang_thai(cong_cu: str = 'browser') -> dict:
     card = dict(describe())
     job = _job(cong_cu)
     card['ok'] = True
-    fill = _ear().status if cong_cu == 'local_ear' else _trang_thai_browser
+    fill = _EARS[cong_cu]().status if cong_cu in _EARS else _trang_thai_browser
     card = fill(card, job)
     for field in ('tien_do', 'log', 'loi'):
         card[field] = job.get(field, '')
@@ -472,8 +483,8 @@ def _lenh_cai(tool: str) -> tuple[list, str, dict, float, str]:
 
     Kept here so `_chay_tai` only does the RUNNING part: read the log, keep time, record the
     state. A third tool later only needs one more branch in this function."""
-    if tool == 'local_ear':
-        return _ear().install_command()
+    if tool in _EARS:
+        return _EARS[tool]().install_command()
     os.makedirs(BROWSERS_DIR, exist_ok=True)
     env = {**child_env.for_mcp(), ENV_BROWSERS_PATH: str(BROWSERS_DIR)}
     # `--only-shell` fetches only the headless shell: much smaller than the full build and enough
@@ -583,7 +594,7 @@ async def _chay_tai(tool: str) -> None:
 
 def _cai_xong(tool: str) -> bool:
     """Whatever the install was for is now on disk and usable."""
-    return _ear().installed() if tool == 'local_ear' else bool(duong_dan_chrome())
+    return _EARS[tool]().installed() if tool in _EARS else bool(duong_dan_chrome())
 
 
 def bat_dau_cai(cong_cu: str = 'browser') -> dict:
@@ -606,24 +617,24 @@ def bat_dau_cai(cong_cu: str = 'browser') -> dict:
     return {'ok': True, 'dang_chay': True}
 
 
-def _remove_offline_ear() -> dict:
-    if _is_running('local_ear'):
+def _remove_offline_ear(tool: str = 'local_ear') -> dict:
+    if _is_running(tool):
         return {
             'ok': False,
             'error': localefmt.chu(
                 'Đang cài, chờ xong rồi gỡ.', 'Installing, wait until it finishes.'
             ),
         }
-    _viec.pop('local_ear', None)
-    return _ear().remove()
+    _viec.pop(tool, None)
+    return _EARS[tool]().remove()
 
 
 def go(cong_cu: str = 'browser') -> dict:
     """Delete the copy Naota downloaded itself. NEVER touches the machine's own browser."""
     if not _known(cong_cu):
         return _unknown_tool(cong_cu)
-    if cong_cu == 'local_ear':
-        return _remove_offline_ear()
+    if cong_cu in _EARS:
+        return _remove_offline_ear(cong_cu)
     target = BROWSERS_DIR
     if not _da_tai():
         return {
