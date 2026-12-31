@@ -1,2 +1,0 @@
-state=serving
-names=naota.srv1.hstgr.cloud

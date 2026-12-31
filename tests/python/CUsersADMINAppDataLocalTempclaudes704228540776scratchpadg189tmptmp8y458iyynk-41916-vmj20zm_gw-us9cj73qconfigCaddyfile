@@ -1,3 +1,0 @@
-naota-shop.srv1234567.hstgr.cloud {
-	reverse_proxy 127.0.0.1:7777
-}
