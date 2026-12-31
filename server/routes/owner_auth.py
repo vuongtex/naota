@@ -32,6 +32,7 @@ from fastapi.responses import HTMLResponse, JSONResponse
 import config as cfgmod
 import limit_resume
 import localefmt
+import people_store
 import security_log
 import static_bundle
 import tien_trinh_nen
@@ -598,6 +599,9 @@ _TEXTS = {
         'dashboard ngay trên máy cá nhân chạy Naota.',
         'Login cannot be turned off on a server reachable from outside (VPS, Docker, tunnel). It '
         'can only be turned off from the personal machine running Naota.'),
+    'staff_still_here': (
+        'Đang có tài khoản nhân viên. Khoá hoặc xoá họ trước khi tắt đăng nhập.',
+        'There are staff accounts. Lock or delete them before turning off login.'),
     'code_to_turn_off': ('Nhập mã xác thực 2 lớp (hoặc mã khôi phục) để tắt đăng nhập.',
                          'Enter your two-factor code (or a recovery code) to turn off login.'),
 }
@@ -898,6 +902,8 @@ async def auth_disable(request: Request, password: str = Form(""), code: str = F
     settings = cfgmod.read_settings()
     if not cfgmod.auth_enabled(settings):
         return _already('login_was_off')
+    if people_store.live_accounts():
+        return _refusal(409, 'staff_still_here')
     if not cfgmod.verify_password(password, settings):
         await _failed_try(visitor)
         return _wrong_current_password()

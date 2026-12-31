@@ -65,7 +65,13 @@ check(
   'each card has a model chip and an Effort chip',
   /data-ordpop="model"/.test(CL) && /data-ordpop="eff"/.test(CL),
 );
-check('a Swap button stands between two cards', /\((\w+) \? swapRow\(\1\) : (''|"")\)/.test(CL));
+check(
+  'each card has an arrow up and an arrow down (locked at the two ends)',
+  /ordArrow\(entry, order\.idx, ['"]arrow-up['"], ['"]models\.acct_up['"]\)/.test(CL) &&
+    /ordArrow\(entry, order\.idx \+ 1, ['"]arrow-down['"], ['"]models\.acct_down['"]\)/.test(CL) &&
+    /at > 0 && at < connList\.length \? (''|"") : ['"] disabled['"]/.test(CL) &&
+    (CL.match(/\$\{ordArrows\(\w+, order\)\}/g) || []).length === 2,
+);
 check(
   'API cards with several keys get the numbered key list',
   /multiKey\.indexOf\(p\.id\) >= 0\s*\? acctList\(p\)/.test(CL),
@@ -77,7 +83,7 @@ check(
 //: a first visit with nothing signed in opens on the connect list, at the top.
 check(
   'nothing signed in: the connect list comes first and open, until the owner folds or opens it',
-  /const showOff = (\w+)\.set \? \1\.showOff : !connList\.length;/.test(CL) &&
+  /const showOff = (\w+)\.set \? \1\.showOff : true;/.test(CL) &&
     /el\.innerHTML = `\s*\$\{connList\.length \? (''|"") : moreMarkup\}/.test(CL) &&
     /\$\{connList\.length \? moreMarkup : (''|"")\}`;/.test(CL) &&
     /el\._ordUi\.set = true;/.test(B),
@@ -325,10 +331,8 @@ check(
   ),
 );
 check(
-  'the Swap button sits in the middle of the gap',
-  /\.xep-swap-hang \{ display: flex; align-items: center; justify-content: center; margin: 4px 0; \}/.test(
-    D('console.css'),
-  ),
+  'on a phone the two arrows are big enough for a finger',
+  /\.mdl-phai \.xep-swap \{ width: 40px; height: 40px; \}/.test(D('console.css')),
 );
 check(
   'OpenAI Compatible (advanced keys) and Claude Compatible: two cards, each a list of gateways',

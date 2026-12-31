@@ -114,11 +114,12 @@
 		planNames: {},
 	};
 
-	const current = () => {
-		const brain = brainOf(state.provider, state.data && state.data.plan);
+	const viewOf = (provider, model) => {
+		const brain = brainOf(provider, state.data && state.data.plan);
 		const meters = brain && state.data ? state.data[brain] : null;
-		return { brain, d: meters, het: Boolean(meters && hetApplies(meters.het, state.model)) };
+		return { brain, d: meters, het: Boolean(meters && hetApplies(meters.het, model)) };
 	};
+	const current = () => viewOf(state.provider, state.model);
 
 	const resetText = (meter) => {
 		const parts = resetParts(meter && meter.resets_at, Date.now() / 1000);
@@ -261,8 +262,10 @@
 
 	const paintPop = () => {
 		const pop = byId('limitPop');
-		if (!pop) return;
-		const view = current();
+		if (pop) paintMeters(pop, current());
+	};
+
+	const paintMeters = (pop, view) => {
 		const meters = view.d;
 		const limits = state.data && state.data.nguong;
 		const hasMeter = meters && (meters.five_hour || meters.seven_day);
@@ -385,7 +388,19 @@
 
 	window.addEventListener('naota:i18n', paintRing);
 
+	// Models page (models-cards.js): both meters of one card, drawn into a sheet of that page.
+	const paintFor = (node, provider, model) => {
+		const draw = () => {
+			const view = viewOf(provider, model);
+			if (view.brain) paintMeters(node, view);
+		};
+		draw();
+		refresh(true, true).then(() => node.isConnected && draw());
+	};
+
 	Object.assign(api, {
+		viewOf,
+		paintFor,
 		setProvider,
 		refresh: () => refresh(true),
 		close: closePop,

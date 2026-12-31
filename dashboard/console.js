@@ -691,6 +691,7 @@
 		// studio.js and workspace.js load with "congviec", so every page in STUDIO_PAGES waits for it too.
 		skills: ['congviec'],
 		browser: ['browser'],
+		models: ['models'],
 	};
 	document.addEventListener(
 		'pointerover',
@@ -4978,7 +4979,9 @@ ${sectionIcons}
 	const isGw = (provId) => GW_CARDS.indexOf(provId) >= 0;
 
 	async function renderModelsCloudTab(el) {
-		el.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
+		// A redraw keeps the old cards on screen, locked, so the page does not jump to the top.
+		if (el.querySelector('.nguon-the3')) for (const part of el.children) part.inert = true;
+		else el.innerHTML = `<div class="pg-loading pg-page">${esc(t('common.loading'))}</div>`;
 		const settings = await freshSettings();
 		const m = settings.model || {};
 		const provs = m.providers || [];
@@ -5048,9 +5051,9 @@ ${sectionIcons}
 		const bgP = pById(bgCfg.provider) || {};
 		const bgUse = R.bg_in_use || null;
 		const view = el._ordUi || (el._ordUi = { showOff: false, set: false });
-		// First visit with nothing signed in: the connect list comes first and open. Once the owner
-		// folds or opens it, that choice wins.
-		const showOff = view.set ? view.showOff : !connList.length;
+		// Every provider shows at once, so the connect list starts open (and first while nothing is
+		// signed in). Once the owner folds or opens it, that choice wins.
+		const showOff = view.set ? view.showOff : true;
 
 		const KEYFIELD = {
 			'openrouter': 'openrouter_key',
@@ -5070,12 +5073,18 @@ ${sectionIcons}
 			'<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg>';
 		const ORD_GRIP =
 			'<svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="9" cy="6" r="1.7"/><circle cx="15" cy="6" r="1.7"/><circle cx="9" cy="12" r="1.7"/><circle cx="15" cy="12" r="1.7"/><circle cx="9" cy="18" r="1.7"/><circle cx="15" cy="18" r="1.7"/></svg>';
-		const ORD_SWAP =
-			'<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 4v16M7 4L3.5 7.5M7 4l3.5 3.5M17 20V4M17 20l-3.5-3.5M17 20l3.5-3.5"/></svg>';
 		const chatLive = (entry, order) => !!order && order.idx > 0 && R.chat_in_use === entry.id;
 		const ordGrip = (entry, order) =>
 			order && connList.length > 1
 				? `<button type="button" class="xep-cam" aria-label="${esc(t('models.ord_drag', { ten: entry.label }))}">${ORD_GRIP}</button>`
+				: '';
+		// Two small arrows on each card, up and down one place (data-swap = the lower card of the pair).
+		const ordArrow = (entry, at, icon, key) =>
+			`<button type="button" class="xep-ib xep-swap" data-swap="${at}"${at > 0 && at < connList.length ? '' : ' disabled'} aria-label="${esc(t(key, { ten: entry.label }))}">${ic(icon)}</button>`;
+		const ordArrows = (entry, order) =>
+			order && connList.length > 1
+				? ordArrow(entry, order.idx, 'arrow-up', 'models.acct_up') +
+					ordArrow(entry, order.idx + 1, 'arrow-down', 'models.acct_down')
 				: '';
 		// the badges stand at the end of the
 		// chip row on every screen, so the head keeps the name and status whole: MAIN or Fallback N, IN USE when chat
@@ -5328,7 +5337,7 @@ ${sectionIcons}
           <div class="nguon-tin2">
             <div class="nguon-ten">${esc(entry.label)} <span class="nguon-kieu">${esc(kindTag(entry))}</span>${withInfo ? infoBtn() : ''}</div>
             <div class="nguon-tthai ${limitedAt[entry.id] && order ? 'rest' : enabled ? 'on' : ''}">${statusIc(entry, enabled)}<span>${statusIc(entry, enabled) ? String(statusText).replace(/^●\s*/, '') : statusText}${order ? esc(ordStatus(entry)) : ''}</span></div>
-          </div> ${cardMenuBtn(entry, order)}
+          </div> ${ordArrows(entry, order)}${cardMenuBtn(entry, order)}
         </div>${ordChips(entry, order)}${limitLine(entry, order)}`;
 		// CLI chưa có trên máy (thẻ agy và grok). Bản Docker tự cài hai CLI này lúc khởi động,
 		// nên trong lúc nó đang cài thì nói đúng như vậy, đừng đưa một dòng lệnh cho người cài qua
@@ -5595,7 +5604,7 @@ ${sectionIcons}
 									? t('models.st_no_cli', { ten: 'Claude Code' })
 									: t('models.checking'),
 							)}</div>
-            </div> ${cardMenuBtn(p, order)}
+            </div> ${ordArrows(p, order)}${cardMenuBtn(p, order)}
           </div>${ordChips(p, order)}${limitLine(p, order)}
           ${cliWarn('claude')}
           <div id="cliAction"></div>
@@ -5707,8 +5716,6 @@ ${sectionIcons}
       </div>`;
 		};
 
-		const swapRow = (idx) =>
-			`<div class="xep-swap-hang"><button type="button" class="xep-swap" data-swap="${idx}" aria-label="${esc(t('models.ord_swap_aria', { a: connList[idx - 1].label, b: connList[idx].label }))}">${ORD_SWAP} ${esc(t('models.ord_swap'))}</button></div>`;
 		const bgLabel = bgCfg.model || defName(bgCfg.provider);
 		// Automatic (10/11/2026): Naota picks two models of MAIN's provider, one for its own work, one for handed-over jobs.
 		const autoBg = !!bgCfg.auto;
@@ -5768,7 +5775,7 @@ ${sectionIcons}
 					? `<div class="khungtrang-phan">
         <h3>◆ ${esc(t('models.h_order'))} <span style="opacity:.5">${esc(t('models.h_order_sub'))}</span>${infoBtn()}</h3>
         ${infoBody(esc(t('models.order_note')))}
-        <div class="prov-list ord-list">${connList.map((entry, ix) => (ix ? swapRow(ix) : '') + provCard(entry, { idx: ix })).join('')}</div>
+        <div class="prov-list ord-list">${connList.map((entry, ix) => provCard(entry, { idx: ix })).join('')}</div>
       </div>`
 					: ''
 			}
@@ -6196,12 +6203,13 @@ ${sectionIcons}
 			};
 		refreshClaudeCard(el); // nạp trạng thái đăng nhập Claude Code (bất đồng bộ)
 		hoiModelConNo(el, vendorList); // thẻ "0 model" của provider đã kết nối: hỏi danh sách thật
-		NaotaNapCham.goi('models', () =>
-			NaotaCliUpdates.load(el, true, () => {
+		NaotaNapCham.goi('models', () => {
+			if (window.NaotaModelCards) NaotaModelCards.dress(el);
+			return NaotaCliUpdates.load(el, true, () => {
 				_daHoiModel.delete('openai-oauth');
 				renderModelsCloudTab(el);
-			}),
-		);
+			});
+		});
 	}
 
 	// Provider nào ĐÃ kết nối mà thẻ vẫn hiện "0 model" thì đi hỏi danh sách thật ngay tại đây.
@@ -6334,6 +6342,7 @@ ${sectionIcons}
 				.then((resp) => resp.json())
 				.catch(() => null);
 		const save = async (diff) => {
+			for (const part of el.children) part.inert = true;
 			await saveSetting('model', diff);
 			c.again();
 		};
@@ -7214,6 +7223,8 @@ ${sectionIcons}
 		el.querySelectorAll('[data-addacc]').forEach(
 			(btn) => (btn.onclick = () => planSheet(btn, btn.dataset.addacc)),
 		);
+		// What models-cards.js needs to fold the cards and open a sheet of its own.
+		el._ordKit = { c, shell, opened, closePop, planSheet, logoOf };
 		el.querySelectorAll('.xep-acct[data-dnd^="pacct:"]').forEach((rowEl) => {
 			const pid = rowEl.dataset.dnd.slice(6),
 				id = rowEl.dataset.id;
@@ -12421,7 +12432,7 @@ ${sectionIcons}
           </form> <div class="nhap-lam"> <button class="gcard-btn" id="acSave">${esc(window.t(login.has_password ? 'cs.ac_change_pw' : 'cs.ac_set_pw'))}</button>
             ${login.has_password ? '<button class="gcard-btn ghost" id="acLogout">' + esc(window.t('cs.ac_logout')) + '</button><button class="gcard-btn ghost" id="acDisable">' + esc(window.t('cs.ac_disable')) + '</button>' : ''}
           </div> <div class="theg-phu" id="acStatus"></div> ${login.has_password ? '<div class="tk-forgot" id="acForgot"></div>' : ''}
-        </div> </div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
+        </div> </div> <div id="acPeople"></div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
         <div class="khungtrang-phan"> <div class="theg sec-card" style="max-width:560px" id="secOverview"><div class="theg-phu pg-loading">${esc(t('common.loading'))}</div></div>
         </div> ${
 					login.has_password
@@ -12467,6 +12478,7 @@ ${sectionIcons}
 		});
 		renderSecurity();
 		renderForgot(document.getElementById('acForgot'));
+		window.NaotaPeople?.card(document.getElementById('acPeople'));
 		const wsStatus = document.getElementById('acWsStatus');
 		document.getElementById('acWsSave').onclick = async () => {
 			wsStatus.textContent = window.t('settings.saving');

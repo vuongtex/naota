@@ -652,6 +652,8 @@ class _ApiAuxEngine:
         self.tool_allowlist = None
         # Set when the step must not run at all; the turn reports this text instead of running.
         self.refuse = ''
+        # False leaves out the note about this engine's tools (a turn that has none and says so itself).
+        self.tell_facts = True
 
     def is_available(self) -> bool:
         return bool(self.api_key or api_key_for(self.provider))
@@ -738,7 +740,8 @@ class _ApiAuxEngine:
         import background_prompt
 
         system_text = background_prompt.for_api(self.system_prompt or '', self.tag, prompt)
-        system_text += _engine_facts(self.provider, has_terminal)
+        if self.tell_facts:
+            system_text += _engine_facts(self.provider, has_terminal)
         messages = [{'role': 'system', 'content': system_text}] if system_text.strip() else []
         messages.append({'role': 'user', 'content': prompt})
 
