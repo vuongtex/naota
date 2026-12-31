@@ -3544,6 +3544,13 @@ body.aa-crop-open { overflow: hidden; }
   margin-top: auto; padding-top: 4px; }
 .hthoai-tk-lam .hthoai-cong4 { margin-right: auto; }
 .hthoai-kenh-khac { margin-top: 8px; }
+.bot-kenh > #hthoaiTokenPart { margin: 0 0 10px; }
+/* Phone: the button goes under the words, which otherwise squeeze into half the card. */
+@media (max-width: 640px) {
+  .hthoai-kenh-khac .hthoai-nguon { flex-wrap: wrap; }
+  .hthoai-kenh-khac .hthoai-nguon-chu { flex-basis: calc(100% - 40px); }
+  .hthoai-kenh-khac .hthoai-nguon > button { margin-left: auto; }
+}
 /* Bot tab: the bot list on top, the "Channels without a bot" section right below, foldable. */
 .ht-tab-bot { display: flex; flex-direction: column; gap: 18px; }
 .hthoai-kenh-sec {

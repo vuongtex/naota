@@ -7707,7 +7707,10 @@
 					}, 400);
 				};
 			dialog.querySelectorAll('.bot-kenh-o5').forEach(function (option) {
-				option.classList.toggle('on', option.dataset.k === channelId);
+				var on = option.dataset.k === channelId;
+				option.classList.toggle('on', on);
+				// The part to fill in opens right under the chosen channel, not below the whole list.
+				if (on) option.after(hintEl, dialog.querySelector('#hthoaiTokenPart'));
 			});
 			showWebhook(channel);
 		}
