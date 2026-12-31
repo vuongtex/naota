@@ -210,6 +210,7 @@ _WIKI_IMAGE = re.compile(r'!\[\[([^\]\|]+?)(?:\|[^\]]*)?\]\]')
 _WIKI_LINK = re.compile(r'\[\[([^\]\|]+?)(?:\|([^\]]*))?\]\]')
 _MD_IMAGE = re.compile(r'!\[([^\]]*)\]\(([^)\s]+)[^)]*\)')
 _MD_LINK = re.compile(r'\[([^\]]*)\]\(([^)\s]+)[^)]*\)')
+_TAG = re.compile(r'<[^>]*>')
 _ANY_SCHEME = re.compile(r'^[a-zA-Z][a-zA-Z0-9+.-]*:')
 _EMPHASIS = (
     (re.compile(r'\*\*\*(.+?)\*\*\*'), r'<strong><em>\1</em></strong>'),
@@ -237,7 +238,9 @@ def _image_html(source: str, alt: str, asset_base: str) -> str:
 def _link_html(found, parking: _Parking, asset_base: str) -> str:
     """One [text](target). Outside targets open in a new tab; an unknown scheme such as
     javascript: is dropped and only the text stays; anything else is a file beside the page."""
-    label, target = found.group(1), found.group(2)
+    # The label may hold something already parked (`code`). It goes in now: unpark() works upwards
+    # and never looks inside a later fragment. The target is an attribute and gets no HTML.
+    label, target = parking.unpark(found.group(1)), found.group(2)
     if _la_lien_ket_ngoai(target):
         return parking.park(
             f'<a href="{esc(target)}" target="_blank" rel="noopener noreferrer nofollow">{label}</a>'
@@ -267,7 +270,10 @@ def _inline(source: str, asset_base: str) -> str:
         lambda m: parking.park(f'<span class="wk">{esc(m.group(2) or m.group(1))}</span>'), text
     )
     text = _MD_IMAGE.sub(
-        lambda m: parking.park(_image_html(m.group(2), m.group(1), asset_base)), text
+        lambda m: parking.park(
+            _image_html(m.group(2), _TAG.sub('', parking.unpark(m.group(1))), asset_base)
+        ),
+        text,
     )
     text = _MD_LINK.sub(lambda m: _link_html(m, parking, asset_base), text)
     for pattern, replacement in _EMPHASIS:
