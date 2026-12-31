@@ -220,6 +220,36 @@ late = conversations.tin_nhan(chat['id'], limit=5)[-1]['metadata'].get('delivery
 check('WhatsApp: the late failure is marked', late and late['state'] == 'failed', late)
 
 
+# "Needs you" is the list the owner opens on, and a running bot normally keeps its chats out of it.
+import inbox_state  # noqa: E402
+
+
+def handled_by(external, light):
+    rows = conversations.danh_sach(limit=200, _light=light)
+    row = next(r for r in rows if r['external_chat_id'] == external)
+    everyone = {'id': 'b', 'audience': 'all', 'reply_when': 'always'}
+    return inbox_state.state(row, everyone, running=True, waiting=conversations.can_tra_loi(row))['who_code']
+
+
+def says(sender, words, number):
+    return conversations.ghi_su_kien({
+        'channel': 'telegram', 'account_id': 'q', 'external_chat_id': '901', 'chat_type': 'private',
+        'sender_type': sender, 'sender_id': '901', 'text': words, 'external_message_id': number})
+
+
+says('customer', 'còn hàng không', 'q1')
+answer = says('ai', 'Dạ còn ạ', 'q2')
+check('a delivered answer: the AI has it', handled_by('901', True) == 'ai', handled_by('901', True))
+conversations.mark_undelivered(answer['message_id'], {'state': 'failed', 'error': ''})
+check('a lost answer puts the chat under "Needs you"',
+      [handled_by('901', light) for light in (True, False)] == ['undelivered'] * 2)
+says('customer', 'alo', 'q3')
+check('the next message hands it back to the bot', handled_by('901', True) == 'ai', handled_by('901', True))
+answer = says('ai', 'Dạ', 'q4')
+conversations.mark_undelivered(answer['message_id'], {'state': 'failed', 'blocked': True}, reopen=False)
+check('blocked by the customer: not there', handled_by('901', True) == 'ai')
+
+
 # What a send tool passes to another chat before the reply is filed is not this reply.
 def before_filing():
     with bot_delivery.turn() as state:

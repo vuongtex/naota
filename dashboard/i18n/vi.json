@@ -5809,6 +5809,7 @@
   "ib.wc_waiting": "Khách đang chờ, A.I. không trả lời ở đây.",
   "ib.wc_waiting_you": "Khách đang chờ bạn trả lời.",
   "ib.wc_bot_off_waiting": "Bot đang tắt mà khách đang chờ.",
+  "ib.wc_undelivered": "Khách chưa nhận được câu trả lời của bot.",
   "ib.wc_ai": "A.I. tự trả lời khách ở cuộc chat này.",
   "ib.wc_ai_group": "A.I. trả lời trong nhóm khi {khi}.",
   "ib.wc_draft_mode": "Naota soạn câu trả lời, bạn duyệt rồi mới gửi.",

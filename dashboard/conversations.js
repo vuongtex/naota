@@ -6680,7 +6680,7 @@
 		var lostNote = msg.metadata && !deliveryMarkup && msg.metadata.delivery;
 		if (lostNote && LOST_KEYS[lostNote.state]) {
 			deliveryMarkup =
-				'<div class="ht-msg-loi">' +
+				'<div class="ht-msg-loi ht-msg-mat">' +
 				ic('triangle-alert') +
 				' ' +
 				esc(window.t(LOST_KEYS[lostNote.state])) +

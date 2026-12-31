@@ -3375,6 +3375,7 @@ body.aa-crop-open { overflow: hidden; }
 .ht-msg-loi {
   display: inline-flex; gap: var(--gap-xs); align-items: center; margin: 3px 4px 0;
   font-size: var(--fs-2xs-h); color: var(--warn-ink); }
+.ht-msg-loi.ht-msg-mat { color: var(--danger-ink, var(--red)); }
 .hthoai-chan {
   padding: var(--pad-md-xl); font-size: var(--fs-xs-h); color: var(--text3);
   border-top: 1px solid var(--hairline); }

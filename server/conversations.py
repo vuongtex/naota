@@ -1361,7 +1361,7 @@ def mark_undelivered(message_id: int, delivery: dict, reopen: bool = True) -> in
     row_id = int(message_id)
     with _session() as db:
         row = db.execute(
-            f'SELECT m.metadata_json, c.id AS chat, c.metadata_json AS chat_meta {_CHAT_JOIN}'
+            f'SELECT m.metadata_json, c.id AS chat, c.metadata_json AS chat_meta, c.last_message_at AS at {_CHAT_JOIN}'
             " WHERE m.id=? AND m.sender_type='ai'",
             (row_id,),
         ).fetchone()
@@ -1372,7 +1372,6 @@ def mark_undelivered(message_id: int, delivery: dict, reopen: bool = True) -> in
         meta['delivery'] = dict(delivery)
         chat_meta['undelivered'] = row_id
         db.execute('UPDATE messages SET metadata_json=? WHERE id=?', (_json(meta), row_id))
-        db.execute('UPDATE conversations SET metadata_json=? WHERE id=?', (_json(chat_meta), chat))
         newer = db.execute(
             'SELECT 1 FROM messages WHERE conversation_id=? AND id>?', (chat, row_id)
         ).fetchone()
@@ -1381,7 +1380,11 @@ def mark_undelivered(message_id: int, delivery: dict, reopen: bool = True) -> in
             ' AND id<? ORDER BY id DESC LIMIT 1',
             (chat, row_id),
         ).fetchone()
-        if reopen and asked and not newer:
+        reopened = bool(reopen and asked and not newer)
+        # Until the next message `inbox_state` lists the chat under "Needs you", though the bot is running.
+        chat_meta['undelivered_at'] = row['at'] if reopened else 0
+        db.execute('UPDATE conversations SET metadata_json=? WHERE id=?', (_json(chat_meta), chat))
+        if reopened:
             line = str(asked['text'] or '').strip().replace('\n', ' ')[:200]
             db.execute(
                 "UPDATE conversations SET last_sender_type='customer', last_message=?,"
@@ -1739,7 +1742,7 @@ def danh_sach(
     if _light:
         columns = (
             'c.id, c.bot_id, c.chat_type, c.external_chat_id, c.channel_account_id, c.mode,'
-            ' c.last_sender_type, c.unread_count, c.last_message, c.metadata_json,'
+            ' c.last_sender_type, c.unread_count, c.last_message, c.last_message_at, c.metadata_json,'
             ' a.channel AS channel'
         )
     else:

@@ -5809,6 +5809,7 @@
   "ib.wc_waiting": "A customer is waiting for a reply, but the AI does not reply in this chat.",
   "ib.wc_waiting_you": "The customer is waiting on your answer.",
   "ib.wc_bot_off_waiting": "The bot is switched off while the customer waits.",
+  "ib.wc_undelivered": "The bot's answer did not reach the customer.",
   "ib.wc_ai": "Here the AI handles everything and replies to the customer itself.",
   "ib.wc_ai_group": "In the group, the AI answers when {khi}.",
   "ib.wc_draft_mode": "Each reply starts as a Naota draft. Nothing goes out until you approve it.",
