@@ -318,6 +318,9 @@ app.add_middleware(_NenTinh, minimum_size=1024)
 # never see websocket scopes and WS routes check a session only when a password is set, so without this any web page
 # could open /ws/terminal on a default local install.
 app.add_middleware(web_security.WebSocketGuard, gate_active=lambda: cfgmod.gate_active())
+# Staff sessions reach /staff and nothing else, HTTP and WebSocket alike (people_gate.py).
+import people_gate  # noqa: E402
+app.add_middleware(people_gate.PeopleGate)
 app.middleware("http")(app_guards.static_cache_headers)
 
 
@@ -5470,6 +5473,20 @@ browser_routes.register(app, office_page_routes.browser_deps(browser_routes.Brow
 import routes.compliance as compliance_routes  # noqa: E402
 
 compliance_routes.register(app)
+
+
+# Staff accounts, their groups and tasks: /staff for them, /people for the owner (people_api.py).
+import people_ai, people_api   # noqa: E401,E402
+
+people_api.register(app, people_api.PeopleDeps(
+    dashboard_path=lambda: DASHBOARD_PATH,
+    ai=people_ai.AiDeps(
+        sandbox=lambda *a, **k: _reply_policy_sandbox_engine(*a, **k),
+        swap_spec=lambda *a, **k: _aux_swap_spec(*a, **k),
+        models=lambda: model_gates.models(),
+        brain_roots=lambda: _ops_index_brains(),
+    ),
+))
 
 
 # Batched reads (performance stage 2): many dashboard GETs in one round trip, each streamed back as it finishes
