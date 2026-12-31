@@ -2008,9 +2008,15 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 .doc-ban {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-md);
   color: var(--text2); white-space: nowrap; }
-.man-giong.dict-busy-on :is(.doc-song2, .doc-gio) { display: none; }
-.man-giong.dict-busy-on .doc-dung { opacity: .45; cursor: default; }
+:is(.man-giong, .dict-on).dict-busy-on :is(.doc-song2, .doc-gio) { display: none; }
+:is(.man-giong, .dict-on).dict-busy-on .doc-dung { opacity: .45; cursor: default; }
 .man-giong.dictating .giong2-o { caret-color: transparent; }
+/* The same bar in the team, customer reply and agent composers (dictate-bar.js): the text takes the
+   first line, the bar and Send the second. */
+.dict-on { flex-wrap: wrap; align-items: center; }
+.dict-on .doc-thanh { display: flex; }
+.dict-on.dict-on > textarea { flex: 1 1 100%; order: -2; caret-color: transparent; }
+.dict-on > :is(.doi-cong2, .doi-mic, .hthu-cong2, .hthu-mic, .hthu-hoi) { display: none !important; }
 @media (max-width: 860px) {
   .doc-huy2, .doc-dung { width: 40px; height: 40px; }
   .doc-thanh { height: 40px; }
@@ -2019,6 +2025,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
    back the keyboard (and the iOS AutoFill bubble) (composer-dictate.js). */
 @media (pointer: coarse) {
   .man-giong.dictating .giong2-o { pointer-events: none; }
+  .dict-on > textarea { pointer-events: none; }
 }
 .giong2-o {
   flex: none; background: transparent; border: none; border-radius: 0;

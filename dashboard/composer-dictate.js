@@ -106,6 +106,7 @@
 		fmtTime: fmtTime,
 		levelOf: levelOf,
 		waveLevel: waveLevel,
+		paintWave: paintWave, // dictate-bar.js draws the same wave in the other composers
 		enterSendsFrom: enterSendsFrom,
 		MAX_SECONDS: MAX_SECONDS,
 	};
@@ -237,7 +238,7 @@
 
 	var BAR_STEP = 5;
 
-	function paintWave(canvas) {
+	function paintWave(canvas, levels) {
 		var ratio = window.devicePixelRatio || 1;
 		var width = canvas.clientWidth;
 		var height = canvas.clientHeight || 28;
@@ -252,7 +253,6 @@
 		pen.clearRect(0, 0, width, height);
 		pen.fillStyle = getComputedStyle(canvas).color;
 		var slots = Math.floor(width / BAR_STEP);
-		var levels = state.levels;
 		if (levels.length > slots) levels.splice(0, levels.length - slots);
 		var blank = slots - levels.length;
 		for (var slot = 0; slot < slots; slot++) {
@@ -270,7 +270,7 @@
 		var canvas = byId('docSong2');
 		if (canvas && canvas.clientWidth) {
 			if (now - state.lastPush > 70) pushLevel(now);
-			paintWave(canvas);
+			paintWave(canvas, state.levels);
 		}
 		state.frame = requestAnimationFrame(animate);
 	}

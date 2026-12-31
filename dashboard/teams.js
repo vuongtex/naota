@@ -6045,6 +6045,7 @@
 			iconSvg('send') +
 			'</button></div>';
 		autoGrow(boxEl.querySelector('.doi-o'));
+		placeMicBar();
 		offerKeptWords();
 		renderHint();
 		renderTyping();
@@ -6202,6 +6203,12 @@
 		});
 	}
 
+	// The recording bar (dictate-bar.js) sits in the composer of the team being recorded, also after a redraw.
+	function placeMicBar() {
+		if (!state.dictBar || state.dictTeam !== state.activeId) return;
+		state.dictBar.attach(state.el.querySelector('.doi-hang'));
+	}
+
 	function switchMic() {
 		var DICTATE = typeof window !== 'undefined' && window.NaotaDictate;
 		if (!DICTATE) {
@@ -6223,7 +6230,26 @@
 		// Desktop shows words live in the box; phones wait for the end. The main brain then rewrites the sentence
 		// in context and that text lands (or is sent, see composer-dictate.js).
 		var liveEl = !(DICTATE.isPhoneUA && DICTATE.isPhoneUA());
+		var micBar = window.NaotaDictateBar.open({
+			stop: endMic,
+			send: sendFn,
+			cancel: function () {
+				wasHeard = '';
+				pageAtStart.dictSend = false;
+				var boxEl = state === pageAtStart && state.el.querySelector('.doi-o');
+				if (boxEl && state.activeId === teamAtStart) {
+					boxEl.value = state.dictBase;
+					autoGrow(boxEl);
+				}
+				pageAtStart.dict.cancel();
+			},
+		});
+		state.dictBar = micBar;
+		state.dictTeam = teamAtStart;
+		placeMicBar();
 		state.dict = DICTATE.create({
+			onStream: micBar.stream,
+			onHeard: micBar.heard,
 			context: dictationContext,
 			keep: 'team:' + teamAtStart,
 			onText: function (textVal, finalText) {
@@ -6245,6 +6271,8 @@
 				}
 			},
 			onState: function (stateObj) {
+				micBar.phase(stateObj);
+				if (stateObj === 'idle') pageAtStart.dictBar = null;
 				// The team or the page was left while recording: the words wait for that team's box.
 				var isLeft = state !== pageAtStart || state.activeId !== teamAtStart;
 				if (isLeft && stateObj === 'idle' && window.NaotaDictateKeep) {
