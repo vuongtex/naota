@@ -833,7 +833,8 @@ def recall_of(msg: Any) -> dict | None:
     Zalo replays it after a reconnect as a message of type `chat.undo` whose content names the
     message (`{"globalMsgId", "cliMsgId", "deleteMsg"...}`); naota-zalo flattens that into `text`.
     An entry `type: "undo"` with `undo: {targetMsgId, targetCliMsgId}`, the shape reactions have, is
-    read as well: naota-zalo up to 1.13.2 does not pass on a recall that happens while it listens."""
+    read as well: naota-zalo 1.14.0 sends it for a recall that happens while it listens, to a reader
+    that asks with `recalls` (`_fetch_messages`)."""
     if not isinstance(msg, dict) or _raw_type(msg) not in _RECALL_TYPES:
         return None
     named = msg.get('undo') if isinstance(msg.get('undo'), dict) else {}
@@ -1676,7 +1677,8 @@ def _cursor_number(value: Any) -> int | None:
 async def _fetch_messages(conn: Conn, since: int) -> tuple[dict, int]:
     """One `zalo_get_messages` page from position `since`; returns (reply, position used)."""
     session = _epoch(conn)
-    query: dict[str, Any] = {'limit': LIMIT}
+    # `recalls` asks naota-zalo 1.14.0 for messages taken back; an older one ignores the unknown key.
+    query: dict[str, Any] = {'limit': LIMIT, 'recalls': True}
     if since:
         query['since'] = since
     reply = await _goi(conn, 'zalo_get_messages', query)
@@ -1684,7 +1686,7 @@ async def _fetch_messages(conn: Conn, since: int) -> tuple[dict, int]:
         # The MCP session was rebuilt during the call: the old position means nothing to the new
         # buffer, so read it from the start (the store drops what it already has).
         since = 0
-        reply = await _goi(conn, 'zalo_get_messages', {'limit': LIMIT})
+        reply = await _goi(conn, 'zalo_get_messages', {'limit': LIMIT, 'recalls': True})
     if not isinstance(reply, dict):
         reply = {'messages': reply if isinstance(reply, list) else []}
     return reply, since

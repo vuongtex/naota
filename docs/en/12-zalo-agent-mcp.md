@@ -32,7 +32,7 @@ and send messages.
 - A phone that is already signed in to the Zalo account you want to link.
 - Naota running, and you able to sign in to its dashboard.
 
-Naota locks `naota-zalo` to one release tag (at the moment `v1.13.2`) and installs it straight from
+Naota locks `naota-zalo` to one release tag (at the moment `v1.14.0`) and installs it straight from
 that tag's tarball on GitHub, so no npm account or Git is needed. Only the `zca-js` library inside
 follows its regular npm releases. Naota uses this build in place of the third-party
 `zalo-agent-cli` 1.6.2; connections that were signed in before move over without scanning a new QR code.
