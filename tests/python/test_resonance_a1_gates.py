@@ -754,7 +754,7 @@ run_turn_globals = {
     'store': sessions,
     'send_raw': _noop,
     '_persist_turn': _noop,
-    '_CHAT_RUNTIME': types.SimpleNamespace(finish_job=ignore),
+    '_CHAT_RUNTIME': types.SimpleNamespace(finish_job=ignore, get_job=lambda sid: None),
     'context_runtime': types.SimpleNamespace(
         bind_trace=ignore, reset_trace=ignore, event_fields=lambda *args: {}
     ),
