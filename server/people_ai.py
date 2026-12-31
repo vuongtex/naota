@@ -258,6 +258,7 @@ def _engine(choice: str):
     link, details = resonance.pick_text_only_link(engine, sandbox, spec, aux_engine._FallbackChain)
     if link is None:
         raise RuntimeError(details.get('blocked') or 'no text-only engine')
+    link.tell_facts = False   # an API engine is otherwise told that it has web and vault tools
     return aux_engine._chain_of([link])   # a card resting after a lock still refuses here
 
 

@@ -158,6 +158,25 @@ with start_blocking_portal() as portal:
     os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
     check('a failure says only that', asked(lan, '@troly lỗi')[1]['meta']['state'] == 'error')
 
+    # An API engine is told nothing about tools it does not have.
+    import aux_engine
+    import engine as eng
+    sent_to_model = []
+
+    async def fake_stream(key, model, messages, reasoning):
+        sent_to_model.extend(messages)
+        yield {'type': 'text', 'content': 'ok'}
+
+    kept_stream, eng.openrouter_stream = eng.openrouter_stream, fake_stream
+    kept_key, aux_engine.api_key_for = aux_engine.api_key_for, lambda provider: 'k'
+    ai.configure(real._replace(swap_spec=lambda engine, mode, tag, spec: aux_engine._ApiAuxEngine(
+        'openrouter', 'm1', system_prompt=ai._PROMPT, mode=mode, tag=tag)))
+    os.environ.pop('NAOTA_NO_REAL_JUDGE_ENGINE')
+    check('an API model answers', portal.call(ai._ask, 'openrouter|m1', 'hỏi') == 'ok')
+    os.environ['NAOTA_NO_REAL_JUDGE_ENGINE'] = '1'
+    check('and its orders are ours alone, no word of web or vault', [m['content'] for m in sent_to_model] == [ai._PROMPT, 'hỏi'], sent_to_model)
+    eng.openrouter_stream, aux_engine.api_key_for = kept_stream, kept_key
+
     # The real engine, built but never asked: no tool, and none of the owner's own files on disk.
     ai.configure(real)
     claude = ai._engine('anthropic-cli|sonnet')
