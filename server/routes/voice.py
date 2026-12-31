@@ -70,6 +70,7 @@ class VoiceDeps(NamedTuple):
     read_md: Callable
     effective_main: Callable
     ear_brain_provider: Callable
+    own_chat_model: Callable
     note_pin_limit: Callable
     tg_answer: Callable
     tg_session: Callable
@@ -112,6 +113,7 @@ _agent_memory = _main_helper('agent_memory')
 _read_md = _main_helper('read_md')
 _effective_main = _main_helper('effective_main')
 _ear_brain_provider = _main_helper('ear_brain_provider')
+_own_chat_model = _main_helper('own_chat_model')
 _note_pin_limit = _main_helper('note_pin_limit')
 _tg_answer = _main_helper('tg_answer')
 _tg_session = _main_helper('tg_session')
@@ -285,8 +287,12 @@ async def tts(
 
 
 async def _dictated_chat(session: str):
-    """The chat row the user is dictating into, or None (then the main model's ear is used)."""
-    wanted = session.strip()[:120]
+    """The chat row the user is dictating into, or None (then the main model's ear is used).
+    "agent:<slug>@<brain>" stands for a discussion with that agent that has no message yet."""
+    wanted = session.strip()[:200]
+    if wanted.startswith('agent:'):
+        channel, _at, brain = wanted.partition('@')
+        return {'channel': channel, 'brain': brain or 'brain'}
     if not wanted:
         return None
     try:
@@ -336,7 +342,8 @@ async def _json_body(request: Request):
 async def stt_fix_route(req: Request):
     """Correct what the mic heard (transcript_fix.py).
 
-    Body {"text", "final", "context": [recent messages], "quick"}. With `final` the main brain rewrites
+    Body {"text", "final", "context": [recent messages], "quick", "session"}. `session` is the chat the
+    words go to: one with its own model has them tidied by that model's vendor. With `final` the main brain rewrites
     the whole sentence in context (`quick`: the text came from a speech model, so only a model that
     answers within a second may polish it, never a subscription CLI). Without `final` (an older page)
     the word-level fix runs. Never an error: trouble falls back to the word rules.
@@ -353,7 +360,13 @@ async def stt_fix_route(req: Request):
     context = payload.get('context') or []
     history = [str(line)[:300] for line in context[-6:]] if isinstance(context, list) else []
     quick = bool(payload.get('quick'))
-    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick)
+    row = await _dictated_chat(str(payload.get('session') or ''))
+    try:
+        chat = _own_chat_model(prefs.get('model') or {}, row)
+    except Exception as exc:  # noqa: BLE001 - tidying never loses the sentence
+        print(f'[stt/fix] chat model: {type(exc).__name__}', file=sys.stderr)
+        chat = None
+    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick, chat=chat)
     return {'ok': True, **tidy}
 
 

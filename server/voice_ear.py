@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import sys
 
+import hearing_merge
 import nghe_sua
 import stt
 
@@ -336,6 +337,8 @@ async def transcribe_upload(
             if not agrees:
                 draft_disagreed = True
                 continue
+            # An ear may skip a short word; a lost "đừng" or amount turns the order around.
+            text = hearing_merge.merge(draft, text)
         return {'ok': True, 'text': text, 'ly_do': '', 'model': res.get('model', '')}
     model = res.get('model', '')
     if draft_disagreed:

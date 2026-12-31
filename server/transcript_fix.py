@@ -7,6 +7,7 @@ POST /stt/fix has two modes:
   language can be repaired, not only words from a list. The models tried, fastest first:
   the main brain when it runs on an API key; otherwise the quickest API key on this machine
   (Groq first) and then the main brain's CLI as a last resort.
+  Words spoken into a chat with its own model go to that chat's vendor instead of the main brain.
 * no `final` -> `fix_transcript`, the older word-level pass, kept for pages opened before
   the rewrite existed.
 
@@ -56,6 +57,7 @@ import httpx
 
 import aux_engine
 import gemini_models
+import hearing_merge
 import model_routing
 import nghe_sua
 import openai_models
@@ -447,6 +449,25 @@ async def _ask_quick_api(pick, prompt: str, sentence: str) -> str:
     return first['message']['content'] or ''
 
 
+def chat_pick(cfg: dict, chat):
+    """The quick call of the chat's own vendor, or None when that vendor has no such key."""
+    vendor = str((chat or {}).get('provider') or '')
+    key = _key_for((cfg or {}).get('model') or {}, vendor) if vendor in _ENDPOINTS else ''
+    return _endpoint_pick(vendor, key) if key else None
+
+
+def chat_tries(cfg: dict, quick: bool, chat: dict) -> list:
+    """Which models a rewrite asks for a chat that runs on its own model: that chat's vendor
+    ("chat"), then the quick key. MAIN is never asked, it may be another plan. Pure."""
+    fast = pick_quick_api(cfg or {})
+    slow = chat.get('provider') in _CLI_PROVIDERS
+    able = chat_pick(cfg, chat) is not None or (_ASK is not None and not (quick and slow))
+    order = ['chat'] if able else []
+    if fast is not None and fast[0] != chat.get('provider'):
+        order.append(fast[0])
+    return order
+
+
 def rewrite_tries(cfg: dict, quick: bool = False) -> list:
     """Which models a rewrite asks, in order: "main" and/or the quick key's provider.
 
@@ -485,16 +506,21 @@ async def _attempt(source: str, call, cap: float, deadline: float, after_rules: 
     took = f'{time.monotonic() - began:.1f}s'
     if not is_safe_rewrite(after_rules, answer):
         return f'{source} {took} not a rewrite ({len(answer)} chars)', None
+    if not hearing_merge.keeps_facts(after_rules, answer):
+        return f'{source} {took} lost a number or a refusal', None
     if not keeps_language(after_rules, answer):
         return f'{source} {took} changed the language', None
     return f'{source} ok {took}', answer
 
 
-async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False) -> dict:
+async def rewrite_transcript(
+    cfg: dict, text, context=None, quick: bool = False, chat=None
+) -> dict:
     """End-of-dictation rewrite: {"text", "source": "main", a provider or "rules", "ai"}.
 
     Tries the models from `rewrite_tries` in order and falls back to the word rules when
-    none gives a usable rewrite. Never raises."""
+    none gives a usable rewrite. Never raises. `chat` {'provider', 'model'} is given when the
+    words go to a chat with its own model: its vendor rewrites them (`chat_tries`)."""
     heard = ' '.join(str(text or '').split())
     # Nothing heard, or far too big to be a dictation: hand it back untouched.
     if not heard or len(heard) > 4 * MAX_REWRITE_CHARS:
@@ -509,7 +535,7 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
         _log(f'{len(heard)} chars is too long to rewrite, kept every word (rules only)')
         return _rules_answer(after_rules)
 
-    order = rewrite_tries(cfg, quick)
+    order = chat_tries(cfg, quick, chat) if chat else rewrite_tries(cfg, quick)
     if not order:
         # No one to ask (in quick mode: no one who answers within about a second).
         how = ' quickly' if quick else ''
@@ -521,7 +547,7 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
 
     terms = _prompt_terms(cfg)
     recent = _recent_context(context)
-    cache_key = (after_rules, tuple(recent))
+    cache_key = (after_rules, tuple(recent), (chat or {}).get('provider'))
     remembered = _rewrite_cache.get(cache_key)
     if remembered is not None:
         return dict(remembered)
@@ -529,6 +555,13 @@ async def rewrite_transcript(cfg: dict, text, context=None, quick: bool = False)
     prompt = build_rewrite_prompt(after_rules, terms, recent)
     fast = pick_quick_api(cfg or {})
     callers = {'main': (lambda: _ASK(prompt), MAIN_TIMEOUT_S)}
+    if chat:
+        own = chat_pick(cfg, chat)
+        callers['chat'] = (
+            (lambda: _ask_quick_api(own, prompt, after_rules), quick_timeout(after_rules))
+            if own is not None
+            else (lambda: _ASK(prompt, chat), MAIN_TIMEOUT_S)
+        )
     if fast is not None:
         callers[fast[0]] = (
             lambda: _ask_quick_api(fast, prompt, after_rules),

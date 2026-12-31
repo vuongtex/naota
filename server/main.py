@@ -956,6 +956,7 @@ from chat_routing import (  # noqa: E402,F401  (test và module khác đọc mai
     _heal_agent_chat_pin, _agent_chat_row, _chat_provider_for_session, _chat_selected, _card_broken, _pin_to_stamp,
     _route_rest_until, _route_view, _uniq_ids, _core_pin, _pin_health, _set_core_pin, _core_model_view,
     _telegram_pin as _tg_ghim, _agent_file_model as _model_cua_agent, _ear_brain_provider, _route_pinned,
+    _own_chat_model,
     _chat_provider_bot, _chat_provider_for_channel as _chat_provider_kenh,
 )
 from engine_streams import (  # noqa: E402,F401  (test và module khác đọc main.<tên>)
@@ -3475,6 +3476,7 @@ voice_routes.register(app, voice_routes.VoiceDeps(
     read_md=lambda path: _read_md(path),
     effective_main=lambda cfg: _effective_main(cfg),
     ear_brain_provider=lambda *args, **kwargs: _ear_brain_provider(*args, **kwargs),
+    own_chat_model=lambda mcfg, row: _own_chat_model(mcfg, row),
     note_pin_limit=lambda *args, **kwargs: _note_pin_limit(*args, **kwargs),
     tg_answer=lambda *args, **kwargs: _tg_answer(*args, **kwargs),
     tg_session=lambda key: _tg_session(key),

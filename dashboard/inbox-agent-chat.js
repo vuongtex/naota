@@ -2576,6 +2576,14 @@
 		var liveText = !(dictate.isPhoneUA && dictate.isPhoneUA());
 		var session = dictate.create({
 			keep: 'agent:' + c.id,
+			// Heard and tidied by the agent's own model, as in that partner's chat.
+			session: function () {
+				var discussion = stateOf(c.id);
+				var agent = discussion.agent || {};
+				// No message yet, so no chat id: name the agent instead (routes/voice.py _dictated_chat).
+				if (!discussion.sid && agent.slug) return 'agent:' + agent.slug + '@' + (agent.brain || 'brain');
+				return discussion.sid || '';
+			},
 			context: function () {
 				var pane = paneOf(c.id);
 				if (!dictate.recentMessages || !pane) return [];
