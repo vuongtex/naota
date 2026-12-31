@@ -35,6 +35,7 @@
 	'use strict';
 
 	var MIN_MARKS = 2; // a single question leaves nothing to jump back to, so show nothing
+	var MIN_MARKS_PHONE = 1; // the phone button is there from the first question on
 	var MAX_GAP = 11; // gap between two ticks (px) while there is room
 	var MIN_GAP = 4; // long chats are squeezed, but below this the ticks merge
 	var NARROW_BELOW = 860; // the same narrow breakpoint as the Chat page (console.js)
@@ -360,8 +361,8 @@
 	function rebuild() {
 		if (!area) return;
 		marks = collectMarks();
-		if (marks.length < MIN_MARKS) return detach();
 		var narrow = isNarrow();
+		if (marks.length < (narrow ? MIN_MARKS_PHONE : MIN_MARKS)) return detach();
 		// Switching mode (rotating a phone, resizing the window) must rebuild from scratch: the
 		// two modes have different nodes, and keeping the old ones leaves ticks on a phone.
 		var signature =

@@ -235,8 +235,8 @@
 	var HEARTBEAT_MS = 30000;
 	var presence = { lastInput: Date.now(), lastSent: 0, lastKey: '' };
 
-	function presenceNow() {
-		var sid = String(shownSession());
+	// The owner is at this tab: it is visible, and focused or touched within two minutes.
+	function isPresent() {
 		var focused = false;
 		try {
 			focused = document.hasFocus();
@@ -244,8 +244,12 @@
 			focused = false;
 		}
 		var recent = Date.now() - presence.lastInput < IDLE_AFTER_MS;
-		var visible = document.visibilityState === 'visible';
-		return { session_id: sid, active: Boolean(sid && visible && (focused || recent)) };
+		return document.visibilityState === 'visible' && (focused || recent);
+	}
+
+	function presenceNow() {
+		var sid = String(shownSession());
+		return { session_id: sid, active: Boolean(sid && isPresent()) };
 	}
 
 	function beacon(body) {
@@ -285,6 +289,8 @@
 	}
 
 	function refresh() {
+		// Back at a chat: its notices on the bell are read now.
+		if (window.NaotaInbox && isPresent()) window.NaotaInbox.readShown();
 		reportPresence(false);
 	}
 
@@ -344,5 +350,6 @@
 		tat: tat,
 		thu: thu,
 		thietBi: thietBi,
+		present: isPresent,
 	};
 })();

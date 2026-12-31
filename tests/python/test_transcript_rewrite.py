@@ -77,7 +77,7 @@ ask_body = main_source[
 ]
 check(
     'the rewrite runs on the MAIN brain (main_spec), not the background model',
-    'spec=aux_engine.main_spec()' in ask_body,
+    'spec=spec or aux_engine.main_spec()' in ask_body,
 )
 check(
     'the rewrite runs in the no-tool sandbox, tools stripped',

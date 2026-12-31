@@ -9,7 +9,9 @@ a 600-character sentence meant 1-2 seconds of silence. Edge now answers with a
      empty 200 stream. That is why the first chunk is awaited BEFORE the response goes out.
   2. Stream headers: Accept-Ranges none (the browser must not ask for a Range) and no-cache.
   3. Edge often drops a single request, so the same voice is tried up to 2 more times while no
-     audio byte has arrived yet; only after that does the client see a 502.
+     audio byte has arrived yet.
+  4. A voice that stays silent hands over to the multilingual voice of the same gender, for a
+     minute, so the owner hears the answer; only when that one fails too does the client see 502.
 No network: `edge_tts` is swapped for a fake module in sys.modules.
 """
 
@@ -42,6 +44,8 @@ class FakeEdgeCommunicate:
     drop_next = 0  # this many upcoming attempts fail before sending audio, then Edge recovers
     attempts = 0
     voices_used = []
+    texts_used = []
+    silent_voices = ()  # these voices never answer, the others do
 
     def __init__(self, text, voice, rate='+0%'):
         self.text = text
@@ -49,9 +53,10 @@ class FakeEdgeCommunicate:
         self.rate = rate
         FakeEdgeCommunicate.attempts += 1
         FakeEdgeCommunicate.voices_used.append(voice)
+        FakeEdgeCommunicate.texts_used.append(text)
 
     async def stream(self):
-        if FakeEdgeCommunicate.always_fail:
+        if FakeEdgeCommunicate.always_fail or self.voice in FakeEdgeCommunicate.silent_voices:
             raise RuntimeError('Edge chết')
         if FakeEdgeCommunicate.drop_next > 0:
             FakeEdgeCommunicate.drop_next -= 1
@@ -118,7 +123,7 @@ FakeEdgeCommunicate.attempts = 0
 FakeEdgeCommunicate.always_fail = True
 resp = speak()
 check('edge lỗi ngay: 502 thật chứ không phải stream rỗng', resp.status_code == 502)
-check('edge always failing: gives up after 3 attempts', FakeEdgeCommunicate.attempts == 3)
+check('edge always failing: 3 attempts, then the next voice once', FakeEdgeCommunicate.attempts == 4)
 
 # A failure that took a long time is not retried: a dead Edge must not triple the wait for
 # the 502.
@@ -127,11 +132,57 @@ main._TTS_EDGE_RETRY_FAST_S = 0  # makes every failure count as slow
 FakeEdgeCommunicate.attempts = 0
 resp = speak()
 check(
-    'edge slow failure: 502 after a single attempt, no retry',
-    resp.status_code == 502 and FakeEdgeCommunicate.attempts == 1,
+    'edge slow failure: no retry, the next voice once, then 502',
+    resp.status_code == 502 and FakeEdgeCommunicate.attempts == 2,
 )
 main._TTS_EDGE_RETRY_FAST_S = saved_fast_window
 FakeEdgeCommunicate.always_fail = False
+
+# A silent Vietnamese voice (Hoài My and Nam Minh on 2026-12-31): the multilingual voice of the
+# same gender reads the original words, and keeps reading for a minute without asking again.
+EMMA = 'en-US-EmmaMultilingualNeural'
+ANDREW = 'en-US-AndrewMultilingualNeural'
+NAMMINH = 'vi-VN-NamMinhNeural'
+
+
+def edge_run(voice, silent, text='mở dashboard cho em'):
+    FakeEdgeCommunicate.silent_voices = silent
+    FakeEdgeCommunicate.voices_used = []
+    FakeEdgeCommunicate.texts_used = []
+    answer = client.get('/tts', params={'text': text, 'voice': voice, 'en': '0'})
+    return answer, FakeEdgeCommunicate.voices_used
+
+
+main.voice_routes.edge_speech._silent_until.clear()
+resp, asked = edge_run(HOAIMY, (HOAIMY, NAMMINH))
+check('silent Hoài My: Emma reads', resp.status_code == 200 and asked == [HOAIMY] * 3 + [EMMA])
+check(
+    'silent Hoài My: Emma gets the words without Vietnamese respelling',
+    FakeEdgeCommunicate.texts_used[-1] == 'mở dashboard cho em',
+)
+resp, asked = edge_run(HOAIMY, (HOAIMY, NAMMINH))
+check('the next sentence goes straight to Emma', resp.status_code == 200 and asked == [EMMA])
+resp, asked = edge_run(NAMMINH, (HOAIMY, NAMMINH))
+check('silent Nam Minh: a male voice reads', resp.status_code == 200 and asked[-1] == ANDREW)
+main.voice_routes.edge_speech._silent_until.clear()
+resp, asked = edge_run(HOAIMY, ())
+check('a voice that answers is never swapped', asked == [HOAIMY])
+
+# The same for voice notes sent on Telegram and Zalo.
+import asyncio  # noqa: E402
+
+import voice_note  # noqa: E402
+
+edge_run(HOAIMY, (HOAIMY,))
+main.voice_routes.edge_speech._silent_until.clear()
+FakeEdgeCommunicate.voices_used = []
+note = asyncio.run(voice_note._edge('xin chào anh chị', HOAIMY))
+check(
+    'voice note: a silent voice hands over to the next one',
+    note == b'ID3abbbbcccc' and FakeEdgeCommunicate.voices_used == [HOAIMY, HOAIMY, EMMA],
+)
+FakeEdgeCommunicate.silent_voices = ()
+main.voice_routes.edge_speech._silent_until.clear()
 
 # A paid provider that fails reports the error instead of quietly falling back to Edge.
 use_voice_settings({'tts_provider': 'elevenlabs', 'elevenlabs_key': ''})

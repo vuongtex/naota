@@ -186,6 +186,21 @@ SEQUENTIAL_RE = re.compile(
 )
 
 
+# "Mai, Lan và Minh": several people named in one `agent`.
+PEOPLE_SPLIT_RE = re.compile(r'\s*[,;&+/]\s*|\s+(?:và|and)\s+', re.I)
+
+# The whole message only tells the team to go on ("làm tiếp đi", "ok tiếp tục nhé", "continue"), on folded text.
+# Anything more specific ("làm tiếp phần ảnh, đổi màu đỏ") is a request of its own and goes to the leader.
+GO_ON_RE = re.compile(
+    r'(?:(?:ok|oke|okay|duoc|duoc roi|roi|vay|the)[,. ]+)*'
+    r'(?:(?:ca nhom|cac em|cac ban|moi nguoi|nhom|em|ban)[, ]+)?(?:(?:hay|cu)\s+)?'
+    r'(?:lam tiep|chay tiep|tiep tuc(?: lam)?|continue|go on|keep going|carry on)'
+    r'(?:\s+(?:di|nhe|nha|nhe em|di em|viec(?: do| nay)?|phan con (?:lai|do)'
+    r'|(?:giup|cho) (?:anh|chi|em|toi|minh)))*\s*[.!]*'
+)
+GO_ON_WITHIN_S = 3 * 86400.0  # an ended job older than this is not what "go on" means
+
+
 def fold_text(text: object) -> str:
     """Lower case, Vietnamese marks removed (đ becomes d), runs of whitespace squeezed to one space."""
     decomposed = unicodedata.normalize('NFD', str(text or ''))
@@ -423,28 +438,68 @@ TurnId = str
 _UNPINNED, _UNHANDLED = object(), object()
 
 
-def _parse_directives(text: str) -> tuple[str, list[dict], list[str], int]:
-    """Cut every NAOTA_TEAM block out of `text`: (clean text, ops, notes, count of broken blocks)."""
+def _block_values(body: str) -> list:
+    """The JSON values of one NAOTA_TEAM block. Usually a single object; a leader handing out several parts at once
+    may write them as a list, or one after another in the same block. Raises ValueError when it is not JSON."""
+    reader, values, at = json.JSONDecoder(), [], 0
+    body = body.strip()
+    while True:
+        value, at = reader.raw_decode(body, at)
+        values.extend(value if isinstance(value, list) else [value])
+        while at < len(body) and body[at] in ' \t\r\n,;':
+            at += 1
+        if at >= len(body):
+            return values
+
+
+# What can still be read from an `assign` whose JSON is broken (a quote or a bracket out of place).
+_BROKEN_FIELD = r'["\']?%s["\']?\s*:\s*["\'](.+?)["\']\s*(?:,\s*["\']?\w+["\']?\s*:|[}\]]|$)'
+
+
+def _salvaged_assign(body: str) -> dict | None:
+    """The part a broken `assign` block was handing out, marked `salvaged`, or None when no brief can be read."""
+    if not re.search(r'\bassign\b', body):
+        return None
+    read = {}
+    for name in ('agent', 'brief'):
+        hit = re.search(_BROKEN_FIELD % name, body, re.S)
+        read[name] = hit.group(1).strip() if hit else ''
+    return dict(op='assign', salvaged=True, **read) if read['brief'] else None
+
+
+def _parse_directives(
+    text: str, salvage: bool = False
+) -> tuple[str, list[dict], list[str], int]:
+    """Cut every NAOTA_TEAM block out of `text`: (clean text, ops, notes, count of broken blocks). With `salvage`
+    a broken `assign` whose brief is still readable also comes out, marked `salvaged` (see `_vet_plan`)."""
     found: list = []
     remarks: list = []
     broken = [0]
 
+    def rescue(body: str) -> None:
+        part = _salvaged_assign(body) if salvage else None
+        if part:
+            found.append(part)
+
     def lift(match: re.Match) -> str:
         try:
-            parsed = json.loads(match.group(1).strip())
-        except Exception:
+            values = _block_values(match.group(1))
+        except ValueError:
             broken[0] += 1
             remarks.append('Khối NAOTA_TEAM hỏng (không đọc được JSON), đã bỏ')
+            rescue(match.group(1))
             return ''
-        if isinstance(parsed, dict) and isinstance(parsed.get('op'), str):
-            found.append(parsed)
-        else:
+        good = [v for v in values if isinstance(v, dict) and isinstance(v.get('op'), str)]
+        found.extend(good)
+        if len(good) < len(values) or not values:
             broken[0] += 1
             remarks.append('Khối NAOTA_TEAM thiếu op, đã bỏ')
         return ''
 
     stripped = DIRECTIVE_RE.sub(lift, text or '')
-    if UNCLOSED_DIRECTIVE_RE.search(stripped):
+    left_open = UNCLOSED_DIRECTIVE_RE.search(stripped)
+    if left_open:
+        rescue(left_open.group(0))
         stripped = UNCLOSED_DIRECTIVE_RE.sub('', stripped)
         broken[0] += 1
         remarks.append(
@@ -1117,6 +1172,11 @@ class TeamRunner:
         if len(wanted) > cap and not mention_all:
             raise TeamError(f'Mỗi tin gắn tối đa {cap} người (@)')
         valid = self._present_members(team, wanted, res['notes'])
+        stuck, request = None, text
+        if not as_job and not files and GO_ON_RE.fullmatch(fold_text(text).strip()):
+            if not wanted or valid == [team.get('leader_key')]:
+                stuck, brief = self._what_goes_on(team, text)
+                as_job, request = bool(brief), brief or text
         meta = self._owner_meta(team, text, valid, res['notes'], as_job, mention_all, via, files)
         stored = self.sessions.append_team_message(
             sid, 'user', text, author_kind='owner', client_msg_id=dedupe, meta=meta
@@ -1131,11 +1191,15 @@ class TeamRunner:
             why = 'direct_call' if not as_job else 'new_job'
             for member in valid:
                 self._pulse('pulse_wake', member, 'team:' + team_id, why)
+        if stuck and fresh and self.unblock(stuck['id'], 'retry'):
+            self._say_going_on(team, stuck)
+            res['task_id'] = stuck['id']
+            return res
         if not as_job:
             if fresh:
                 self._route_plain(team, mid, res, wanted, valid)
             return res
-        res['task_id'] = self._enqueue_for(team, mid, text, valid)[0]
+        res['task_id'] = self._enqueue_for(team, mid, request, valid)[0]
         if fresh:
             # a handed-over job is a direct call: assignees and coordinator are `address=certain`, no judge
             self._judge_direct(
@@ -1143,6 +1207,60 @@ class TeamRunner:
             )
         self._state(team_id=team_id)
         return res
+
+    def _what_goes_on(self, team: TeamRow, said: str) -> tuple[dict | None, str]:
+        """What "go on" means now: (a stopped job to run again, '') or (None, the request of a new job that carries
+        on the last ended one), else (None, '') and the message is answered like any other.
+
+        A job waiting for the owner's decision is never touched: those words are not an approval.
+        """
+        tid = team['team_id']
+        queue = self.tasks.team_queue(tid)
+        if queue['blocked']:
+            ready = [row for row in queue['blocked'] if row.get('block_kind') in self.ANSWER_BLOCKS]
+            return (max(ready, key=lambda row: row['updated_at']) if ready else None), ''
+        if queue['running'] or queue['waiting']:
+            return None, ''
+        ended = next(iter(self.tasks.team_history(tid, 1)), None)
+        if not ended or self.clock() - float(ended['updated_at']) > GO_ON_WITHIN_S:
+            return None, ''
+        finished = [
+            row
+            for row in self.teams.steps(ended['id'])
+            if row['status'] == 'done' and row['kind'] in TOOL_ROLES
+        ]
+        title = re.sub(r'^(?:Làm tiếp: )+', '', str(ended.get('title') or ''))
+        out = [f'Làm tiếp: {title}', f'Chủ nhóm nhắn: {said}']
+        asked = str(ended.get('intent') or '').strip()
+        if asked and asked != title:
+            out.append('Yêu cầu của việc trước:\n' + asked[:1500])
+        if finished:
+            out.append(
+                'Phần đã xong, dùng luôn kết quả, KHÔNG làm lại:\n'
+                + '\n'.join(
+                    '- {}: {} (tin #{})'.format(
+                        self._name(team, row['agent_key']),
+                        ' '.join(str(row['brief'] or '').split())[:200],
+                        row.get('result_msg_id'),
+                    )
+                    for row in finished[-20:]
+                )
+            )
+        out.append(
+            'Xem trò chuyện của nhóm để biết còn phần nào dở hay chưa làm, rồi chỉ giao đúng phần đó. '
+            'Không còn gì dở thì nói rõ là đã xong hết, không giao ai.'
+        )
+        return None, '\n\n'.join(out)
+
+    def _say_going_on(self, team: TeamRow, job: JobRow) -> None:
+        line = localefmt.chu(
+            'Làm tiếp việc "{viec}". Phần đã xong được giữ nguyên.',
+            'Going on with the job "{viec}". Finished parts are kept.',
+            viec=job.get('title') or '',
+        )
+        meta = dict(kind='job_goes_on')
+        self._post(team, line, author_kind='system', task_id=job['id'], meta=meta)
+        self._state(team_id=team['team_id'])
 
     def _wanted_mentions(self, team: TeamRow, mentions: list | None, mention_all: bool) -> list:
         """Who the owner tagged, in order and without repeats; @all means the leader first, then everyone."""
@@ -4642,7 +4760,7 @@ class TeamRunner:
         team message and writes nothing to the agent's memory. Lessons are written once per turn (`claim_commit`).
         """
         raw = str(res.get('text') or '')
-        clean, ops, notes, broken_blocks = _parse_directives(raw)
+        clean, ops, notes, broken_blocks = _parse_directives(raw, salvage=role == 'plan')
         lessons = list(res.get('lessons') or [])
         with self.accept_lock:
             verdict = self._still_valid(team_id, agent_key, role, task, step)
@@ -4769,6 +4887,8 @@ class TeamRunner:
             return
         # the grant pinned when the turn reserved its place (GOAL T1 item 9), read under the same lock
         pin = (self.teams.turn(turn_id) or {}).get('authority_id')
+        if role in REPLY_ROLES and not self._leader_with_authority(team_id, agent_key, role):
+            admin_ops = self._as_one_job(admin_ops)
         for pos, op in enumerate(admin_ops):
             name = op['op']
             chat_job = applied and name == 'open_job' and role in REPLY_ROLES
@@ -4784,6 +4904,27 @@ class TeamRunner:
             # the source key does not end in a digit, so `_source_id` never reads the op index as a message id
             source = '%s#op%d' % (turn_id, pos)
             self._apply_admin(team_id, agent_key, op, notes, source, authority_pin=pin)
+
+    @staticmethod
+    def _as_one_job(ops: list) -> list:
+        """An owner message opens one job, so an answer that opens several becomes one job holding every part."""
+        jobs = [op for op in ops if op['op'] == 'open_job' and str(op.get('title') or '').strip()]
+        if len(jobs) < 2:
+            return ops
+        titles = [' '.join(str(op['title']).split()) for op in jobs]
+        briefs = [str(op.get('brief') or '').strip() for op in jobs]
+        room = max(200, 3900 // len(jobs))
+        merged = dict(
+            op='open_job',
+            title='; '.join(titles),
+            brief='\n\n'.join(
+                f'{pos}. {title}' + (f'\n{brief}' if brief and brief != title else '')
+                for pos, (title, brief) in enumerate(
+                    zip(titles, (text[:room] for text in briefs)), start=1
+                )
+            ),
+        )
+        return [merged if op is jobs[0] else op for op in ops if op is jobs[0] or op not in jobs]
 
     def _accept_reacts(self, team_id, agent_key, turn_id, react_ops, notes, applied) -> list:
         """Assistant reactions (T2): any role, valid outputs only; the per-turn nonce makes replays harmless."""
@@ -6033,7 +6174,7 @@ class TeamRunner:
         if role == 'synthesize':
             return [], {}
         if role == 'plan':
-            return self._vet_plan(team, ops, notes)
+            return self._vet_plan(team, ops, notes, (step or {}).get('agent_key'))
         # work and help: asking for help (spec 7.4), with a depth cap and no asking back up the chain
         wanted: list = []
         for op in ops:
@@ -6066,23 +6207,57 @@ class TeamRunner:
             )
         return wanted, {}
 
-    def _vet_plan(self, team, ops, notes) -> tuple:
+    def _vet_plan(self, team, ops, notes, leader: str | None = None) -> tuple:
+        """The parts a plan hands out. No part of a plan that hands out anything is lost: one meant for nobody in
+        the team, or one whose block was broken but still readable, goes to `leader`, who wrote the plan."""
+        chosen = [(op, self._part_members(team, op, notes)) for op in ops]
+        sound = any(members and not op.get('salvaged') for op, members in chosen)
+        if not sound:
+            # the leader DID assign but every assignment was broken: the plan must not pass as the job's result
+            dropped = sum(1 for op in ops if not op.get('salvaged'))
+            return [], ({'assign_dropped': dropped} if dropped else {})
         parts: list = []
-        for op in ops:
-            member = self._resolve(team, op.get('agent'))
-            if not member:
-                notes.append(
-                    f"'{op.get('agent')}' không phải thành viên đang hoạt động của nhóm, đã bỏ"
-                )
-                continue
+        heads: list = []  # the first row of each block; `after` counts and names blocks
+        together: dict = {}  # block label -> labels of all its rows (one part given to several people)
+        for op, members in chosen:
             brief = str(op.get('brief') or '')[:4000]
-            label, after = self._plan_part(op, parts, notes)
+            if not members:
+                if not leader or not brief.strip():
+                    continue
+                members = [leader]
+            label, after = self._plan_part(op, heads, notes)
             in_order = op.get('wait') in (True, 1, 'true', 'yes') or asks_sequential(brief)
-            parts.append(
-                dict(op='assign', agent=member, brief=brief, part=label, after=after, wait=in_order)
-            )
-        # the leader DID assign but every assignment was broken: the plan must not pass as the job's result
-        return parts, ({'assign_dropped': len(ops)} if ops and not parts else {})
+            waits = [row for name in after for row in together[name]]
+            taken = {row['part'] for row in parts}
+            for pos, member in enumerate(members):
+                name = label if not pos else f'{label}-{pos + 1}'
+                while name in taken:
+                    name += 'x'
+                taken.add(name)
+                together.setdefault(label, []).append(name)
+                parts.append(
+                    dict(
+                        op='assign', agent=member, brief=brief, part=name, after=waits, wait=in_order
+                    )
+                )
+            heads.append(dict(part=label))
+        return parts, {}
+
+    def _part_members(self, team: TeamRow, op: dict, notes: list) -> list:
+        """Who one `assign` names: usually one member, but `agent` may also be a list or "Mai, Lan"."""
+        asked = op.get('agent') or op.get('agents')
+        whole = None if isinstance(asked, (list, tuple)) else self._resolve(team, asked)
+        if whole:
+            return [whole]
+        names = asked if isinstance(asked, (list, tuple)) else PEOPLE_SPLIT_RE.split(str(asked or ''))
+        found: list = []
+        for name in names[:20]:
+            member = self._resolve(team, name)
+            if member and member not in found:
+                found.append(member)
+            elif not member and str(name or '').strip():
+                notes.append(f"'{str(name)[:80]}' không phải thành viên đang hoạt động của nhóm")
+        return found
 
     @staticmethod
     def _plan_part(op: dict, earlier: list, notes: list) -> tuple[str, list]:
@@ -6768,16 +6943,19 @@ class TeamRunner:
         joiner = ' ' if kind == 'hub' else ': '
         return (name + joiner + shown)[:1500]
 
-    def _fingerprint_entry(self, kind: str, name: str, args: Any, label: Any, fp: str) -> dict:
+    def _fingerprint_entry(
+        self, kind: str, name: str, args: Any, label: Any, fp: str, who: str = ''
+    ) -> dict:
         # a plain read (team_gate.job_wide_read) is marked so its approval holds for the whole job
         return dict(
             fp=fp,
             label=label,
             call=self._call_text(kind, name, args),
             job_wide=team_gate.job_wide_read(kind, name, args),
+            who=who,
         )
 
-    def _declared_fingerprints(self, request: dict, known: list) -> None:
+    def _declared_fingerprints(self, request: dict, known: list, who: str = '') -> None:
         """Add the calls a structured request declares, fingerprinted with the same kind, name and argument shape
         the gate uses at call time (a hub route name, or a native tool through team_gate._native_args), so a
         declared call matches the real one. PowerShell (Claude Code's shell on Windows) is native too; it used to be
@@ -6795,7 +6973,7 @@ class TeamRunner:
             fp = team_approval.fingerprint(kind, name, args)
             if all(entry['fp'] != fp for entry in known):
                 label = team_gate.native_label(name, given) if kind == 'native' else name
-                known.append(self._fingerprint_entry(kind, name, args, label, fp))
+                known.append(self._fingerprint_entry(kind, name, args, label, fp, who))
 
     def _approval_need(
         self, team: TeamRow, task: JobRow, step: StepRow, out: TurnOutcome
@@ -6807,13 +6985,14 @@ class TeamRunner:
         text = str(out.get('text') or '')
         request = (out.get('extra') or {}).get('approval_request')
         prints = []
+        who = self._name(team, step['agent_key'])
         for hit in ((out.get('gate') or {}).get('blocked')) or []:
             kind, name = hit.get('kind') or 'hub', hit.get('name') or ''
             label = hit.get('label') or hit.get('name')
-            prints.append(self._fingerprint_entry(kind, name, hit.get('args'), label, hit['fp']))
-        who = self._name(team, step['agent_key'])
+            entry = self._fingerprint_entry(kind, name, hit.get('args'), label, hit['fp'], who)
+            prints.append(entry)
         if request:
-            self._declared_fingerprints(request, prints)
+            self._declared_fingerprints(request, prints, who)
             return dict(
                 kind='action' if prints else 'plan',
                 title=request['title'],

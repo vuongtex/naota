@@ -4,6 +4,54 @@
 
 NAOTA release history. Newest first.
 
+## [1.189.0] - 2026-12-31
+### Added
+- **A private key box.** When Naota needs an API key or a password it shows a separate box to paste it into. Keys are encrypted on the machine running Naota; replace or delete them on the Connections page. Naota needs a sign-in password before it can store a key.
+- **A Vietnamese listener that runs on your own machine, no API key.** On the Plugins page, under "Software installed here", press Install. About 150 MB to download. It hears Vietnamese only, writes numbers as words and adds no punctuation.
+- **While Naota is busy, the message you just sent has an X to take it back and a "Send now" button** so Naota reads it at once.
+- **Send one sentence to several assistants at once**, for example: "Ask Lan and Minh: what should we sell this week?"
+- **Naota Store: read the "Details" of a pack before installing it**, and find the packs to update in their own group.
+- **The browser has bookmarks**: folders, a bookmarks bar, and import from another browser's bookmarks file.
+- **The browser can install Chrome extensions.** Naota shows what an extension can do before it is installed. The first time needs a further download of about 300 to 430 MB, depending on the machine. Install only extensions you trust: they can read pages you are signed in to.
+- **Settings, Usage tab lists the chats that spent the most**; a click opens the chat.
+- **Watch a video right in the Documents page.**
+- **Scripts can read customer chats and bot logs.** Reading another brain needs your tick, off by default.
+
+### Fixed
+- **Gemini models that Google switched off are replaced automatically.** Nothing to change on your side.
+- **OpenAI voices and calls keep working when OpenAI retires its old models in January and February 2027.** On the day, Naota moves to the replacement. From 6 January 2027 OpenAI voices cost more, because OpenAI charges more for the new model.
+- **When a free Edge voice goes silent, another voice of the same gender reads on**; a minute later Naota tries your voice again.
+- **Windows can download Chromium on the Plugins page, under "Software installed here".** It used to say Node was missing even when it was there.
+- **When ChatGPT Live answers with a 404, Naota tries another way in**, then moves to the next call path.
+- **OpenAI models can think and use tools in the same answer.**
+- **One badly described tool no longer spoils a whole Gemini answer.** When a provider stays silent too long, Naota stops waiting.
+- **Dictation turns fewer ordinary words into product names**, and keeps every number and every "no", "do not" and "not yet".
+- **A bot reply that never reached the customer gets a red line with the reason and a bell**, so you can answer by hand.
+- **After a staff member answers a customer, the bot still steps aside when Naota restarts.**
+- **A Zalo message that was cut short says which part arrived**; sending again sends only the rest.
+- **The Chatbot page shows when a Zalo customer took a message back**, and shows coloured text as the customer saw it.
+- **Picture albums sent through a Page keep the order of pictures and words.**
+- **Code in Telegram messages no longer disappears inside bold text, headings or links.**
+- **Naota no longer attaches its own files** (memory, skills, assistants) to Telegram and Zalo answers.
+- **A chat no longer shows lines from another chat.**
+- **A scheduled script that fails says why, reports once, and clears itself when it works again.**
+- **A finished goal asks nothing more; a stuck job can be handed out again.**
+
+### Improved
+- **Sign in again by QR code right on the connection card**, keeping its name and permissions. The old session goes only after the new scan succeeds.
+- **Stop, discard and send buttons while recording now also work in teams, customer replies and the assistant panel.**
+- **Bell: opening one notice about a customer marks that customer's other notices as read.**
+- **Add channel: the form opens right under the channel you pick.**
+- **A Zalo bot knows which group it is in.**
+- **Teams: say "go on" to reopen unfinished work.**
+- **When Naota learns, it only adds below your text and never edits what you wrote.**
+- **Pictures in the chat load lighter.**
+- **Phone: chat names are easier to read.**
+
+### Security
+- **More of the ways a customer's message could make the AI open files or run commands on your machine are blocked.**
+- **The private key file is left out of downloads, sharing and backups.**
+
 ## [1.188.1] - 2026-12-29
 ### Fixed
 - **A plugin reading a page with a saved sign-in no longer signs that page out.** Some sites, FABi for one, swap the session every time a page opens. If the site was also open on the Browser page, both used to lose the sign-in once the plugin had read it. Now both always share the newest session.

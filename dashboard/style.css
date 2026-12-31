@@ -1637,6 +1637,14 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 /* Activity chip in the transcript: "thinking / calling a tool / writing the answer". It replaces
    the old .tool-bar, which lived outside #chatArea and vanished when the workspace chat was
    maximised. */
+/* Every tool call rewrites the words, so the chip keeps one size: one line, a fixed width, a long
+   name cut with "...", the seconds still at the right edge. A notice (.act-long) wraps instead. */
+.tin-activity { width: 100%; }
+.tin-activity .hd-bubble { box-sizing: border-box; width: 420px; max-width: 100%; }
+.tin-activity .act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tin-activity.act-long .act-text { white-space: normal; }
+.tin-activity .hd-chams, .tin-activity .hd-gio { flex: none; }
+.tin-activity .hd-gio { min-width: 5ch; text-align: right; }
 .tin-activity .hd-bubble {
   display: inline-flex; gap: 9px; align-items: center; padding: var(--pad-md-xl);
   font-size: var(--fs-sm); font-family: var(--font); color: var(--accent2-ink);
@@ -2008,9 +2016,15 @@ textarea.sug-ghosted::placeholder { color: transparent; }
 .doc-ban {
   flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: var(--fs-md);
   color: var(--text2); white-space: nowrap; }
-.man-giong.dict-busy-on :is(.doc-song2, .doc-gio) { display: none; }
-.man-giong.dict-busy-on .doc-dung { opacity: .45; cursor: default; }
+:is(.man-giong, .dict-on).dict-busy-on :is(.doc-song2, .doc-gio) { display: none; }
+:is(.man-giong, .dict-on).dict-busy-on .doc-dung { opacity: .45; cursor: default; }
 .man-giong.dictating .giong2-o { caret-color: transparent; }
+/* The same bar in the team, customer reply and agent composers (dictate-bar.js): the text takes the
+   first line, the bar and Send the second. */
+.dict-on { flex-wrap: wrap; align-items: center; }
+.dict-on .doc-thanh { display: flex; }
+.dict-on.dict-on > textarea { flex: 1 1 100%; order: -2; caret-color: transparent; }
+.dict-on > :is(.doi-cong2, .doi-mic, .hthu-cong2, .hthu-mic, .hthu-hoi) { display: none !important; }
 @media (max-width: 860px) {
   .doc-huy2, .doc-dung { width: 40px; height: 40px; }
   .doc-thanh { height: 40px; }
@@ -2019,6 +2033,7 @@ textarea.sug-ghosted::placeholder { color: transparent; }
    back the keyboard (and the iOS AutoFill bubble) (composer-dictate.js). */
 @media (pointer: coarse) {
   .man-giong.dictating .giong2-o { pointer-events: none; }
+  .dict-on > textarea { pointer-events: none; }
 }
 .giong2-o {
   flex: none; background: transparent; border: none; border-radius: 0;
@@ -3893,7 +3908,7 @@ body.ne-full-on .cview { z-index: 250; }
 .sua-anh {
   display: flex; flex: 1; align-items: center; justify-content: center;
   padding: var(--pad-3xl); overflow: auto; }
-.sua-anh img { max-width: 100%; max-height: 100%; border-radius: var(--radius-sm); }
+.sua-anh img, .sua-anh video { max-width: 100%; max-height: 100%; border-radius: var(--radius-sm); }
 /* Pictures inserted into a note (note-images.js): a picture never overflows the editor; a picture
    with a dragged size keeps that size and only shrinks when the frame is narrower. The resize grip
    floats (position:fixed) at the bottom-right corner. The grip and the status toast sit at z-index
@@ -5253,6 +5268,8 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 :is(.msg-viec.viec-blocked, .msg-viec.viec-timeout, .msg-viec.viec-unverified) .bubble {
   border-left-color: var(--warn-line); }
 .msg-viec.viec-failed .bubble { border-left-color: var(--red); }
+.viec-kythuat { margin-top: 6px; }
+.viec-kythuat > summary { width: fit-content; padding: 4px 0; color: var(--text2); cursor: pointer; }
 .msg-viec.viec-cancelled .bubble { border-left-color: var(--hairline); }
 /* A job that stopped to ask the owner something is blue, edge and icon alike. */
 .msg-viec.viec-hoi .bubble { border-left-color: var(--link-ink); }  .viec-hoi .viec-head .viec-ico { color: var(--link-ink); }
@@ -6230,6 +6247,18 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 /* A message sent while Naota is working shows where it is (read by the running turn, or waiting to
    run next). */
 .tin-nguoi2 .lai-ghi { margin: 3px 4px 0; font-size: var(--fs-xs); color: var(--text3); text-align: right; }
+.lai-nut { margin-left: 6px; padding: 2px 8px; font: inherit; font-weight: 600; line-height: 1.3; vertical-align: middle;
+  color: var(--accent-ink); background: none; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  cursor: pointer; }
+.lai-nut:hover { border-color: var(--accent); }
+.lai-nut:disabled { opacity: .5; cursor: default; }
+.lai-x { padding: 3px 5px; color: var(--text3); }
+.lai-x svg { display: block; width: 12px; height: 12px; }
+@media (pointer: coarse) {
+  .lai-nut { min-height: 36px; padding: 4px 12px; }
+  .lai-x { min-width: 36px; }
+  .lai-x svg { width: 16px; height: 16px; margin: auto; }
+}
 
 /* Facebook Messenger card on the Connections page */
 .msc .msc-list {
@@ -6933,3 +6962,20 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
 .nt-math-block { max-width: 100%; margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
 .nt-math-block .katex-display { margin: 0; }
 .nt-math[data-tex] { font-family: var(--font-mono, monospace); opacity: .85; }
+
+/* Private keys (private-keys.js): the box above the chat input, and the card on the Connections page. */
+.pk-box { flex: none; margin: 0 16px 6px; padding: var(--pad-xl); background: var(--bg2); border: 1px solid var(--accent);
+  border-radius: var(--radius-xl); }
+.pk-box[hidden], .pk-form .khoa-tin:empty { display: none; }
+.pk-form { display: flex; flex-direction: column; gap: var(--gap-md); min-width: 0; }
+.pk-head { display: flex; gap: var(--gap-md); align-items: center; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.pk-head > .ic, .pk-head > svg { flex: none; color: var(--accent-ink); }
+.pk-line { font-size: var(--fs-body); color: var(--text2); overflow-wrap: anywhere; }
+.pk-form .nhap-o { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }
+.pk-secret { -webkit-text-security: disc; }
+.pk-acts { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
+.pk-acts button { min-height: 44px; font-size: var(--fs-body); }
+.pk-row { display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; justify-content: space-between;
+  margin-top: 10px; padding: 10px 0; border-top: 1px solid var(--hairline); }
+.pk-who { display: flex; flex: 1 1 220px; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-body);
+  overflow-wrap: anywhere; }

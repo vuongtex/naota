@@ -1175,6 +1175,7 @@ class TasksFeature:
         idempotency_key: str = '',
         dedupe_title: bool = True,  # reuse an open job with the same title
         acceptance: list[str] | None = None,
+        replaces: str = '',  # a stuck job this one takes over from
     ) -> str:
         """Queue a job and return its id. `acceptance` are done-criteria fixed by whoever handed the
         job out: the specifier then keeps the intent verbatim and the check reads exactly these."""
@@ -1198,6 +1199,7 @@ class TasksFeature:
             status='todo' if deps else 'triage',
             dedupe_title=dedupe_title,
             metadata={FIXED_ACCEPTANCE: list(acceptance)} if acceptance else None,
+            replaces=replaces,
         )
         self.store.promote_dependencies(board)
         self._snapshot(board)

@@ -84,6 +84,29 @@
   display: inline-flex; align-items: center; justify-content: center;
   width: 24px; height: 24px; font-size: var(--fs-sm); font-weight: 700; color: var(--text2);
   border: 2px solid var(--text2); border-radius: var(--radius-xs); }
+/* ---- Dấu trang: ngôi sao trong ô địa chỉ, thanh dấu trang (máy tính), dòng trong bảng dấu trang ---- */
+.brw .tduyet-khoa.bw-star { margin-right: -4px; }
+.brw .tduyet-khoa.bw-star.bw-on { background: none; }
+.brw .tduyet-khoa.bw-star.bw-on .ic { fill: currentColor; }
+.brw .bw-marks {
+  display: flex; flex: none; gap: var(--gap-xs); align-items: center; padding: 3px 12px;
+  overflow-x: auto; scrollbar-width: thin; background: var(--bg2); border-bottom: 1px solid var(--hairline); }
+.brw .bw-mark {
+  display: inline-flex; flex: none; gap: var(--gap-sm); align-items: center; max-width: 180px; height: 32px;
+  padding: var(--pad-0-md); font-size: var(--fs-md); color: var(--text2); border-radius: var(--radius-sm); }
+.brw .bw-mark:hover { color: var(--text); background: var(--btn-fill-hover); }
+.brw .bw-mark .ic { width: 15px; height: 15px; }
+.brw .bw-mark span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.brw .bw-markgo {
+  display: flex; flex: 1; gap: var(--gap-lg); align-items: center; min-width: 0; min-height: 44px; text-align: left; }
+.brw .bw-markgo :is(.tduyet-nm, .tduyet-diachi) { display: block; }
+.brw .bw-markfolder { display: flex; align-items: center; }
+.brw .bw-markfolder .tduyet-gap { flex: 1; min-width: 0; min-height: 44px; }
+.brw .bw-file { position: relative; cursor: pointer; }
+.brw .bw-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.brw .bw-rights { margin: 2px 0 8px; padding-left: 20px; font-size: var(--fs-ui); }
+.brw .bw-rights li { margin: 4px 0; }
+.brw .bw-file[disabled] { opacity: .5; pointer-events: none; }
 /* ---- Dải tab: tab đang mở nổi lên nền sáng, tab đang ngủ mờ đi ---- */
 .brw .tduyet-cacthe {
   display: flex; flex: none; gap: var(--gap-xs); align-items: flex-end;
@@ -195,6 +218,9 @@
   max-height: calc(100% - 24px); padding: var(--pad-3xl); overflow: auto;
   background: var(--panel-solid); border: 1px solid var(--border); border-radius: 18px;
   box-shadow: var(--shadow-3); transform: translate(-50%, -50%); }
+/* Linh vật nằm trên trang (z-index 390) nên che nút của bảng ở mép phải: bảng hay hộp thoại đang mở thì nó
+   tạm nấp, đóng lại là hiện. Đây là quy tắc duy nhất chạm ra ngoài .brw, và chỉ khi trang này đang mở bảng. */
+body:has(.brw .bw-over:not(:empty), .brw .tduyet-pagedlg) .pet { visibility: hidden; }
 /* Đầu bảng: tiêu đề, khoảng trống đẩy nút đóng sang phải. */
 .brw .tduyet-dauh { display: flex; gap: var(--gap-sm); align-items: center; min-height: 34px; margin-bottom: 10px; }
 .brw .tduyet-dauh b { font-size: var(--fs-body); }

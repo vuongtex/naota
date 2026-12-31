@@ -46,6 +46,7 @@ from pathlib import Path
 import httpx
 
 import localefmt, stt  # noqa: E401
+import bot_delivery
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 SLACK_API = 'https://slack.com/api/{method}'
@@ -326,6 +327,7 @@ class SlackBot(HangLuot):
         content = text or localefmt.chu('(không có nội dung)', '(no content)')
         for piece in _chunks(content):
             result = await self._post(client, chat, piece, where)
+            bot_delivery.note(result.get('ok'), _explain_error(result.get('error')))
             if result.get('ok'):
                 if where:
                     self._joined_threads.add((chat, where))
@@ -700,6 +702,7 @@ class SlackBot(HangLuot):
             else:
                 file_path, note = entry, ''
             ok, error = await self.send_file(file_path, note, chat=chat, thread_ts=thread)
+            bot_delivery.note(ok, error)
             if ok:
                 continue
             _log(f'[slack send file] {file_path}: {error}')

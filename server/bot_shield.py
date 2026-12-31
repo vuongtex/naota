@@ -271,6 +271,11 @@ def exempt(path: str) -> bool:
     return _zalo_verifier(path)
 
 
+# Meta reads this page before an app may go Live, and its reviewer obeys robots.txt: under "Disallow: /"
+# alone it never asked for the page, and the app was refused for a policy that could not be reached.
+_NOTHING_BUT_PRIVACY = 'Allow: /messenger/privacy\nDisallow: /'
+
+
 def _agent_block(comment: str, names, rule: str) -> list:
     return [comment, *('User-agent: ' + name for name in names), rule, '']
 
@@ -281,7 +286,7 @@ def robots_txt() -> str:
         '# Naota is a private dashboard. Nothing here may be indexed or used to train or feed AI.',
         '',
     ]
-    parts += _agent_block('# AI crawlers and assistants: fetch nothing.', AI_AGENTS, 'Disallow: /')
+    parts += _agent_block('# AI crawlers and assistants: fetch nothing.', AI_AGENTS, _NOTHING_BUT_PRIVACY)
     parts += [
         '# Search engines are NOT disallowed here on purpose. Every answer they get is 403 with',
         '# X-Robots-Tag: noindex, and a crawler only drops a page it is able to fetch. A robots.txt block',
@@ -291,7 +296,7 @@ def robots_txt() -> str:
         SEARCH_ENGINES_ROBOTS,
         'Disallow:',
     )
-    parts += _agent_block('# Everyone else, SEO tools and scanners included.', ['*'], 'Disallow: /')
+    parts += _agent_block('# Everyone else, SEO tools and scanners included.', ['*'], _NOTHING_BUT_PRIVACY)
     return '\n'.join(parts)
 
 

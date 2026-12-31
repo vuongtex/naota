@@ -75,7 +75,7 @@ _DEFAULT = {
     'voice': {
         'tts_provider': 'edge',
         'openai_tts_voice': 'alloy',  # alloy, echo, fable, onyx, nova, shimmer, ash, sage, coral
-        'openai_tts_model': 'gpt-4o-mini-tts',  # or tts-1 / tts-1-hd
+        'openai_tts_model': 'gpt-4o-mini-tts',  # retired 2027-01-06, see openai_audio
         'elevenlabs_key': '',
         'elevenlabs_voice': '21m00Tcm4TlvDq8ikWAM',  # Rachel, a multilingual premade voice
         'elevenlabs_model': 'eleven_flash_v2_5',  # handles Vietnamese; multilingual_v2 does not
@@ -183,7 +183,7 @@ _DEFAULT = {
             'claude': ['fable', 'opus', 'sonnet', 'haiku', *_CLAUDE_IDS],
             'anthropic-api': list(_CLAUDE_IDS),
             'openai': ['gpt-6-luna'],
-            'gemini': ['gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash'],
+            'gemini': ['gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-carbon'],
             'groq': ['openai/gpt-oss-120b', 'qwen3-32b'],
             'deepseek': ['deepseek-flash', 'deepseek-v4-pro'],
             'muse': ['muse-1'],  # the gateway serves a single model
@@ -195,7 +195,7 @@ _DEFAULT = {
             'openrouter': [
                 'openai/gpt-6-luna',
                 'anthropic/claude-3.5-sonnet',
-                'google/gemini-2.0-flash-001',
+                'google/gemini-3.5-flash-lite',
                 'deepseek/deepseek-chat',
             ],
         },

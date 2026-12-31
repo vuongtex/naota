@@ -63,9 +63,9 @@ BRAIN_PROVIDERS = {
     'claude': _provider('Claude Code (gói Claude)', default_model='haiku'),
     'grok': _provider('Grok Build (gói SuperGrok / X Premium+)'),
     'groq': _provider('Groq (API)', 'groq_api_key', 'openai/gpt-oss-120b'),
-    'gemini': _provider('Google Gemini (API)', 'gemini_api_key', 'gemini-2.5-flash'),
+    'gemini': _provider('Google Gemini (API)', 'gemini_api_key', 'gemini-3.5-flash-lite'),
     'openai': _provider('OpenAI (API)', 'openai_api_key', 'gpt-6-luna'),
-    'openrouter': _provider('OpenRouter', 'openrouter_key', 'google/gemini-2.5-flash'),
+    'openrouter': _provider('OpenRouter', 'openrouter_key', 'google/gemini-3.5-flash-lite'),
 }
 
 STT_PROVIDERS = {
@@ -743,7 +743,9 @@ class AntigravityVoiceBrain(_ThreadBrain):
         self._mark_used()
         async with self._lock:
             await self._ensure()
-            content = self._outgoing(history, text, with_prompt=True)
+            import outside_text
+
+            content = outside_text.for_cli(self, self._outgoing(history, text, with_prompt=True))
             request = {'event': 'user', 'message': {'role': 'user', 'content': content}}
             self.proc.stdin.write((json.dumps(request, ensure_ascii=False) + '\n').encode('utf-8'))
             await self.proc.stdin.drain()
@@ -1015,7 +1017,11 @@ class ClaudeVoiceBrain(_ThreadBrain):
             streamed = False
             deadline = _turn_deadline()
             try:
-                await self.client.query(content)
+                # The seed carries saved history, which may hold text from outside (outside_text).
+                import claude_sdk_engine, outside_text  # noqa: E401
+
+                await claude_sdk_engine.ClaudeSDK._send_prompt(
+                    self.client, outside_text.for_claude(self, content))
                 replies = self.client.receive_response().__aiter__()
                 while True:
                     remaining = deadline - time.time()

@@ -1352,6 +1352,49 @@ def set_zalo_delivery(message_id: int, state: str, error: str = '', reason: str 
     return True
 
 
+def mark_undelivered(message_id: int, delivery: dict, reopen: bool = True) -> int:
+    """Record on a bot reply that it did not (fully) reach the customer (bot_delivery) and note it on
+    the chat, so an open screen reads the message again. Returns the chat id, 0 when the reply is gone.
+
+    `reopen`: while that reply is still the last word, the chat counts as unanswered again: the list
+    line goes back to the customer's last message, and it is unread."""
+    row_id = int(message_id)
+    with _session() as db:
+        row = db.execute(
+            f'SELECT m.metadata_json, c.id AS chat, c.metadata_json AS chat_meta, c.last_message_at AS at {_CHAT_JOIN}'
+            " WHERE m.id=? AND m.sender_type='ai'",
+            (row_id,),
+        ).fetchone()
+        if row is None:
+            return 0
+        chat = int(row['chat'])
+        meta, chat_meta = _meta_dict(row['metadata_json']), _meta_dict(row['chat_meta'])
+        meta['delivery'] = dict(delivery)
+        chat_meta['undelivered'] = row_id
+        db.execute('UPDATE messages SET metadata_json=? WHERE id=?', (_json(meta), row_id))
+        newer = db.execute(
+            'SELECT 1 FROM messages WHERE conversation_id=? AND id>?', (chat, row_id)
+        ).fetchone()
+        asked = db.execute(
+            "SELECT text, message_type FROM messages WHERE conversation_id=? AND sender_type='customer'"
+            ' AND id<? ORDER BY id DESC LIMIT 1',
+            (chat, row_id),
+        ).fetchone()
+        reopened = bool(reopen and asked and not newer)
+        # Until the next message `inbox_state` lists the chat under "Needs you", though the bot is running.
+        chat_meta['undelivered_at'] = row['at'] if reopened else 0
+        db.execute('UPDATE conversations SET metadata_json=? WHERE id=?', (_json(chat_meta), chat))
+        if reopened:
+            line = str(asked['text'] or '').strip().replace('\n', ' ')[:200]
+            db.execute(
+                "UPDATE conversations SET last_sender_type='customer', last_message=?,"
+                ' unread_count=MAX(unread_count, 1), updated_at=? WHERE id=?',
+                (line or f"[{asked['message_type']}]", _now(), chat),
+            )
+        db.commit()
+    return chat
+
+
 # ---- reading ----
 def _conv_public(r: dict) -> dict[str, Any]:
     """A conversation row as the inbox shows it: parsed metadata, channel label, display title."""
@@ -1500,6 +1543,32 @@ def set_message_meta(message_id: int, patch: dict):
         db.execute('UPDATE messages SET metadata_json=? WHERE id=?', (_json(meta), int(message_id)))
         db.commit()
     return True
+
+
+def mark_recalled(channel: str, account_id: str, external_chat_id: str, ids, at: float) -> bool:
+    """The sender took a message back on the channel: note when on the stored row, which keeps its
+    words. `ids` are the channel's ids for it. False when no such message is stored or it was
+    noted before."""
+    for wanted in ids:
+        stored = tin_theo_id(channel, account_id, external_chat_id, wanted)
+        if stored:
+            if stored['metadata'].get('recalled'):
+                return False
+            return bool(set_message_meta(stored['id'], {'recalled': float(at)}))
+    return False
+
+
+def recalled_of(conversation_id: int, n: int = 50) -> dict[int, float]:
+    """{message id: when it was taken back} for the newest `n` such messages of a chat, so an open
+    page learns about messages it already shows."""
+    with _session() as db:
+        rows = db.execute(
+            'SELECT id, metadata_json FROM messages WHERE conversation_id=?'
+            """ AND metadata_json LIKE '%"recalled"%' ORDER BY id DESC LIMIT ?""",
+            (int(conversation_id), int(n)),
+        ).fetchall()
+    marked = ((int(row['id']), _loads(row['metadata_json'], {}).get('recalled')) for row in rows)
+    return {row_id: at for row_id, at in marked if isinstance(at, (int, float))}
 
 
 def private_chat_of_comment(account_key: str, comment_id: str):
@@ -1699,7 +1768,7 @@ def danh_sach(
     if _light:
         columns = (
             'c.id, c.bot_id, c.chat_type, c.external_chat_id, c.channel_account_id, c.mode,'
-            ' c.last_sender_type, c.unread_count, c.last_message, c.metadata_json,'
+            ' c.last_sender_type, c.unread_count, c.last_message, c.last_message_at, c.metadata_json,'
             ' a.channel AS channel'
         )
     else:
@@ -1895,7 +1964,16 @@ def cuoc_chat_cua_tai_khoan(
 ) -> list[dict]:
     """Known chats of one channel account; the chat type filter applies before the limit."""
     key = _tai_khoan_id(channel, account_id)
-    return danh_sach(account_id=key, q=q, limit=limit, chat_type=chat_type)
+    found: list[dict] = []
+    while len(found) < limit:
+        asked = min(limit - len(found), MAX_DANH_SACH)
+        page = danh_sach(
+            account_id=key, q=q, limit=asked, offset=len(found), chat_type=chat_type
+        )
+        found += page
+        if len(page) < asked:
+            break
+    return found
 
 
 def ten_theo_chat_id(account_keys: list[str], chat_ids: list[str]) -> dict[str, dict]:

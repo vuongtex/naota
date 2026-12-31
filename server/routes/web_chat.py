@@ -251,6 +251,14 @@ class _ChatTurn:
 
     # ---- small shared pieces -------------------------------------------------------------------------------------
     @property
+    def typed(self):
+        """The words the owner typed for this turn, "" for a turn Naota opened by itself (background work ended, a
+        GitHub round): only typed words keep `@file` and "/command" on a CLI engine (outside_text). A rerun of a
+        typed message carries its id."""
+        from turn_origin import SELF_STARTED_TURN
+        return (self.user_text or "") if self.user_mid or not SELF_STARTED_TURN.get() else ""
+
+    @property
     def agent_chat(self):
         return bool(self.persona) and self.persona[0] == "agent"
 
@@ -282,7 +290,13 @@ class _ChatTurn:
     async def saved_history(self):
         """The chat so far as user/assistant pairs, without the message this turn answers."""
         stored = await asyncio.to_thread(self.store.get_messages, self.sid)
-        return [{"role": m["role"], "content": m["content"]} for m in stored[:-1]
+        # By its id when it is known: a message typed mid-turn, or an answer, may have been stored after it. Without
+        # an id it is the last row, unless that is the previous answer, which has to stay in.
+        if self.user_mid and any(m.get("id") == self.user_mid for m in stored):
+            stored = [m for m in stored if m["id"] != self.user_mid]
+        elif stored and stored[-1]["role"] == "user":
+            stored = stored[:-1]
+        return [{"role": m["role"], "content": m["content"]} for m in stored
                 if m["role"] in ("user", "assistant") and m.get("content")]
 
     async def thread_rotated(self, engine_name, used, basis=None, notice=_THREAD_LONG_NOTICE):
@@ -510,6 +524,9 @@ async def _turn_pick_route(t):
                       **host._route_view(t.mcfg, t.row, (t.prov, t.kind, t.api_key, t.api_model))})
     except Exception as exc:  # noqa: BLE001 - a missing chip update never stops a turn
         print(f"[route frame] {type(exc).__name__}: {exc}", file=sys.stderr)
+    if t.kind == "api":
+        # A card left on "default" (or on a retired model) is named by the model that answers.
+        t.api_model = engine.model_in_use(t.prov, t.api_model)
     # the chat window's effort, the assistant's or the card's; a fallback card keeps its own
     with_brain = {**(t.row or {}), "brain": (t.row or {}).get("brain") or t.brain}
     t.reasoning = _session_reasoning(t.mcfg, with_brain, t.prov)
@@ -583,6 +600,7 @@ async def _turn_lane_grok(t):
     instructions, plan = await t.subscription_prompt("grok-cli", model or "", t.kind)
     grok = grok_cli.GrokCLI(cwd=_cwd_luot_chat(t.row, t.brain), model=model, tag=t.tag, instructions=instructions)
     grok.mode = _muc_quyen_luot_chat(t.row, t.message)
+    grok.owner_text = t.typed
     # The hub points at the BRAIN even when cwd is a repo: MCP, cron and reminders belong to the owner's brain.
     _apply_grok_hub(grok, _brain_root(t.brain))
     t.accounts["grok-cli"] = _plan_account_apply(grok, "grok-cli", t.mcfg)   # the Grok account to run
@@ -653,6 +671,7 @@ async def _turn_lane_antigravity(t):
     agy = antigravity_cli.AntigravityCLI(cwd=_cwd_luot_chat(t.row, t.brain), model=model, tag=t.tag,
                                          instructions=instructions)
     agy.mode = _muc_quyen_luot_chat(t.row, t.message)
+    agy.owner_text = t.typed
     _apply_antigravity_hub(agy, _brain_root(t.brain))   # the brain, even when cwd is a repo (see the Grok lane)
     # The Google account to run (extra accounts: Linux only, plan_accounts). After the hub, so an extra account's
     # HOME gets the hub config just written.
@@ -872,6 +891,7 @@ async def _turn_lane_codex(t):
     # cwd = the brain (Codex reads Naota/skills and the .claude/skills mirror with its own file tools) and the
     # instructions carry the skill router, so Codex uses skills. Each dashboard chat keeps its codex_thread_id.
     codex = host.CodexCLI(cwd=_cwd_luot_chat(t.row, t.brain), model=model, tag=t.tag, instructions=instructions)
+    codex.owner_text = t.typed
     codex.steer = True        # the chat engine takes messages mid-way (codex_steer.py)
     codex.warm_key = t.sid    # app-server and the thread stay for the next turn (warm_pool)
     # MCP, cron and reminders belong to the owner's brain, not to the source tree open as cwd.
@@ -1723,6 +1743,7 @@ async def _run_chat_turn(t):
     # thread; a thread that misses after a cwd change is rebuilt from the session store (`resume_failed`).
     t.cli = claude_engine(system_prompt=SYSTEM_PROMPT, cwd=_cwd_luot_chat(t.row, t.brain), tag=t.tag)
     t.cli.session_id = t.row.get("cli_session_id") or None    # --resume this chat's own thread
+    t.cli.owner_text = t.typed
     t.ws.can_hold = t.hops_left > 0      # hold a quota error back while another route may take over
     await t.send({"type": "status", "content": localefmt.chu("Naota đang suy nghĩ...", "Naota is thinking...")})
     if t.agent_chat:

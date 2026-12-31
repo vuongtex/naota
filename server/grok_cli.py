@@ -1142,6 +1142,9 @@ class GrokCLI:
                 ),
             }
             return
+        import outside_text
+
+        prompt = outside_text.for_cli(self, prompt)
         if self.text_only:
             import grok_text_only
 

@@ -42,6 +42,7 @@ from typing import Any
 
 import config as cfgmod
 import conversations
+import kept_times
 import localefmt
 import zalo_e2ee
 import zalo_push
@@ -822,6 +823,34 @@ def _reaction_details(conn: Conn, msg: ZaloMsg, thread: ChatId, sender_id: str) 
     }
 
 
+_RECALL_TYPES = ('chat.undo', 'undo')
+_RECALL_ID = re.compile(r'"(?:globalMsgId|cliMsgId)"\s*:\s*"?(\d+)')
+
+
+def recall_of(msg: Any) -> dict | None:
+    """{'chat', 'ids', 'at'} when `msg` says that somebody took a message back, else None.
+
+    Zalo replays it after a reconnect as a message of type `chat.undo` whose content names the
+    message (`{"globalMsgId", "cliMsgId", "deleteMsg"...}`); naota-zalo flattens that into `text`.
+    An entry `type: "undo"` with `undo: {targetMsgId, targetCliMsgId}`, the shape reactions have, is
+    read as well: naota-zalo 1.14.0 sends it for a recall that happens while it listens, to a reader
+    that asks with `recalls` (`_fetch_messages`)."""
+    if not isinstance(msg, dict) or _raw_type(msg) not in _RECALL_TYPES:
+        return None
+    named = msg.get('undo') if isinstance(msg.get('undo'), dict) else {}
+    ids = [str(named.get(key) or '') for key in ('targetMsgId', 'targetCliMsgId')]
+    for body in (msg.get('content'), msg.get('text')):
+        text = json.dumps(body) if isinstance(body, dict) else str(body or '')
+        ids += _RECALL_ID.findall(text)
+    at = _seconds(_raw_time(msg)) or time.time()
+    return {'chat': _chat_id_of(msg), 'ids': [i for i in dict.fromkeys(ids) if i.strip('0')], 'at': at}
+
+
+@_never_raises('recall not noted', False)
+def _note_recall(conn: Conn, recall: dict) -> bool:
+    return conversations.mark_recalled(KENH, conn['id'], recall['chat'], recall['ids'], recall['at'])
+
+
 def _readable_quote(quote: Any) -> Any:
     """A quote from an end-to-end encrypted chat is ciphertext too: show the placeholder there."""
     if isinstance(quote, dict) and zalo_e2ee.is_ciphertext(quote.get('text')):
@@ -846,8 +875,9 @@ _MEDIA_FIELD = {'image': 'image_url', 'video': 'video_url', 'audio': 'audio_url'
 
 
 def chuan_hoa_tin(conn: Conn, msg: ZaloMsg, ten: dict[str, dict]) -> dict | None:
-    """One `zalo_get_messages` item -> the store's common event; None when it names no chat."""
-    if not isinstance(msg, dict):
+    """One `zalo_get_messages` item -> the store's common event; None when it names no chat, or says
+    that a message was taken back (`recall_of`), which is no message of its own."""
+    if not isinstance(msg, dict) or recall_of(msg):
         return None
     chat = _chat_id_of(msg)
     if not chat:
@@ -1049,6 +1079,8 @@ async def nhap_lich_su(conn_id: AccountId, days: int = NHAP_NGAY) -> dict:
             if added:
                 stored += added
                 chats += 1
+        for recall in filter(None, map(recall_of, found)):
+            _note_recall(conn, recall)
         return {'ok': True, 'so_tin': stored, 'so_cuoc_chat': chats, 'het_tran': capped}
     finally:
         _DANG_NHAP.discard(account)
@@ -1286,6 +1318,8 @@ def catch_up(conn: Conn, messages: list[dict], now: Moment = None) -> int:
             'from the history',
             file=sys.stderr,
         )
+    for recall in filter(None, map(recall_of, messages)):
+        _note_recall(conn, recall)
     state['recovered'] = int(state.get('recovered') or 0) + written
     return written
 
@@ -1610,6 +1644,9 @@ def _ghi_lo(conn: Conn, tin: list, ten: dict) -> tuple:
             outcome = _file_message(conn, ev, item, join_asks)
         else:
             outcome = None
+            recall = recall_of(item)
+            if recall:
+                _note_recall(conn, recall)
         if outcome:
             tally[outcome] += 1
     _announce_join_requests(conn, join_asks)
@@ -1640,7 +1677,8 @@ def _cursor_number(value: Any) -> int | None:
 async def _fetch_messages(conn: Conn, since: int) -> tuple[dict, int]:
     """One `zalo_get_messages` page from position `since`; returns (reply, position used)."""
     session = _epoch(conn)
-    query: dict[str, Any] = {'limit': LIMIT}
+    # `recalls` asks naota-zalo 1.14.0 for messages taken back; an older one ignores the unknown key.
+    query: dict[str, Any] = {'limit': LIMIT, 'recalls': True}
     if since:
         query['since'] = since
     reply = await _goi(conn, 'zalo_get_messages', query)
@@ -1648,7 +1686,7 @@ async def _fetch_messages(conn: Conn, since: int) -> tuple[dict, int]:
         # The MCP session was rebuilt during the call: the old position means nothing to the new
         # buffer, so read it from the start (the store drops what it already has).
         since = 0
-        reply = await _goi(conn, 'zalo_get_messages', {'limit': LIMIT})
+        reply = await _goi(conn, 'zalo_get_messages', {'limit': LIMIT, 'recalls': True})
     if not isinstance(reply, dict):
         reply = {'messages': reply if isinstance(reply, list) else []}
     return reply, since
@@ -2256,7 +2294,8 @@ _BOTS: dict[str, Any] = {}  # conn_id -> the Transport on duty
 _DA_GUI: dict[tuple, list] = {}  # (conn_id, chat) -> [(time, normalized text)] the bot sent
 _DA_GUI_ANH: dict[tuple, list] = {}  # (conn_id, chat) -> [time of each image the bot sent]
 _LINK_ECHOES: dict[tuple, list] = {}  # (conn_id, chat) -> [(time, link)] cards the bot sent
-_TAY: dict[tuple, float] = {}  # (conn_id, chat) -> last time the owner typed there by hand
+# (conn_id, chat) -> last time the owner typed there by hand; outlives a restart
+_TAY: dict[tuple, float] = kept_times.KeptTimes('zalo_hand')
 # The customer's latest photo in a PRIVATE chat, shown again with the next text turns. A teacher
 # sent a photo of homework, then "check xem đúng chưa"; the bot asked who she was, and once she
 # answered the photo was a message back, so the bot said it could not read it. Groups have their

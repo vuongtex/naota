@@ -544,8 +544,9 @@ async def _reply_policy_review_ask(prompt):
     return await _collect_final(engine, prompt, 'lỗi engine')
 
 
-async def _transcript_rewrite_ask(prompt):
-    """Text-only turn on the MAIN brain that tidies a finished dictation.
+async def _transcript_rewrite_ask(prompt, spec=None):
+    """Text-only turn on the MAIN brain that tidies a finished dictation (`spec`: the model of the
+    chat dictated into, when it has its own).
 
     transcript_fix.rewrite_transcript calls it. The owner wants the mic text rewritten by
     "chính mô hình chính", plan CLI or API key alike. The sandbox is the judge review's
@@ -563,7 +564,7 @@ async def _transcript_rewrite_ask(prompt):
         except Exception:  # noqa: BLE001 - an engine without the attribute keeps its default
             pass
     swapped = aux_engine.swap(sandbox, mode='suggest', tag='transcript-rewrite',
-                              spec=aux_engine.main_spec(), codex_profile=_write_codex_profile)
+                              spec=spec or aux_engine.main_spec(), codex_profile=_write_codex_profile)
     engine = aux_engine.strip_tools(swapped, sandbox)
     _rewrite_low_effort_codex(engine)
     if not engine.is_available():

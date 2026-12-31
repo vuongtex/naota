@@ -372,7 +372,7 @@ adaptive-context-runtime-spec.
 **Voice**: `voice_brain.py` (a quick voice brain that passes heavy work to the main brain),
 `voice_call.py` (picks how a call is carried), `voice_live.py` (live speech providers),
 `codex_realtime.py` (ChatGPT Live, carried by `codex app-server`), then `voice_ear.py` and `stt.py`
-(Whisper on Groq), `nghe_sua.py` (corrects misheard words), `phien_am.py` (spells English words
+(Whisper on Groq), `light_ear.py` (optional offline Vietnamese ear), `nghe_sua.py` (corrects misheard words), `phien_am.py` (spells English words
 the Vietnamese way for TTS), `voice_turn_protocol.py`, `voice_privacy.py`, and `ui_bridge.py`
 with `ui_targets.py` (so a tool can drive the dashboard). Spec: voice-call-spec.
 

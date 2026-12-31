@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from channels import KenhSpec
-import bot_split as _bot_split, channel_context, localefmt, zalo_markup
+import bot_split as _bot_split, channel_context, localefmt, partial_send, zalo_markup
 
 SPEC = KenhSpec(
     id='zalo_personal',
@@ -523,7 +523,9 @@ def send_uncertain(err) -> bool:
     low = str(err or '').strip().lower()
     stopped_at = _PART_SENT.match(low)
     past_first_part = bool(stopped_at) and int(stopped_at.group(1)) > 1
-    return past_first_part or any(word in low for word in _UNCERTAIN_SEND)
+    halfway = partial_send.read(err)
+    maybe = halfway is not None and partial_send.UNKNOWN in (halfway.words, halfway.file)
+    return past_first_part or maybe or any(word in low for word in _UNCERTAIN_SEND)
 
 
 def first_link(text: str) -> str:
@@ -804,6 +806,7 @@ async def send_file(
     An image goes the way the bot's images go (`gui_anh`), with any caption as a message after it;
     another file goes through the MCP file tool (`zalo_cli.send_files`), which carries the caption
     itself. Each is noted as our own send first, so its echo is not taken for the owner typing.
+    When only a part arrived the error is a `partial_send.PartSent`.
     """
     zc = _channel()
     conn = _connection_of(tk)
@@ -818,15 +821,18 @@ async def send_file(
         ok, _data, err = await cli.send_files(
             conn_id, cli.home_of(conn), chat, [file], _thread_type(chat_type), caption
         )
-        return (True, '') if ok else (False, str(err or '')[:300])
+        return (True, '') if ok else (False, partial_send.read(err) or str(err or '')[:300])
     zc.ghi_da_gui_anh(conn_id, chat, 1)
     ok, err = await gui_anh({'id': conn_id}, chat_id, [str(file)], chat_type)
     if not ok and not send_uncertain(err):
         zc.forget_sent_images(conn_id, chat, 1)
-    if not ok or not str(caption or '').strip():
-        return ok, err
+    if not ok:
+        return False, partial_send.read(err) or err
+    if not str(caption or '').strip():
+        return True, ''
     zc.ghi_da_gui(conn_id, chat, caption)
-    return await gui({'id': conn_id}, chat_id, caption, chat_type)
+    ok, err = await gui({'id': conn_id}, chat_id, caption, chat_type)
+    return (True, '') if ok else (False, partial_send.words_failed(err, send_uncertain(err)))
 
 
 # Message kinds a bot turn can start from (a member joining is an event and is let through too).
@@ -1222,6 +1228,7 @@ class Transport:
             'username': '',
             'message_id': str(ev.get('external_message_id') or ''),
             'account_id': self.conn_id,
+            'arrived_at': float(ev.get('created_at') or time.time()),
             # Where a reaction from the bot would go: this message, or the last real message of a
             # merged private turn. Never onto a reaction.
             'react_to': react_to,
@@ -1631,8 +1638,9 @@ class Transport:
             )[:300]
             self._say(self.last_error)
 
-    @staticmethod
-    def _set_delivery(receipt_row: int, state: str, error: str = '', reason: str = '') -> None:
+    def _set_delivery(
+        self, receipt_row: int, state: str, error: str = '', reason: str = ''
+    ) -> None:
         """Settle one inbox reply.
 
         `error` carries the gateway's own words; `reason` is a code from
@@ -1643,8 +1651,19 @@ class Transport:
                 import conversations
 
                 conversations.set_zalo_delivery(receipt_row, state, error, reason)
+                if state in ('failed', 'unknown') and reason != 'interrupted':
+                    self._reply_lost(receipt_row, state, error)
         except Exception as e:  # noqa: BLE001 - a receipt failure must never resend a message
             _log(f'storing delivery receipt failed: {type(e).__name__}: {e}')
+
+    def _reply_lost(self, receipt_row: int, state: str, error: str) -> None:
+        """A reply Zalo did not take: the chat needs a reply again and the owner hears of it, as on
+        the other channels (bot_delivery)."""
+        import bot_delivery
+
+        bot_delivery.undelivered(
+            receipt_row, str(self._cfg().get('id') or ''), {}, state, bot_delivery.reason(error),
+            bot_delivery.is_blocked(error))
 
     async def _gui(
         self,

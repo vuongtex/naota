@@ -145,6 +145,17 @@ The store is in the Naota state folder (`customer_conversations.sqlite3`), apart
 
 Deleting a bot does **not** delete its conversations or the channel accounts it served. Customer history belongs to you, and a token can be used again. Older bots that kept their token inside the bot move to the account model automatically when you update; the token, the conversations and the allowed groups are all kept.
 
+### Scripts that read customer chats
+
+When a recurring job runs a file from `Naota/scripts`, that file can read the customer chats and bot logs of its own brain. To let it read other brains, tick **Scripts in this brain may read the customer chats of other brains (read only)** in the **Channels** tab. The box is off by default. Unticking it shuts access at once, even while a script is running.
+
+The script sends a `GET` to the address in `NAOTA_INBOX_URL`, with the header `Authorization: Bearer` followed by the value of `NAOTA_INBOX_KEY`. The key works only on the machine running Naota and expires when the script ends.
+
+- `op=chats`: the list of chats (`q`, `status`, `limit`, `offset`).
+- `op=messages&id=...`: the messages of one chat.
+- `op=bots`: the bots. `op=bot_log&bot=...`: the answers one bot logged.
+- Add `brain=Brain folder name` for another brain, or `brain=*` for all of them.
+
 ## For developers adding a channel
 
 Everything the core knows about a channel is in the **channel registry** (`server/channels/`, one file per channel). A channel file declares its id, name, logo key and kind (`bot` uses a token, `account` uses a session that is already signed in, `webhook` is for platforms that call back), its capabilities (groups, text, files) and how to get a token. It also provides functions: checking the token and the long-poll transport (for the bot kind), listing accounts and switching recording (for the account kind), and `gui` to reply from Naota. Incoming messages are turned into the shared event (`channel`, `account_id`, `external_chat_id`, `sender_type`, `text`, `external_message_id`, `created_at`) and written to the store.

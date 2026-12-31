@@ -2053,6 +2053,8 @@ ${sectionIcons}
 		const fixEl = el.querySelector('#fmFix');
 		const TEXT_EDIT_EXTS = VT_TEXT_EXTS; // một danh sách duy nhất với trình sửa - hai bản sao là hai luật lệch nhau
 		const IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico']; // .svg = sửa text
+		const viewable = (ext) =>
+			IMG_EXTS.includes(ext) || VT_VIDEO_EXTS.includes(ext) || ext === '.pdf';
 		const rawUrl = (relPath, asDownload) =>
 			`/files/raw?brain=${encodeURIComponent(fbrain())}&path=${encodeURIComponent(relPath)}${asDownload ? '&dl=1' : ''}`;
 		let cur = ''; // thư mục đang xem, tính từ gốc duyệt
@@ -2297,7 +2299,7 @@ ${sectionIcons}
 			block.className = 'fm-row fm-search-row';
 			const fileInfo = { name: entry.name, ext: entry.ext || '', type: 'file', size: 0 };
 			const canEdit = TEXT_EDIT_EXTS.includes(fileInfo.ext);
-			const canView = IMG_EXTS.includes(fileInfo.ext) || fileInfo.ext === '.pdf';
+			const canView = viewable(fileInfo.ext);
 			const hit =
 				entry.match === 'content'
 					? `${window.t('cs.fm_in_content')}${entry.line ? ' · ' + window.t('cs.fm_line', { so: entry.line }) : ''}`
@@ -2336,8 +2338,7 @@ ${sectionIcons}
 			block.className = 'fm-row' + (entry.type === 'dir' ? ' is-dir' : '');
 			const relPath = cur ? cur + '/' + entry.name : entry.name;
 			const canEdit = entry.type === 'file' && TEXT_EDIT_EXTS.includes(entry.ext);
-			const canView =
-				entry.type === 'file' && (IMG_EXTS.includes(entry.ext) || entry.ext === '.pdf');
+			const canView = entry.type === 'file' && viewable(entry.ext);
 			let actions = '';
 			if (canEdit)
 				actions += `<button data-act="edit" title="${window.t('cs.fm_edit_title')}">${window.t('common.edit')}</button>`;
@@ -2736,7 +2737,7 @@ ${sectionIcons}
 				dang_cai: ['busy', 'cs.ct_dang_cai'],
 				chua_cai: ['none', 'cs.ct_chua_cai'],
 			};
-			const ICON = { browser: 'globe', local_ear: 'mic' };
+			const ICON = { browser: 'globe', light_ear: 'mic', local_ear: 'mic' };
 			mount.innerHTML =
 				`<p class="pl-intro">${esc(tt('cs.ct_intro'))}</p><div class="pl-list">` +
 				ui.tools
@@ -8931,8 +8932,8 @@ ${sectionIcons}
 			closeConnModal();
 			return openMcpForm(node, conn);
 		}
-		// Zalo: no key to change; a new QR scan renews this connection in place (zalo_login).
-		if (connector && connector.auth_type === 'qr' && !connector.qr_login) {
+		// QR: no key to change; a new scan renews this connection in place (zalo_login, qr_login).
+		if (connector && connector.auth_type === 'qr') {
 			closeConnModal();
 			return openQrFlow(node, connector, false, conn);
 		}
@@ -9545,11 +9546,10 @@ ${sectionIcons}
 	// QR sign-in. Zalo keeps its own endpoints. A connector that declares its own sign-in command (`qr_login`,
 	// e.g. the WhatsApp Store pack) goes through /connect/qr/*: its `warnings` sit behind (i) next to the short risk
 	// line, and the QR button stays off until the owner ticks that they read them.
-	// `again`: a saved Zalo connection whose session the scan renews (Reconnect).
+	// `retry`: a saved connection whose session the scan renews (Reconnect).
 	function openQrFlow(node, connector, first, retry) {
 		const genericQr = !!connector.qr_login;
 		const apiBase = genericQr ? '/connect/qr' : '/connect/zalo';
-		if (genericQr) retry = null;
 		const warnings =
 			genericQr && Array.isArray(connector.warnings) ? connector.warnings.filter(Boolean) : [];
 		const warningList = warnings.length
@@ -9597,7 +9597,7 @@ ${sectionIcons}
 				riskBox +
 				guideHtml +
 				(retry
-					? '<div class="mdon-ghi">' + esc(window.t('cs.cn_qr_relogin_note')) + '</div>'
+					? '<div class="mdon-ghi">' + esc(window.t(genericQr ? 'cs.cn_qr_relogin_note_app' : 'cs.cn_qr_relogin_note')) + '</div>'
 					: '<label class="mcpk-lb">' +
 						esc(window.t('cs.cn_label_short')) +
 						'<input class="nhap-o" id="qLabel"></label>') +
@@ -9624,7 +9624,7 @@ ${sectionIcons}
 			const resp = await postJson(
 				apiBase + '/start',
 				genericQr
-					? { connector_id: connector.id, label: label }
+					? { connector_id: connector.id, label: label, conn_id: retry ? retry.id : '' }
 					: retry
 						? { conn_id: retry.id }
 						: { label: label },
@@ -10810,6 +10810,8 @@ ${sectionIcons}
 			// The Naota Gate card (gate-brain.js): the brain the Gate uses when ChatGPT or Claude names none. Drawn
 			// only while the Naota Gate package is installed.
 			'<div class="prov-list" id="mcpkCong3"></div>' +
+			// Private keys (private-keys.js): shown once the owner has saved one.
+			'<div class="prov-list" id="mcpkKhoa"></div>' +
 			'<div class="mdon-trong" id="noiKhong" hidden>' +
 			esc(window.t('cs.cn_conn_search_none')) +
 			'</div></div>' +
@@ -10915,6 +10917,7 @@ ${sectionIcons}
 		if (window.NaotaGithubRepos)
 			window.NaotaGithubRepos.mount(document.getElementById('mcpGithub'));
 		if (window.NaotaGateBrain) window.NaotaGateBrain.mount(document.getElementById('mcpkCong3'));
+		if (window.NaotaPrivateKeys) window.NaotaPrivateKeys.mount(document.getElementById('mcpkKhoa'));
 		el.querySelectorAll('#catGrid [data-msc-open]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
@@ -13212,6 +13215,7 @@ ${sectionIcons}
 		old_cli: 'settings.vc_detail_old_cli',
 		quota: 'settings.vc_detail_quota',
 		locked: 'settings.vc_detail_locked',
+		closed: 'settings.vc_detail_closed',
 	};
 	// Vì sao chưa nghe thử được giọng ChatGPT Live, ngoài các lý do ở trên.
 	const SAMPLE_PROBLEM = {
@@ -14622,7 +14626,7 @@ ${sectionIcons}
 		if (tabName === 'general') loadAutostart();
 	}
 
-	const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];
+	const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'keyBox', 'modelBar', 'hudVoice'];
 	let _chatSlots = []; // vị trí gốc từng node để trả về đúng chỗ trong HUD
 
 	function _injectChatCss() {
@@ -14687,6 +14691,8 @@ ${sectionIcons}
     @media (max-width:860px){ /* Màn hẹp không đủ chỗ xếp chồng trình sửa + chat → trình sửa chiếm chỗ như cũ. */
       .trangtro-chinh.edit-on > .chatpage-slot{ display:none; } .trangtro-thanh{ gap:6px; min-width:0; } .cp-min span{ display:none; }
       .cp-min{ padding:4px 8px; }
+      .cp-conv{ font-size:14px; line-height:1.2; text-align:left; padding:2px 4px; } .cp-conv .ic{ display:none; }
+      .cp-conv-t{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
       .cp-side-toggle{ display:inline-flex; align-items:center; padding:4px 8px; } .cside-thu-btn{ width:34px; height:34px; top:12px; } .trangtro-ben .benphien-cacthe{ padding-right:42px; } .trangtro-ben{ position:absolute; left:0; top:0; bottom:0; z-index:6; width:min(84vw,300px); transform:translateX(-105%); transition:transform .2s ease; box-shadow:10px 0 40px var(--shadow-veil); background:var(--bg); } .trangtro.side-open .trangtro-ben{ transform:none; } /* NỀN MỜ. Ngăn kéo này trước đây mở ra mà không có nền, và đóng lại được đúng ba đường -
          cả ba đều TẮT khi mở một file để sửa: nút bật/tắt nằm trên thanh tiêu đề thì bị chính
          ngăn kéo (84vw) che, chạm vào khung chat thì khung chat đang bị ẩn nhường chỗ cho
@@ -15121,6 +15127,7 @@ ${sectionIcons}
 	});
 
 	const VT_IMG_EXTS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.ico'];
+	const VT_VIDEO_EXTS = ['.mp4', '.webm', '.mov', '.m4v'];
 	const VT_FRAME_EXTS = ['.pdf']; // trình duyệt tự hiện được -> xem tại chỗ, không mời tải về
 	const VT_TEXT_EXTS = [
 		'.md',
@@ -16540,6 +16547,19 @@ ${sectionIcons}
 					w: img.naturalWidth,
 					h: img.naturalHeight,
 				});
+			};
+			_neCommonBtns(acts, rel, entry);
+			_vtMarkActive(null);
+			return;
+		}
+		if (VT_VIDEO_EXTS.includes(ext)) {
+			bodyEl.innerHTML = `<div class="sua-anh"><video src="${_vtRaw(rel)}" controls playsinline preload="metadata"></video></div>`;
+			// A video this browser cannot play (an old codec) still opens the usual way: download it.
+			bodyEl.querySelector('video').onerror = () => {
+				if (_neOpenRel !== (rel || '')) return;
+				bodyEl.innerHTML = '';
+				acts.innerHTML = '';
+				_neRenderDownload(bodyEl, acts, rel, entry);
 			};
 			_neCommonBtns(acts, rel, entry);
 			_vtMarkActive(null);

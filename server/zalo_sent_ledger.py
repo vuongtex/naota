@@ -17,7 +17,7 @@ counts as A.I.) and does not start the "owner typed" timer.
 Everything is bounded: an entry lives ECHO_TTL seconds, each chat keeps its newest PER_CHAT
 entries, and no more than MAX_CHATS chats are tracked. It is memory only, so a restart forgets,
 and the worst outcome is one message filed as the owner's, which is how it used to be. Like
-zalo_markup (its only import) it avoids heavy imports, as it runs on every Zalo send a model makes.
+zalo_markup and partial_send (its only imports) it avoids heavy imports, as it runs on every Zalo send a model makes.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from collections.abc import Awaitable, Callable
 from contextlib import suppress
 from threading import Lock
 
+import partial_send
 import zalo_markup
 
 ECHO_TTL = 900  # seconds an entry waits for its echo (matches the bot's own echo memory)
@@ -232,6 +233,14 @@ def confirm(entry: dict | None, result: object) -> None:
         _add_ids(entry, fresh)
 
 
+@_synchronized
+def _keep_part(entry: dict, part: partial_send.PartSent) -> None:
+    if part.words not in (partial_send.YES, partial_send.UNKNOWN):
+        entry['text'] = ''
+    if part.file == partial_send.NO:
+        entry['media'] = 0
+
+
 def _note_quietly(account: str, tool: str, args: object) -> dict | None:
     # Bookkeeping must never cost the send itself.
     with suppress(Exception):
@@ -241,6 +250,11 @@ def _note_quietly(account: str, tool: str, args: object) -> dict | None:
 
 def _settle(entry: dict, outcome: object) -> None:
     with suppress(Exception):
+        halfway = partial_send.read(outcome) if isinstance(outcome, str) else None
+        if halfway:
+            # The echo of what arrived, or may have, is still on its way.
+            _keep_part(entry, halfway)
+            return
         if failed(outcome):
             _drop_entry(entry)
             return

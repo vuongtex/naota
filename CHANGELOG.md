@@ -6,6 +6,54 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 
 Định dạng: mỗi phiên bản là một khối `## [x.y.z] - ngày`, bên dưới nhóm thay đổi theo `### Thêm mới / Sửa lỗi / Cải thiện / Bảo mật`.
 
+## [1.189.0] - 2026-12-31
+### Thêm mới
+- **Ô khoá riêng.** Naota cần khoá API hay mật khẩu thì hiện một ô riêng để bạn dán vào. Khoá được mã hoá trên máy chạy Naota, thay hoặc xoá ở trang Kết nối dữ liệu. Naota phải có mật khẩu đăng nhập thì mới cất khoá được.
+- **Bộ nghe tiếng Việt chạy ngay trên máy, không cần API key.** Vào trang Plugin, mục Phần mềm trên máy, bấm Cài. Tải khoảng 150 MB. Chỉ nghe tiếng Việt, chép số bằng chữ và không có dấu câu.
+- **Naota đang bận thì tin bạn vừa gửi có nút X để thu hồi và nút "Gửi ngay"** để Naota đọc liền.
+- **Gửi một câu cho nhiều trợ lý cùng lúc**, ví dụ: "Hỏi Lan và Minh: tuần này nên bán gì?"
+- **Chợ ứng dụng: xem "Chi tiết" từng gói trước khi cài**, và có nhóm "Có bản mới" cho những gói cần cập nhật.
+- **Trình duyệt có dấu trang**: chia thư mục, có thanh dấu trang, nhập được từ file dấu trang của trình duyệt khác.
+- **Trình duyệt cài được tiện ích Chrome.** Naota cho xem tiện ích đó làm được những gì rồi mới cài. Lần đầu phải tải thêm khoảng 300 đến 430 MB, tuỳ máy. Chỉ cài tiện ích bạn tin, vì nó đọc được trang đang đăng nhập.
+- **Cài đặt, thẻ Mức dùng có mục "Đoạn chat ngốn nhất"**, bấm vào là mở đoạn chat đó.
+- **Xem video ngay trong trang Tài liệu.**
+- **Script đọc được tin khách và nhật ký bot.** Muốn đọc sang bộ não khác thì bạn phải tick cho phép, mặc định là tắt.
+
+### Sửa lỗi
+- **Model Gemini đã bị Google ngừng thì Naota tự chạy model thay thế.** Bạn không phải chỉnh gì.
+- **Giọng đọc và gọi thoại OpenAI không hỏng khi OpenAI ngừng model cũ trong tháng 1 và 2/2027.** Tới ngày ngừng, Naota tự dùng model thay thế. Từ 6/1/2027, giọng đọc OpenAI tốn tiền hơn vì OpenAI tính giá model mới cao hơn.
+- **Giọng Edge miễn phí lỡ im thì giọng khác cùng giới đọc tiếp**, một phút sau thử lại giọng bạn chọn.
+- **Windows tải được Chromium ở trang Plugin, mục Phần mềm trên máy.** Trước đây báo thiếu Node dù máy đã có.
+- **ChatGPT Live báo lỗi 404 thì Naota thử cách khác**, vẫn không được thì chuyển sang đường gọi kế tiếp.
+- **Model OpenAI vừa suy nghĩ vừa dùng được công cụ.**
+- **Một công cụ khai thiếu không còn làm hỏng cả câu trả lời của Gemini.** Hãng im lặng quá lâu thì Naota thôi chờ.
+- **Nói vào ô chat ít bị đổi nhầm chữ thường thành tên sản phẩm**, và giữ đủ con số cùng chữ "không", "đừng", "chưa".
+- **Câu trả lời của bot không tới được khách thì có dòng đỏ ghi lý do và chuông báo**, để bạn trả lời tay.
+- **Nhân viên đã trả lời khách thì bot vẫn nhường sau khi Naota khởi động lại.**
+- **Tin Zalo gửi dở được báo đúng phần nào đã tới**, gửi lại chỉ gửi phần còn thiếu.
+- **Trang Chatbot, thẻ Hội thoại hiện "Đã thu hồi" khi khách Zalo thu hồi tin**, và hiện chữ có màu đúng như khách thấy.
+- **Album ảnh gửi qua fanpage giữ đúng thứ tự ảnh và chữ.**
+- **Chữ mã trong tin Telegram không còn mất khi nằm trong chữ đậm, tiêu đề hay link.**
+- **Naota không còn tự gửi kèm file nội bộ của mình** (ghi nhớ, kỹ năng, trợ lý) vào Telegram và Zalo.
+- **Khung chat không còn hiện dòng của đoạn chat khác.**
+- **Script chạy theo lịch bị hỏng thì báo lý do, báo một lần, chạy lại được thì tự hết báo.**
+- **Mục tiêu đã xong không hỏi thêm; việc bị kẹt giao lại được.**
+
+### Cải thiện
+- **Đăng nhập lại bằng mã QR ngay trên thẻ kết nối**, giữ nguyên tên và quyền. Quét xong phiên mới thì phiên cũ mới bỏ.
+- **Nút dừng, bỏ, gửi khi ghi âm có ở cả nhóm trợ lý, trả lời khách và khung bàn với trợ lý.**
+- **Chuông: mở một tin của khách là các tin khác của khách đó cũng thành đã đọc.**
+- **Thêm kênh: ô điền hiện ngay dưới kênh bạn chọn.**
+- **Bot Zalo biết mình đang ở nhóm nào.**
+- **Nhóm trợ lý: nói "làm tiếp" là mở lại việc dang dở.**
+- **Naota tự học thì chỉ ghi thêm xuống dưới, không sửa phần bạn đã viết.**
+- **Ảnh trong khung chat tải nhẹ hơn.**
+- **Điện thoại: tên đoạn chat dễ đọc hơn.**
+
+### Bảo mật
+- **Chặn thêm các cách tin của khách có thể khiến AI mở file hay chạy lệnh trên máy bạn.**
+- **File chứa khoá riêng bị loại khỏi phần tải về, chia sẻ và sao lưu.**
+
 ## [1.188.1] - 2026-12-29
 ### Sửa lỗi
 - **Plugin đọc trang bằng phiên đã lưu không làm trang đó bị đăng xuất nữa.** Có trang đổi phiên mới mỗi lần mở, ví dụ FABi. Trước đây plugin đọc xong mà trang đó còn mở ở mục Trình duyệt thì cả hai cùng mất đăng nhập. Giờ hai bên luôn dùng chung phiên mới nhất.

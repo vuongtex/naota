@@ -287,7 +287,8 @@ def _duplicate_of(queue, tid, title) -> str:
         return ""
     return (
         f"CHƯA TẠO việc mới: đã có việc trùng tên \"{title}\" (mã {tid}) đang ở trạng thái "
-        f"{old.get('status')}. Hãy nói rõ với người dùng, rồi hoặc đặt tên việc khác đi, "
+        f"{old.get('status')}. Việc đó đang kẹt và người dùng muốn giao lại thì gọi lại op=add với "
+        f"replaces={tid}. Không thì nói rõ với người dùng, rồi hoặc đặt tên việc khác đi, "
         "hoặc xử lý việc cũ ở trang Nhiệm vụ (chạy lại / huỷ) trước khi giao lại."
     )
 
@@ -318,6 +319,13 @@ def _them(args, ctx) -> str:
     deps = [d.strip() for d in str(args.get("deps") or "").split(",") if d.strip()]
     acceptance = _acceptance(args)
     extra = {"acceptance": acceptance} if acceptance else {}
+    old_id = _arg(args, "replaces")
+    if old_id:
+        old = queue.store.get_task(old_id) or {}
+        if old.get("status") not in ("blocked", "cancelled"):
+            return (f"ERROR: việc {old_id} không kẹt nên không thay được, chưa giao gì. "
+                    "Gọi op=list để xem đúng mã việc.")
+        extra["replaces"] = old_id
     try:
         # Thứ tự tham số của TasksFeature.enqueue: brain, tên, ý định, route, ưu tiên, deps,
         # cần duyệt, người tạo, người nhận, engine, mức quyền, workspace.
@@ -339,6 +347,7 @@ def _them(args, ctx) -> str:
     optional = (
         canh_bao_route,
         "Chờ xong: " + ", ".join(deps) if deps else "",
+        f"Việc cũ {old_id} đã rời bảng; việc nào chờ nó thì nay chờ việc mới này." if old_id else "",
         f"Fixed done-criteria: {len(acceptance)} (the intent is kept as written)." if acceptance else "",
         f"Người nhận kết quả: tự gắn khung chat đang hỏi ({chat_id})." if tu_gan else "",
         # Lý do số một của "giao rồi mà chẳng thấy gì", nên không nuốt.
@@ -565,6 +574,8 @@ _ABOUT = (
     "route: 'auto' (mặc định: một worker chung lo hết) hoặc 'wf:<slug>' để chạy ĐÚNG một quy "
     "trình có thật, mỗi bước do agent của quy trình làm; muốn chạy quy trình thì PHẢI đặt route, "
     "chép tên quy trình vào intent không làm nó chạy. "
+    "Giao LẠI một việc đang kẹt thì truyền replaces=<mã việc cũ>: việc cũ rời bảng, việc chờ nó "
+    "chuyển sang chờ việc mới. "
     "op=list: liệt kê việc theo cột; việc đang dừng để hỏi có ghi CHỜ TRẢ LỜI. "
     "op=answer: khi người dùng đáp câu hỏi của một việc nền đang chờ -> truyền id và answer "
     "(chép đúng nguyên văn), việc sẽ chạy tiếp với câu đáp đó. "
@@ -596,6 +607,7 @@ def _params() -> dict:
         "mode": {"type": "string", "enum": list(_MODE_WORDS)},
         "chat_id": text("Người nhận kết quả, ví dụ web:<mã phiên>"),
         "deps": text("Mã các việc phải xong trước, ngăn bằng dấu phẩy"),
+        "replaces": text("Mã việc đang kẹt mà việc này thay thế (op=add)"),
         "route": text("auto, hoặc wf:<slug> để chạy một quy trình có thật"),
         "acceptance": {
             "type": "array",

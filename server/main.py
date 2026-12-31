@@ -233,7 +233,7 @@ _PROCESS_STARTED = time.time()   # when this server process started (the start-u
 # was saving.
 import mimetypes  # noqa: E402
 _OFFICE = "application/vnd.openxmlformats-officedocument."
-for _mime_type, _suffix in (("image/webp", ".webp"), (_OFFICE + "spreadsheetml.sheet", ".xlsx"),
+for _mime_type, _suffix in (("image/webp", ".webp"), ("video/mp4", ".m4v"), (_OFFICE + "spreadsheetml.sheet", ".xlsx"),
                             (_OFFICE + "wordprocessingml.document", ".docx"),
                             (_OFFICE + "presentationml.presentation", ".pptx")):
     mimetypes.add_type(_mime_type, _suffix)
@@ -956,6 +956,7 @@ from chat_routing import (  # noqa: E402,F401  (test và module khác đọc mai
     _heal_agent_chat_pin, _agent_chat_row, _chat_provider_for_session, _chat_selected, _card_broken, _pin_to_stamp,
     _route_rest_until, _route_view, _uniq_ids, _core_pin, _pin_health, _set_core_pin, _core_model_view,
     _telegram_pin as _tg_ghim, _agent_file_model as _model_cua_agent, _ear_brain_provider, _route_pinned,
+    _own_chat_model,
     _chat_provider_bot, _chat_provider_for_channel as _chat_provider_kenh,
 )
 from engine_streams import (  # noqa: E402,F401  (test và module khác đọc main.<tên>)
@@ -2369,6 +2370,7 @@ learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.e
 # them through POST /reminders on localhost and the background scheduler wakes on time: notify mode
 # sends the text back, task mode runs an engine first.
 import reminders as reminders_mod  # noqa: E402
+import script_fault  # noqa: E402
 import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
 import incident_desk as incident_desk_mod  # noqa: E402
 import team_bundle  # noqa: E402
@@ -2377,7 +2379,7 @@ import cache_keepwarm  # noqa: E402
 
 
 async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
-                        buttons=None) -> tuple:
+                        buttons=None, fault="") -> tuple:
     """How a reminder reports: (chat_id, text) -> (ok, err), through `_notify_owner`, so it gets
     the inbox, the web chat for "web:<sid>" and the push like every report. A scheduled job's run
     is a "report"; reminders._bell_notice picks the bell wording that arrives in `notice`."""
@@ -2386,7 +2388,7 @@ async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", no
     return await _notify_owner(
         chat_id, text, kind="report", source="reminder",
         viec=viec, web=web, brain=brain, dedup=dedup,
-        in_chat=in_chat, buttons=buttons, **wording)
+        in_chat=in_chat, buttons=buttons, fault=fault, **wording)
 
 
 async def _send_voice_file(chat_id, path, brain) -> tuple:
@@ -2446,6 +2448,7 @@ reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
     aux_swap_spec=_aux_swap_spec, readonly_tools=READONLY_TOOLS,
     make_voice=lambda brain, text: scheduler_glue.voice_note_path(brain, text),
     send_file=_send_voice_file,
+    script_fixed=lambda rid, name, since: script_fault.settle(rid, name, since, get_store(), _CHAT_RUNTIME),
     # A reminder made in a partner chat runs as that assistant, with its own model and effort
     # (a lambda: _agent_job_spec is defined later in this file).
     build_agent_prompt=_background_agent_prompt, finish_agent_run=_finish_background_agent_run,
@@ -2476,6 +2479,7 @@ watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
 # Numbers for both tabs of the Tasks page (task_stats.py), and which chatbot created a job
 # (bot_jobs.py) so the page and its numbers group that job under its bot.
 import task_stats  # noqa: E402
+import bot_delivery  # noqa: E402 - tells the owner when a bot reply never reached the customer
 import bot_jobs  # noqa: E402
 
 bot_jobs_feature = bot_jobs.register(app, bot_jobs.BotJobsDeps(
@@ -3145,6 +3149,7 @@ def _start_chatbots() -> None:
         agent_add_doc=_agent_add_doc,  # replies the owner confirmed join the Agent's Documents
         notify=_chatbot_bell,
     )
+    bot_delivery.wire(notify=_chatbot_bell)
     # The background helpers below all look bots up the same way.
     bot_by_id = chatbot_store.get_bot
     chatbot_reply_policy.wire(ask=_reply_policy_ask)
@@ -3451,8 +3456,8 @@ domain_routes.register(app, domain_routes.DomainDeps(deploy_mode=lambda: _deploy
 
 
 # Edge TTS often drops a single request. Before any audio arrives the same voice is tried again after
-# these pauses; a request that took _TTS_EDGE_RETRY_FAST_S or longer to fail is not retried, so a dead
-# Edge does not multiply the wait.
+# these pauses, until _TTS_EDGE_RETRY_FAST_S seconds have gone; then edge_speech's next voice reads.
+# The page gives up on a silent sentence after 12 seconds.
 _TTS_EDGE_RETRY_DELAYS = (0.3, 0.8)
 _TTS_EDGE_RETRY_FAST_S = 5.0
 
@@ -3475,6 +3480,7 @@ voice_routes.register(app, voice_routes.VoiceDeps(
     read_md=lambda path: _read_md(path),
     effective_main=lambda cfg: _effective_main(cfg),
     ear_brain_provider=lambda *args, **kwargs: _ear_brain_provider(*args, **kwargs),
+    own_chat_model=lambda mcfg, row: _own_chat_model(mcfg, row),
     note_pin_limit=lambda *args, **kwargs: _note_pin_limit(*args, **kwargs),
     tg_answer=lambda *args, **kwargs: _tg_answer(*args, **kwargs),
     tg_session=lambda key: _tg_session(key),
@@ -3994,6 +4000,7 @@ _GIA_INPUT_1M = {
     "gemini": 0.30,
     "gemini-3": 2.0,
     "gemini-3.5-flash-lite": 0.30,
+    "gemini-3.8-flash": 1.5,
     "gemini-4": 4.0,
     "gemini-4-hydrogen": 1.5,
     # Others
@@ -4288,6 +4295,8 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         prov, kind, api_key, api_model = _chat_provider_bot(mcfg, bot)
     else:
         prov, kind, api_key, api_model = _owner_turn_route(mcfg, channel, chat_id, agent)
+    if kind == "api":
+        api_model = engine.model_in_use(prov, api_model)   # a card left on "default" is named by its real model
     if bot:
         _stamp_bot_turn(turn_info, bot, meta)
         channel = f"bot:{bot.get('slug') or bot['id']}"   # keeps customer chats apart in /sessions
@@ -4723,6 +4732,9 @@ def restart_telegram():
     return _TG_BOT is not None
 
 
+import script_inbox  # noqa: E402
+
+script_inbox.register(app, _local_tool_call)
 owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
     chat_prefix=ZALO_CHAT_PREFIX,
     zalo_bot=lambda: _ZALO_BOT,
@@ -5470,6 +5482,18 @@ browser_routes.register(app, office_page_routes.browser_deps(browser_routes.Brow
 import routes.compliance as compliance_routes  # noqa: E402
 
 compliance_routes.register(app)
+
+
+# Private keys (private_keys.py): keys the owner pastes into a box, used by naota_secret by name only.
+import private_keys  # noqa: E402
+
+private_keys.register(app, private_keys.PrivateKeyDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
+    publish=lambda frame: _CHAT_RUNTIME.publish(frame),
+    connect_add=lambda form: connect_routes.connect_add(form),
+    connect_update=lambda form: connect_routes.connect_update(form),
+    after_connection_change=lambda: _after_mcp_registry_change(),
+))
 
 
 # Batched reads (performance stage 2): many dashboard GETs in one round trip, each streamed back as it finishes

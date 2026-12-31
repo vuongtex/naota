@@ -76,6 +76,53 @@ check(
     /addonStatusEls\['s' \+ sessId\], labelKey/.test(tb) &&
     /\(pkt\.client_ids \|\| \[\]\)\.forEach\(\(each\) => saveLabel\(addonStatusEls\[each\], labelKey\)\)/.test(tb),
 );
+// The X and "Send now" beside a message no turn has read yet: run the real functions on a tiny DOM.
+const el = (tag) => ({
+  tag, kids: [], className: '', _text: '', disabled: false,
+  get textContent() { return this._text; },
+  set textContent(v) { this._text = v; this.kids = []; },
+  setAttribute() {}, append(...k) { this.kids.push(...k); },
+  querySelectorAll() { return this.kids; }, querySelector() { const s = this; const k = s.kids[0]; return k && { remove() { s.kids.shift(); } }; },
+  remove() { this.gone = true; },
+});
+const api = new Function('window', 'document', 'ic', 'chatSocket', 'WebSocket', 'chatLog', 'saveSession', 'turns',
+  app.slice(app.indexOf('const addonStatusEls = {}'), app.indexOf('// `goal`: a /goal is running')) +
+  app.slice(app.indexOf('// "Gửi ngay" and the X beside'), app.indexOf('// A message sent while Naota is working got read')) +
+  '; return { addonStatus, addonStatusEls, addonWaiting };');
+const sent = [], log = [], goalCalls = [], turnsOf = { s: { text: 'x' } };
+const ui = api(
+  { t: (k) => k, NaotaLenh: { dropGoalNote: (s, t) => goalCalls.push(['drop', t]), ngatDeDoc: () => goalCalls.push(['cut']), boSungDaDoc() {} } },
+  { createElement: el }, () => '<svg>', { readyState: 1, send: (x) => sent.push(JSON.parse(x)) }, { OPEN: 1 }, log, () => {}, turnsOf);
+function waiting(ref, goal, id, mode) {
+  const line = el('div'), bubble = el('div');
+  ui.addonStatusEls[ref] = line;
+  ui.addonWaiting[ref] = { chatId: 's', steerId: 0, message: ref, note: ref, goal, elem: bubble };
+  log.push({ role: 'user', text: ref });
+  ui.addonStatus({ type: 'steer_ack', client_id: ref, steer_id: id, mode });
+  return { line, bubble };
+}
+const w1 = waiting('m1', false, 7, 'live');
+check('an unread message has Send now and X', w1.line.kids.length === 2 && w1.line.kids[0].textContent === 'app.steer_now');
+w1.line.kids[1].onclick();
+check('X asks the server by id', sent[0].action === 'steer_recall' && sent[0].steer_id === 7 && sent[0].client_id === 'm1');
+ui.addonStatus({ type: 'steer_recalled', client_id: 'm1', ok: true });
+check('taken back: the bubble and its local copy go', w1.bubble.gone && !log.some((m) => m.text === 'm1'));
+const w2 = waiting('m2', false, 8, 'after');
+ui.addonStatus({ type: 'steer_recalled', client_id: 'm2', ok: false });
+check('too late: says so, message stays', w2.line.textContent === 'app.steer_late' && !w2.bubble.gone && !w2.line.kids.length);
+const w3 = waiting('m3', false, 9, 'live');
+ui.addonStatus({ type: 'steer_read', session_id: 's', ids: [9] });
+check('read: both buttons go', w3.line.textContent === 'app.steer_read' && !w3.line.kids.length);
+const w4 = waiting('m4', false, 0, 'after');
+ui.addonStatus({ type: 'steer_cut', client_id: 'm4', ok: false, why: 'busy' });
+check('a run that cannot be cut says so and keeps the X', w4.line.textContent === 'app.steer_nocut' && w4.line.kids.length === 1);
+const w5 = waiting('m5', true, 10, 'live');
+ui.addonStatus({ type: 'steer_cut', client_id: 'm5', ok: true });
+check('Send now during a goal: the goal goes on with it', goalCalls.some((c) => c[0] === 'cut') && turnsOf.s.cut === true);
+waiting('m6', true, 11, 'live');
+ui.addonStatus({ type: 'steer_recalled', client_id: 'm6', ok: true });
+check('X during a goal: the goal forgets it too', goalCalls.some((c) => c[0] === 'drop' && c[1] === 'm6'));
+
 const keys = [
   'app.steer_send',
   'app.steer_sent',
@@ -85,6 +132,12 @@ const keys = [
   'app.steer_read',
   'app.steer_turn',
   'app.steer_dropped',
+  'app.steer_now',
+  'app.steer_now_tip',
+  'app.steer_recall',
+  'app.steer_late',
+  'app.steer_cut',
+  'app.steer_nocut',
 ];
 check(
   'strings in both languages',

@@ -105,9 +105,9 @@
   <link rel="stylesheet" href="/static/fonts/fonts.css?v=2">
   <!-- Biến --ic-* của biểu tượng dùng trong content: phải nạp trước style.css vì style.css dùng chúng. -->
   <link rel="stylesheet" href="/static/vendor/lucide-icons.css?v=1">
-  <link rel="stylesheet" href="/static/style.css?v=217">
+  <link rel="stylesheet" href="/static/style.css?v=221">
   <link rel="stylesheet" href="/static/pin-bar.css?v=1">
-  <link rel="stylesheet" href="/static/console.css?v=200">
+  <link rel="stylesheet" href="/static/console.css?v=202">
 
   <!-- Đặt tông sáng/tối đã lưu TRƯỚC khi vẽ, để trang không loé tối rồi mới sáng. Chưa chọn gì là sáng.
        "dim" là tông cũ đã bỏ, tính như tối (theme.js ghi lại sau). "auto" (chỉ khi người dùng tự chọn)
@@ -604,6 +604,9 @@
          CHAT_NODE_IDS (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
     <div class="muctieu-thanh" id="goalBar" hidden></div>
 
+    <!-- Ô dán khoá riêng (private-keys.js), chỉ hiện khi Naota cần một khoá. Cũng đi theo khung chat. -->
+    <div class="pk-box" id="keyBox" hidden></div>
+
     <!-- Hàng nút riêng của trang Coding trên máy tính. Ở màn chính nó rỗng nên ẩn (.mohinh-thanh:empty). -->
     <div class="mohinh-thanh" id="modelBar"></div>
 
@@ -1039,25 +1042,28 @@
   <script id="naota-lazy" type="application/json">{
   "bellpanel": ["/static/bell-panel.js?v=1"],
   "chatjump": ["/static/chat-search-jump.js?v=1"],
+  "khoarieng": ["/static/private-keys.js?v=1"],
   "oauthpaste": ["/static/oauth-paste.js?v=1"],
   "theviec": ["/static/mine-cards.js?v=1"],
-  "statusline": ["/static/status-line.js?v=1"],
+  "statusline": ["/static/status-line.js?v=2"],
   "congviec": ["/static/improvement-candidates.css?v=3", "/static/agent-jobs.js?v=11", "/static/agent-pulse.js?v=5",
     "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
-  "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=45"],
-  "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=12"],
+  "teams": ["/static/dictate-bar.js?v=1", "/static/team-github.js?v=5", "/static/teams.js?v=47"],
+  "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/private-keys.js?v=1",
+    "/static/packs.js?v=13"],
   "hoithoai": ["/static/inbox-v5.css?v=26", "/static/inbox-compact.css?v=18", "/static/date-range.css?v=1",
-    "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=32",
-    "/static/conversations-filters.js?v=10", "/static/date-range.js?v=1", "/static/inbox-v5.js?v=8",
-    "/static/inbox-channels.js?v=5", "/static/inbox-stats.js?v=5", "/static/inbox-agent-chat.js?v=7",
-    "/static/conversations.js?v=56"],
-  "usage": ["/static/usage.js?v=5"],
+    "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=33",
+    "/static/conversations-filters.js?v=10", "/static/date-range.js?v=1", "/static/inbox-v5.js?v=9",
+    "/static/inbox-channels.js?v=6", "/static/inbox-stats.js?v=5", "/static/dictate-bar.js?v=1",
+    "/static/inbox-agent-chat.js?v=9",
+    "/static/conversations.js?v=59"],
+  "usage": ["/static/usage.js?v=6"],
   "textsize": ["/static/text-size-box.js?v=1"],
   "webhooks": ["/static/webhooks.css?v=2", "/static/webhooks.js?v=11"],
   "vanphong": ["/static/office.css?v=7", "/static/office3d.js?v=8", "/static/office.js?v=9"],
   "models": ["/static/cli-updates.js?v=1"],
-  "browser": ["/static/browser-panel.css?v=2", "/static/browser-panel.js?v=2"],
+  "browser": ["/static/browser-panel.css?v=3", "/static/browser-panel.js?v=4"],
   "avatarupload": ["/static/avatar-upload.js?v=1"],
   "nhiemvu": ["/static/date-range.css?v=1", "/static/tasks.css?v=16", "/static/date-range.js?v=1",
     "/static/tasks-stats.js?v=1", "/static/tasks.js?v=23"],
@@ -1123,10 +1129,10 @@
   <script src="/static/limit-resume.js?v=3"></script>
   <script src="/static/chat-slash.js?v=7"></script>
   <script src="/static/chat-goal.js?v=2"></script>
-  <script src="/static/chat-lenh.js?v=4"></script>
+  <script src="/static/chat-lenh.js?v=5"></script>
   <script src="/static/chat-acts.js?v=8"></script>
   <script src="/static/chat-suggest.js?v=5"></script>
-  <script src="/static/chat-upload.js?v=1"></script>
+  <script src="/static/chat-upload.js?v=2"></script>
   <script src="/static/chat-scroll.js?v=2"></script>
   <script src="/static/chat-quote.js?v=3"></script>
   <script src="/static/quote-jump.js?v=1"></script>
@@ -1137,10 +1143,10 @@
   <script src="/static/msg-press.js?v=5"></script>
   <script src="/static/msg-swipe.js?v=1"></script>
   <script src="/static/chat-reactions.js?v=8"></script>
-  <script src="/static/chat-marks.js?v=6"></script>
+  <script src="/static/chat-marks.js?v=7"></script>
   <!-- Khối tiến trình từng bước: trước app.js, vì app.js gọi window.NaotaSteps ngay khi có tool_call đầu tiên. -->
   <script src="/static/chat-steps.js?v=5"></script>
-  <script src="/static/chat-viec.js?v=10"></script>
+  <script src="/static/chat-viec.js?v=11"></script>
   <script src="/static/chat-nho.js?v=1"></script>
   <script src="/static/chat-doi.js?v=2"></script>
   <script src="/static/chat-card.js?v=2"></script>
@@ -1156,11 +1162,11 @@
   <script src="/static/screen-awake.js?v=1"></script>
   <script src="/static/incoming-call.js?v=1"></script>
   <script src="/static/call-bar.js?v=1"></script>
-  <script src="/static/app.js?v=192"></script>
+  <script src="/static/app.js?v=196"></script>
 
   <!-- Sau app.js: chat-pins.js đọc window.NaotaChatPinHost, background-strip.js đọc window.NaotaSessions. -->
   <script src="/static/chat-pins.js?v=1"></script>
-  <script src="/static/background-strip.js?v=5"></script>
+  <script src="/static/background-strip.js?v=6"></script>
   <!-- Bảng chọn model: model-list.js (window.NaotaModelList) trước model-picker.js và studio.js. models-order.js
        là thứ tự dùng trên trang Models (kéo, đổi chỗ), console.js gọi window.NaotaModelsOrder. -->
   <script src="/static/model-list.js?v=4"></script>
@@ -1194,16 +1200,16 @@
   <script src="/static/pulse-seen.js?v=1"></script>
   <script src="/static/tag-picker.js?v=1"></script>
   <script src="/static/team-picker.js?v=3"></script>
-  <script src="/static/dictate-keep.js?v=1"></script>
-  <script src="/static/dictate.js?v=12"></script>
-  <script src="/static/composer-dictate.js?v=11"></script>
+  <script src="/static/dictate-keep.js?v=2"></script>
+  <script src="/static/dictate.js?v=13"></script>
+  <script src="/static/composer-dictate.js?v=12"></script>
   <!-- Các file mà console.js giao việc vẽ trang, nên phải nạp trước console.js: ht-media.js (trang Hội thoại),
        pin-bar.js (thanh tin ghim), code-term.js (trang Code; chỉ phần khung, xterm.js 285KB nạp lười lần đầu mở),
        folder-picker.js (window.NaotaFolderPicker), coding.js (trang Coding, mượn khung chat của app),
        mcp-form-parse.js (đọc cấu hình form "Tự thêm MCP"), health-panel.js (mục Sức khoẻ của trang Công việc),
        web-watch.js (biểu mẫu Theo dõi trang web, mở từ mục Lặp lại của trang Việc cần làm; server/web_watch.py).
        messenger-connect.js thuộc nhóm lười "packs". -->
-  <script src="/static/ht-media.js?v=4"></script>
+  <script src="/static/ht-media.js?v=5"></script>
   <script src="/static/pin-bar.js?v=1"></script>
   <script src="/static/code-term.js?v=3"></script>
   <script src="/static/folder-picker.js?v=2"></script>
@@ -1214,15 +1220,15 @@
   <script src="/static/login-vault.js?v=4"></script>
   <script src="/static/voice-catalog.js?v=1"></script>
   <!-- console.js đăng ký store của Alpine TRƯỚC khi Alpine (defer, cuối trang) khởi động. -->
-  <script src="/static/console.js?v=274"></script>
+  <script src="/static/console.js?v=276"></script>
   <script src="/static/mobile-chat.js?v=25"></script>
   <script src="/static/brain-view.js?v=1"></script>
-  <script src="/static/push.js?v=5"></script>
+  <script src="/static/push.js?v=6"></script>
   <script src="/static/install-nudge.js?v=4"></script>
   <!-- Thẻ mời tặng sao GitHub, hiện lúc vui (server/star_nudge.py). -->
   <link rel="stylesheet" href="/static/star-nudge.css?v=6">
   <script src="/static/star-nudge.js?v=5"></script>
-  <script src="/static/notifications.js?v=22"></script>
+  <script src="/static/notifications.js?v=23"></script>
   <script src="/static/rail-unread.js?v=2"></script>
   <!-- Linh vật ở mép màn hình: sau app.js (setOrbState gọi NaotaPet.setState) và console.js (trang Cài đặt vẽ thẻ
        chọn). pet-menu.js (menu linh vật chủ tự sắp) trước pet.js. -->

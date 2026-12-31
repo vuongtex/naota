@@ -16,6 +16,7 @@ import sys
 import time
 from typing import Any, Callable, Iterable, Optional
 
+import bot_delivery
 import localefmt
 import steer_inbox
 
@@ -494,7 +495,8 @@ class HangLuot:
         answering = self._handle_turn(client, chat, text, meta)
         if self.giau_trang_thai:
             # Customer bots merge what arrives meanwhile into the next turn instead.
-            return await answering
+            with bot_delivery.turn():  # a reply the platform refuses is marked in the inbox
+                return await answering
         key = self._steer_sid(chat)
         token = steer_inbox.INBOX.open(key)
         try:

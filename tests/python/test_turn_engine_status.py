@@ -235,7 +235,7 @@ run_turn_globals = {
     '_resonance_turn_agent': noop,
     # A1: the session's agent; test_resonance_a1_turn_agent covers it.
     '_session_assistant': lambda *args: '',
-    '_CHAT_RUNTIME': types.SimpleNamespace(finish_job=noop),
+    '_CHAT_RUNTIME': types.SimpleNamespace(finish_job=noop, get_job=lambda sid: None),
     'context_runtime': types.SimpleNamespace(
         bind_trace=noop, reset_trace=noop, event_fields=lambda *args: {}
     ),

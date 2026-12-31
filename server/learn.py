@@ -175,6 +175,8 @@ def _skill_frontmatter(name: Any, desc: Any, group: Any, today: str) -> str:
 # agent memory's "Luật chủ dặn"), never replace the body, and every line the owner wrote must survive the
 # write (agent_rules.missing_owner_lines). The fork sees only the slug and the role, so a rewritten body
 # dropped the owner's rules (it happened, with a Zalo rule).
+# Skills only grow as well: what is new goes to "Bổ sung (tự học)" at the end and the text already there
+# stands; a rewrite that lost even one old line is dropped (agent_rules.add_below).
 # Skills add two rails of their own:
 #   5. A SYSTEM skill (naota-builder, ingest-source, query-wiki, lint-wiki, notes, html-to-webcake,
 #      security-audit) ships with the app and updates with it; touching one turns it into the user's copy
@@ -560,7 +562,8 @@ def _schema_skills() -> str:
     return (
         '"skills":[{"op":"create|update","slug":"kebab","name":"..","description":"năng lực,'
         f' TỐI ĐA {limit} ký tự","group":"tên nhóm","body":"markdown theo CHUẨN VIẾT SKILL bên'
-        ' dưới",' + _REASON_FIELD + '"self_observed":true|false,"confidence":0..3}]'
+        ' dưới, CHỈ khi op=create","add_rules":["điều mới cần thêm, mỗi ý 1 câu, CHỈ khi'
+        ' op=update"],' + _REASON_FIELD + '"self_observed":true|false,"confidence":0..3}]'
     )
 
 
@@ -633,8 +636,9 @@ _SKILL_RULES_REST = (
     '  9. group BẮT BUỘC, chọn nhóm sát nhất với skill đã có.\n'
     '  10. SỬA SKILL ĐÃ CÓ thay vì đẻ bản sao - đây là lối MẶC ĐỊNH khi một skill dưới đây'
     ' vừa lộ ra chỗ sai: hội thoại hoặc việc nền cho thấy nó thiếu bước, chỉ sai đường'
-    ' dẫn/flag, hay có một cái bẫy chưa ghi → trả op="update" với ĐÚNG slug đó, body là bản'
-    ' ĐẦY ĐỦ sau khi sửa (giữ nguyên phần còn đúng), kèm reason nêu sửa gì và vì sao. TUYỆT'
+    ' dẫn/flag, hay có một cái bẫy chưa ghi → trả op="update" với ĐÚNG slug đó, add_rules là'
+    ' các ý MỚI (Naota nối vào mục "Bổ sung (tự học)" ở cuối, phần cũ đứng yên; ý nào thay ý'
+    ' cũ thì nói rõ nó thay ý nào), kèm reason nêu thêm gì và vì sao. TUYỆT'
     ' ĐỐI không tạo slug gần giống (\u2026-v2, \u2026-moi, \u2026-ban-sua).\n'
     '  11. KHÔNG update chỉ để chữ đẹp hơn: phải có BẰNG CHỨNG trong batch này rằng làm theo'
     ' skill cũ đã ra kết quả sai hoặc thiếu. Không có thì để yên. Skill hệ thống'
@@ -1783,7 +1787,7 @@ class LearnFeature:
 
     async def _verify_skills(self, brain: str, skills: list[Record], conf: Record) -> list[Record]:
         """Only for skills, the widest blast radius. Editing an existing skill is riskier than creating one
-        (it overwrites know-how that worked), so the reviewer must SEE that it is an edit, and why."""
+        (it adds to know-how that worked), so the reviewer must SEE that it is an edit, and why."""
         if not skills:
             return skills
         listing = '\n'.join(
@@ -2133,9 +2137,12 @@ class LearnFeature:
         slug = _slugify(item.get('slug') or item.get('name') or '')
         body = (item.get('body') or '').strip()
         desc = (item.get('description') or '').strip()
-        if not slug or not body or _int_or(item.get('confidence'), 2) < 2:
+        edit = is_update(item)
+        add_rules = _rule_list(item.get('add_rules')) if edit else []
+        if not slug or not (body or add_rules) or _int_or(item.get('confidence'), 2) < 2:
             return
-        if secret_hits(body) or injection_in_output(body):
+        written = '\n'.join([body, *add_rules])
+        if secret_hits(written) or injection_in_output(written):
             blocked.append(f"skill '{slug}': nội dung không an toàn")
             return
         # The prompt states the writing standard, but a fork may ignore it; the single trusted writer
@@ -2150,7 +2157,6 @@ class LearnFeature:
             blocked.append(f"skill '{slug}': user đã tắt → không hồi sinh")
             return
         existing = skill_router.resolve_skill_file(run.root, slug)
-        edit = is_update(item)
         reason = str(item.get('reason') or '').strip()
         if not edit:
             # op=create NEVER overwrites a skill that exists (the user's, wherever it lives); an edit
@@ -2175,15 +2181,27 @@ class LearnFeature:
                 blocked.append(refusal)
                 return
             # Merge: name, group, status, created and EVERY extra field the owner added stay theirs.
-            # An empty description from the fork means "keep", not "erase": without one the skill
-            # could no longer be routed.
+            # So does the description; only an empty one is filled in, or the skill could not be routed.
+            grown, lost = agent_rules.add_below(old_body, body or old_body, (_HISTORY_HEADER,))
+            if lost:
+                blocked.append(
+                    f"skill '{slug}': bản viết lại thiếu {len(lost)} dòng đang có "
+                    f'(vd "{lost[0].strip()[:60]}") → không ghi'
+                )
+                return
+            known = agent_rules.normalize(grown)
+            fresh = [f'- {rule}' for rule in add_rules if agent_rules.normalize(rule) not in known]
+            grown = agent_rules.append_additions(grown, '\n'.join(fresh))
+            if grown == old_body:
+                blocked.append(f"skill '{slug}': không có gì mới để thêm → giữ nguyên")
+                return
             meta = {**old_meta, 'updated': run.today, 'learned_updated': run.today}
-            if desc:
+            if desc and not str(old_meta.get('description') or '').strip():
                 meta['description'] = desc
             meta.setdefault('name', item.get('name') or slug)
             meta.setdefault('group', _nhom(item))
             target = existing
-            text = append_history(body, reason, run.today, old_body=old_body)
+            text = append_history(grown, reason, run.today)
             self.deps.atomic_write_text(target, f'---\n{dump_fm(meta)}\n---\n{text}\n')
         run.written.append(_relpath(target, run.root))
         run.rep['skills_updated' if edit else 'skills'].append(slug)

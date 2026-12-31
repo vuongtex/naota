@@ -164,6 +164,59 @@ def test_de_trong_description_la_giu_nguyen_khong_phai_xoa(tmp_path):
     assert meta['description'] == 'Chốt đơn cho khách đã hỏi giá.'
 
 
+def test_mo_ta_chu_viet_thi_dung_yen(tmp_path):
+    learner = build_learner(tmp_path)
+    skill_file = write_existing_skill(tmp_path)
+    promote(learner, proposal(description='Mô tả máy tự nghĩ.'))
+    meta, _ = read_skill(skill_file)
+    assert meta['description'] == 'Chốt đơn cho khách đã hỏi giá.'
+
+
+# Only ever adding ------------------------------------------------------------
+
+
+def test_phan_cu_dung_yen_dieu_moi_nam_o_cuoi(tmp_path):
+    learner = build_learner(tmp_path)
+    skill_file = write_existing_skill(tmp_path)
+    # The rewrite slips the new step in the middle; the old text must not move for it.
+    middle = ORIGINAL_BODY.replace('## Quy trình', '## Quy trình\n0. Bước còn thiếu.')
+    promote(learner, proposal(body=middle))
+    _, body = read_skill(skill_file)
+    assert body.startswith(ORIGINAL_BODY), body
+    added = body.split('## Bổ sung (tự học)', 1)[1]
+    assert 'Quy trình:\n0. Bước còn thiếu.' in added
+
+
+def test_ban_viet_lai_thieu_mot_dong_cu_thi_bo(tmp_path):
+    learner = build_learner(tmp_path)
+    skill_file = write_existing_skill(tmp_path)
+    before = file_text(skill_file)
+    report = promote(learner, proposal(body=IMPROVED_BODY.replace('Khi cần chốt đơn.\n', '')))
+    assert file_text(skill_file) == before
+    assert report['skills_updated'] == []
+    assert blocked_for(report, 'thiếu 1 dòng'), report['blocked']
+
+
+def test_add_rules_noi_vao_cuoi_va_khong_lap(tmp_path):
+    learner = build_learner(tmp_path)
+    skill_file = write_existing_skill(tmp_path)
+    for _ in range(2):
+        promote(learner, proposal(body='', add_rules=['Hỏi lại địa chỉ trước khi lên đơn.']))
+    promote(learner, proposal(body='', add_rules=['Đơn trên 2 triệu thì xin cọc.']))
+    _, body = read_skill(skill_file)
+    assert body.startswith(ORIGINAL_BODY)
+    assert body.count('- Hỏi lại địa chỉ trước khi lên đơn.') == 1
+    assert '- Đơn trên 2 triệu thì xin cọc.' in body
+
+
+def test_khong_co_gi_moi_thi_khong_ghi(tmp_path):
+    learner = build_learner(tmp_path)
+    skill_file = write_existing_skill(tmp_path)
+    before = file_text(skill_file)
+    report = promote(learner, proposal(body=ORIGINAL_BODY))
+    assert file_text(skill_file) == before and report['skills_updated'] == []
+
+
 def test_ghi_lai_lich_su_sua(tmp_path):
     learner = build_learner(tmp_path)
     skill_file = write_existing_skill(tmp_path)
@@ -181,6 +234,8 @@ def test_description_co_dau_hai_cham_van_doc_lai_duoc(tmp_path):
     learner = build_learner(tmp_path)
     skill_file = write_existing_skill(tmp_path)
     with_colon = 'Chốt đơn: khách đã hỏi giá nhưng chưa chốt'
+    emptied = file_text(skill_file).replace('Chốt đơn cho khách đã hỏi giá.', "''")
+    _write_file(skill_file, emptied)
     promote(learner, proposal(description=with_colon))
     meta = skill_router.split_frontmatter(file_text(skill_file))[0]
     assert meta.get('description') == with_colon

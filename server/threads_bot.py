@@ -42,6 +42,7 @@ from contextlib import suppress
 import httpx
 
 import localefmt
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 from whatsapp_bot import verify_signature  # noqa: F401 - Meta signs the same way; re-exported
 
@@ -383,6 +384,7 @@ class ThreadsBot(HangLuot):
         plain = md_to_plain(body or localefmt.chu('(không có nội dung)', '(no content)'))
         for piece in _chunks(plain):
             sent = await self._reply(http, conversation, piece)
+            bot_delivery.note(sent.get('ok'), sent.get('error'), sent.get('code'))
             if not sent.get('ok'):
                 self.last_error = sent.get('error', '')
                 print(f'[threads send] {sent.get("error")}', file=sys.stderr)

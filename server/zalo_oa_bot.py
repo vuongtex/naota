@@ -53,6 +53,7 @@ import httpx
 
 # Long replies are split, sent files are stored, pictures are read, voice notes are transcribed.
 import bot_split, chat_files, image_vision, localefmt, stt
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 from messenger_bot import _chunks, md_to_plain
 
@@ -755,6 +756,7 @@ class ZaloOABot(HangLuot):
             first = False
             for piece in _chunks(md_to_plain(part), MAX_MSG):
                 outcome = await self._send_one(client, chat_id, piece)
+                bot_delivery.note(outcome.get('ok'), outcome.get('error'), outcome.get('code'))
                 if not outcome.get('ok'):
                     self.last_error = outcome.get('error', '')
                     print(f"[zalo_oa send] {outcome.get('error')}", file=sys.stderr)
@@ -1275,7 +1277,8 @@ class ZaloOABot(HangLuot):
             as_dict = isinstance(item, dict)
             path = item.get('path') if as_dict else item
             note = item.get('caption', '') if as_dict else ''
-            sent, why = await self.send_file(path, note, chat_id=chat_id)
+            sent, why = await self.send_file(path, note, chat=chat_id)
+            bot_delivery.note(sent, why)
             if not sent and not self.giau_trang_thai:
                 await self._send(client, chat_id, f'⚠ {Path(str(path)).name}: {why}')
 

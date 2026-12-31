@@ -364,6 +364,9 @@
 			popup: '',
 			popupData: null,
 			downloads: null,
+			marks: { folders: [], items: [] },
+			exts: null, // last answer of /browser/extensions
+			extsTimer: 0,
 			newDownload: false,
 			editableFocused: false,
 			overlayHtml: null,
@@ -418,7 +421,7 @@
 	function shellMarkup() {
 		return [
 			'<div class="brw">',
-			'<div class="tduyet-tb"></div><div class="tduyet-cacthe"></div>',
+			'<div class="tduyet-tb"></div><div class="bw-marks" hidden></div><div class="tduyet-cacthe"></div>',
 			'<div class="tduyet-khung2">',
 			'<canvas class="tduyet-canvas" tabindex="-1"></canvas>',
 			'<textarea class="tduyet-sink" autocapitalize="off" autocomplete="off" autocorrect="off" ',
@@ -442,6 +445,7 @@
 		ui.root = pick('.brw');
 		ui.toolbar = pick('.tduyet-tb');
 		ui.tabStrip = pick('.tduyet-cacthe');
+		ui.marksBar = pick('.bw-marks');
 		ui.frame = pick('.tduyet-khung2');
 		ui.canvas = pick('.tduyet-canvas');
 		ui.ctx = ui.canvas.getContext('2d');
@@ -456,6 +460,7 @@
 		bindControls();
 		redrawAll();
 		openSocket();
+		loadMarks();
 	}
 
 	function leave() {
@@ -463,7 +468,10 @@
 		const old = ui;
 		ui = null;
 		old.disposed = true;
-		[old.reconnectTimer, old.toastTimer, old.hintTimer].forEach((id) => clearTimeout(id));
+		// An open panel hides the mascot (browser-panel.css); a page left behind must not keep it hidden.
+		old.layer.innerHTML = '';
+		old.overlay.innerHTML = '';
+		[old.reconnectTimer, old.toastTimer, old.hintTimer, old.extsTimer].forEach((id) => clearTimeout(id));
 		for (const dispose of old.disposers) {
 			try {
 				dispose();
@@ -504,6 +512,13 @@
 				`<button type="button" class="tduyet-khoa" data-act="save" title="${escapeHtml(tr('brw.save_login'))}">` +
 				glyph('key-round') +
 				'</button>';
+		}
+		// A phone's address box has no room for the star: there it is a row of the "..." menu.
+		if (!phone) {
+			const label = escapeHtml(tr('brw.mark_add'));
+			html +=
+				`<button type="button" class="tduyet-khoa bw-star" data-act="mark" title="${label}" ` +
+				`aria-label="${label}">${glyph('star')}</button>`;
 		}
 		return html + '</div>';
 	}
@@ -593,7 +608,13 @@
 			if (chip.lastChild.textContent !== text) chip.lastChild.textContent = text;
 			chip.title = saved ? tr('brw.saved_as', { name: saved.name }) : tr('brw.save_login');
 		}
-		const keyButton = ui.toolbar.querySelector('.tduyet-khoa');
+		const star = button('mark');
+		if (star) {
+			star.hidden = !canMark();
+			star.classList.toggle('bw-on', !!markOf(nav.url));
+			star.title = tr(markOf(nav.url) ? 'brw.mark_edit' : 'brw.mark_add');
+		}
+		const keyButton = ui.toolbar.querySelector('.tduyet-khoa:not(.bw-star)');
 		if (keyButton) {
 			keyButton.hidden = !live || !site;
 			keyButton.classList.toggle('bw-on', !!saved);
@@ -673,6 +694,7 @@
 
 	function redrawAll() {
 		refreshToolbar();
+		renderMarksBar();
 		renderTabStrip();
 		renderOverlay();
 		renderPopup();
@@ -1036,6 +1058,9 @@
 		clean: () => cleanupMarkup(),
 		tabs: () => tabListMarkup(),
 		copy: () => copyMarkup(),
+		mark: () => markFormMarkup(),
+		marks: () => marksMarkup(),
+		exts: () => extensionsMarkup(),
 	};
 
 	function renderPopup() {
@@ -1076,7 +1101,7 @@
 	function positionPopup() {
 		const pop = ui.layer.querySelector('.tduyet-noi');
 		if (!pop) return;
-		const anchorAct = ui.popup === 'save' || ui.popup === 'menu' ? ui.popup : 'dl';
+		const anchorAct = { save: 'save', menu: 'menu', marks: 'menu', exts: 'menu', mark: 'mark' }[ui.popup] || 'dl';
 		const anchor = ui.toolbar.querySelector(`[data-act="${anchorAct}"]`);
 		const outer = ui.root.getBoundingClientRect();
 		const box = anchor
@@ -1170,6 +1195,7 @@
 				menuRow('forward', 'arrow-right', tr('brw.forward'), !canAct || !nav.can_forward) +
 				menuRow('reload', 'rotate-cw', tr('brw.reload'), !canAct) +
 				menuRow('dl', 'download', tr('brw.downloads'), false, dot) +
+				menuRow('mark', 'star', tr(markOf(nav.url) ? 'brw.mark_edit' : 'brw.mark_add'), !canMark()) +
 				divider;
 		}
 		const tabsInfo = { n: ui.tabs.length, max: ui.tabLimit };
@@ -1178,6 +1204,8 @@
 			: tr('brw.mem_tabs', tabsInfo);
 		html +=
 			viewModeSwitch() +
+			menuRow('marks', 'folder', tr('brw.marks'), false) +
+			menuRow('exts', 'puzzle', tr('brw.exts'), false) +
 			menuRow('copy', 'copy', tr('brw.copy_sel'), !canAct) +
 			menuRow('cookies', 'cookie', tr('brw.open_cookies'), false) +
 			divider +
@@ -1189,6 +1217,324 @@
 			infoPanel(escapeHtml(tr('brw.mem_info', { min: ui.idleMinutes, max: ui.tabLimit }))) +
 			menuRow('poweroff', 'power', tr('brw.power_off'), !isLive(), '', ' bw-danger');
 		return html;
+	}
+
+	/* ----- bookmarks ----- */
+
+	const markOf = (url) => (url && ui.marks.items.find((item) => item.url === url)) || null;
+	const canMark = () => isLive() && /^https?:/.test((ui.nav && ui.nav.url) || '');
+	const marksIn = (folder) => ui.marks.items.filter((item) => (item.folder || '') === folder);
+
+	// Every answer carries the whole list, so the bar and the star always match the server.
+	function takeMarks(result) {
+		if (!ui) return false;
+		if (!result || !result.ok) {
+			warn((result && result.error) || tr('brw.net_error'));
+			return false;
+		}
+		ui.marks = { folders: result.folders || [], items: result.items || [] };
+		refreshToolbar();
+		renderMarksBar();
+		return true;
+	}
+	function loadMarks() {
+		getJson('/browser/bookmarks')
+			.then((result) => {
+				if (result && result.ok) takeMarks(result);
+			})
+			.catch(() => {});
+	}
+	function changeMarks(payload) {
+		return postJson('/browser/bookmarks', payload)
+			.then(takeMarks)
+			.catch(() => {
+				if (ui) warn(tr('brw.net_error'));
+				return false;
+			});
+	}
+
+	// Computer only, and only once something is saved: a phone has no height to spare, so its list is in "...".
+	function renderMarksBar() {
+		const { folders, items } = ui.marks;
+		ui.marksBar.hidden = ui.phone || !(items.length || folders.length);
+		if (ui.marksBar.hidden) return;
+		const chip = (attr, id, iconName, text, title) =>
+			`<button type="button" class="bw-mark" ${attr}="${escapeHtml(id)}" title="${escapeHtml(title)}">` +
+			glyph(iconName) +
+			`<span>${escapeHtml(text)}</span></button>`;
+		patchHtml(
+			ui.marksBar,
+			marksIn('')
+				.map((item) => chip('data-mark', item.id, 'globe', item.title, item.url))
+				.join('') +
+				folders
+					.map((folder) => chip('data-markfolder', folder.id, 'folder', folder.name, folder.name))
+					.join(''),
+		);
+	}
+
+	function markRow(item) {
+		const id = escapeHtml(item.id);
+		return (
+			`<div class="tduyet-dlrow"><button type="button" class="bw-markgo" data-mark="${id}">` +
+			`<span class="tduyet-fi">${glyph('globe')}</span><span class="tduyet-gian">` +
+			`<span class="tduyet-nm">${escapeHtml(item.title)}</span>` +
+			`<span class="tduyet-diachi">${escapeHtml(displayUrl(item.url))}</span></span></button>` +
+			`<button type="button" class="tduyet-lam1" data-markedit="${id}" title="${escapeHtml(tr('brw.mark_edit'))}">` +
+			glyph('pencil') +
+			`</button><button type="button" class="tduyet-lam1" data-markdel="${id}" title="${escapeHtml(tr('brw.mark_del'))}">` +
+			glyph('x') +
+			'</button></div>'
+		);
+	}
+
+	function marksMarkup() {
+		const { folders, items } = ui.marks;
+		const data = ui.popupData || {};
+		const importLabel = escapeHtml(tr('brw.mark_import'));
+		let html =
+			popupHeader('brw.marks', infoButton()) +
+			infoPanel(escapeHtml(tr('brw.mark_import_info'))) +
+			marksIn('').map(markRow).join('');
+		for (const folder of folders) {
+			const id = escapeHtml(folder.id);
+			const open = data.open === folder.id;
+			const inside = marksIn(folder.id);
+			html +=
+				'<div class="bw-markfolder">' +
+				`<button type="button" class="tduyet-gap${open ? ' bw-open' : ''}" data-markopen="${id}">` +
+				glyph('chevron-right') +
+				`<span class="tduyet-nm">${escapeHtml(folder.name)}</span>` +
+				`<span class="tduyet-cnt">${inside.length}</span></button>` +
+				`<button type="button" class="tduyet-lam1" data-folderedit="${id}" title="${escapeHtml(tr('brw.mark_folder_edit'))}">` +
+				glyph('pencil') +
+				`</button><button type="button" class="tduyet-lam1" data-folderdel="${id}" title="${escapeHtml(tr('brw.mark_folder_del'))}">` +
+				glyph('x') +
+				'</button></div>';
+			if (open) html += inside.map(markRow).join('');
+		}
+		if (!items.length && !folders.length) html += noteLine(tr('brw.mark_none'));
+		return (
+			html +
+			'<div class="tduyet-chan"><label class="tduyet-nut bw-file">' +
+			glyph('file-up') +
+			importLabel +
+			'<input type="file" accept=".html,.htm,text/html" data-markfile></label></div>'
+		);
+	}
+
+	// One form for a new bookmark, a saved one and a folder's name.
+	function markFormMarkup() {
+		const data = ui.popupData;
+		const pick = (id, name) =>
+			`<option value="${escapeHtml(id)}"${id === data.folder ? ' selected' : ''}>${escapeHtml(name)}</option>`;
+		const title = data.folderId ? 'brw.mark_folder_edit' : data.id ? 'brw.mark_edit' : 'brw.mark_add';
+		const label = (key) => `<div class="tduyet-flabel">${escapeHtml(tr(key))}</div>`;
+		let html =
+			popupHeader(title) +
+			label('brw.mark_name') +
+			`<input class="tduyet-truong" data-markname maxlength="200" value="${escapeHtml(data.name)}">`;
+		if (!data.folderId) {
+			html +=
+				label('brw.mark_folder') +
+				'<select class="tduyet-truong" data-markin>' +
+				pick('', tr('brw.mark_no_folder')) +
+				ui.marks.folders.map((folder) => pick(folder.id, folder.name)).join('') +
+				pick('+', tr('brw.mark_new_folder')) +
+				'</select>';
+			if (data.folder === '+') {
+				html +=
+					label('brw.mark_new_folder') +
+					`<input class="tduyet-truong" data-marknew maxlength="200" value="${escapeHtml(data.newFolder || '')}">`;
+			}
+		}
+		return (
+			html +
+			'<div class="tduyet-lam">' +
+			(data.id
+				? `<button type="button" class="tduyet-nut bw-danger" data-markdel="${escapeHtml(data.id)}">${escapeHtml(tr('common.delete'))}</button>`
+				: '') +
+			`<button type="button" class="tduyet-nut bw-pri" data-act="marksave">${escapeHtml(tr('common.save'))}</button></div>`
+		);
+	}
+
+	function openMarkForm(item, back) {
+		togglePopup('mark', {
+			id: item.id || '',
+			url: item.url,
+			name: item.title || '',
+			folder: item.folder || '',
+			back: back || '',
+		});
+	}
+
+	function submitMark() {
+		const data = ui.popupData;
+		if (data.busy) return;
+		data.busy = true;
+		const payload = data.folderId
+			? { op: 'rename_folder', id: data.folderId, title: data.name }
+			: {
+					op: 'save',
+					id: data.id,
+					url: data.url,
+					title: data.name,
+					folder: data.folder === '+' ? '' : data.folder,
+					new_folder: data.folder === '+' ? data.newFolder || '' : '',
+				};
+		changeMarks(payload).then((done) => {
+			data.busy = false;
+			if (!ui || !done || ui.popupData !== data) return;
+			if (data.back) togglePopup('marks', { open: data.back === '-' ? '' : data.back });
+			else closePopup();
+		});
+	}
+
+	function openMark(id) {
+		const item = ui.marks.items.find((row) => row.id === id);
+		if (!item || !navigateTo(item.url)) return;
+		if (ui.popup) closePopup();
+	}
+
+	function importMarks(file) {
+		fetch('/browser/bookmarks/import', { method: 'POST', body: file })
+			.then((res) => res.json())
+			.then((result) => {
+				if (!takeMarks(result)) return;
+				showToast(tr('brw.mark_imported', { n: result.result }));
+				if (ui.popup === 'marks') renderPopup();
+			})
+			.catch(() => {
+				if (ui) warn(tr('brw.net_error'));
+			});
+	}
+
+	/* ----- Chrome extensions ----- */
+
+	function takeExtensions(result) {
+		if (!ui) return false;
+		if (!result || !result.ok) {
+			warn((result && result.error) || tr('brw.net_error'));
+			return false;
+		}
+		ui.exts = result;
+		if (ui.popup === 'exts') renderPopup();
+		clearTimeout(ui.extsTimer);
+		// Only while the browser download runs does the panel need to ask again.
+		if (result.browser.downloading) {
+			ui.extsTimer = setTimeout(() => {
+				if (ui && ui.popup === 'exts') askExtensions(getJson('/browser/extensions'));
+			}, 3000);
+		}
+		return true;
+	}
+
+	function askExtensions(request) {
+		const data = ui.popupData || {};
+		data.busy = true;
+		if (ui.popup === 'exts' && ui.exts) renderPopup();
+		return request
+			.catch(() => ({ ok: false }))
+			.then((result) => {
+				data.busy = false;
+				const done = takeExtensions(result);
+				if (!done && ui && ui.popup === 'exts') renderPopup();
+				return done ? result : null;
+			});
+	}
+	const changeExtensions = (payload) => askExtensions(postJson('/browser/extensions', payload));
+
+	// What came back from a check: nothing is installed until the owner presses Install here.
+	function showConsent(result) {
+		if (!result || ui.popup !== 'exts') return;
+		ui.popupData.consent = result.result;
+		renderPopup();
+	}
+
+	function consentMarkup(about, busy) {
+		const source = about.store ? 'brw.ext_from_store' : about.signed ? 'brw.ext_from_crx' : 'brw.ext_from_zip';
+		const off = busy ? ' disabled' : '';
+		return (
+			popupHeader('brw.ext_ask') +
+			`<div class="tduyet-siteline">${glyph('puzzle')}<div><b>${escapeHtml(about.name)}</b>` +
+			`<small>${escapeHtml(about.version)}</small></div></div>` +
+			`<div class="tduyet-flabel">${escapeHtml(tr('brw.ext_can'))}</div><ul class="bw-rights">` +
+			about.rights.map((line) => `<li>${escapeHtml(line)}</li>`).join('') +
+			'</ul>' +
+			(about.dropped.length
+				? noteLine(tr('brw.ext_dropped', { list: about.dropped.join(', ') }))
+				: '') +
+			noteLine(tr(source)) +
+			riskLine(tr('brw.ext_risk')) +
+			'<div class="tduyet-lam">' +
+			`<button type="button" class="tduyet-nut" data-act="extcancel"${off}>${escapeHtml(tr('common.cancel'))}</button>` +
+			`<button type="button" class="tduyet-nut bw-pri" data-act="extinstall"${off}>${escapeHtml(tr('brw.ext_install'))}</button></div>`
+		);
+	}
+
+	function extensionRow(row) {
+		const id = escapeHtml(row.id);
+		const name = escapeHtml(row.name);
+		return (
+			`<div class="tduyet-dlrow"><span class="tduyet-fi">${glyph('puzzle')}</span>` +
+			`<div class="tduyet-gian"><div class="tduyet-nm">${name}</div><div class="tduyet-mt">${escapeHtml(row.version)}</div></div>` +
+			(row.loaded && row.page
+				? `<button type="button" class="tduyet-nut bw-sm" data-extopen="${id}">${escapeHtml(tr('brw.open'))}</button>`
+				: '') +
+			`<button type="button" class="tduyet-cong${row.on ? ' bw-on' : ''}" role="switch" aria-checked="${!!row.on}" ` +
+			`aria-label="${name}" data-exton="${id}"></button>` +
+			`<button type="button" class="tduyet-lam1" data-extdel="${id}" title="${escapeHtml(tr('brw.ext_del'))}">` +
+			glyph('x') +
+			'</button></div>'
+		);
+	}
+
+	function extensionsMarkup() {
+		const data = ui.popupData || {};
+		const state = ui.exts;
+		if (data.consent) return consentMarkup(data.consent, data.busy);
+		let html =
+			popupHeader('brw.exts', infoButton()) + infoPanel(escapeHtml(tr('brw.ext_info')));
+		if (!state) return html + loadingLine();
+		const off = data.busy ? ' disabled' : '';
+		const { ready, downloading, progress, error, size } = state.browser;
+		if (downloading) {
+			const percent = /\d+%/.exec(progress); // the rest is the installer's own drawing
+			html += noteLine(tr('brw.ext_getting')) + (percent ? noteLine(percent[0]) : '');
+		} else if (!ready) {
+			html +=
+				noteLine(tr('brw.ext_need', { size })) +
+				(error ? riskLine(error) : '') +
+				`<div class="tduyet-lam"><button type="button" class="tduyet-nut bw-pri" data-act="extbrowser"${off}>` +
+				glyph('download') +
+				escapeHtml(tr('brw.ext_get')) +
+				'</button></div>';
+		}
+		html += state.items.map(extensionRow).join('');
+		if (state.restart) {
+			html +=
+				riskLine(tr('brw.ext_restart_why')) +
+				`<div class="tduyet-lam"><button type="button" class="tduyet-nut bw-pri" data-act="extrestart">` +
+				escapeHtml(tr('brw.ext_restart')) +
+				'</button></div>';
+		}
+		if (!ready) return html;
+		return (
+			html +
+			'<div class="tduyet-chan">' +
+			`<div class="tduyet-flabel">${escapeHtml(tr('brw.ext_link'))}</div>` +
+			`<input class="tduyet-truong" type="url" data-extlink value="${escapeHtml(data.link || '')}">` +
+			`<div class="tduyet-lam"><label class="tduyet-nut bw-file"${off}>${glyph('file-up')}${escapeHtml(tr('brw.ext_file'))}` +
+			`<input type="file" accept=".crx,.zip" data-extfile${off}></label>` +
+			`<button type="button" class="tduyet-nut" data-act="extcheck"${off}>` +
+			escapeHtml(tr(data.busy ? 'common.loading' : 'brw.ext_check')) +
+			'</button></div></div>'
+		);
+	}
+
+	function checkExtensionLink() {
+		const link = String(ui.popupData.link || '').trim();
+		if (link) changeExtensions({ op: 'check', link }).then(showConsent);
 	}
 
 	/* ----- the phone's tab sheet ----- */
@@ -2493,10 +2839,38 @@
 			submitStartBox();
 		});
 		listen(ui.layer, 'input', (e) => {
-			if (e.target.matches('[data-name]') && ui.popupData) ui.popupData.name = e.target.value;
+			if (e.target.matches('[data-name], [data-markname]') && ui.popupData) {
+				ui.popupData.name = e.target.value;
+			}
+			if (e.target.matches('[data-extlink]')) ui.popupData.link = e.target.value;
+			if (e.target.matches('[data-marknew]')) ui.popupData.newFolder = e.target.value;
+		});
+		listen(ui.layer, 'change', (e) => {
+			if (e.target.matches('[data-markfile]') && e.target.files[0]) importMarks(e.target.files[0]);
+			if (e.target.matches('[data-extfile]') && e.target.files[0]) {
+				askExtensions(
+					fetch('/browser/extensions/file', { method: 'POST', body: e.target.files[0] }).then((res) => res.json()),
+				).then(showConsent);
+			}
+			if (!e.target.matches('[data-markin]')) return;
+			ui.popupData.folder = e.target.value;
+			renderPopup();
+			const fresh = ui.layer.querySelector('[data-marknew]');
+			if (fresh) fresh.focus();
 		});
 		listen(ui.layer, 'keydown', (e) => {
-			if (e.key !== 'Enter' || !e.target.matches('[data-name]')) return;
+			if (e.key !== 'Enter' || e.isComposing) return;
+			if (e.target.matches('[data-extlink]')) {
+				e.preventDefault();
+				checkExtensionLink();
+				return;
+			}
+			if (e.target.matches('[data-markname], [data-marknew]')) {
+				e.preventDefault();
+				submitMark();
+				return;
+			}
+			if (!e.target.matches('[data-name]')) return;
 			e.preventDefault();
 			submitSave();
 		});
@@ -2670,6 +3044,65 @@
 				renderPopup();
 			},
 		],
+		['[data-mark]', (node) => openMark(node.dataset.mark)],
+		['[data-markfolder]', (node) => togglePopup('marks', { open: node.dataset.markfolder })],
+		[
+			'[data-markopen]',
+			(node) => {
+				const id = node.dataset.markopen;
+				ui.popupData = { open: ui.popupData.open === id ? '' : id };
+				renderPopup();
+			},
+		],
+		[
+			'[data-markedit]',
+			(node) => {
+				const item = ui.marks.items.find((row) => row.id === node.dataset.markedit);
+				if (item) openMarkForm(item, item.folder || '-');
+			},
+		],
+		[
+			'[data-markdel]',
+			(node) => {
+				const inForm = ui.popup === 'mark';
+				changeMarks({ op: 'remove', id: node.dataset.markdel }).then((done) => {
+					if (!done) return;
+					if (inForm && ui.popup === 'mark') closePopup();
+					else if (ui.popup === 'marks') renderPopup();
+				});
+			},
+		],
+		[
+			'[data-folderedit]',
+			(node) => {
+				const folder = ui.marks.folders.find((row) => row.id === node.dataset.folderedit);
+				if (folder) togglePopup('mark', { folderId: folder.id, name: folder.name, back: '-' });
+			},
+		],
+		[
+			'[data-folderdel]',
+			(node) => {
+				changeMarks({ op: 'remove_folder', id: node.dataset.folderdel }).then((done) => {
+					if (done && ui.popup === 'marks') renderPopup();
+				});
+			},
+		],
+		[
+			'[data-exton]',
+			(node) => {
+				const row = ui.exts.items.find((item) => item.id === node.dataset.exton);
+				if (row) changeExtensions({ op: 'on', id: row.id, on: !row.on });
+			},
+		],
+		['[data-extdel]', (node) => changeExtensions({ op: 'remove', id: node.dataset.extdel })],
+		[
+			'[data-extopen]',
+			(node) => {
+				changeExtensions({ op: 'open', id: node.dataset.extopen }).then((done) => {
+					if (done && ui.popup === 'exts') closePopup();
+				});
+			},
+		],
 		['[data-open]', (node) => openDownloaded(node.dataset.open)],
 		[
 			'[data-del]',
@@ -2712,6 +3145,45 @@
 		save() {
 			if (isLive() && ui.login.site) togglePopup('save');
 		},
+		mark() {
+			const url = ui.nav && ui.nav.url;
+			if (ui.popup === 'mark') closePopup();
+			else if (url) openMarkForm(markOf(url) || { url, title: ui.nav.title || hostOf(url) });
+		},
+		marks: () => togglePopup('marks', {}),
+		exts() {
+			ui.exts = null;
+			// Already looking at an extension on the Web Store: its address is filled in.
+			const url = (ui.nav && ui.nav.url) || '';
+			const onStore = /^https:\/\/chromewebstore\.google\.com\/detail\//.test(url);
+			togglePopup('exts', { link: onStore ? url : '' });
+			askExtensions(getJson('/browser/extensions'));
+		},
+		extbrowser: () => changeExtensions({ op: 'get_browser' }),
+		extcheck: () => checkExtensionLink(),
+		extcancel() {
+			const { token } = ui.popupData.consent;
+			ui.popupData = {};
+			changeExtensions({ op: 'cancel', token });
+		},
+		extinstall() {
+			const { token } = ui.popupData.consent;
+			changeExtensions({ op: 'install', token }).then((done) => {
+				if (!done || ui.popup !== 'exts') return;
+				ui.popupData = {};
+				renderPopup();
+			});
+		},
+		extrestart() {
+			closePopup();
+			// Its open tabs are kept on stop and come back on start.
+			fetch('/browser/close', { method: 'POST' })
+				.then(() => {
+					if (ui) ACTIONS.start();
+				})
+				.catch(() => {});
+		},
+		marksave: () => submitMark(),
 		closepop: () => closePopup(),
 		fold() {
 			ui.popupData.fold = !ui.popupData.fold;

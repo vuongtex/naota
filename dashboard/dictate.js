@@ -535,7 +535,7 @@
 			} catch (e) {
 				context = [];
 			}
-			return polishText(sentence, context, quick ? QUICK_POLISH_WAIT_MS : 0, quick);
+			return polishText(sentence, context, quick ? QUICK_POLISH_WAIT_MS : 0, quick, currentSession());
 		}
 
 		function notifyHeard(kind) {
@@ -958,7 +958,8 @@
 	// server/transcript_fix.py): what the owner meant, in context. `context` holds a few recent chat
 	// messages. Failure, an odd answer or no answer in time returns the words unchanged. Shared by
 	// every chat screen's mic.
-	function polishText(textIn, context, waitMs, quick) {
+	// `session` is the chat they go to: its own model's vendor rewrites them.
+	function polishText(textIn, context, waitMs, quick, session) {
 		const raw = text(textIn);
 		if (!raw.trim() || typeof fetch !== 'function') return settleWith(raw);
 		const abort = typeof AbortController !== 'undefined' ? new AbortController() : null;
@@ -981,6 +982,7 @@
 			quick: !!quick,
 			context: (context || []).slice(-CONTEXT_MESSAGES),
 		};
+		if (session) body.session = String(session);
 		let request;
 		try {
 			request = fetch('/stt/fix', {

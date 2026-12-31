@@ -24,6 +24,7 @@ from typing import Any, Callable, NamedTuple
 
 import aux_engine
 import borrowed_eyes
+import bot_turn_data
 import bot_need_human
 import channel_context
 import chatbot_runtime
@@ -416,15 +417,15 @@ def turn_messages(history, text, images):
     same question look new next time."""
     if not history:
         return []
-    return history[:-1] + [{'role': 'user', 'content': history_line(text, images)}]
+    earlier = [{**row, 'content': bot_turn_data.defuse(row.get('content'))} for row in history[:-1]]
+    return earlier + [{'role': 'user', 'content': history_line(text, images)}]
 
 
 def turn_setup(sess, sysprompt, text, images, clock):
     """Start a bot turn: keep the customer's line and build what goes to the model.
 
     Returns (history, messages, words), `words` being `text` behind the clock line while the
-    history keeps it plain. The system prompt is new every turn because the documents looked up
-    for it change with each question."""
+    history keeps it plain."""
     history = bot_history(sess)
     history.append({'role': 'user', 'content': history_line(text, images)})
     trim_bot_history(history)

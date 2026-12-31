@@ -567,6 +567,18 @@ def _build_router() -> APIRouter:
         cfgmod.write_settings(settings)
         return {'ok': True, 'hosts': sorted(saved)}
 
+    @router.get('/packs/detail')
+    async def packs_detail(request: Request, id: str = ''):
+        """What one pack adds and which tools it brings, read from its files on this machine."""
+        if denied := _session_refusal(request):
+            return denied
+        import pack_detail
+
+        found = await asyncio.to_thread(pack_detail.detail, id)
+        # The default Store is public: only the owner's own store can need a first token.
+        found['own_store'] = packs_store.url_kho() != packs_store.STORE_MAC_DINH
+        return found
+
     @router.get('/packs/{pid}/asset/{duong:path}')
     async def packs_asset(pid: str, duong: str):
         """A pack's image. No session needed: it goes into <img> tags like any other logo

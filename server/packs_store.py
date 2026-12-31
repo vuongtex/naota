@@ -114,6 +114,19 @@ def _short_list(values, count: int) -> list:
     return [_text(item, 64) for item in values[:count] if _text(item, 64)]
 
 
+_PROVIDED_KINDS = ('agents', 'skills', 'workflows', 'plugins', 'channels')
+
+
+def _provides(raw) -> dict:
+    """Names a pack says it brings, by kind; a kind that is not a plain list is dropped."""
+    raw = raw if isinstance(raw, dict) else {}
+    names = {'connectors': _short_list(raw.get('connectors') or [], 50)}
+    for kind in _PROVIDED_KINDS:
+        if isinstance(raw.get(kind), list) and raw[kind]:
+            names[kind] = _short_list(raw[kind], 300)
+    return names
+
+
 def _download_block(raw: dict) -> dict:
     size_text = str(raw.get('size') or '0')
     return {
@@ -142,9 +155,8 @@ def _lam_sach(m: dict) -> dict:
         'kind': kind if kind in KINDS else 'bundle',
         # Connector ids this pack supplies, so the store can avoid showing TWO cards for one
         # service while the app still ships its own. Capped in count and length like the rest.
-        'provides': {
-            'connectors': _short_list((m.get('provides') or {}).get('connectors') or [], 50)
-        },
+        # The other kinds only feed the Details window.
+        'provides': _provides(m.get('provides')),
         # Old pack ids this one replaces (a renamed pack): machines with the old id see an update.
         'replaces': _short_list(replaced_ids, 10) if isinstance(replaces, list) else [],
         'category': _text(m.get('category'), 32),

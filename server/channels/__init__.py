@@ -88,6 +88,8 @@ import importlib.util
 import re
 import sys
 
+import partial_send
+
 KIND = ('bot', 'account', 'webhook')
 
 # Capabilities the core and the UI ask about; a key a spec leaves out is False.
@@ -799,7 +801,29 @@ async def send_file(
     )
     if _succeeded(outcome):
         _delivered(chat_id, files=[target])
+    elif isinstance(outcome, tuple) and isinstance(outcome[-1], partial_send.PartSent):
+        part = outcome[-1]
+        _delivered(
+            chat_id,
+            files=[target] if part.file == partial_send.YES else (),
+            texts=[note] if part.words == partial_send.YES else (),
+        )
     return outcome
+
+
+async def send_album(kenh: str, tk: dict, chat_id: str, paths: list) -> tuple:
+    """Send pictures as one message where the channel module has `send_album`. Returns (paths that
+    went out, why the outcome is unclear); ([], '') means: send them one by one."""
+    mod = module(kenh)
+    if not mod or not callable(getattr(mod, 'send_album', None)) or not can_send_file(kenh):
+        return [], ''
+    try:
+        sent, unclear = await mod.send_album(tk, str(chat_id), [str(path) for path in paths])
+    except Exception as exc:  # noqa: BLE001 - it may have left already, so it is not repeated
+        return [], f'{type(exc).__name__}: {exc}'
+    if sent:
+        _delivered(chat_id, files=sent)
+    return sent, unclear
 
 
 def rename_kind(channel: str | None, chat_type: str | None) -> str:

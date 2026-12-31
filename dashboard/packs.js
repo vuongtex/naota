@@ -611,7 +611,7 @@
 			}
 			closeDialog();
 			if (typeof opts.sauKhiCai === 'function') opts.sauKhiCai(result);
-			else redrawPage(el);
+			else redrawInPlace(el);
 			announceResult(d, result);
 		};
 	}
@@ -866,10 +866,11 @@
 			const versions = { cai: escapeHtml(pack.installed_version), kho: escapeHtml(pack.version) };
 			line = statusLine('arrow-up', tw('store.running_store_has', versions), 'moi');
 		} else {
-			line = statusLine(
-				'check',
-				tw('store.installed_latest', { ver: escapeHtml(pack.installed_version) }),
-			);
+			// "Latest" is only said when the Store really answered: with an old copy of the catalog the
+			// same comparison proves nothing.
+			line = store.catalog && store.catalog.stale
+				? statusLine('info', tw('store.installed_unchecked', { ver: escapeHtml(pack.installed_version) }))
+				: statusLine('check', tw('store.installed_latest', { ver: escapeHtml(pack.installed_version) }));
 		}
 		return line + otherBrainLine(pack);
 	}
@@ -932,7 +933,7 @@
 			installedLine(pack),
 			`<div class="kho-nut2">${pause}`,
 			`<button class="${button.lop}" data-kho-act="${button.act}" data-kho-id="${id}">${button.nhan}</button>`,
-			backButton(pack),
+			`<button class="kho-btn kho-nut-phu4" data-kho-act="chitiet" data-kho-id="${id}">${tw('store.btn.detail')}</button>`,
 			'</div>',
 			'</div>',
 		].join('');
@@ -948,6 +949,159 @@
 			escapeHtml(tw('store.btn.back_to', { ver: pack.previous_version })) +
 			'</button>'
 		);
+	}
+
+	// ---- Details window ----
+	//
+	// One window for every pack: what it does, what it adds, each tool with the level it needs, and
+	// the rarely used buttons (back to the previous version, the download token). An installed pack is
+	// read from its own files on this machine; for the others only what the Store published is known.
+
+	// Kinds in the order of the Store tabs, with the label each already has on the page.
+	const ADDED_KINDS = [
+		['agents', 'store.kind.agent'],
+		['skills', 'store.kind.skill'],
+		['workflows', 'store.kind.workflow'],
+		['plugins', 'store.kind.tool'],
+		['connectors', 'store.kind.connector'],
+		['channels', 'store.detail.channel'],
+	];
+
+	function addedCells(adds) {
+		return ADDED_KINDS.map(([kind, key]) => {
+			const names = (adds && adds[kind]) || [];
+			if (!names.length) return '';
+			return factCell(
+				`${tw(key)} (${names.length})`,
+				`<div class="goim-o5-gtieu">${codeList(names)}</div>`,
+				'',
+				true,
+			);
+		}).join('');
+	}
+
+	const LEVEL_KEYS = {
+		readonly: 'cs.cn_perm_readonly',
+		safe: 'cs.cn_perm_safe',
+		full: 'cs.cn_perm_full',
+	};
+	function toolCells(groups) {
+		return (groups || [])
+			.map((group) => {
+				const tools = group.tools || [];
+				const rows = tools
+					.map(
+						(tool) =>
+							`<li><code>${escapeHtml(tool.name)}</code> · ${escapeHtml(tw(LEVEL_KEYS[tool.level] || LEVEL_KEYS.full))}</li>`,
+					)
+					.join('');
+				return factCell(
+					`${tw('store.detail.tools')} · ${escapeHtml(group.name)}`,
+					tools.length ? `<ul class="goim-ds3">${rows}</ul>` : '',
+					tools.length ? '' : tw('store.detail.tools_later'),
+					true,
+				);
+			})
+			.join('');
+	}
+
+	const hostOf = (url) => {
+		try {
+			return new URL(url).hostname.toLowerCase();
+		} catch (e) {
+			return '';
+		}
+	};
+
+	// Private packs download with a token saved per host; this is where it is changed or removed.
+	function tokenCell(host, saved) {
+		return factCell(
+			tw('store.token.label'),
+			`<div class="goim-o5-gtieu">${escapeHtml(host)}</div>` +
+				'<div class="kho-nut2" style="margin-top:8px">' +
+				`<input class="nhap-o" id="pkMaMoi" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escapeHtml(tw('store.token.new'))}" placeholder="${escapeHtml(tw('store.token.new'))}">` +
+				`<button class="mdon-nut" id="pkMaDoi">${tw(saved ? 'store.token.change' : 'store.token.save')}</button>` +
+				(saved
+					? `<button class="mdon-nut danger" id="pkMaXoa">${tw('store.token.remove')}</button>`
+					: '') +
+				'</div>',
+			'<span id="pkMaGhi"></span>',
+			true,
+		);
+	}
+
+	function wireToken(host, reopen) {
+		const change = document.getElementById('pkMaDoi');
+		if (!change) return;
+		const say = (reply) => {
+			const note = document.getElementById('pkMaGhi');
+			if (note) note.textContent = (reply && reply.error) || tw('store.toggle_failed');
+		};
+		change.onclick = async () => {
+			const box = document.getElementById('pkMaMoi');
+			const token = box.value.trim();
+			// An empty box would clear the token on the server; removing has its own button.
+			if (!token) return box.focus();
+			const reply = await postJson('/packs/token', { host, token });
+			if (!reply || !reply.ok) return say(reply);
+			box.value = '';
+			document.getElementById('pkMaGhi').textContent = tw('store.token.saved');
+		};
+		const remove = document.getElementById('pkMaXoa');
+		if (!remove) return;
+		remove.onclick = async () => {
+			const agreed = await hoi({
+				tieu: tw('store.token.remove'),
+				mau: 'do',
+				canhTieu: host,
+				than: tw('store.token.remove_body'),
+				co: tw('store.token.remove'),
+			});
+			const reply = agreed ? await postJson('/packs/token', { host, token: '' }) : null;
+			await reopen();
+			if (reply && !reply.ok) say(reply);
+		};
+	}
+
+	async function openDetail(el, host, pack) {
+		const fromApp = pack.nguon === 'app';
+		const id = pack.replaces_installed || pack.id;
+		showBusy(localized(pack.name, pack.id), tw('sess.loading'));
+		const [detail, tokens] = await Promise.all([
+			fetchJson('/packs/detail?id=' + encodeURIComponent(id)),
+			fromApp ? {} : fetchJson('/packs/token'),
+		]);
+		if (reportRefusal(detail, localized(pack.name, pack.id), tw('store.rm.read_failed'))) return;
+		const onMachine = !!detail.installed;
+		const tokenHost = hostOf(pack.download && pack.download.url);
+		const hasToken = !!tokenHost && ((tokens && tokens.hosts) || []).includes(tokenHost);
+		const version = onMachine ? pack.installed_version : pack.version;
+		const title =
+			escapeHtml(localized(pack.name, pack.id)) +
+			(version ? `<span class="goim-ver">v${escapeHtml(version)}</span>` : '');
+		const byline =
+			pack.author && pack.author.name
+				? ' · ' + tw('store.inspect.author', { ten: escapeHtml(pack.author.name) })
+				: '';
+		const cells =
+			addedCells(onMachine ? detail.adds : pack.provides) +
+			toolCells(detail.groups) +
+			(tokenHost && (hasToken || detail.own_store) ? tokenCell(tokenHost, hasToken) : '');
+		openDialog(
+			dialogHeader(pack, title, `<code>${escapeHtml(pack.id)}</code>${byline}`) +
+				'<div class="goim-than">' +
+				`<p class="goim-mota">${escapeHtml(localized(pack.description))}</p>` +
+				(cells ? `<div class="goim-bang4">${cells}</div>` : '') +
+				(onMachine ? '' : `<p class="goim-mota">${tw('store.detail.published')}</p>`) +
+				(pack.tier === 'code' && !fromApp ? codeWarning([]) : '') +
+				'</div>' +
+				`<div class="goim-chan2">${backButton(pack)}` +
+				`<button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
+			true,
+		);
+		wireToken(tokenHost, () => openDetail(el, host, pack));
+		const back = document.querySelector('#packModal [data-kho-act="back"]');
+		if (back) back.onclick = () => onCardAction(el, host, back, pack);
 	}
 
 	// ---- Store grid ----
@@ -1028,11 +1182,17 @@
 		fetch('/packs/store?refresh=1' + brainQuery('&'))
 			.then((response) => response.json())
 			.then((fresh) => {
-				if (!fresh || !fresh.ok || store.catalog !== catalog) return;
+				if (store.catalog !== catalog) return;
+				if (!fresh || !fresh.ok) throw new Error('not checked');
 				store.catalog = fresh;
 				drawGrid(el, host);
 			})
-			.catch(() => {});
+			.catch(() => {
+				// The check did not happen, so the cards must stop saying "latest".
+				if (store.catalog !== catalog) return;
+				catalog.stale = true;
+				drawGrid(el, host);
+			});
 	}
 
 	// Redrawing the grid replaces host.innerHTML, so the search box is thrown away and rebuilt. Each
@@ -1084,19 +1244,21 @@
 	// group]. Only groups holding something in this kind are listed; a row leading to an empty grid
 	// looks like a broken Store. Community packs (sent in by others and reviewed before merging) get
 	// their own row only when there are some.
-	function groupRows(ofKind) {
+	//
+	// The updates row is always there and counts every kind, because clicking it lists every kind.
+	function groupRows(ofKind, packs) {
 		const counts = {};
 		for (const pack of ofKind) {
 			const group = pack.nhom || GROUP_OTHER;
 			counts[group] = (counts[group] || 0) + 1;
 		}
-		const updates = ofKind.filter(coBanMoi).length;
+		const updates = packs.filter(coBanMoi).length;
 		const community = ofKind.filter((pack) => !pack.verified).length;
 		const rows = [
 			[GROUP_ALL, ofKind.length, tw('studio.all')],
 			[GROUP_INSTALLED, ofKind.filter((pack) => pack.installed).length, tw('ol.installed')],
 		];
-		if (updates) rows.push([GROUP_UPDATES, updates, tw('cs.upd_have_new')]);
+		rows.push([GROUP_UPDATES, updates, tw('cs.upd_have_new')]);
 		if (community) rows.push([GROUP_COMMUNITY, community, tw('store.community')]);
 		Object.keys(counts)
 			.sort((a, b) => a.localeCompare(b, 'vi'))
@@ -1244,7 +1406,9 @@
 		let message = tw('store.empty_filter');
 		if (store.group === GROUP_INSTALLED) message = tw('store.empty_installed', { loai: kindLabel });
 		else if (store.group === GROUP_UPDATES)
-			message = tw('store.empty_updates', { loai: kindLabel });
+			message = store.catalog.stale
+				? tw('store.empty_unchecked')
+				: tw('store.empty_updates', { loai: kindLabel });
 		const searchAll = elsewhere
 			? '<div class="kho-tim-all"><button class="kho-btn kho-nut-phu4" data-kho-search-all="1">' +
 				`${escapeHtml(tw('store.search_all', { count: elsewhere }))}</button></div>`
@@ -1258,7 +1422,7 @@
 		const kinds = tabKinds(packs);
 		if (!kinds.includes(store.kind)) store.kind = 'all';
 		const ofKind = packs.filter((pack) => inTab(pack, store.kind));
-		const rows = groupRows(ofKind);
+		const rows = groupRows(ofKind, packs);
 
 		const needle = store.query.trim().toLowerCase();
 		const matches = (pack) =>
@@ -1363,11 +1527,17 @@
 		onEach('[data-kho-loai]', (btn) => showKind(btn.dataset.khoLoai));
 		const kindSelect = pick('#pkLoai');
 		if (kindSelect) kindSelect.onchange = () => showKind(kindSelect.value);
-		onEach('[data-kho-nhom]', (btn) => {
-			store.group = btn.dataset.khoNhom;
+		const showGroup = (group) => {
+			// Updates are one list over every kind, whatever tab was open.
+			if (group === GROUP_UPDATES) {
+				store.kind = 'all';
+				store.query = '';
+			}
+			store.group = group;
 			store.page = 1;
 			redraw();
-		});
+		};
+		onEach('[data-kho-nhom]', (btn) => showGroup(btn.dataset.khoNhom));
 		// Banner chip: jump to that tab AND keep only the packs with an update.
 		onEach('[data-kho-moi]', (btn) => {
 			store.kind = btn.dataset.khoMoi;
@@ -1396,11 +1566,7 @@
 		}
 		const groupSelect = pick('#pkNhom');
 		if (groupSelect) {
-			groupSelect.onchange = () => {
-				store.group = groupSelect.value;
-				store.page = 1;
-				redraw();
-			};
+			groupSelect.onchange = () => showGroup(groupSelect.value);
 		}
 		const searchBox = document.getElementById('pkQ');
 		if (searchBox) {
@@ -1417,7 +1583,7 @@
 			};
 			searchBox.oncompositionend = applySearch;
 		}
-		onEach('[data-kho-lammoi]', () => veKho(el, host, true, store.kind));
+		onEach('[data-kho-lammoi]', () => reloadGrid(el, host, true));
 		onEach('[data-kho-zip]', () => pickZipDialog(el, maxZipMb));
 		keepActiveTabVisible(host);
 
@@ -1425,9 +1591,13 @@
 		onEach('[data-kho-act]', (btn) => onCardAction(el, host, btn, byId.get(btn.dataset.khoId)));
 	}
 
+	// Loads the catalog again without leaving the updates list when that is what is open.
+	const reloadGrid = (el, host, refresh) =>
+		veKho(el, host, refresh, store.kind, '', store.group === GROUP_UPDATES);
+
 	function onCardAction(el, host, button, pack) {
 		if (!pack) return;
-		const reload = () => veKho(el, host, false, store.kind);
+		const reload = () => reloadGrid(el, host, false);
 		const reloadOrSay = (fallbackKey) => (reply) => {
 			if (reply && reply.ok) reload();
 			else alert((reply && reply.error) || tw(fallbackKey));
@@ -1437,6 +1607,8 @@
 				return installFromUrl(el, pack.download.url, pack.download.sha256, pack);
 			case 'go':
 				return confirmUninstall(el, pack.id);
+			case 'chitiet':
+				return openDetail(el, host, pack);
 			case 'addbrain':
 				button.disabled = true;
 				return postJson('/packs/add-to-brain', {
@@ -1464,6 +1636,7 @@
 				return postJson('/packs/restore-previous', { id: pack.replaces_installed || pack.id }).then(
 					(reply) => {
 						if (reply && reply.ok) {
+							closeDialog();
 							reload();
 							return;
 						}
@@ -1890,7 +2063,7 @@
 				return;
 			}
 			closeDialog();
-			redrawPage(el);
+			redrawInPlace(el);
 			// Something could not be taken away (a Claude Code plugin, say): the reply says what and how.
 			if ((reply.errors || []).length) showError(tw('store.rm.title'), reply.errors.join(' '));
 		};
@@ -1919,6 +2092,12 @@
 	async function render(el) {
 		sessionBackPage = pendingBackPage;
 		pendingBackPage = null;
+		return redrawPage(el);
+	}
+
+	// Redraw after an install or uninstall started on this page: the updates list stays open.
+	function redrawInPlace(el) {
+		_openUpdatesNext = store.group === GROUP_UPDATES;
 		return redrawPage(el);
 	}
 

@@ -162,6 +162,12 @@ def _entry(kind: str, ident: str, title, status: str, mine: bool, at: float) -> 
     )
 
 
+def _handed_elsewhere(record: dict, field: str, chat_id: str) -> bool:
+    """True when `record[field]` names some other chat than the one asking."""
+    owner = str(record.get(field) or '')
+    return bool(chat_id and owner) and owner != chat_id
+
+
 def _from_task(task: dict, chat_id: str) -> dict:
     ident = str(task.get('id') or '')
     stamp = task.get('updated_at') or task.get('created_at') or 0
@@ -233,6 +239,7 @@ def active_view(
 
     `mine` marks work bound to this chat (`chat_id` / `owner_chat`). Work of other chats is still
     listed but counted apart: "the machine is busy" and "MY job is running" are different answers.
+    `elsewhere` marks what another chat handed over: the strip of this chat leaves it out.
 
     `level` decides whether the strip shows at all. A first version opened every chat with
     "9 background jobs waiting" that were just reminders waiting for their hour, which the
@@ -246,17 +253,27 @@ def active_view(
     clock = float(now) or time.time()
     active_slug = str(running_loop or '')
 
+    def filed(entry: dict, record: dict, field: str = 'chat_id') -> dict:
+        entry['elsewhere'] = _handed_elsewhere(record, field, chat)
+        return entry
+
     entries = [
-        _from_task(t, chat) for t in tasks or [] if str(t.get('status') or '') in ACTIVE_TASK_STATUS
+        filed(_from_task(t, chat), t)
+        for t in tasks or []
+        if str(t.get('status') or '') in ACTIVE_TASK_STATUS
     ]
-    entries += [_from_loop(lp, chat, active_slug) for lp in loops or [] if lp.get('enabled')]
-    entries += [_from_reminder(r, chat) for r in reminders or []]
-    entries += [_from_job(j, chat) for j in jobs or []]
+    entries += [
+        filed(_from_loop(lp, chat, active_slug), lp, 'owner_chat')
+        for lp in loops or []
+        if lp.get('enabled')
+    ]
+    entries += [filed(_from_reminder(r, chat), r) for r in reminders or []]
+    entries += [filed(_from_job(j, chat), j) for j in jobs or []]
     # `voice_tasks` (voice_brain._PENDING) adds no entries: each voice job already has its own
     # Kanban card, so listing it again would count one job twice. It only feeds `voice_count`.
 
-    # This chat's work first, then by status rank, then by title.
-    entries.sort(key=lambda e: (not e['mine'], _STATUS_RANK.get(e['status'], 9), e['title']))
+    # This chat's work first and other chats' last, then by status rank, then by title.
+    entries.sort(key=lambda e: (not e['mine'], e['elsewhere'], _STATUS_RANK.get(e['status'], 9), e['title']))
 
     # Mark the queued tasks that will sit still because orchestration is off; the strip draws only
     # these, so the browser does not have to repeat the rule.

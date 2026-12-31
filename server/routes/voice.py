@@ -35,12 +35,14 @@ import channel_context
 import claude_cli
 import codex_realtime
 import config as cfgmod
+import edge_speech
 import grok_cli
 import lang as lang_mod
 import lang_registry
 import localefmt
 import nghe_sua
 import next_prompt
+import openai_audio
 import openai_oauth
 import phien_am
 import plan_accounts
@@ -70,6 +72,7 @@ class VoiceDeps(NamedTuple):
     read_md: Callable
     effective_main: Callable
     ear_brain_provider: Callable
+    own_chat_model: Callable
     note_pin_limit: Callable
     tg_answer: Callable
     tg_session: Callable
@@ -112,6 +115,7 @@ _agent_memory = _main_helper('agent_memory')
 _read_md = _main_helper('read_md')
 _effective_main = _main_helper('effective_main')
 _ear_brain_provider = _main_helper('ear_brain_provider')
+_own_chat_model = _main_helper('own_chat_model')
 _note_pin_limit = _main_helper('note_pin_limit')
 _tg_answer = _main_helper('tg_answer')
 _tg_session = _main_helper('tg_session')
@@ -170,32 +174,43 @@ async def _first_edge_chunk(source) -> bytes:
     raise RuntimeError('Edge TTS returned no audio.')
 
 
-async def _tts_edge_stream(text, voice, rate):
-    """Edge speech as (first chunk, async iterator over every chunk starting with that one).
-
-    Waiting for the first chunk lets /tts still answer 502 when Edge fails outright, so the page
-    can fall back. Edge drops single requests often: until audio arrives the same voice is asked
-    again after each pause in the main.py retry list, unless the failed try was already slow."""
-    import edge_tts  # loaded on first use so the server starts light
-
-    pauses = tuple(_wiring.deps.edge_retry_delays())
-    slow_after = _wiring.deps.edge_retry_fast_s()
+async def _edge_attempts(text, voice, rate, pauses, slow_after):
+    """(first chunk, stream) from one voice, asked again after each pause until audio arrives or
+    `slow_after` seconds have gone."""
+    started = time.monotonic()
     total = len(pauses) + 1
     for number in range(1, total + 1):
-        tried_at = time.monotonic()
-        source = edge_tts.Communicate(text, voice, rate=rate).stream()
+        source = edge_speech.request(text, voice, rate).stream()
         try:
-            head = await _first_edge_chunk(source)
+            return await _first_edge_chunk(source), source
         except Exception as exc:  # noqa: BLE001 - retried below, or raised as it is
             with contextlib.suppress(Exception):
                 await source.aclose()  # do not leave the half-open socket behind
-            if number == total or time.monotonic() - tried_at >= slow_after:
+            print(f'[TTS edge] {voice}: attempt {number}/{total} failed ({type(exc).__name__})',
+                  file=sys.stderr)
+            if number == total or time.monotonic() - started >= slow_after:
                 raise
-            failed = f'attempt {number}/{total} failed ({type(exc).__name__})'
-            print(f'[TTS edge] {failed}, retrying', file=sys.stderr)
             await asyncio.sleep(pauses[number - 1])
-            continue
-        break
+
+
+async def _tts_edge_stream(text, voice, rate, plain=''):
+    """Edge speech as (first chunk, async iterator over every chunk starting with that one).
+
+    Waiting for the first chunk lets /tts still answer 502 when Edge fails outright. The voice is
+    asked again after each pause in the main.py retry list; one that stays silent hands over to
+    edge_speech's next voice, which reads `plain` (the text without Vietnamese respelling)."""
+    pauses = tuple(_wiring.deps.edge_retry_delays())
+    slow_after = _wiring.deps.edge_retry_fast_s()
+    first, second = edge_speech.order(voice)
+    words = {voice: text}
+    try:
+        head, source = await _edge_attempts(words.get(first, plain or text), first, rate, pauses,
+                                            slow_after)
+    except Exception:  # noqa: BLE001 - the next voice speaks instead of silence
+        head, source = await _edge_attempts(words.get(second, plain or text), second, rate, (),
+                                            slow_after)
+        if first == voice:
+            edge_speech.mark_silent(voice)
 
     async def chunks():
         yield head
@@ -214,19 +229,42 @@ async def _tts_openai(text, rate, settings) -> bytes:
     if not key:
         raise RuntimeError('Chưa có OpenAI API key (đặt ở Models / Cài đặt).')
     voice_settings = settings.get('voice') or {}
-    payload = {
-        'model': voice_settings.get('openai_tts_model') or 'gpt-4o-mini-tts',
-        'voice': voice_settings.get('openai_tts_voice') or 'alloy',
-        'input': text,
-        'response_format': 'mp3',
-        'speed': _rate_to_speed(rate),
-    }
-    endpoint = 'https://api.openai.com/v1/audio/speech'
-    async with httpx.AsyncClient(timeout=60) as openai_http:
-        answer = await openai_http.post(endpoint, json=payload,
-                                        headers={'Authorization': f'Bearer {key}'})
+    voice = voice_settings.get('openai_tts_voice') or 'alloy'
+    speed = _rate_to_speed(rate)
+
+    async def speak(model) -> bytes:
+        if model.startswith('gpt-realtime'):  # not served by /audio/speech
+            return await openai_audio.read_aloud(key, model, text, voice, speed)
+        payload = {
+            'model': model,
+            'voice': voice,
+            'input': text,
+            'response_format': 'mp3',
+            'speed': speed,
+        }
+        endpoint = 'https://api.openai.com/v1/audio/speech'
+        async with httpx.AsyncClient(timeout=60) as openai_http:
+            answer = await openai_http.post(endpoint, json=payload,
+                                            headers={'Authorization': f'Bearer {key}'})
+        if answer.status_code != 200:
+            detail = {}
+            with contextlib.suppress(Exception):
+                detail = answer.json().get('error')
+            if openai_audio.is_refusal(answer.status_code, detail):
+                raise openai_audio.ModelRefused(f'{model}: HTTP {answer.status_code}')
         answer.raise_for_status()
         return answer.content
+
+    chosen = voice_settings.get('openai_tts_model') or openai_audio.SPEECH
+    refused = None
+    for model in openai_audio.candidates(key, chosen):
+        try:
+            return await speak(model)
+        except openai_audio.ModelRefused as exc:
+            refused = exc
+            openai_audio.note_refused(key, model)
+            print(f'[TTS openai] {model} refused, trying the next model', file=sys.stderr)
+    raise refused
 
 
 async def _tts_elevenlabs(text, settings) -> bytes:
@@ -252,7 +290,8 @@ async def tts(
     rate: str = Query("+5%"),
     en: str = Query(""),
 ):
-    """Speak `text` with the chosen provider. A failure is reported, never answered with another voice.
+    """Speak `text` with the chosen provider. An Edge voice that stays silent hands over to the next
+    one; a paid provider that fails is reported.
 
     `en` is the browser's verdict on whether the whole message is English ("1"/"0"): English is read
     in English, Vietnamese keeps the Vietnamese pronunciation of English words."""
@@ -270,7 +309,7 @@ async def tts(
             # phien_am rewrites only what is SPOKEN (English words the Vietnamese way, or an
             # English reply for an English voice); the chat bubble keeps the original text.
             said, said_voice = phien_am.speech_plan(text, picked, _ENGLISH_FLAG.get(en))
-            _first, chunks = await _tts_edge_stream(said, said_voice, rate)
+            _first, chunks = await _tts_edge_stream(said, said_voice, rate, text)
             # A stream has no Content-Length, so the browser is told not to ask for ranges.
             return StreamingResponse(chunks, media_type='audio/mpeg', headers=_EDGE_STREAM_HEADERS)
     except Exception as exc:  # noqa: BLE001 - every provider failure is the same 502
@@ -278,15 +317,20 @@ async def tts(
         raise HTTPException(502, localefmt.chu(*_VOICE_UNAVAILABLE))
     if not clip:
         raise HTTPException(502, localefmt.chu(*_NO_AUDIO))
-    return Response(content=clip, media_type='audio/mpeg', headers={'Cache-Control': 'no-cache'})
+    media_type = 'audio/wav' if clip[:4] == b'RIFF' else 'audio/mpeg'
+    return Response(content=clip, media_type=media_type, headers={'Cache-Control': 'no-cache'})
 
 
 # ---- The dashboard mic and the composer -------------------------------------------------------
 
 
 async def _dictated_chat(session: str):
-    """The chat row the user is dictating into, or None (then the main model's ear is used)."""
-    wanted = session.strip()[:120]
+    """The chat row the user is dictating into, or None (then the main model's ear is used).
+    "agent:<slug>@<brain>" stands for a discussion with that agent that has no message yet."""
+    wanted = session.strip()[:200]
+    if wanted.startswith('agent:'):
+        channel, _at, brain = wanted.partition('@')
+        return {'channel': channel, 'brain': brain or 'brain'}
     if not wanted:
         return None
     try:
@@ -310,7 +354,7 @@ async def stt_route(
     audio = await file.read()
     # In a partner's chat, or a chat pinned to a model, that model's vendor hears the words.
     vendor = _ear_brain_provider(prefs, row=await _dictated_chat(session))
-    ear = voice_ear.select_ear(prefs, vendor)
+    ear = voice_ear.select_ear(prefs, vendor, lang)
     if ear['kind'] == 'upload':
         # voice_ear.transcribe_upload adds the vocabulary hints, name fixes and the draft check.
         return await voice_ear.transcribe_upload(
@@ -336,7 +380,8 @@ async def _json_body(request: Request):
 async def stt_fix_route(req: Request):
     """Correct what the mic heard (transcript_fix.py).
 
-    Body {"text", "final", "context": [recent messages], "quick"}. With `final` the main brain rewrites
+    Body {"text", "final", "context": [recent messages], "quick", "session"}. `session` is the chat the
+    words go to: one with its own model has them tidied by that model's vendor. With `final` the main brain rewrites
     the whole sentence in context (`quick`: the text came from a speech model, so only a model that
     answers within a second may polish it, never a subscription CLI). Without `final` (an older page)
     the word-level fix runs. Never an error: trouble falls back to the word rules.
@@ -353,7 +398,13 @@ async def stt_fix_route(req: Request):
     context = payload.get('context') or []
     history = [str(line)[:300] for line in context[-6:]] if isinstance(context, list) else []
     quick = bool(payload.get('quick'))
-    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick)
+    row = await _dictated_chat(str(payload.get('session') or ''))
+    try:
+        chat = _own_chat_model(prefs.get('model') or {}, row)
+    except Exception as exc:  # noqa: BLE001 - tidying never loses the sentence
+        print(f'[stt/fix] chat model: {type(exc).__name__}', file=sys.stderr)
+        chat = None
+    tidy = await transcript_fix.rewrite_transcript(prefs, heard, history, quick=quick, chat=chat)
     return {'ok': True, **tidy}
 
 
@@ -429,26 +480,28 @@ async def listen_voice_note(data, ten='', agent=None):
     Keys are read when the message arrives rather than when the bot starts, so a key pasted on the
     Models page serves the very next voice note instead of waiting, unnoticed, for a restart.
     Every ear the owner has gets a turn in the mic's order (voice_ear.order): Groq, OpenAI,
-    Gemini, the ChatGPT plan, then offline Whisper from the Tools page, the vendor of the main
+    Gemini, the ChatGPT plan, then offline Whisper from the Tools page (the light Vietnamese ear
+    before them all when installed), the vendor of the main
     brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
     bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
     vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
-    import local_stt
+    import local_stt, light_ear  # noqa: E401
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     hint = _listening_language(settings.get('locale') or {})
     vocabulary = nghe_sua.fix_vocabulary(settings)
     chosen = voice_ear.setting(settings)
     order = voice_ear.order(settings, _ear_brain_provider(settings, agent=agent),
-                            chosen if chosen != 'off' else 'auto')
+                            chosen if chosen != 'off' else 'auto', lang=hint)
     keys = {"groq": model_cfg.get("groq_api_key") or ""}
     keys["openai"] = model_cfg.get("openai_api_key") or ""
     keys["gemini"] = model_cfg.get("gemini_api_key") or ""
     keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
     whisper = local_stt.transcribe if local_stt.installed() else None
+    light = light_ear.transcribe if 'viet' in order else None
     heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
                                  hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
-                                 order=order)
+                                 order=order, light=light)
     if heard.get('ok') and heard.get('text'):
         heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
     return heard
@@ -1216,6 +1269,8 @@ async def voice_live_ws(
                 frame = _voice_quota_frame(prov)
             else:
                 frame = {'type': 'error', 'message': _live_error_text(exc)}
+                if type(exc).__name__ == 'LiveClosed':
+                    frame['code'] = 'use_basic'  # the page asks for the next path and goes on
         await send(frame)
 
     def defers(name: str) -> bool:

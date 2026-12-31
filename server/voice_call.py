@@ -148,7 +148,7 @@ def select_call_engine(cfg: dict) -> dict:
 
     ``voice_mode`` is what the browser runs: "live" for chatgpt and api, "fast" or "standard" for basic.
     ``reason`` is auto, auto_api, auto_basic, chosen or chosen_unavailable. ``detail`` says why ChatGPT Live is not
-    usable (no_cli, no_login, old_cli, quota, locked) whenever that pushed the call onto another path.
+    usable (no_cli, no_login, old_cli, quota, locked, closed) whenever that pushed the call onto another path.
     """
     choice = setting(cfg)
     chatgpt_ok, why_not = _chatgpt_live_state(cfg, choice)

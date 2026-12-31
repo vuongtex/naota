@@ -1085,7 +1085,9 @@ def _schema() -> dict:
             "op=create: a script FILE NAME in Naota/scripts (e.g. 'check_shop.py'; "
             ".py/.sh/.ps1/.js/.bat). With it the job runs that script on schedule and no "
             "model at all (cheap, fits a check every minute); 'prompt' is optional; an "
-            "interval like '1m' is fine, no 5-minute floor."
+            "interval like '1m' is fine, no 5-minute floor. It can read customer chats and bot "
+            "logs: GET $NAOTA_INBOX_URL?op=chats|messages&id=|bots|bot_log&bot= with "
+            "'Authorization: Bearer $NAOTA_INBOX_KEY'; brain=<folder> or * needs the owner's tick."
         ),
         "notify_only": switch(
             "true = CHỈ nhắc bằng lời, MỘT LẦN (kho reminders, dù schedule trông giống chu "

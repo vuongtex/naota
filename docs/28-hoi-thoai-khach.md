@@ -201,6 +201,17 @@ Kho nằm trong thư mục trạng thái của Naota (`customer_conversations.sq
 
 Xoá một bot **không** xoá hội thoại của nó, cũng không xoá tài khoản kênh nó trực: lịch sử khách là tài sản của bạn, còn token thì dùng lại được. Bot tạo từ trước (token nằm trong bot) tự chuyển sang mô hình tài khoản khi bạn cập nhật; token, hội thoại, nhóm được phép đều giữ nguyên.
 
+### Script đọc tin khách
+
+Việc định kỳ chạy một file trong `Naota/scripts` thì file đó đọc được tin khách và nhật ký bot của bộ não chứa nó. Muốn đọc cả bộ não khác, bạn tích ô **Script ở bộ não này được đọc tin khách của bộ não khác (chỉ đọc)** ở tab **Kênh**. Ô này mặc định tắt. Bỏ tích là đóng ngay, kể cả khi script đang chạy.
+
+Script gọi `GET` tới địa chỉ trong biến `NAOTA_INBOX_URL`, kèm header `Authorization: Bearer` và giá trị của `NAOTA_INBOX_KEY`. Chìa này chỉ dùng được trên chính máy chạy Naota và hết hạn khi script chạy xong.
+
+- `op=chats`: danh sách cuộc chat (`q`, `status`, `limit`, `offset`).
+- `op=messages&id=...`: tin nhắn của một cuộc chat.
+- `op=bots`: các bot. `op=bot_log&bot=...`: nhật ký trả lời của một bot.
+- Thêm `brain=Tên thư mục bộ não` để đọc một bộ não khác, `brain=*` để đọc tất cả.
+
 ## Dành cho người muốn nối thêm kênh
 
 Mọi thứ phần lõi biết về một kênh nằm trong **sổ đăng ký kênh** (`server/channels/`, mỗi kênh một file).

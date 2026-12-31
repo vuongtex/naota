@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote
 import agent_recall, bot_internal_docs, bot_policy_watch, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard, stock_check  # noqa: E401
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, private_keys, scout, secret_guard, stock_check  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -55,6 +55,7 @@ _refreshing: set = set()  # cache keys with a background refresh in flight
 _cache: dict[tuple, dict] = {}  # (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
 _cache_epoch = 0  # bumped by invalidate_cache(), so a discovery already running drops its result
 _rate: dict[str, deque] = {}  # connection id -> timestamps of its recent calls
+_SAVED_READS = '#saved-reads'  # suffix of the counter for reads that never leave this machine
 _IMAGE_SUFFIXES = {'.heic', '.bmp', '.webp', '.gif', '.jpeg', '.jpg', '.png'}
 
 
@@ -176,6 +177,8 @@ OWNER_ONLY_TOOLS = frozenset(
         'naota_watch',
         # browses signed in as the owner; discover_all also hides that browser's tools from bots
         'naota_login',
+        # uses the owner's private keys
+        'naota_secret',
         # decides which notices reach the owner
         'naota_notify',
         # renames Naota Core in the owner's brain
@@ -209,7 +212,7 @@ def _audit_append(rec) -> None:
     try:
         if _AUDIT_PATH.exists() and _AUDIT_PATH.stat().st_size > _AUDIT_ROTATE_BYTES:
             _AUDIT_PATH.replace(_AUDIT_PATH.with_suffix('.jsonl.1'))
-        line = json.dumps(rec, ensure_ascii=False)
+        line = json.dumps(private_keys.hide(rec), ensure_ascii=False)
         with _AUDIT_PATH.open('a', encoding='utf-8') as handle:
             handle.write(line + '\n')
     except Exception as exc:
@@ -219,6 +222,7 @@ def _audit_append(rec) -> None:
 def forget_rate(conn_id: str) -> None:
     """Drop the rate counter of a deleted connection so its id does not linger in memory."""
     _rate.pop(conn_id, None)
+    _rate.pop(conn_id + _SAVED_READS, None)
 
 
 def _scrubbed_lines(raw_lines, conn_id, drop):
@@ -401,8 +405,17 @@ def result_size_stats(days: int = 7, top: int = 10):
 # ---- per-connection rate limit (catalog rate_limit.calls_per_min, e.g. Zalo anti-spam) ----
 
 
-def _rate_ok(conn_id, connector) -> bool:
-    per_minute = ((connector or {}).get('rate_limit') or {}).get('calls_per_min')
+def _rate_ok(conn_id, connector, tool='') -> bool:
+    """Count one call against the connection's limit; False when there is no room for it.
+
+    `saved_reads` in the catalog names tools that answer from messages already stored on this
+    machine. The service never sees them, so they have a limit of their own (against a model stuck
+    in a loop) and reading old chats cannot use up the calls left for sending."""
+    limits = (connector or {}).get('rate_limit') or {}
+    per_minute = limits.get('calls_per_min')
+    if per_minute and tool in (limits.get('saved_reads') or ()):
+        conn_id += _SAVED_READS
+        per_minute = limits.get('saved_reads_per_min') or per_minute
     if not per_minute:
         return True
     recent = _rate.setdefault(conn_id, deque())
@@ -671,7 +684,7 @@ def _guard(ent: dict, fn, mode):
             ok = looks_up
             why = '' if full_ok else full_why
             needs_owner = full_ok and not looks_up
-        if (ok or needs_owner) and not _rate_ok(conn['id'], connector):
+        if (ok or needs_owner) and not _rate_ok(conn['id'], connector, tool):
             ok = needs_owner = False
             why = _rate_refusal(conn)
         if needs_owner:
@@ -4200,6 +4213,8 @@ async def handle_http(request) -> Response:
     turn_token = turn_context.bind(turn_context.resolve_key(turn_key))
     # the same key names this turn's record of repeated results (tool_result_reuse)
     reuse_token = tool_result_reuse.HUB_TURN.set(tool_result_reuse.turn_id_for_key(turn_key))
+    # private keys: which engine asks (op=run needs one whose own shell Naota can watch)
+    engine_token = private_keys.HUB_ENGINE.set(_header(request, 'x-naota-engine').lower() or 'unknown')
     # CLI engines also load skills natively, so these requests see canonical skills only
     import improvement_activation as activation
 
@@ -4215,6 +4230,7 @@ async def handle_http(request) -> Response:
                 **_allowlist_kwargs(tool_allowlist),
             )
     finally:
+        private_keys.HUB_ENGINE.reset(engine_token)
         tool_result_reuse.HUB_TURN.reset(reuse_token)
         turn_context.reset(turn_token)
 

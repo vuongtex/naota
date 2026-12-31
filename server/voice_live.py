@@ -46,6 +46,7 @@ import unicodedata
 from typing import Any, AsyncIterator, Iterable
 
 import localefmt
+import openai_audio
 
 
 _API_VOICES = [
@@ -92,7 +93,12 @@ PROVIDERS = {
         'pcm',
     ),
     'openai': _provider_entry(
-        'OpenAI Realtime (API)', 'openai_api_key', 'gpt-realtime', 'marin', _API_VOICES, 'pcm'
+        'OpenAI Realtime (API)',
+        'openai_api_key',
+        openai_audio.REALTIME,
+        'marin',
+        _API_VOICES,
+        'pcm',
     ),
     'gpt-live': _provider_entry(
         'OpenAI GPT-Live (API)', 'openai_api_key', 'gpt-live-1', 'marin', _API_VOICES, 'pcm'
@@ -307,6 +313,7 @@ class LiveProvider:
         # Live socket, plus a flag the provider raises when it announces a close; the route sees
         # the flag and calls reconnect().
         self.ws, self.wants_reconnect = None, False
+        self._early_events: list[dict] = []  # events that arrived during the handshake
 
     def _builder_missing(self):
         raise NotImplementedError(self.name)
@@ -488,6 +495,9 @@ class LiveProvider:
             return _UNREADABLE
 
     async def events(self) -> AsyncIterator[dict]:
+        early, self._early_events = self._early_events, []
+        for item in early:
+            yield item
         socket = self.ws
         if socket is None:
             return
@@ -524,7 +534,6 @@ class GeminiLive(LiveProvider):
         self.resume_handle = ''  # from sessionResumptionUpdate, sent back on reconnect
         # Set once the server confirmed setup; every other frame waits for it.
         self._setup_done = asyncio.Event()
-        self._early_events: list[dict] = []  # events that arrived during the handshake
         # Preview fields (proactive audio, pace tuning). Switched off for the rest of the call
         # once a setup carrying them is refused; see connect().
         self.optional_fields = True
@@ -589,13 +598,6 @@ class GeminiLive(LiveProvider):
             if socket is not self.ws:
                 return  # the connection changed while this frame waited
         await super()._send(frame)
-
-    async def events(self) -> AsyncIterator[dict]:
-        early, self._early_events = self._early_events, []
-        for item in early:
-            yield item
-        async for item in super().events():
-            yield item
 
     async def close(self) -> None:
         try:
@@ -786,11 +788,65 @@ class GeminiLive(LiveProvider):
         return found
 
 
-class OpenAIRealtime(LiveProvider):
+class OpenAISocket(LiveProvider):
+    """Connecting to OpenAI with a second model to try when the account lacks the first."""
+
+    ANSWER_TIMEOUT = 10
+
+    async def connect(self) -> None:
+        refused = None
+        for model in openai_audio.candidates(self.api_key, self.model):
+            self.model, self._early_events, self.wants_reconnect = model, [], False
+            try:
+                self.ws = await openai_audio.open_socket(self.url(), self.headers())
+                return await self._handshake()
+            except openai_audio.ModelRefused as exc:
+                refused = exc
+                openai_audio.note_refused(self.api_key, model)
+                print(f'[{self.name}] {model} refused, trying the next model', file=sys.stderr)
+                await self.close()
+            except BaseException:
+                await self.close()
+                raise
+        raise refused
+
+    async def _handshake(self) -> None:
+        raise NotImplementedError(self.name)
+
+    async def _answer(self, wanted: str) -> dict:
+        """Read until the event `wanted` ({}) or an error (its details). Everything else is kept
+        for events(); a server that says nothing in time counts as fine, as it always did."""
+        give_up_at = time.monotonic() + self.ANSWER_TIMEOUT
+        while True:
+            left = give_up_at - time.monotonic()
+            try:
+                msg = self._decode(await asyncio.wait_for(self.ws.recv(), max(0.0, left)))
+            except (asyncio.TimeoutError, TimeoutError):
+                return {}
+            except Exception as exc:
+                if openai_audio.is_refusal(error=str(exc)):  # closed with the reason
+                    raise openai_audio.ModelRefused(str(exc)) from exc
+                raise
+            if not isinstance(msg, dict):
+                continue
+            if msg.get('type') == 'error':
+                detail = msg.get('error')
+                detail = detail if isinstance(detail, dict) else {'message': str(detail)}
+                if openai_audio.is_refusal(error=detail) and 'transcri' not in str(detail):
+                    raise openai_audio.ModelRefused(_error_text(msg))
+                return detail
+            self._early_events += self.translate(msg)
+            if msg.get('type') == wanted:
+                return {}
+
+
+class OpenAIRealtime(OpenAISocket):
     name = 'openai'
+    HEARING_MODEL = 'gpt-4o-mini-transcribe'  # writes down what the person said
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
+        self.hearing_model = openai_audio.candidates(self.api_key, self.HEARING_MODEL)[0]
         self.response_active = False  # between response.created and response.done
         # A tool result came in mid-answer: response.create waits for response.done.
         self._create_after_done = False
@@ -803,6 +859,25 @@ class OpenAIRealtime(LiveProvider):
         # The GA API needs no OpenAI-Beta header; sending it falls back to the beta shape, which
         # rejects session.type.
         return [('Authorization', 'Bearer ' + self.api_key)]
+
+    async def _handshake(self) -> None:
+        problem = await self._answer('session.created') or await self._set_up()
+        if problem:
+            self._early_events += self.translate({'type': 'error', 'error': problem})
+
+    async def _set_up(self) -> dict:
+        """Send session.update; the error it ended with, or {}. One refused field drops the whole
+        update, so a transcription model the account lacks would cost the call its prompt, tools
+        and voice: ask again with the other model."""
+        problem = {}
+        for hearing in openai_audio.candidates(self.api_key, self.HEARING_MODEL):
+            self.hearing_model = hearing
+            await self._send(self.setup_message())
+            problem = await self._answer('session.updated')
+            if 'transcri' not in str(problem):
+                break
+            openai_audio.note_refused(self.api_key, hearing)
+        return problem
 
     def supports_async_tools(self) -> bool:
         return True
@@ -846,10 +921,11 @@ class OpenAIRealtime(LiveProvider):
 
     def setup_message(self) -> dict[str, Any]:
         audio_format = {'type': 'audio/pcm', 'rate': 24000}
-        transcription = {'model': 'gpt-4o-mini-transcribe'}
+        transcription = {'model': self.hearing_model}
         if self.recognition_lang != 'auto':
             # The transcription language field wants ISO-639-1, not a full BCP-47 tag.
-            transcription['language'] = self.recognition_lang.split('-')[0].lower()
+            code = self.recognition_lang.split('-')[0].lower()
+            transcription.update(openai_audio.language_fields(self.hearing_model, code))
         vad = {
             'type': 'server_vad',
             'threshold': 0.5,
@@ -1010,7 +1086,7 @@ def _json_within(item: dict, room: int) -> str:
         item['content'] = content[: max(0, len(content) - excess)]
 
 
-class GPTLive(LiveProvider):
+class GPTLive(OpenAISocket):
     """OpenAI GPT-Live with client delegation: Naota acts as the backend.
 
     There are no tools in the old sense. The model decides on its own to delegate and emits
@@ -1047,6 +1123,12 @@ class GPTLive(LiveProvider):
 
     def url(self) -> str:
         return 'wss://api.openai.com/v1/live/sessions'
+
+    async def _handshake(self) -> None:
+        await self._send(self.setup_message())
+        problem = await self._answer('session.started')
+        if problem:
+            self._early_events += self.translate({'type': 'error', 'error': problem})
 
     def headers(self) -> list[tuple]:
         return [('Authorization', 'Bearer ' + self.api_key)]
@@ -1568,6 +1650,18 @@ class _SpeechQueue:
                 )
 
 
+# Protocols tried, in this order, while OpenAI answers 404.
+WAYS_IN = ('v3', 'v3', 'v1')
+_LIVE_CLOSED = (
+    'ChatGPT Live đang không mở được từ phía OpenAI. Naota chuyển sang đường gọi kế tiếp.',
+    'OpenAI is not opening ChatGPT Live right now. Naota moves to the next call path.',
+)
+
+
+class LiveClosed(RuntimeError):
+    """ChatGPT Live answered 404 to every way in; the call should take the next path."""
+
+
 class ChatGPTLive(LiveProvider):
     """ChatGPT Live: Codex app-server realtime v3 on the ChatGPT plan, no API key needed.
 
@@ -1583,6 +1677,7 @@ class ChatGPTLive(LiveProvider):
     SPEECH_START_GRACE = 8.0  # seconds allowed for the model to start a pushed answer
     SPEECH_GAP = 0.4  # seconds of silence after a turn, so two lines sound separate
     SPEECH_WAIT_MAX = 90.0  # upper bound on waiting, so a lost transcript never jams the queue
+    RETRY_PAUSE = 1.0  # seconds before another way in, see start_webrtc
     SPEECH_STALL = 4.0  # seconds without new words before a turn counts as stopped
 
     def __init__(
@@ -1642,6 +1737,9 @@ class ChatGPTLive(LiveProvider):
         self.srv = await (factory(self.codex_home) if self.codex_home else factory())
         # An empty scratch folder: a Codex turn that slips through sees none of the user's files.
         self._scratch_dir = tempfile.mkdtemp(prefix='naota-live-')
+        await self._open_thread()
+
+    async def _open_thread(self) -> None:
         options = {
             'ephemeral': True,
             'cwd': self._scratch_dir,
@@ -1658,7 +1756,9 @@ class ChatGPTLive(LiveProvider):
                     'Codex app-server could not open a thread for ChatGPT Live.',
                 )
             )
-        self.queue = self.srv.subscribe(self.thread_id)
+        before, self.queue = self.queue, self.srv.subscribe(self.thread_id)
+        if before is not None:
+            before.put_nowait({'method': '_moved'})  # events() waits here: let it change queue
 
     async def reconnect(self) -> None:
         # No transparent resume here: the browser has to redo the WebRTC handshake.
@@ -1673,11 +1773,11 @@ class ChatGPTLive(LiveProvider):
     async def restore_history(self, messages: list[dict]) -> None:
         self.initial_items = _recent_turns(messages, 'text')
 
-    def start_params(self, sdp: str) -> dict[str, Any]:
+    def start_params(self, sdp: str, version: str = 'v3') -> dict[str, Any]:
         memory = self.memory_index.strip()
         params = {
             'threadId': self.thread_id,
-            'version': 'v3',
+            'version': version,
             'outputModality': 'audio',
             'transport': {'type': 'webrtc', 'sdp': sdp},
             'prompt': self.system + (_MEMORY_HEADER + memory if memory else ''),
@@ -1689,15 +1789,52 @@ class ChatGPTLive(LiveProvider):
             'flushTranscriptTailOnSessionEnd': False,
             'realtimeStartInstructions': 'Do no work. Reply only: [FINAL]',
         }
-        if self.initial_items:
+        if self.initial_items and version == 'v3':
             params['initialItems'] = self.initial_items
+        elif self.initial_items:
+            # Only v3 takes earlier messages as items; the older protocol reads them in its prompt.
+            lines = (f'{item.get("role")}: {item.get("text")}' for item in self.initial_items)
+            params['prompt'] += '\n\nEARLIER IN THIS CONVERSATION:\n' + '\n'.join(lines)
         return params
 
     async def start_webrtc(self, sdp: str) -> str:
         """Send the browser's offer and return the answer. events() must be running, since the
-        answer arrives as a notification."""
+        answer arrives as a notification.
+
+        A 404 is tried again on a new thread, then with the older protocol (v1, the only other one
+        Codex allows over WebRTC). Still 404: calls take the next path for a while."""
+        import codex_realtime
+
+        for number, version in enumerate(WAYS_IN, 1):
+            try:
+                answer = await self._handshake(sdp, version)
+            except Exception as exc:  # noqa: BLE001 - only a 404 is worth another way in
+                if self.quota is not None or not codex_realtime.is_not_found(exc):
+                    raise
+                print(f'[chatgpt live] {version}: {str(exc)[:200]}', file=sys.stderr)
+                if self._hanging_up:
+                    raise
+                if number == len(WAYS_IN):
+                    break
+                await self._leave_thread()
+                await asyncio.sleep(self.RETRY_PAUSE)
+                await self._open_thread()
+                continue
+            codex_realtime.note_open(True)
+            return answer
+        codex_realtime.note_open(False)
+        raise LiveClosed(localefmt.chu(*_LIVE_CLOSED))
+
+    async def _leave_thread(self) -> None:
+        # A second realtime/start on one thread breaks the connection, so each try has its own.
+        old, self.thread_id = self.thread_id, ''
+        with contextlib.suppress(Exception):
+            await self.srv.request('thread/realtime/stop', {'threadId': old}, timeout=5)
+        self.srv.unsubscribe(old)
+
+    async def _handshake(self, sdp: str, version: str) -> str:
         self._sdp = asyncio.get_running_loop().create_future()
-        await self.srv.request('thread/realtime/start', self.start_params(sdp), timeout=30)
+        await self.srv.request('thread/realtime/start', self.start_params(sdp, version), timeout=30)
         try:
             return await asyncio.wait_for(self._sdp, 25)
         except asyncio.TimeoutError:
@@ -1820,7 +1957,8 @@ class ChatGPTLive(LiveProvider):
         return []
 
     def _on_closed(self, params: dict) -> list[dict]:
-        if self._hanging_up:
+        refused = self._sdp is not None and self._sdp.done() and self._sdp.exception() is not None
+        if self._hanging_up or refused:  # refused: start_webrtc already has the reason
             return []
         why = params.get('reason')
         text = localefmt.chu(
@@ -1851,9 +1989,12 @@ class ChatGPTLive(LiveProvider):
 
     def translate(self, msg: dict) -> list[dict]:
         handler = self._HANDLERS.get(str(msg.get('method') or ''))
-        if handler is None:
+        params = msg.get('params') or {}
+        thread = str(params.get('threadId') or '')
+        # A thread left behind by a failed try has nothing more to say.
+        if handler is None or (self.srv is not None and thread and thread != self.thread_id):
             return []
-        return handler(self, msg.get('params') or {})
+        return handler(self, params)
 
     async def _stop_codex_turn(self, turn_id: str) -> None:
         with contextlib.suppress(Exception):
@@ -1969,6 +2110,7 @@ CHATGPT_UNAVAILABLE = {
     'no_login': 'Chưa nối ChatGPT ở trang Models nên chưa dùng được ChatGPT Live.',
     'old_cli': 'Codex CLI trên máy đã cũ (cần bản 0.153 trở lên) nên chưa dùng được ChatGPT '
     'Live. Cập nhật Codex rồi thử lại.',
+    'closed': 'ChatGPT Live đang không mở được từ phía OpenAI. Lát nữa thử lại.',
     'locked': 'Thẻ ChatGPT đang tạm ngắt vì nhà cung cấp đã khoá một tài khoản của thẻ, nên chưa '
     'dùng được ChatGPT Live. Xem thông báo ở chuông để mở lại.',
 }

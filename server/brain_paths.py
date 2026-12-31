@@ -769,6 +769,12 @@ def confined_path(brain: str, rel: str) -> Path:
     raise outside_area_error()
 
 
+def is_key_store(path: Path) -> bool:
+    """The file of the private key box (private_keys.py), or a copy set aside next to it: never read,
+    shared or zipped through the file routes, whatever the browse top is."""
+    return path.name.lower().startswith('private_keys.json')
+
+
 def readable_path(brain: str, rel: str) -> Path:
     """`rel` for reading or serving, first against the browse top (paths from /files/list),
     then against the brain (links and images the AI writes in chat).
@@ -779,13 +785,13 @@ def readable_path(brain: str, rel: str) -> Path:
     top = host._files_root(brain)
     rel = tidy_rel(rel)
     on_top = (top / rel).resolve()
-    allowed = inside_folder(top, on_top)
+    allowed = inside_folder(top, on_top) and not is_key_store(on_top)
     if allowed and on_top.exists():
         return on_top
     home = Path(host._brain_root(brain)).resolve()
     if home != top:
         in_brain = (home / rel).resolve()
-        if inside_folder(home, in_brain) and in_brain.exists():
+        if inside_folder(home, in_brain) and in_brain.exists() and not is_key_store(in_brain):
             return in_brain
     if allowed:
         return on_top  # missing in both places: answer against the top, so the 404 is consistent

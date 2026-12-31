@@ -20,6 +20,7 @@ from typing import Any, Dict, List, Optional
 import conversations
 
 _CHAT_TYPES = ('group', 'private')
+GROUPS_MAX = 5000
 
 
 def _clean_ids(values) -> set:
@@ -182,7 +183,9 @@ def danh_sach(
     {id, loai, ten, kenh, luc, da_chon, cho, tk}.
     """
     query = str(q or '').strip()
-    page = max(1, min(int(limit or 60), 200))
+    # Groups are all listed: an account is in hundreds of them and the owner looks for one by eye.
+    ceiling = GROUPS_MAX if chat_type == 'group' else 200
+    page = max(1, min(int(limit or 60), ceiling))
     wanted_type = chat_type if chat_type in _CHAT_TYPES else ''
     rows = _PickerRows(bot)
     _add_inbox_chats(rows, accounts, query, page, wanted_type)

@@ -94,9 +94,10 @@ const GROUPS = [
     ['CANARY: có hàm gỡ node khi không đủ mốc', () => inJs(/function detach\(/)],
     [
       'ít mốc hơn ngưỡng thì gỡ hẳn, không để node rỗng',
-      () => inJs(/marks\.length < MIN_MARKS\) return detach\(\);/),
+      () => inJs(/marks\.length < \(narrow \? MIN_MARKS_PHONE : MIN_MARKS\)\) return detach\(\);/),
     ],
-    ['mới một câu hỏi thì chưa hiện thanh', () => inJs(/MIN_MARKS = 2/)],
+    ['máy tính: mới một câu hỏi thì chưa hiện thanh', () => inJs(/MIN_MARKS = 2/)],
+    ['điện thoại: có nút từ câu hỏi đầu tiên', () => inJs(/MIN_MARKS_PHONE = 1/)],
   ],
 
   // ---- 3. Nhảy đúng chỗ trên cả hai trang ----

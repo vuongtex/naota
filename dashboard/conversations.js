@@ -117,7 +117,8 @@
 		_dictBase = '',
 		_dictLastHeard = '',
 		_dictConv = 0,
-		_dictSend = false;
+		_dictSend = false,
+		_dictBar = null; // dictate-bar.js
 	var _statusLoc = '',
 		_typeLoc = ''; // status and type filters, persisted by NaotaConvFilters
 	var _contactLoc = ''; // "1" keeps only chats with a phone number or email
@@ -238,8 +239,11 @@
 		} catch (err) {
 			body = {};
 		}
-		if (!resp.ok || body.ok === false)
-			throw new Error((body && body.error) || window.t('cb.loi_ma', { ma: resp.status }));
+		if (!resp.ok || body.ok === false) {
+			var failure = new Error((body && body.error) || window.t('cb.loi_ma', { ma: resp.status }));
+			failure.arrived = body && body.arrived; // a file send that stopped halfway
+			throw failure;
+		}
 		return body;
 	}
 	function fd(fields) {
@@ -2735,6 +2739,7 @@
 					return msg.id > lastId;
 				});
 				_msgs = _msgs.concat(incoming);
+				if (noteRecalled(data.recalled)) _threadSig = '';
 				// Zalo delivery metadata on recent A.I. messages changes after sending; after=id never returns
 				// such edits, so re-read the last 30 while one is pending and repaint when the outcome lands.
 				// Older ones must not keep this second request alive.
@@ -2770,6 +2775,23 @@
 						return msg;
 					});
 					if (receiptChanged) _threadSig = '';
+				}
+				// A bot reply marked as undelivered after it was drawn (bot_delivery.py): read it again.
+				var lost = Number(_conv.metadata && _conv.metadata.undelivered) || 0;
+				if (
+					_msgs.slice(-30).some(function (msg) {
+						return msg.id === lost && !(msg.metadata && (msg.metadata.delivery || msg.metadata.zalo_delivery));
+					})
+				) {
+					var again = await api('/conversations/' + convId + '/messages?limit=30');
+					if (_chon !== convId) return;
+					_msgs = _msgs.map(function (msg) {
+						var fresh = (again.messages || []).find(function (row) {
+							return row.id === msg.id;
+						});
+						return msg.id === lost && fresh ? fresh : msg;
+					});
+					_threadSig = '';
 				}
 			}
 		} catch (err) {
@@ -2834,6 +2856,18 @@
 			lastMsg.sender_type,
 			(conv.metadata && conv.metadata.post) || null,
 		]);
+	}
+
+	// Messages the sender took back ({id: time}) that this page already shows. True when one is new.
+	function noteRecalled(recalled) {
+		var found = false;
+		_msgs.forEach(function (msg) {
+			var at = recalled && recalled[msg.id];
+			if (!at || (msg.metadata && msg.metadata.recalled)) return;
+			msg.metadata = Object.assign({}, msg.metadata, { recalled: at });
+			found = true;
+		});
+		return found;
 	}
 
 	// Append messages before the silence line. Follow them down if at the bottom; stay put if reading.
@@ -3282,6 +3316,7 @@
 				};
 			// Read only while dictation fills the box; typing would be overwritten.
 			input.readOnly = dictOn(conv);
+			placeMicBar();
 			offerKeptWords();
 		}
 		wirePins(threadEl);
@@ -5696,7 +5731,7 @@
 	}
 
 	// ---- mic: dictation into the reply box
-	// Same engine as the team chat (dictate.js). Nothing is sent automatically; the owner reviews,
+	// Same engine and bar as the team chat (dictate.js, dictate-bar.js). Nothing is sent automatically; the owner reviews,
 	// then presses Send or A.I. reply (where the words become the instruction).
 	function dictOn(conv) {
 		return !!(_dict && _dictState !== 'idle' && conv && conv.id === _dictConv);
@@ -5772,6 +5807,37 @@
 		}
 		var input = replyBox();
 		if (input) input.readOnly = dictOn(_conv);
+		placeMicBar();
+	}
+
+	// The recording bar (dictate-bar.js), put back whenever the chat is redrawn.
+	function placeMicBar() {
+		if (!_dictBar) return;
+		if (!_dict) {
+			_dictBar.close();
+			_dictBar = null;
+		} else if (dictOn(_conv)) {
+			_dictBar.attach(_host && _host.querySelector('.hthoai-luong .hthu-cin'));
+			_dictBar.phase(_dictState);
+		}
+	}
+
+	// Enter or Send while recording: stop, then send the final words (sendReply waits for them).
+	function sendSpoken() {
+		sendReply(_conv);
+	}
+
+	function cancelMic() {
+		if (!_dict) return;
+		_dictSend = false;
+		_dictLastHeard = '';
+		var area = replyBox();
+		if (area && _chon === _dictConv) {
+			area.value = _dictBase;
+			area.style.height = 'auto';
+			area.style.height = area.scrollHeight + 'px';
+		}
+		_dict.cancel();
 	}
 
 	function isTouchDevice() {
@@ -5843,8 +5909,18 @@
 		var keepKey = 'inbox:' + boxKeyOf(conv);
 		var leftWords = '',
 			leftShown = '';
+		var bar = window.NaotaDictateBar.open({
+			stop: function () {
+				if (_dict && _dictState === 'listening') _dict.stop();
+			},
+			send: sendSpoken,
+			cancel: cancelMic,
+		});
+		_dictBar = bar;
 		var session = dictate.create({
 			context: dictContext,
+			onStream: bar.stream,
+			onHeard: bar.heard,
 			keep: keepKey,
 			onText: function (heard, isFinal) {
 				leftWords = String(heard || '');
@@ -5939,6 +6015,7 @@
 		_dictState = 'idle';
 		_dictSend = false;
 		_dictLastHeard = '';
+		placeMicBar();
 		try {
 			session.stop();
 		} catch (err) {
@@ -5958,6 +6035,27 @@
 	}
 	function queuedFiles(conv) {
 		return (conv && _pendingByConv[conv.id]) || [];
+	}
+	function albumMode(conv, files) {
+		return (
+			conv.channel === 'messenger' &&
+			String(conv.external_chat_id || '').indexOf(':') < 0 &&
+			files.every(function (entry) {
+				return /^image\//.test(entry.file.type || '');
+			})
+		);
+	}
+	// Takes what was sent off the queue; a picture added meanwhile stays.
+	function dropQueued(conv, sent, kept) {
+		var rest = queuedFiles(conv).filter(function (entry) {
+			return sent.indexOf(entry) < 0 || kept.indexOf(entry) >= 0;
+		});
+		sent.forEach(function (entry) {
+			if (kept.indexOf(entry) < 0 && entry.url && window.URL && URL.revokeObjectURL)
+				URL.revokeObjectURL(entry.url);
+		});
+		if (rest.length) _pendingByConv[conv.id] = rest;
+		else delete _pendingByConv[conv.id];
 	}
 	function queuedFilesHtml(conv) {
 		var pending = queuedFiles(conv);
@@ -6383,6 +6481,16 @@
 		else toast(window.t('ht.cmt_priv_gone'));
 	}
 
+	// A file that went out leaves the list of files waiting in that chat's box.
+	function dropSentFile(convId, sent) {
+		var remaining = _pendingByConv[convId] || [];
+		if (remaining[0] === sent) {
+			remaining.shift();
+			if (sent.url && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(sent.url);
+		}
+		if (!remaining.length) delete _pendingByConv[convId];
+	}
+
 	async function sendReply(conv) {
 		if (dictOn(conv)) {
 			_dictSend = true;
@@ -6403,6 +6511,35 @@
 		input.disabled = true;
 		if (sendBtn) sendBtn.disabled = true;
 		try {
+			// Several pictures for a Page go together, so the customer gets one album.
+			if (files.length > 1 && albumMode(conv, files)) {
+				var albumForm = fd({ text: text });
+				files.forEach(function (entry) {
+					albumForm.append('files', entry.file);
+				});
+				var album = await fetch('/conversations/' + conv.id + '/send-album', {
+					method: 'POST',
+					body: albumForm,
+				});
+				var outcome = await album.json().catch(function () {
+					return {};
+				});
+				var left = outcome.ok ? [] : outcome.left;
+				if (left) {
+					var kept = files.filter(function (entry, idx) {
+						return left.indexOf(idx) >= 0;
+					});
+					dropQueued(conv, files, kept);
+					files = kept;
+					if (outcome.ok || !outcome.text_left) {
+						clearSent(fromBox, text);
+						text = '';
+						input.value = '';
+					}
+				}
+				if (!outcome.ok)
+					throw new Error(outcome.error || window.t('cb.loi_ma', { ma: album.status }));
+			}
 			// Files go first, one by one; the text rides as the first caption so nothing is sent twice.
 			while (files.length) {
 				var firstFile = files[0];
@@ -6414,13 +6551,7 @@
 				text = '';
 				input.value = '';
 				files.shift();
-				var remaining = _pendingByConv[conv.id] || [];
-				if (remaining[0] === firstFile) {
-					remaining.shift();
-					if (firstFile.url && window.URL && URL.revokeObjectURL)
-						URL.revokeObjectURL(firstFile.url);
-				}
-				if (!remaining.length) delete _pendingByConv[conv.id];
+				dropSentFile(conv.id, firstFile);
 			}
 			var dmId = 0;
 			if (text && privTarget) {
@@ -6449,6 +6580,13 @@
 				return;
 			}
 		} catch (err) {
+			// Whatever arrived leaves the box, or the next press of Send sends it twice.
+			var arrived = err.arrived || {};
+			if (arrived.text === 'delivered') {
+				clearSent(fromBox, text);
+				input.value = '';
+			}
+			if (arrived.file === 'delivered') dropSentFile(conv.id, files[0]);
 			alert(window.t('ht.loi_gui') + ' ' + err.message);
 		}
 		_sending = false;
@@ -6470,6 +6608,8 @@
 		unknown: 'ht.zalo_unknown',
 		cancelled: 'ht.zalo_cancelled',
 	};
+	// A bot reply that did not (fully) reach the customer, on every channel but personal Zalo.
+	var LOST_KEYS = { failed: 'ht.lost_failed', partial: 'ht.lost_partial', unknown: 'ht.lost_unknown' };
 	// Outcome of each message the bot sent to another chat with a send tool (send_receipt.take).
 	var SEND_OUTCOME = { sent: 'ht.send_sent', failed: 'ht.send_failed', unknown: 'ht.send_unknown' };
 	var RECEIPT_REASONS = {
@@ -6572,6 +6712,8 @@
 		} else {
 			bodyHtml = esc(msg.text || '');
 		}
+		if (msg.sender_type !== 'customer' && _conv && window.NaotaHtMedia)
+			bodyHtml = window.NaotaHtMedia.colours(bodyHtml, _conv.channel);
 		var typeHtml =
 			msg.message_type && msg.message_type !== 'text' && !mediaShown
 				? '<span class="hthoai-loai">' +
@@ -6608,6 +6750,17 @@
 				(reasonText ? ' · ' + esc(reasonText) : '') +
 				'</div>';
 		}
+		var lostNote = msg.metadata && !deliveryMarkup && msg.metadata.delivery;
+		if (lostNote && LOST_KEYS[lostNote.state]) {
+			deliveryMarkup =
+				'<div class="ht-msg-loi ht-msg-mat">' +
+				ic('triangle-alert') +
+				' ' +
+				esc(window.t(LOST_KEYS[lostNote.state])) +
+				(lostNote.error ? ' · ' + esc(lostNote.error) : '') +
+				'</div>';
+		}
+		deliveryMarkup = recalledHtml(msg) + deliveryMarkup;
 		// Attached to the bot reply, or to the customer message when the turn ended silently.
 		var sendLog = msg.metadata && msg.metadata.sends;
 		(Array.isArray(sendLog) ? sendLog : []).forEach(function (send) {
@@ -6692,6 +6845,12 @@
 			(commentThread && align === 'khach' ? cmtActsHtml(msg) : '') +
 			'</div>'
 		);
+	}
+
+	// Zalo: the sender took this message back. Its words stay readable here, with a line saying so.
+	function recalledHtml(msg) {
+		if (!msg.metadata || !msg.metadata.recalled) return '';
+		return '<div class="ht-msg-h">' + ic('undo-2') + ' ' + esc(window.t('ht.recalled')) + '</div>';
 	}
 
 	// Under each customer comment: Reply, and on Facebook and Instagram, Message privately.
@@ -7685,7 +7844,10 @@
 					}, 400);
 				};
 			dialog.querySelectorAll('.bot-kenh-o5').forEach(function (option) {
-				option.classList.toggle('on', option.dataset.k === channelId);
+				var on = option.dataset.k === channelId;
+				option.classList.toggle('on', on);
+				// The part to fill in opens right under the chosen channel, not below the whole list.
+				if (on) option.after(hintEl, dialog.querySelector('#hthoaiTokenPart'));
 			});
 			showWebhook(channel);
 		}
@@ -8389,5 +8551,10 @@
 		suaKenh: editChannel,
 		tenBrain: brainLabel,
 		nhapTinCu: importHistory,
+		// Id of the customer chat on screen right now, 0 when none is (the bell reads its notices).
+		shown: function () {
+			var threadEl = _chon && _host && _host.querySelector('.hthoai-luong');
+			return threadEl && threadEl.getClientRects().length ? _chon : 0;
+		},
 	};
 })();

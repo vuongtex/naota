@@ -33,6 +33,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, urlparse
 
 import httpx, localefmt, stt  # noqa: E401
+import bot_delivery
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 DOMAINS = {'feishu': 'https://open.feishu.cn', 'lark': 'https://open.larksuite.com'}
@@ -394,6 +395,7 @@ class LarkBot(HangLuot):
         for piece in _split_text(message):
             sent = await self._deliver_chunk(client, chat, piece, under)
             under = None
+            bot_delivery.note(sent.get('code') == 0, _explain(sent))
             if sent.get('code') != 0:
                 _log(f'[lark send] {_explain(sent)}')
 
@@ -695,6 +697,7 @@ class LarkBot(HangLuot):
         for item in attachments:
             file_path, caption = _attachment(item)
             ok, err = await self.send_file(file_path, caption, chat=chat)
+            bot_delivery.note(ok, err)
             if not ok:
                 _log(f'[lark send file] {file_path}: {err}')
                 if not self.giau_trang_thai:

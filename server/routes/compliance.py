@@ -23,6 +23,7 @@ from fastapi.responses import JSONResponse
 import customer_rights
 import inbox_agent_chat
 import localefmt
+import partial_send
 import promo_gate
 
 
@@ -97,8 +98,12 @@ def save_privacy_settings(retention_days: str = ''):
     return {'ok': True, 'retention_days': days}
 
 
+_MAYBE_THERE = (partial_send.YES, partial_send.UNKNOWN)
+
+
 async def _send_waiting(item: dict) -> tuple:
-    """Deliver one queued advertising message through the inbox's own send path."""
+    """Deliver one queued advertising message through the inbox's own send path. A failed item is tried
+    again later, so whatever arrived, or may have, is taken out of it first."""
     from routes import conversations as inbox_routes
 
     conv_id = int(item['conversation_id'])
@@ -116,8 +121,15 @@ async def _send_waiting(item: dict) -> tuple:
         result = await inbox_routes.owner_send_file(
             conv_id, path.name, data, caption if position == 0 else '', via='tool', take_over=False
         )
+        arrived = result.get('arrived') or {}
+        words_out = position == 0 and arrived.get('text') in _MAYBE_THERE
+        if caption and (result.get('ok') or words_out):
+            item['text'] = ''
+        if result.get('ok') or arrived.get('file') in _MAYBE_THERE:
+            item['files'] = [str(left) for left in files[position + 1 :]]
         if not result.get('ok'):
-            return False, str(result.get('error') or '')
+            done = not item.get('text') and not item.get('files')
+            return done, str(result.get('error') or '')
     if text and not caption:
         result = await inbox_routes.owner_reply(conv_id, text, via='tool', take_over=False)
         return bool(result.get('ok')), str(result.get('error') or '')

@@ -37,6 +37,7 @@ import threading
 import time
 import uuid
 
+import private_keys
 import store_guard
 from config import STATE_DIR
 from notice_text import plain_links  # a title keeps a markdown link's words only
@@ -275,6 +276,7 @@ def add(
     `fault`: what makes this error the same as an earlier one (`fault_text`). The same error again
     joins its card and raises `count` instead of adding one more; empty never joins.
     """
+    text, title, summary = private_keys.hide((text, title, summary))
     note = _new_note(text, kind, session_id, brain, source, label, title, read, channel)
     # Since 2026-11-19: one plain line under the title (the run's own NAOTA_NOTIFY line, or the
     # first reporting line of the text), shown instead of the raw start of the text, which often
@@ -309,6 +311,42 @@ def add(
         data['items'] = _drop_overflow(data['items'])
         _write_store(data)
     return note
+
+
+def _fault_card(notes: list, dedup_prefix: str):
+    """The newest open error card whose reports carry a key starting with `dedup_prefix`."""
+
+    def matches(note):
+        keys = [note.get('dedup') or '', *(note.get('dedups') or ())]
+        return note.get('fault') and any(str(key).startswith(dedup_prefix) for key in keys)
+
+    return next((note for note in reversed(notes) if matches(note)), None)
+
+
+def count_fault(dedup_prefix: str) -> bool:
+    """The same error once more, not worth a ring: its card counts it. False when there is no card."""
+    with _STORE_LOCK:
+        data = _read_store()
+        card = _fault_card(data['items'], dedup_prefix)
+        if card is None:
+            return False
+        card['count'] = int(card.get('count') or 1) + 1
+        card['ts'] = time.time()
+        _write_store(data)
+        return True
+
+
+def settle_fault(dedup_prefix: str, title: str) -> bool:
+    """The error is over: its card says so, counts as read, and a later error opens a new card."""
+    with _STORE_LOCK:
+        data = _read_store()
+        card = _fault_card(data['items'], dedup_prefix)
+        if card is None:
+            return False
+        card.pop('fault', None)
+        card.update(title=str(title or '')[:MAX_TITLE], read=True, level='info')
+        _write_store(data)
+        return True
 
 
 def _filed_under(notes: list, key: str):

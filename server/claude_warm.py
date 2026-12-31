@@ -882,7 +882,11 @@ async def _query(engine, prompt, key: str, allow_warm: bool) -> AsyncIterator[di
         client = handle.client
         with eng._LOCK:
             eng._ACTIVE[client] = (engine.tag, ev_loop)
-        outgoing = _as_stream(prompt) if isinstance(prompt, list) else prompt
+        import outside_text
+
+        outgoing = outside_text.for_claude(engine, prompt)
+        if isinstance(outgoing, list):
+            outgoing = _as_stream(outgoing)
         try:
             await client.query(outgoing)
         except Exception as exc:

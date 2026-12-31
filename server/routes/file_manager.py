@@ -29,6 +29,7 @@ import git_brain
 import localefmt
 import md_repair
 import mcp_hub
+import usage_chats
 import usage_index
 import vault_tree_prefs
 from brain_paths import IMG_EXTS, STAGING, TEXT_SUFFIXES, host
@@ -584,6 +585,12 @@ async def usage_summary(period: str = 'this_month', provider: str = '', project:
             usage_index.summary, period=period, provider=provider or None, project=project or None)
     except ValueError as err:
         return JSONResponse({'error': str(err)}, status_code=400)
+    try:
+        report['by_chat'] = await asyncio.to_thread(
+            usage_chats.top_chats, *report['range'], provider or None)
+    except Exception as err:  # noqa: BLE001 - one table less, never a page that will not open
+        print(f'[usage chats] {type(err).__name__}: {err}', file=sys.stderr)
+        report['by_chat'] = []
     return report
 
 

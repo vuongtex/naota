@@ -17,7 +17,7 @@ import os, re, shutil, subprocess, sys, time  # noqa: E401
 from collections import deque
 from pathlib import Path
 
-import httpx, child_env, mcp_orphans, secret_redact, tool_images, winproc  # noqa: E401
+import httpx, child_env, mcp_orphans, private_keys, secret_redact, tool_images, winproc  # noqa: E401
 
 PROTOCOL = '2025-06-18'
 
@@ -1653,7 +1653,7 @@ async def call_route(route, fn, arguments):
             return await lazy['call']({'name': fn, 'args': payload})
         return f"ERROR: tool '{fn}' không tồn tại"
     try:
-        return await _dispatch(entry, fn, payload)
+        return private_keys.hide(await _dispatch(entry, fn, payload))
     except Exception as err:
         return f'ERROR: gọi tool lỗi: {type(err).__name__}: {_shown_error(err, 2000)}'
 

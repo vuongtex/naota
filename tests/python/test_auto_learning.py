@@ -315,6 +315,21 @@ class AutoLearningTests(unittest.TestCase):
         self.assertTrue(self.learner.undo(self.b, run['run_id'])['undone'])
         self.assert_skill_untouched()
 
+    def test_a_revision_may_only_add_to_the_owners_skill(self):
+        import improvement_loop
+
+        original = '# Quote\n\n- Keep prices round.\n- Say thanks.'
+        with self.assertRaisesRegex(ValueError, 'Say thanks'):
+            auto_learning.grown_skill(original, '# Quote\n\n- Keep prices round.\n- New rule.')
+        grown = auto_learning.grown_skill(original, original.replace('- Say', '- New rule.\n- Say'))
+        self.assertTrue(grown.startswith(original))
+        self.assertIn('- New rule.', grown[len(original):])
+        # A later round builds on the grown text and still may not touch the owner's lines.
+        again = auto_learning.grown_skill(original, grown + '\n- Second rule.')
+        self.assertTrue(again.startswith(grown))
+        self.assertEqual(again.count('## Bổ sung (tự học)'), 1)
+        self.assertEqual(improvement_loop.extract_skill(f'<skill>\n{again}\n</skill>'), again)
+
     def test_undo_stops_when_the_owner_edited_the_skill(self):
         self.record_corrections()
         run = self.learner.step()['run']

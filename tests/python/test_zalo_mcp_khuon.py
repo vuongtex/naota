@@ -153,6 +153,10 @@ check(
     first_read,
 )
 check(
+    'every read asks for live recalls (naota-zalo 1.14.0 hides them otherwise)',
+    all(a.get('recalls') is True for a in args_for('zalo_get_messages')),
+)
+check(
     'the `cursor` key is NEVER sent (the MCP has no such key)',
     all('cursor' not in a for a in args_for('zalo_get_messages')),
 )

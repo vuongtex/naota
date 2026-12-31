@@ -292,6 +292,35 @@
 		});
 	}
 
+	// The other unread notices about the customer chat `item` is about.
+	const CUSTOMER_CHAT = /^chatbot-chat:([1-9][0-9]{0,11})$/;
+	const sameChat = (item) =>
+		state.thu.filter((x) => x !== item && !x.read && x.channel === item.channel);
+
+	// A notice is read without a click only while the owner has its very chat on screen: tab in front,
+	// someone at it (push.js) and that chat drawn, not merely the last one opened.
+	const drawn = (el) => !el || !el.getClientRects || el.getClientRects().length > 0;
+	const ownerHere = () =>
+		!document.hidden && quiet(() => !window.NaotaPush.present || window.NaotaPush.present(), true);
+	const chatOnScreen = () =>
+		quiet(() => (drawn(byId('chatArea')) ? window.NaotaSessions.current() || '' : ''), '');
+	const customerOnScreen = () =>
+		quiet(() => 'chatbot-chat:' + (window.NaotaConversations.shown() || ''), '');
+
+	function readShownChat() {
+		if (!state.thuChuaDoc || !state.thu.length || !ownerHere()) return;
+		var sid = chatOnScreen();
+		var customer = customerOnScreen();
+		var seen = state.thu.filter(
+			(x) => !x.read && ((sid && x.session_id === sid) || (x.channel && x.channel === customer)),
+		);
+		if (!seen.length) return;
+		dropInboxUnread(seen.length);
+		seen.forEach((x) => (x.read = true));
+		sendInboxRead({ ids: seen.map((x) => x.id) }).then(redraw);
+		redraw();
+	}
+
 	// Changes to the inbox still on their way to the server, and how many were ever started. A list the
 	// server built before one of them landed would bring a read notice back as unread (see loadInbox).
 	var inboxChange = null;
@@ -345,7 +374,15 @@
 	// telling the story again. Notices without a chat of their own are copied into Naota Core.
 	function openInboxItem(item) {
 		item.read = true;
-		sendInboxRead({ id: item.id }).then(redraw);
+		var ids = [item.id];
+		// Several notices about one customer: seeing the chat answers them all.
+		if (CUSTOMER_CHAT.test(String(item.channel || ''))) {
+			sameChat(item).forEach((x) => {
+				x.read = true;
+				ids.push(x.id);
+			});
+		}
+		sendInboxRead(ids.length > 1 ? { ids: ids } : { id: item.id }).then(redraw);
 		if (openStoreNotice(item) || openCustomerNotice(item)) return;
 		// A reminder from "Mine" on the Tasks page opens that task, in its own brain.
 		var task = taskRefOf(item);
@@ -378,7 +415,7 @@
 
 	// A bot that asks for a human opens that customer's chat.
 	const openCustomerNotice = (item) => {
-		var customer = /^chatbot-chat:([1-9][0-9]{0,11})$/.exec(String(item.channel || ''));
+		var customer = CUSTOMER_CHAT.exec(String(item.channel || ''));
 		if (!customer || !window.NaotaOpenConv) return false;
 		hidePanel();
 		window.NaotaOpenConv(+customer[1]);
@@ -657,6 +694,7 @@
 			state.thu = Array.isArray(data.items) ? data.items : [];
 			state.thuChuaDoc = Number(data.unread) || 0;
 			state.thuTai = true;
+			readShownChat();
 			redraw();
 			var read = new Set(state.thu.filter((x) => x.read).map((x) => String(x.id)));
 			closePushes((id) => read.has(id));
@@ -921,6 +959,7 @@
 	// For the rest of the app: app.js calls refresh() when the WebSocket reports a new notice, and push.js
 	// calls moTu() when the owner taps a system notification.
 	window.NaotaInbox = {
+		readShown: readShownChat,
 		refresh() {
 			loadInbox();
 		},
@@ -929,6 +968,8 @@
 		docPhien(sid) {
 			if (!sid) return;
 			if (!mayHaveUnreadFor(sid)) return;
+			// Not looking at it right now: readShownChat reads them once the owner is back.
+			if (!ownerHere() || !drawn(byId('chatArea'))) return;
 			sendInboxRead({ session_id: sid }).then(() => loadInbox());
 		},
 		// For the header status line (tthai-dong.js).
@@ -938,6 +979,9 @@
 			showPanel();
 		},
 		items: () => (state.thuTai ? state.thu : null),
+		// Open a chat from another page: {session_id, channel, brain_ui}, in its own brain and with its
+		// own assistant.
+		openChat: (item) => afterBrainSwitch(item, () => openInboxChat(item)),
 		isOpen() {
 			var panel = byId('thongbaoKhung');
 			return !!(panel && !panel.hidden);

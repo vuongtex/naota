@@ -22,7 +22,7 @@ Naota nối với Zalo cá nhân qua MCP của [`naota-zalo`](https://github.com
 - Một điện thoại đang đăng nhập tài khoản Zalo muốn nối.
 - Naota đã chạy và bạn vào được dashboard.
 
-Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.13.2`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
+Naota ghim `naota-zalo` theo tag phát hành (hiện là `v1.14.0`) và cài thẳng từ tarball của tag đó trên GitHub, không cần tài khoản npm hay Git. Chỉ thư viện `zca-js` nằm bên dưới là lấy bản chính thức trên npm. Bản riêng này thay cho `zalo-agent-cli` 1.6.2 của tác giả bên ngoài; kết nối đã đăng nhập từ trước tự chuyển sang, không phải quét QR lại.
 
 ## Nối bằng mã QR
 

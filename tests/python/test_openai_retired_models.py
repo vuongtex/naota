@@ -66,8 +66,9 @@ def answer(request):
 REAL_CLIENT = httpx.AsyncClient
 
 
-def offline_client(*_args, **_kwargs):
-    return REAL_CLIENT(transport=httpx.MockTransport(answer))
+def offline_client(*_args, **kwargs):
+    # A transport of the engine's own (openai_responses) still sits in front of the fake network.
+    return REAL_CLIENT(transport=kwargs.get('transport') or httpx.MockTransport(answer))
 
 
 def request_of(call):
@@ -134,15 +135,15 @@ def openrouter_tools(model, level):
     return lambda: engine.openrouter_chat_with_mcp('k', model, MESSAGES, level, [TOOL], {})
 
 
-# What goes out. OpenAI refuses tools on this model unless reasoning_effort is "none".
-for level in ('off', 'high'):
-    body, events = request_of(openai_tools('', level))
-    check(
-        f'OpenAI with tools, thinking {level}: effort none',
-        body['model'] == LUNA and body.get('reasoning_effort') == 'none' and body.get('tools'),
-        body,
-    )
-    check('the turn names the real model', {'type': 'meta', 'model': LUNA} in events, events)
+# What goes out. Chat Completions refuses tools on this model unless reasoning_effort is "none".
+# With a thinking level the turn goes to the Responses API (test_thinking_models.py).
+body, events = request_of(openai_tools('', 'off'))
+check(
+    'OpenAI with tools, thinking off: effort none',
+    body['model'] == LUNA and body.get('reasoning_effort') == 'none' and body.get('tools'),
+    body,
+)
+check('the turn names the real model', {'type': 'meta', 'model': LUNA} in events, events)
 body, _ = request_of(lambda: engine.openai_stream('k', '', MESSAGES, 'off'))
 check('OpenAI without tools, off: none', body.get('reasoning_effort') == 'none', body)
 body, _ = request_of(lambda: engine.openai_stream('k', LUNA, MESSAGES, 'high'))

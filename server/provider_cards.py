@@ -108,7 +108,7 @@ PROVIDER_DEFS = [
     _provider_card('openai', 'OpenAI (ChatGPT API)', 'api', 'openai_api_key',
                    models=('gpt-6-luna',)),
     _provider_card('gemini', 'Google Gemini (API)', 'api', 'gemini_api_key',
-                   models=('gemini-2.5-flash', 'gemini-2.5-pro', 'gemini-2.0-flash')),
+                   models=('gemini-3.5-flash-lite', 'gemini-3.8-flash', 'gemini-4-carbon')),
     _provider_card('groq', 'Groq (API)', 'api', 'groq_api_key',
                    models=('openai/gpt-oss-120b', 'qwen3-32b')),
     # Speaks the OpenAI API. This list is for offline use; /provider/models asks DeepSeek.

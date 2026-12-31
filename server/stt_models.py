@@ -2,7 +2,7 @@
 
 Why: the owner wants Naota to move to a vendor's better Whisper by itself when the vendor ships
 one, so nobody has to edit Naota and chase vendors. The model ids used to be constants
-(`whisper-large-v3`, `gpt-4o-transcribe`, `gemini-2.5-flash`), which meant a new vendor model
+(`whisper-large-v3`, `gpt-4o-transcribe`, a Gemini flash), which meant a new vendor model
 reached no user until the code changed. The chat model pickers already read live lists
 (main._fetch_provider_models); this module does the same for the ears.
 
@@ -40,8 +40,15 @@ from __future__ import annotations
 import asyncio, hashlib, json, os, re, sys, time  # noqa: E401
 from pathlib import Path
 
+import gemini_models
+import openai_audio
+
 # The model each vendor starts from, and falls back to when a discovered one fails.
-DEFAULTS = {'groq': 'whisper-large-v3', 'openai': 'gpt-4o-transcribe', 'gemini': 'gemini-2.5-flash'}
+DEFAULTS = {
+    'groq': 'whisper-large-v3',
+    'openai': openai_audio.TRANSCRIBE,
+    'gemini': gemini_models.DEFAULT,
+}
 VENDORS = tuple(DEFAULTS)  # the vendors whose ear models are discovered
 
 _DAY = 24 * 3600
@@ -155,7 +162,7 @@ def rank_groq(models: list | None) -> str:
     return _rank(models, _plain_id, _groq_score)
 
 
-_OPENAI_OTHER_SHAPES = ('diarize', 'realtime', 'tts', 'translate', 'preview')
+_OPENAI_OTHER_SHAPES = ('diarize', 'realtime', 'live', 'tts', 'translate', 'preview')
 _OPENAI_LIGHT = ('mini', 'nano', 'lite', 'turbo')
 
 
@@ -168,7 +175,8 @@ def _openai_score(entry: dict, model_id: str, lowered: str):
     return (
         transcribe,
         not _has(lowered, _OPENAI_LIGHT),
-        _version(model_id),
+        # gpt-transcribe carries no number and replaces the gpt-4o line.
+        _version(model_id) or (4, 1),
         not _dated(model_id),
         _created(entry),
     )
@@ -439,8 +447,19 @@ async def hear_with(vendor: str, key: str, pinned: str, run):
     A discovered model that errors is tried once more with the default, and set aside when the
     default hears. A pinned model, or the default itself, is never retried.
     """
+
+    async def attempt(model):
+        """`run`, moving on when OpenAI has retired the model or this account lacks it."""
+        reply = {}
+        for name in openai_audio.candidates(key, model) if vendor == 'openai' else [model]:
+            reply = await run(name)
+            if not reply.get('model_refused'):
+                break
+            openai_audio.note_refused(key, name)
+        return reply
+
     chosen = best(vendor, key, pinned)
-    first = await run(chosen)
+    first = await attempt(chosen)
     fallback = DEFAULTS.get(vendor, '')
     worth_retry = (
         not pinned
@@ -451,7 +470,7 @@ async def hear_with(vendor: str, key: str, pinned: str, run):
     )
     if not worth_retry:
         return first
-    second = await run(fallback)
+    second = await attempt(fallback)
     heard = second.get('ok') or second.get('ly_do') == 'khong_nghe_ro'
     if heard:
         mark_bad(vendor, chosen)

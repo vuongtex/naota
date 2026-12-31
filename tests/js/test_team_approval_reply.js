@@ -254,6 +254,20 @@ check(
     /\.tm-ap-ta \{[^}]*font-size: 16px/.test(css),
 );
 
+const named = TM.approvalCardHtml(
+  {
+    id: 7,
+    author_kind: 'system',
+    meta: { approval: { ...ap, actions: [{ call: 'gửi thư', who: 'Lan <b>' }, { call: 'cũ' }] } },
+  },
+  closed,
+);
+check(
+  'each command says which assistant it belongs to; a card made before that just shows the command',
+  named.includes('<li><b>Lan &lt;b&gt;</b>: <code>gửi thư</code>') &&
+    named.includes('<li><code>cũ</code>'),
+);
+
 if (fails) {
   console.log('\nFAILED ' + fails);
   process.exit(1);

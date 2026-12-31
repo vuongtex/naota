@@ -23,8 +23,11 @@ three cases at once.
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
+import ast
+import asyncio
 import re
 import sys
+import types
 
 _failed_names = []
 
@@ -65,13 +68,37 @@ check(
     and 'cli.session_id = None' in main_src[main_src.index('async def _claude_check_thread(') : lane_start],
 )
 
-# The rebuild must leave out the current message ([:-1]) and bring the compact
-# summary along if there is one. History is read in a worker thread
-# (performance stage 3); [:-1] still drops the current message.
+# The rebuild must leave out the current message and bring the compact summary along if there
+# is one. The real saved_history() runs here on a small store.
+def history_of(user_mid, *stored):
+    """What a turn answering row `user_mid` (0: unknown) rebuilds from the rows ("u"/"a" + text)."""
+    tree = ast.parse((SERVER / 'routes' / 'web_chat.py').read_text(encoding='utf-8'))
+    method = next(
+        n for n in ast.walk(tree) if isinstance(n, ast.AsyncFunctionDef) and n.name == 'saved_history'
+    )
+    space = {'asyncio': asyncio}
+    exec(compile(ast.Module([method], []), 'web_chat.py', 'exec'), space)
+    roles = {'u': 'user', 'a': 'assistant'}
+    rows = [{'id': i, 'role': roles[t[0]], 'content': t} for i, t in enumerate(stored, 1)]
+    turn = types.SimpleNamespace(
+        store=types.SimpleNamespace(get_messages=lambda sid: rows), sid='s', user_mid=user_mid
+    )
+    return [m['content'] for m in asyncio.run(space['saved_history'](turn))]
+
+
 check(
     'the rebuilt transcript leaves out the current user message',
     'await t.saved_history()' in lane
-    and 'for m in stored[:-1]' in main_src[main_src.index('async def saved_history(') :][:600],
+    and history_of(3, 'u1', 'a1', 'u2') == ['u1', 'a1']
+    and history_of(0, 'u1', 'a1', 'u2') == ['u1', 'a1'],
+)
+check(
+    'a message typed meanwhile is not dropped in its place',
+    history_of(3, 'u1', 'a1', 'u2', 'u3') == ['u1', 'a1', 'u3'],
+)
+check(
+    'an answer stored last stays in the rebuild',
+    history_of(0, 'u1', 'u2', 'a1') == ['u1', 'u2', 'a1'],
 )
 check(
     'the compact_summary is carried into the rebuild',

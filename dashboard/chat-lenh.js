@@ -692,6 +692,31 @@
 		return true;
 	}
 
+	// The owner took that message back before the round read it: the goal forgets it as well.
+	function dropGoalNote(sid, text) {
+		var goal = goalOf(sid);
+		if (!goal || !goal.them) return;
+		var addition = String(text || '')
+			.replace(/\s+/g, ' ')
+			.trim()
+			.slice(0, 300);
+		var at = goal.them.lastIndexOf(addition);
+		if (at < 0) return;
+		goal.them = goal.them.slice(0, at).concat(goal.them.slice(at + 1));
+		if (!goal.them.length) goal.moi = false;
+		goalStore().luu();
+	}
+
+	// "Send now": the running round is being cut so the next one, which carries the message, starts
+	// as soon as it closes.
+	function ngatDeDoc(sid) {
+		var goal = goalOf(sid);
+		if (!isRunning(goal)) return;
+		goal.tiepNgay = true;
+		goal.xongLuot = false;
+		goalStore().luu();
+	}
+
 	// steer_read for chat `sid`: the running round took the owner's message in.
 	function boSungDaDoc(sid) {
 		var goal = goalOf(sid);
@@ -959,6 +984,8 @@
 		daGui,
 		chenNgang,
 		gopBoSung,
+		dropGoalNote,
+		ngatDeDoc,
 		boSungDaDoc,
 		dungMucTieu,
 		ghiNhan,

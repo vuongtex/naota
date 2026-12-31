@@ -89,6 +89,8 @@ _CARD_KEY_RE = re.compile(r'[0-9a-f]{16}')
 _busy: set = set()  # customer chats with a turn in progress
 # customer chat id -> the task of its running turn (what Stop cancels)
 _tasks: dict[int, 'asyncio.Task'] = {}
+# Chats the owner pressed "Send now" on -> what waited then: the turn is cut and those messages run at once.
+_cutting: dict[int, list] = {}
 _stopping: set = set()  # chats the owner pressed Stop on: their CancelledError is expected
 
 
@@ -904,6 +906,45 @@ def steer(conv_id: int, text: str) -> dict:
     }
 
 
+def recall(conv_id: int, steer_id: int) -> dict:
+    """Take back a message still waiting for the running turn. Code "read" once a turn has it."""
+    if steer_inbox.INBOX.recall(steer_key(conv_id), int(steer_id)) is None:
+        return _failure(
+            'read',
+            'Không kịp thu hồi: Agent đã đọc tin này',
+            'Too late to take back: the agent has read it',
+        )
+    return {'ok': True}
+
+
+def send_now(conv_id: int, steer_id: int) -> dict:
+    """Cut the running turn so the waiting message is read at once; the turn that reads it also finishes what was
+    left. Code "read" when nothing waits any more."""
+    chat_id = int(conv_id)
+    running = _tasks.get(chat_id)
+    waits = steer_inbox.INBOX.holds(steer_key(chat_id), int(steer_id))
+    if not waits or running is None or running.done() or chat_id in _stopping:
+        return _failure('read', 'Agent đã đọc tin này', 'The agent has read this message')
+    _cutting[chat_id] = steer_inbox.INBOX.waiting(steer_key(chat_id))
+    if _DEPS is not None:
+        _guard(lambda: _DEPS.cancel(f'inbox:{chat_id}'), None, 'send now')
+    running.cancel()
+    return {'ok': True}
+
+
+def _cut_note(asked: str, steps: list[str]) -> str:
+    """The part of the context block that tells the agent what "Send now" interrupted."""
+    lines = [
+        'The owner pressed "Send now": your previous turn here was cut so that you read the message below first. '
+        'Follow it, then finish what that turn left undone unless the message says otherwise. Keep what is done, and '
+        'check whether anything sent outside already went out before sending it again.',
+        'That turn was working on: ' + _squash(asked, 1500),
+    ]
+    if steps:
+        lines.append('Steps it had called (the last one may have been cut):\n' + _bullets(steps[-20:], 200))
+    return '\n'.join(lines)
+
+
 def _ids(items: list[dict]) -> list:
     return [item['id'] for item in items]
 
@@ -914,6 +955,7 @@ async def turn(
     progress: Optional[Callable[[str], Awaitable[None]]] = None,
     files: Optional[list[str]] = None,
     on_event: Optional[Callable[[dict], None]] = None,
+    cut_note: str = '',
 ) -> dict:
     """One message from the owner to the agent about customer chat `conv_id`, with any attached files (staged upload
     paths). Returns {"ok", "message"} with the answer shaped as `history` draws it, {"ok": False, "code": "stopped"}
@@ -921,7 +963,8 @@ async def turn(
 
     Messages sent meanwhile (`steer`): `on_event({"type": "steer_read", "ids"})` fires, from any thread, when the turn
     reads them. Those it never read come back as `left` [{id, text}] to run next, or as `dropped` ids after Stop or a
-    failure."""
+    failure. After "Send now" the answer is {"ok": False, "code": "cut", "left", "note"}; `cut_note` is that note, given
+    to the next turn."""
     words = str(text or '').strip()
     attached = _staged(files)
     if files and not attached:
@@ -957,6 +1000,7 @@ async def turn(
     report = _stage_reporter(progress)
     # None while the turn runs normally; `_STOPPED` after the owner's Stop, else the engine's error.
     outcome = None
+    steps: list[str] = []  # tool lines of this turn, for the one that follows a "Send now"
     try:
         await report('read')
         state = state_of(conv)
@@ -976,18 +1020,23 @@ async def turn(
             attached,
             not words,
         )
+        if cut_note:
+            note = cut_note.replace(_BLOCK_END, '] \n\n')
+            block = block[: -len(_BLOCK_END)] + '\n\n' + note + _BLOCK_END
         who = _turn_agent(agent, _discussion_pick(state, agent))
 
         async def on_engine_line(line):
+            if _progress_stage(line) == 'tool':
+                steps.append(str(line).strip().lstrip('⚙️ '))
             await report(_progress_stage(line))
 
         await report('think')
         meta = {'chat_id': f'inbox:{chat_id}', 'session_id': sid, 'user_name': 'owner'}
         out = await _DEPS.answer(block + words, meta, on_engine_line, who, sid)
     except asyncio.CancelledError:
-        if chat_id not in _stopping:
+        if chat_id not in _stopping and chat_id not in _cutting:
             raise  # a server shutdown, not the owner's Stop
-        outcome = _STOPPED
+        outcome = _STOPPED if chat_id in _stopping else _CUT
         if this_task is not None and hasattr(this_task, 'uncancel'):
             this_task.uncancel()  # our own cancel, handled: later awaits in this task run normally
     except Exception as e:  # noqa: BLE001
@@ -999,9 +1048,15 @@ async def turn(
         if _tasks.get(chat_id) is this_task:
             _tasks.pop(chat_id, None)
         _stopping.discard(chat_id)
+        # The dying turn may still have grabbed the messages it was cut for.
+        cut_for = _cutting.pop(chat_id, [])
 
     if outcome is _STOPPED:
         return _after_stop(conv, agent, sid, left)
+    if outcome is _CUT:
+        cut = _after_stop(conv, agent, sid, [])
+        waiting = [{'id': item['id'], 'text': item['text']} for item in left or cut_for]
+        return {**cut, 'code': 'cut', 'left': waiting, 'note': _cut_note(words, steps)}
     if outcome is not None:
         return {'ok': False, 'code': 'engine', 'error': outcome, 'dropped': _ids(left)}
     if not isinstance(out, dict):  # a str says why the engine failed
@@ -1025,6 +1080,7 @@ async def turn(
 
 
 _STOPPED = object()
+_CUT = object()
 
 
 def _stage_reporter(progress: Optional[Callable[[str], Awaitable[None]]]):
@@ -1090,15 +1146,16 @@ async def turn_and_follow(
     every answer except the last one, which is returned; `on_event` also gets {"type": "steer_turn", "ids"} as each
     follow-up turn starts."""
     result = await turn(conv_id, text, progress, files, on_event)
-    while result.get('ok') and result.get('left'):
+    while (result.get('ok') or result.get('code') == 'cut') and result.get('left'):
         pending = result.pop('left')
         ids = _ids(pending)
-        if on_answer is not None:
+        note = result.pop('note', '')
+        if on_answer is not None and result.get('ok'):
             await on_answer(result)
         if on_event is not None:
             on_event({'type': 'steer_turn', 'ids': ids})
         follow_up = '\n\n'.join(item['text'] for item in pending)
-        result = await turn(conv_id, follow_up, progress, None, on_event)
+        result = await turn(conv_id, follow_up, progress, None, on_event, note)
         # Another tab may have started a turn first: report what was waiting, never run it twice.
         if result.get('code') == 'busy' and not result.get('ok'):
             result['dropped'] = ids
@@ -1423,7 +1480,7 @@ def register_routes(app, deps: Deps) -> None:
 
     def refuse(result: dict):
         return JSONResponse(
-            result, status_code=_status_for(result.get('code'), ('busy', 'idle', 'full'))
+            result, status_code=_status_for(result.get('code'), ('busy', 'idle', 'full', 'read'))
         )
 
     @app.post('/conversations/{conv_id}/partner')
@@ -1502,6 +1559,15 @@ def register_routes(app, deps: Deps) -> None:
         after; the body is {"ok", "id", "mode": "live" | "after"}. 409 `idle` means no turn runs any more, so the page
         sends it as a new message instead."""
         result = steer(conv_id, text)
+        return result if result.get('ok') else refuse(result)
+
+    @app.post('/conversations/{conv_id}/agent-chat/steer/{steer_id}/{what}')
+    async def inbox_agent_chat_waiting(conv_id: int, steer_id: int, what: str):
+        """A message still waiting for the running turn: `recall` takes it back, `now` cuts the turn to read it. 409
+        `read` when a turn already has it."""
+        if what not in ('recall', 'now'):
+            return refuse(_not_found())
+        result = (recall if what == 'recall' else send_now)(conv_id, steer_id)
         return result if result.get('ok') else refuse(result)
 
     @app.post('/conversations/{conv_id}/agent-chat/mode')

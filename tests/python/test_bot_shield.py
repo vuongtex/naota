@@ -154,6 +154,12 @@ for crawler in ('AhrefsBot', 'SemrushBot', 'SomeNewCrawler'):
         f'robots.txt: {crawler} (falls under *) may fetch nothing',
         not robots.can_fetch(crawler, '/'),
     )
+# Meta reads the privacy page before an app may go Live, and obeys robots.txt.
+for crawler in ('facebookexternalhit', 'meta-externalagent', 'meta-externalfetcher', 'facebookcatalog'):
+    check(
+        f'robots.txt: {crawler} may fetch the privacy page and nothing else',
+        robots.can_fetch(crawler, '/messenger/privacy') and not robots.can_fetch(crawler, '/'),
+    )
 # CANARY. Search engines only drop pages they are allowed to fetch; disallow them and a leaked
 # link can linger in results as a bare URL.
 for crawler in ('Googlebot', 'Bingbot', 'coccocbot', 'Applebot'):
@@ -341,6 +347,17 @@ check(
     resp.status_code == 200 and 'GPTBot' in resp.text,
     resp.status_code,
 )
+for agent in (
+    'facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)',
+    'meta-externalagent/1.1 (+https://developers.facebook.com/docs/sharing/webmasters/crawler)',
+    'meta-externalfetcher/1.1',
+):
+    resp = app_client.get('/messenger/privacy', headers={'user-agent': agent})
+    check(
+        f'{agent.split("/")[0]} reads the privacy page, login on',
+        resp.status_code == 200 and 'text/html' in resp.headers.get('content-type', ''),
+        resp.status_code,
+    )
 resp = app_client.get('/agents', headers=BROWSER)
 check(
     "the login gate's 401 also carries noindex",

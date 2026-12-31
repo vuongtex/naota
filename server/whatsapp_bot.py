@@ -54,6 +54,7 @@ import httpx
 import inbound_media
 import localefmt
 import stt
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta retires each Graph API version roughly two years after it ships. The pin can be moved
@@ -314,6 +315,9 @@ def _note_failed_deliveries(change_value: dict, bot) -> None:
         )
         if bot:
             bot.last_error = _describe_error(code, title)
+        bot_delivery.late_failure(
+            'whatsapp', status.get('id'), _describe_error(code, title), code
+        )
 
 
 def _sender_names(change_value: dict) -> dict:
@@ -501,6 +505,10 @@ class WhatsAppBot(HangLuot):
         outgoing = text or localefmt.chu('(không có nội dung)', '(no content)')
         for piece in _chunks(outgoing):
             result = await self._send_one(client, chat, piece)
+            handed = (result.get('messages') or [{}])[0].get('id') if result.get('ok') else ''
+            bot_delivery.note(
+                result.get('ok'), result.get('error'), result.get('code'), handed, 'whatsapp'
+            )
             if not result.get('ok'):
                 # Stop at the first refused piece; the rest would arrive out of context.
                 self.last_error = result.get('error', '')
@@ -790,6 +798,7 @@ class WhatsAppBot(HangLuot):
             for item in files:
                 file_path, file_caption = _file_and_caption(item)
                 ok, err = await self.send_file(file_path, file_caption, chat=chat)
+                bot_delivery.note(ok, err)
                 if not ok and not self.giau_trang_thai:
                     await self._send(client, chat, f'⚠ {Path(str(file_path)).name}: {err}')
         finally:

@@ -21,7 +21,7 @@ _PIP_FLAGS = ('--no-cache-dir', '--disable-pip-version-check', '--upgrade')
 
 def _emit(**fields) -> None:
     """Viết một dòng JSON; nơi gọi lấy dòng cuối cùng làm kết quả."""
-    line = json.dumps(fields, ensure_ascii=False)
+    line = json.dumps(fields)  # ASCII: ống ra trên Windows không phải lúc nào cũng là UTF-8
     print(line, flush=True)
 
 
@@ -68,11 +68,32 @@ def _yield_cpu() -> None:
             os.nice(10)
 
 
+def _samples(path):
+    """Tiếng trong file `path` thành mảng số một kênh 16 kHz, cỡ mà Whisper nhận thẳng."""
+    import av
+    import numpy
+
+    shaper = av.AudioResampler(format='s16', layout='mono', rate=16000)
+    parts = [numpy.zeros((1, 0), numpy.int16)]
+    with av.open(path) as box:
+        for frame in box.decode(audio=0):
+            parts += [piece.to_ndarray() for piece in shaper.resample(frame)]
+        parts += [piece.to_ndarray() for piece in shaper.resample(None)]
+    return numpy.concatenate(parts, axis=1).reshape(-1).astype(numpy.float32) / 32768
+
+
 def _run_transcribe(lib, model, model_dir, path, lang, threads) -> bool:
     """Chép lời `path` và in kết quả gồm chữ và ngôn ngữ nhận ra."""
     _yield_cpu()
     engine = _open_model(lib, model, model_dir, threads)
-    segments, info = engine.transcribe(path, language=lang or None, vad_filter=True, beam_size=5)
+    options = {'language': lang or None, 'vad_filter': True, 'beam_size': 5}
+    try:
+        segments, info = engine.transcribe(path, **options)
+    except TypeError as exc:
+        # PyAV 19 bỏ tham số `metadata_errors` mà faster-whisper 1.2 còn dùng để mở file.
+        if 'metadata_errors' not in str(exc):
+            raise
+        segments, info = engine.transcribe(_samples(path), **options)
     words = []
     for segment in segments:
         cleaned = segment.text.strip() if segment.text else ''

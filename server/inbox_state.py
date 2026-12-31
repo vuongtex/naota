@@ -43,6 +43,13 @@ def _ready_draft(metadata) -> Optional[dict]:
     return None
 
 
+def _answer_lost(row: dict) -> bool:
+    """Câu trả lời cuối của bot không tới khách (bot_delivery) và từ đó chưa có tin nào mới."""
+    metadata = row.get('metadata')
+    lost_at = metadata.get('undelivered_at') if isinstance(metadata, dict) else None
+    return bool(lost_at) and lost_at == row.get('last_message_at')
+
+
 def _unallowed_case(bot, waiting: bool, no_bot_wanted: bool):
     if waiting:
         return 'you', 'waiting'
@@ -51,7 +58,7 @@ def _unallowed_case(bot, waiting: bool, no_bot_wanted: bool):
     return 'log', 'no_bot_wanted' if no_bot_wanted else 'no_bot'
 
 
-def _classify(*, allowed, called, draft, bot, mode, running, waiting, no_bot_wanted):
+def _classify(*, allowed, called, draft, lost, bot, mode, running, waiting, no_bot_wanted):
     """Cặp (who, who_code), xét theo thứ tự ưu tiên từ trên xuống."""
     if called and not allowed:
         return 'you', 'pending'
@@ -59,6 +66,8 @@ def _classify(*, allowed, called, draft, bot, mode, running, waiting, no_bot_wan
         # Bản trả lời A.I. viết đang chờ chủ duyệt, ở chế độ nào cũng vậy (chế độ nháp, hoặc chủ
         # bấm "A.I. trả lời").
         return 'you', 'draft_ready'
+    if lost and mode != 'human':
+        return 'you', 'undelivered'
     if not allowed:
         return _unallowed_case(bot, waiting, no_bot_wanted)
     if mode == 'human':
@@ -96,6 +105,7 @@ def state(
         allowed=allowed,
         called=calls,
         draft=draft,
+        lost=_answer_lost(row),
         bot=bot,
         mode=str(row.get('mode') or 'ai'),
         running=running,

@@ -80,7 +80,23 @@ Bộ dọn ảnh tự động của Naota không đụng tới thư mục này. 
 - Trang Trình duyệt đòi **đăng nhập dashboard thật**, như trang Phiên đăng nhập và Dòng lệnh. Token API, kể cả token toàn quyền, không mở được trang, không xem được hình, không lưu được đăng nhập.
 - **AI không điều khiển trình duyệt này.** Đây là trình duyệt của riêng bạn. AI vẫn dùng trình duyệt Playwright riêng của nó (ở trang Kết nối dữ liệu), và chỉ lấy phiên đăng nhập qua trang Phiên đăng nhập.
 - Trang web mở trong đó không gọi được vào chính Naota (cổng của Naota trên máy), cũng không gọi được dịch vụ thông tin của máy chủ đám mây (`169.254.169.254` và các địa chỉ tương tự). Các cổng khác trong mạng nội bộ vẫn mở bình thường.
-- Không có tiện ích, không lưu mật khẩu, không đồng bộ tài khoản Google.
+- Không lưu mật khẩu, không đồng bộ tài khoản Google.
+
+## Tiện ích Chrome
+
+1. Bấm nút ba chấm, chọn **Tiện ích Chrome**. Lần đầu bấm **Tải Chromium** và chờ vài phút.
+2. Dán đường dẫn của tiện ích trên Chrome Web Store, hoặc chọn file `.crx`, `.zip`. Bấm **Xem quyền**.
+3. Đọc xem tiện ích được làm gì rồi mới bấm **Cài tiện ích**, sau đó bấm **Mở lại trình duyệt**.
+
+**Chỉ cài tiện ích bạn tin.** Tiện ích đọc được trang bạn đang mở, kể cả trang đã đăng nhập, và có thể bấm thay bạn.
+
+Khi có tiện ích đang bật:
+
+- Trình duyệt này chỉ mở được trang trên Internet, không mở được trang trong máy hay trong mạng nội bộ (`localhost`, `192.168.x.x`).
+- Đăng nhập đã lưu chỉ được nạp khi bạn tự gõ địa chỉ trang đó hoặc bấm tải lại trang. Bấm liên kết từ trang khác sang mà thấy chưa đăng nhập thì tải lại trang.
+- Cookie nằm tạm trên ổ đĩa của máy chạy Naota, và bị xoá khi trình duyệt tắt.
+
+Tắt hết tiện ích rồi mở lại trình duyệt thì mọi thứ như cũ. Trình duyệt mà AI dùng không có tiện ích nào.
 
 ## Cài trình duyệt
 

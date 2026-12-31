@@ -37,6 +37,7 @@
 		treeQuery: '', // the search over the channel list on the left
 		saving: false,
 		bots: null, // [{id, name, enabled}] of the open brain
+		scriptOthers: null, // scripts of this brain may read other brains' chats; null until known
 	};
 
 	function tr(key, values) {
@@ -62,8 +63,10 @@
 		frame.addEventListener('click', handleClick);
 		frame.addEventListener('change', handleChange);
 		frame.addEventListener('input', handleInput);
+		view.scriptOthers = null;
 		paint();
 		fetchBots();
+		fetchScriptBox();
 		ctx.reloadAccounts().then(paint, paint);
 	}
 
@@ -105,6 +108,30 @@
 		return !!account.loi || (!account.bot_id && !account.no_bot);
 	}
 
+	function fetchScriptBox() {
+		var brain = ctx.brain();
+		ctx.api('/script-inbox/allow?brain=' + encodeURIComponent(brain)).then(
+			function (state) {
+				if (brain !== ctx.brain()) return;
+				view.scriptOthers = !!state.on;
+				drawChannelList();
+			},
+			function () {},
+		);
+	}
+
+	async function saveScriptBox(box) {
+		box.disabled = true;
+		try {
+			var body = ctx.fd({ brain: ctx.brain(), on: box.checked ? '1' : '0' });
+			var state = await ctx.api('/script-inbox/allow', { method: 'POST', body: body });
+			view.scriptOthers = !!state.on;
+		} catch (err) {
+			ctx.toast(err.message);
+		}
+		drawChannelList();
+	}
+
 	function paint() {
 		if (!root || !document.body.contains(root)) return;
 		var list = accounts();
@@ -133,7 +160,12 @@
 			`<div class="kenh-tren"><button type="button" class="s-btn kn-add">${icon('plus')} ${esc(tr('ib.kn_add'))}</button>` +
 			`<label class="kenh-allbr"><input type="checkbox" class="kn-allbr-cb"${everyBrain ? ' checked' : ''}> ` +
 			`<span>${esc(tr('ht.tk_xem_moi_brain'))}</span></label>` +
-			`<span class="kenh-nao">${icon('brain')} ${esc(scope)}</span></div>`;
+			`<span class="kenh-nao">${icon('brain')} ${esc(scope)}</span>` +
+			(view.scriptOthers === null
+				? ''
+				: `<label class="kenh-allbr"><input type="checkbox" class="kn-script-cb"${view.scriptOthers ? ' checked' : ''}> ` +
+					`<span>${esc(tr('ht.tk_script_khac'))}</span></label>`) +
+			'</div>';
 		var search = list.length
 			? `<input type="search" class="kenh-tq" placeholder="${searchLabel}" aria-label="${searchLabel}">`
 			: '';
@@ -477,6 +509,8 @@
 			focusDropdown();
 		} else if (field.classList.contains('kn-allbr-cb')) {
 			ctx.setAllBrains(field.checked).then(paint, paint);
+		} else if (field.classList.contains('kn-script-cb')) {
+			saveScriptBox(field);
 		}
 	}
 

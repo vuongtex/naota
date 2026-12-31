@@ -1622,6 +1622,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
    names none. Label and select share a row on wide screens; on a phone the select gets the full
    line under its label. */
 #mcpkCong3:not(:empty) { margin-top: 12px; }
+#mcpkKhoa .pk-card { margin-top: 12px; }
 .cong2-the3 .nguon-dau { align-items: center; }
 .cong2-mo {
   display: inline-flex; flex: none; align-items: center; justify-content: center;
@@ -3364,6 +3365,12 @@ body.aa-crop-open { overflow: hidden; }
 .hthoai-tin.hethong .hthoai-bubble {
   font-size: var(--fs-xs-h); color: var(--text3); background: none; border-style: dashed; }
 .hthoai-bubble p { margin: 0 0 .5em; }
+.ht-zalo-red { color: var(--red); }
+.ht-zalo-orange { color: var(--warn-ink); }
+.ht-zalo-yellow { color: var(--yellow); }
+.ht-zalo-green { color: var(--green); }
+.ht-zalo-big { font-size: 1.25em; }
+.ht-zalo-small { font-size: 0.85em; }
 .hthoai-bubble p:last-child { margin: 0; }
 .hthoai-loai {
   display: inline-flex; gap: var(--gap-xs); align-items: center; margin-right: 6px;
@@ -3375,6 +3382,7 @@ body.aa-crop-open { overflow: hidden; }
 .ht-msg-loi {
   display: inline-flex; gap: var(--gap-xs); align-items: center; margin: 3px 4px 0;
   font-size: var(--fs-2xs-h); color: var(--warn-ink); }
+.ht-msg-loi.ht-msg-mat { color: var(--danger-ink, var(--red)); }
 .hthoai-chan {
   padding: var(--pad-md-xl); font-size: var(--fs-xs-h); color: var(--text3);
   border-top: 1px solid var(--hairline); }
@@ -3538,6 +3546,13 @@ body.aa-crop-open { overflow: hidden; }
   margin-top: auto; padding-top: 4px; }
 .hthoai-tk-lam .hthoai-cong4 { margin-right: auto; }
 .hthoai-kenh-khac { margin-top: 8px; }
+.bot-kenh > #hthoaiTokenPart { margin: 0 0 10px; }
+/* Phone: the button goes under the words, which otherwise squeeze into half the card. */
+@media (max-width: 640px) {
+  .hthoai-kenh-khac .hthoai-nguon { flex-wrap: wrap; }
+  .hthoai-kenh-khac .hthoai-nguon-chu { flex-basis: calc(100% - 40px); }
+  .hthoai-kenh-khac .hthoai-nguon > button { margin-left: auto; }
+}
 /* Bot tab: the bot list on top, the "Channels without a bot" section right below, foldable. */
 .ht-tab-bot { display: flex; flex-direction: column; gap: 18px; }
 .hthoai-kenh-sec {

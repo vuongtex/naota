@@ -35,6 +35,7 @@ from pathlib import Path
 
 import httpx
 
+import bot_delivery
 import bot_split
 import inbound_media
 import stt
@@ -174,12 +175,17 @@ def _escape_code(raw: str) -> str:
     return raw.replace('\\', '\\\\').replace('`', '\\`')
 
 
+_PARKED = re.compile(r'\x00\d+\x00')
+_STARRED = re.compile(r'(?<![\w*])(\*{1,3})(?=[^\s*])([^*\n]*[^\s*])\1(?![\w*])')
+
+
 class _Vault:
     """Parks finished MarkdownV2 fragments behind NUL-delimited tokens so the final escaping pass
     cannot touch them. Tokens are restored in the order they were made."""
 
     def __init__(self):
         self.parked = []
+        self.code_words = {}  # token of an inline code span -> its words, for use as a link label
 
     def park(self, fragment):
         token = f'\x00{len(self.parked)}\x00'
@@ -191,33 +197,59 @@ class _Vault:
             text = text.replace(f'\x00{number}\x00', fragment)
         return text
 
+    def label(self, text):
+        """The words of a link: a link cannot hold a code span, so the code becomes plain words."""
+        words = _PARKED.sub(lambda m: self.code_words.get(m.group(0), m.group(0)), text)
+        return self.restore(_escape_v2(words))
+
+    def bold(self, text):
+        """`text` in bold. Telegram does not allow code inside bold, so the bold stops before each
+        code span and starts again after it."""
+        parts = re.split(r'(\x00\d+\x00)', text)
+        out = ''
+        run = ''
+        for part in [*parts, None]:
+            if part is not None and part not in self.code_words:
+                run += self.restore(_escape_v2(part))
+                continue
+            out += f'*{run}*' if run.strip() else run
+            out += self.restore(part or '')
+            run = ''
+        return out
+
 
 def md_to_mdv2(text: str | None) -> str:
     """Convert common markdown to MarkdownV2: code and links are kept, headings and **bold** turn
     into bold, and every other special character is escaped."""
     vault = _Vault()
-    work = text or ''
+    work = (text or '').replace('\x00', '')
 
     def fenced(match):
         lang = match.group(1) or ''
         return vault.park(f'```{lang}\n{_escape_code(match.group(2) or "")}```')
 
     def inline(match):
-        return vault.park(f'`{_escape_code(match.group(1))}`')
+        token = vault.park(f'`{_escape_code(match.group(1))}`')
+        vault.code_words[token] = match.group(1)
+        return token
 
     def link(match):
         # In a URL only ")" and "\" need escaping. One level of nested parentheses is allowed,
         # for addresses like .../Python_(language).
         target = match.group(2).replace('\\', '\\\\').replace(')', '\\)')
-        return vault.park(f'[{_escape_v2(match.group(1))}]({target})')
+        return vault.park(f'[{vault.label(match.group(1))}]({target})')
 
     def bold(match):
-        return vault.park(f'*{_escape_v2(match.group(1))}*')
+        return vault.park(vault.bold(match.group(1)))
+
+    def heading(match):
+        # The whole line turns bold already: stars around some of its words would show up as stars.
+        return vault.park(vault.bold(_STARRED.sub(r'\2', match.group(1))))
 
     work = re.sub(r'```([^\n`]*)\n?([\s\S]*?)```', fenced, work)
     work = re.sub(r'`([^`\n]+)`', inline, work)
     work = re.sub(r'\[([^\]\n]+)\]\((https?://(?:[^()\s]|\([^()\s]*\))+)\)', link, work)
-    work = re.sub(r'^#{1,6}\s+(.+?)\s*$', bold, work, flags=re.M)
+    work = re.sub(r'^#{1,6}\s+(.+?)\s*$', heading, work, flags=re.M)
     work = re.sub(r'\*\*([^*\n]+)\*\*', bold, work)
     return vault.restore(_escape_v2(work))
 
@@ -345,6 +377,14 @@ def _json_ok(response) -> bool:
         return bool(response.json().get('ok'))
     except Exception:
         return False
+
+
+def _refusal(response) -> str:
+    """Why Telegram refused a message, in its own words."""
+    try:
+        return str(response.json().get('description') or f'HTTP {response.status_code}')
+    except Exception:
+        return f'HTTP {response.status_code}'
 
 
 # What _call_answer hands back when /stop cancelled the turn; None is a legal reply, so a marker.
@@ -561,14 +601,17 @@ class TelegramBot(HangLuot):
                 except Exception:
                     delivered = response.status_code == 200
                 if delivered:
+                    bot_delivery.note(True)
                     return
                 if not formatted:
+                    bot_delivery.note(False, _refusal(response))
                     print(
                         f'[telegram send] plain text refused too: {response.text[:200]}',
                         file=sys.stderr,
                     )
             except Exception as exc:
                 print(f'[telegram send] {exc}', file=sys.stderr)
+                bot_delivery.note(False, f'{type(exc).__name__}: {exc}')
                 return
 
     async def send_text(self, chat, text):
@@ -1221,6 +1264,7 @@ class TelegramBot(HangLuot):
                 else:
                     file_path, file_caption = item, ''
                 ok, err = await self.send_file(file_path, file_caption, chat=chat, **where)
+                bot_delivery.note(ok, err)
                 if ok:
                     continue
                 print(f'[telegram file send] {file_path}: {err}', file=sys.stderr)

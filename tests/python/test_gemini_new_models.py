@@ -134,8 +134,8 @@ check(
 )
 body = first_request('gemini-2.0-flash', 'high')
 check(
-    'Gemini 2.0 Flash: no reasoning_effort even at Effort high',
-    'reasoning_effort' not in body,
+    'Gemini 2.0 Flash is switched off: its replacement answers',
+    body.get('model') == 'gemini-3.5-flash-lite' and body.get('reasoning_effort') == 'high',
     body,
 )
 body = first_request('gemini-4-argon', 'off')

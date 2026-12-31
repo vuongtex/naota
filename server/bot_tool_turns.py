@@ -21,6 +21,7 @@ import time
 
 import antigravity_cli
 import borrowed_eyes
+import bot_turn_data
 import channel_context
 import chatbot_store
 import claude_cli
@@ -177,7 +178,7 @@ def full_bot_prompt(brain, sys_bot, lang, conv_sid=''):
     The owner wants such a bot to work like the owner's own chat, and the guidance on tools,
     skills and delegation sits in that prompt. The role is last and declared the winner, so the
     bot never presents itself to a customer as Naota."""
-    owner_part = host.build_system_prompt(brain, lang=lang, session_id=conv_sid or '')
+    owner_part = host.build_system_prompt(brain, lang=lang, session_id=conv_sid or '', stable=True)
     return BOT_FULL_HEAD + owner_part + FULL_ROLE_INTRO + str(sys_bot or '')
 
 
@@ -384,12 +385,18 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
     # writes and delegation that a bot facing outsiders must not do. It runs on its Agent's
     # prompt (chatbot_runtime.build_bot_prompt), and without the channel block, which would teach
     # sending files and reveal the brain's real folder.
-    bot_role = ''
+    bot_role = turn_block = ''
     bot_full = False   # a Full-level bot takes exactly the owner's engine branches below
     if bot:
         import chatbot_runtime
-        bot_role = chatbot_runtime.build_bot_prompt(bot)
-        bot_role += chatbot_runtime.follow_policy(sess, bot)
+        # The role is the same text on every message, so the brain can reuse its saved copy;
+        # what belongs to this message goes in front of it (bot_turn_data).
+        bot_role, turn_lines = chatbot_runtime.bot_prompt_parts(bot)
+        bot_role += '\n' + bot_turn_data.rule(bot.get('id'))
+        turn_lines += chatbot_runtime.follow_policy(sess, bot)
+        turn_block = bot_turn_data.block(bot.get('id'), turn_lines)
+        turn_block += '\n' if turn_block else ''
+        text = bot_turn_data.defuse(text)
         # The level comes from the stored record; anything unknown counts as Read-only. Failing
         # closed matters, a wrong guess the other way gives tools to a bot talking to strangers.
         bot_level = str(bot.get("muc_quyen") or "").strip().lower()
@@ -401,7 +408,7 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
             # came just before a 01:45 order, and a bare ".." has to read as a customer's line.
             text = chatbot_runtime.sync_private_history(sess, bot, meta, text,
                                                         host.BOT_HISTORY_MAX_MESSAGES)
-            clock = context_compiler.dong_ho_ngan() + "\n" + chatbot_runtime.customer_label()
+            clock = turn_block + context_compiler.dong_ho_ngan() + "\n" + chatbot_runtime.customer_label()
             with host._bot_turn_scope(brain, chat_id):   # Antigravity answers isolated
                 if bot_level in chatbot_store.MUC_CO_TOOL:
                     return await answer_with_tools(
@@ -492,6 +499,9 @@ async def answer_engine(text, meta, progress, *, chat_id, sess, brain, mcfg, pro
             brain_root=host._brain_root(brain))
 
     engine_prompt = text
+    if bot_full:
+        # The stored line stays the bare message, as with the skill suggestions below.
+        engine_prompt = f'{turn_block}{context_compiler.dong_ho_ngan()}\n{bot_turn_data.defuse(text)}'
     if owner_voice and not bot:
         # The owner's turns open with the skills that fit (skill_finder), as on the dashboard.
         skill_head = await channel_skill_head(brain, store, conv_sid, channel, chat_id, text,
@@ -681,7 +691,8 @@ def _engine_reply(turn, answer, written, started, warning='', errors=()):
         files = []
     else:
         files = channel_context.collect_turn_files(
-            answer, written, started, cwd=root, exclude=turn.sess["sent"], vault_root=root)
+            answer, written, started, cwd=root, exclude=turn.sess["sent"], vault_root=root,
+            asked=turn.text)
     cleaned = channel_context.strip_control_blocks(answer)
     shown = channel_context.strip_attached_media(cleaned, files, root)
     packed = host._tg_ket(shown, files, warning, errors, khach=turn.bot_full)

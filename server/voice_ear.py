@@ -25,6 +25,8 @@ from __future__ import annotations
 
 import sys
 
+import hearing_merge
+import lang_registry
 import nghe_sua
 import stt
 
@@ -49,6 +51,9 @@ EARS = {
     # records rather than trusting the browser recognizer. It is left out of CHOICES on purpose: auto
     # can pick it while the settings list stays unchanged.
     'gemini': {'label': 'Gemini', 'kind': 'upload', 'key_field': 'gemini_api_key'},
+    # The light Vietnamese ear the owner installed from the Tools page (light_ear): no key, no cost, so
+    # auto puts it first. Not in CHOICES: installing it is the choice.
+    'viet': {'label': 'Offline (tiếng Việt)', 'kind': 'upload', 'offline': True, 'lang': 'vi'},
 }
 
 # Order used by auto when the main brain's vendor has no ear of its own, from the tools/stt_bench
@@ -100,7 +105,18 @@ def setting(cfg: dict) -> str:
     return 'groq' if voice.get('stt_provider') == 'groq' else DEFAULT
 
 
+def _light_ear_installed() -> bool:
+    try:
+        import light_ear
+
+        return light_ear.installed()
+    except Exception:  # noqa: BLE001 - most machines have no offline ear
+        return False
+
+
 def _ear_ready(spec: dict, model_cfg: dict) -> bool:
+    if spec.get('offline'):
+        return _light_ear_installed()
     if spec.get('plan') == 'openai-oauth':
         login = model_cfg.get('openai_oauth') or {}
         return bool(login.get('access_token') or login.get('refresh_token'))
@@ -114,10 +130,18 @@ def availability(cfg: dict) -> dict:
     return {name: _ear_ready(spec, model_cfg) for name, spec in EARS.items()}
 
 
-def order(cfg: dict, brain_provider: str = '', choice: str = '') -> list:
+def _in_vietnamese(cfg: dict, lang) -> bool:
+    """Whether speech is expected in Vietnamese, the only language of the light ear. `lang` is the hint
+    of this sentence; without one the interface language decides."""
+    code = whisper_lang(lang) or _section(cfg, 'locale').get('ui_lang') or lang_registry.MAC_DINH
+    return lang_registry.chuan_hoa(code) == EARS['viet']['lang']
+
+
+def order(cfg: dict, brain_provider: str = '', choice: str = '', lang: str = '') -> list:
     """All ears usable now, best first; one sentence walks this list until some ear hears it.
 
-    With auto the main brain's own vendor leads (BRAIN_EAR), then RANKING. A chosen ear leads with
+    With auto the installed Vietnamese ear leads when the speech should be Vietnamese (`lang`), then
+    the main brain's own vendor (BRAIN_EAR), then RANKING. A chosen ear leads with
     the rest kept behind it, so one vendor being down does not lose the sentence. off gives nothing.
     `choice` beats the setting: voice messages pass "auto", because `voice.ear` = off only mutes
     re-listening for the dashboard mic, not for Telegram or Zalo."""
@@ -127,8 +151,10 @@ def order(cfg: dict, brain_provider: str = '', choice: str = '') -> list:
         return []
     usable = availability(cfg)
     lead = BRAIN_EAR.get(brain_provider or '', '') if choice == 'auto' else choice
+    offline = 'viet' if usable.get('viet') and _in_vietnamese(cfg, lang) else ''
+    leaders = (offline, lead) if choice == 'auto' else (lead, offline)
     picked: list = []
-    for name in (lead, *RANKING):
+    for name in (*leaders, *RANKING):
         if name and usable.get(name) and name not in picked:
             picked.append(name)
     return picked
@@ -145,7 +171,7 @@ def _no_ear(choice: str, reason: str) -> dict:
     }
 
 
-def select_ear(cfg: dict, brain_provider: str = '') -> dict:
+def select_ear(cfg: dict, brain_provider: str = '', lang: str = '') -> dict:
     """The ear for a spoken sentence:
 
         {"provider": "chatgpt" | "groq" | "openai" | "", "kind": "upload" | "", "label": "...",
@@ -153,7 +179,7 @@ def select_ear(cfg: dict, brain_provider: str = '') -> dict:
 
     An empty provider means no ear: the browser's own text is used, as it was before ears."""
     choice = setting(cfg)
-    lineup = order(cfg, brain_provider)
+    lineup = order(cfg, brain_provider, lang=lang)
     if choice == 'off':
         return _no_ear(choice, REASON_OFF)
     explicit = choice != 'auto'
@@ -307,6 +333,11 @@ async def transcribe_upload(
     for name in chain:
         res = await listen(name)
         text = _fixed_text(res, fixes)
+        # The offline ear answers the same twice, so its short answer goes straight to the next ear.
+        offline = name == 'viet'
+        if offline and _dropped_speech(draft, res, text):
+            draft_disagreed = True
+            continue
         if not second_try_used and _dropped_speech(draft, res, text):
             second_try_used = True
             retry = await listen(name)
@@ -320,7 +351,8 @@ async def transcribe_upload(
                 res, text = retry, retry_text
         if not res.get('ok'):
             reason = res.get('ly_do')
-            if reason not in stt._TRY_NEXT and not _dropped_speech(draft, res, text):
+            unsure = offline and reason == 'khong_nghe_ro'
+            if reason not in stt._TRY_NEXT and not unsure and not _dropped_speech(draft, res, text):
                 break
             print(f'[stt] tai {name} hỏng ({reason}), thử tai kế tiếp', file=sys.stderr)
             continue
@@ -336,6 +368,8 @@ async def transcribe_upload(
             if not agrees:
                 draft_disagreed = True
                 continue
+            # An ear may skip a short word; a lost "đừng" or amount turns the order around.
+            text = hearing_merge.merge(draft, text)
         return {'ok': True, 'text': text, 'ly_do': '', 'model': res.get('model', '')}
     model = res.get('model', '')
     if draft_disagreed:
@@ -349,6 +383,10 @@ async def _hear(cfg: dict, name: str, data: bytes, filename: str, lang, hotwords
         import local_stt
 
         return await local_stt.transcribe(data, filename, lang)
+    if name == 'viet':
+        import light_ear
+
+        return await light_ear.transcribe(data, filename, lang)
     keys = _section(cfg, 'model')
     if name == 'chatgpt':
         creds = await chatgpt_creds()

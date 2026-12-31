@@ -1050,7 +1050,16 @@ async def _deliver(
     # Booked BEFORE the turn can start, so whichever turn ends sees the job (see `luot_xong`).
     job_key = _them_viec(row, last_before, source)
     socket = _OneShotSocket(frame)
-    await _HOST['chay'](socket)
+    # The owner did not type this: neither its turn nor the turn it joins may use private keys.
+    import private_keys
+
+    if busy:
+        private_keys.note_outside_message(sid, body)
+    outside = private_keys.FROM_OUTSIDE.set(True)
+    try:
+        await _HOST['chay'](socket)
+    finally:
+        private_keys.FROM_OUTSIDE.reset(outside)
     refusal = next(
         (ev for ev in socket.received if ev.get('type') == 'error' and ev.get('session_id') == sid),
         None,

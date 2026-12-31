@@ -604,7 +604,7 @@ def _walk_for_zip(src: Path, archive=None, tick=None):
             archive.writestr(entry + '/', b'')  # an empty folder still shows up in the archive
         for name in filenames:
             item = here / name
-            if item.is_symlink():
+            if item.is_symlink() or brain_paths.is_key_store(item):
                 continue
             try:
                 size = item.stat().st_size
