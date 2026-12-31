@@ -25,6 +25,7 @@ import importlib
 import json
 import mimetypes
 import re
+import tempfile
 import time
 from contextlib import ExitStack
 from datetime import date, datetime, timedelta
@@ -837,16 +838,67 @@ async def _publish(args, ctx):
     return _dump(_note_schedule(answer, when))
 
 
+def _is_webp(path):
+    with open(path, 'rb') as handle:
+        head = handle.read(12)
+    return head[:4] == b'RIFF' and head[8:] == b'WEBP'
+
+
+def _page_picture(path, folder):
+    """`path`, or a JPEG/PNG copy of it in `folder` when it is a WebP: Page photos do not take WebP.
+
+    See-through pictures become PNG, the rest JPEG. An animated WebP keeps its first frame. When the
+    copy cannot be made the original goes out and Facebook gives its own answer."""
+    try:
+        if not _is_webp(path):
+            return path
+        from PIL import Image, ImageOps
+
+        with Image.open(path) as opened:
+            picture = ImageOps.exif_transpose(opened).convert('RGBA')
+        clear = picture.getchannel('A').getextrema()[0] < 255
+        copy = Path(folder) / (Path(path).stem + ('.png' if clear else '.jpg'))
+        if clear:
+            picture.save(copy, 'PNG', optimize=True)
+        else:
+            picture.convert('RGB').save(copy, 'JPEG', quality=92, subsampling=0)
+        return copy
+    except Exception:  # noqa: BLE001
+        return path
+
+
+async def _fetched_webp(url, folder):
+    """A .webp link downloaded into `folder`, or None to hand Facebook the link as before."""
+    fetch = _server_module('packs_fetch')
+    if fetch is None or not re.search(r'\.webp($|[?#])', url, re.I):
+        return None
+    try:
+        target = Path(folder) / 'anh.webp'
+        target.write_bytes(await fetch.tai(url))
+        return target
+    except Exception:  # noqa: BLE001
+        return None
+
+
+async def _send_photo(page_id, form, url, path, page_token):
+    """One picture to the Page's /photos, as JPEG or PNG when it was a WebP."""
+    endpoint = f'{page_id}/photos'
+    with tempfile.TemporaryDirectory(prefix='naota-fb-') as folder:
+        if url:
+            path = await _fetched_webp(url, folder)
+        if not path:
+            return await _post(endpoint, {**form, 'url': url}, page_token)
+        ready = await asyncio.to_thread(_page_picture, path, folder)
+        return await _post_file(endpoint, ready, form, page_token)
+
+
 async def _stage_photo(page_id, page_token, url, path, temporary=False):
     """Upload a picture without publishing it: (photo id, None) or (None, 'ERROR: ...').
 
     temporary=True marks pictures meant for a scheduled post: Meta requires it there and
     discards an unused one after about a day."""
     form = {'published': 'false', **({'temporary': 'true'} if temporary else {})}
-    if url:
-        reply = await _post(f'{page_id}/photos', {**form, 'url': url}, page_token)
-    else:
-        reply = await _post_file(f'{page_id}/photos', path, form, page_token)
+    reply = await _send_photo(page_id, form, url, path, page_token)
     if _failed(reply):
         return None, _fmt(reply)
     photo_id = _field(reply or {}, 'id')
@@ -894,11 +946,7 @@ async def _publish_photo(args, cctx):
             return problem
         return await _feed_post_with(page_id, page_token, page_name, [photo_id], caption, when)
     form = {'caption': caption} if caption else {}
-    endpoint = f'{page_id}/photos'
-    if url:
-        reply = await _post(endpoint, {**form, 'url': url}, page_token)
-    else:
-        reply = await _post_file(endpoint, path, form, page_token)
+    reply = await _send_photo(page_id, form, url, path, page_token)
     if _failed(reply):
         return _fmt(reply)
     answer = {'ok': True, 'page': page_name}

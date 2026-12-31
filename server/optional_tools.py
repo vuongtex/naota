@@ -46,6 +46,9 @@ from config import STATE_DIR
 # launching, so the Playwright connector must receive this SAME variable to find the copy.
 BROWSERS_DIR = STATE_DIR / 'browsers'
 ENV_BROWSERS_PATH = 'PLAYWRIGHT_BROWSERS_PATH'
+# The full Chromium, only for Chrome extensions on the Browser page. It has a folder of its own so
+# the browser the AI drives stays the light one: everything reading BROWSERS_DIR prefers a full build.
+FULL_BROWSER_DIR = STATE_DIR / 'browsers-full'
 
 # Python library folder that the old "browser driver library (playwright)" entry installed into,
 # for the ChatGPT Web model only. That model is gone, so the folder (about 140 MB) is just junk on
@@ -102,6 +105,23 @@ def _mo_ta_tai_offline() -> dict[str, str]:
 CONG_CU = {'browser': _mo_ta_trinh_duyet, 'local_ear': _mo_ta_tai_offline}
 
 
+def _full_browser_card() -> dict[str, str]:
+    return {
+        'id': 'browser_full',
+        'ten': localefmt.chu('Chromium bản đầy đủ', 'Full Chromium'),
+        'mo_ta': localefmt.chu(
+            'Để trang Trình duyệt chạy được tiện ích Chrome.',
+            'Lets the Browser page run Chrome extensions.',
+        ),
+        'dung_luong_uoc': localefmt.chu('khoảng 430 MB', 'about 430 MB'),
+    }
+
+
+# Offered where it is needed (the extensions panel of the Browser page). The Tools page lists it only
+# once it is here, so it can be removed there.
+CONG_CU_RIENG = {'browser_full': _full_browser_card}
+
+
 def _unknown_tool(tool: str) -> dict:
     return {
         'ok': False,
@@ -110,7 +130,7 @@ def _unknown_tool(tool: str) -> dict:
 
 
 def _known(tool: str) -> bool:
-    return tool in CONG_CU
+    return tool in CONG_CU or tool in CONG_CU_RIENG
 
 
 def _job(tool: str) -> dict:
@@ -340,6 +360,33 @@ def duong_dan_chrome() -> str:
     return downloaded_executable() or _chrome_he_thong()
 
 
+def full_chromium() -> str:
+    """Runnable file of a FULL Chromium Naota downloaded, '' when there is none."""
+    builds = []
+    for folder in (FULL_BROWSER_DIR, BROWSERS_DIR):
+        with contextlib.suppress(OSError):
+            found = [b for b in folder.iterdir() if b.is_dir() and b.name.startswith('chromium-')]
+            builds += sorted(found, key=_build_rank)
+    for build in builds:
+        executable = _binary_trong(build)
+        if Path(executable).name in _FULL_BUILD_NAMES:
+            return executable
+    return ''
+
+
+def _full_browser_state(card: dict, job: dict) -> dict:
+    ready = full_chromium()
+    card['go_duoc'] = FULL_BROWSER_DIR.is_dir()
+    card['duong_dan'] = ready
+    card['dung_luong'] = doc_mb(_dung_luong(FULL_BROWSER_DIR)) if card['go_duoc'] else ''
+    if job.get('dang_chay'):
+        card['trang_thai'], card['ly_do'] = _browser_state(job, '', '')
+    else:
+        card['trang_thai'] = 'san_sang' if ready else 'chua_cai'
+        card['ly_do'] = card['mo_ta']
+    return card
+
+
 def _da_tai() -> str:
     """Folder of the Chromium build Naota downloaded, empty when there is none.
 
@@ -437,21 +484,25 @@ def _trang_thai_browser(card: dict, job: dict) -> dict:
 
 def trang_thai(cong_cu: str = 'browser') -> dict:
     """State of one optional tool, enough to draw its card on screen."""
-    describe = CONG_CU.get(cong_cu)
+    describe = CONG_CU.get(cong_cu) or CONG_CU_RIENG.get(cong_cu)
     if describe is None:
         return _unknown_tool(cong_cu)
     card = dict(describe())
     job = _job(cong_cu)
     card['ok'] = True
-    fill = _ear().status if cong_cu == 'local_ear' else _trang_thai_browser
-    card = fill(card, job)
+    if cong_cu == 'browser_full':
+        card = _full_browser_state(card, job)
+    else:
+        fill = _ear().status if cong_cu == 'local_ear' else _trang_thai_browser
+        card = fill(card, job)
     for field in ('tien_do', 'log', 'loi'):
         card[field] = job.get(field, '')
     return card
 
 
 def danh_sach() -> list[dict]:
-    return list(map(trang_thai, CONG_CU))
+    extra = ['browser_full'] if FULL_BROWSER_DIR.is_dir() else []
+    return list(map(trang_thai, [*CONG_CU, *extra]))
 
 
 # Installing and removing.
@@ -474,18 +525,21 @@ def _lenh_cai(tool: str) -> tuple[list, str, dict, float, str]:
     state. A third tool later only needs one more branch in this function."""
     if tool == 'local_ear':
         return _ear().install_command()
-    os.makedirs(BROWSERS_DIR, exist_ok=True)
-    env = {**child_env.for_mcp(), ENV_BROWSERS_PATH: str(BROWSERS_DIR)}
+    target = FULL_BROWSER_DIR if tool == 'browser_full' else BROWSERS_DIR
+    os.makedirs(target, exist_ok=True)
+    env = {**child_env.for_mcp(), ENV_BROWSERS_PATH: str(target)}
     # `--only-shell` fetches only the headless shell: much smaller than the full build and enough
     # for the Playwright MCP to run hidden on a server. It once switched to the full build so the
     # ChatGPT Web model could get past Cloudflare; that model is gone, so back to the light one.
     # Machines that already have the full build keep using it, `duong_dan_chrome()` prefers it.
     command = ['npx', '-y', 'playwright@latest', 'install', '--only-shell', 'chromium']
+    if tool == 'browser_full':
+        command[-2] = '--no-shell'
     missing = localefmt.chu(
         'Máy này không có Node (npx), không tải được trình duyệt.',
         'This machine has no Node (npx), so the browser cannot be downloaded.',
     )
-    return command, str(BROWSERS_DIR), env, TAI_TIMEOUT, missing
+    return command, str(target), env, TAI_TIMEOUT, missing
 
 
 def _kill_quietly(process: asyncio.subprocess.Process) -> None:
@@ -583,6 +637,8 @@ async def _chay_tai(tool: str) -> None:
 
 def _cai_xong(tool: str) -> bool:
     """Whatever the install was for is now on disk and usable."""
+    if tool == 'browser_full':
+        return bool(full_chromium())
     return _ear().installed() if tool == 'local_ear' else bool(duong_dan_chrome())
 
 
@@ -624,8 +680,18 @@ def go(cong_cu: str = 'browser') -> dict:
         return _unknown_tool(cong_cu)
     if cong_cu == 'local_ear':
         return _remove_offline_ear()
+    full = cong_cu == 'browser_full'
+    if full and _is_running(cong_cu):
+        return {
+            'ok': False,
+            'error': localefmt.chu(
+                'Đang tải, chờ xong rồi gỡ.', 'Downloading, wait until it finishes.'
+            ),
+        }
     target = BROWSERS_DIR
-    if not _da_tai():
+    if full:
+        target = FULL_BROWSER_DIR
+    if not (target.is_dir() if full else _da_tai()):
         return {
             'ok': False,
             'error': localefmt.chu(
@@ -637,6 +703,8 @@ def go(cong_cu: str = 'browser') -> dict:
         shutil.rmtree(target, ignore_errors=True)
         _viec.pop(cong_cu, None)
         with contextlib.suppress(OSError):
+            if full:
+                return {'ok': True}
             REMOVED_MARKER.write_text(time.strftime('%Y-%m-%d %H:%M:%S'), encoding='utf-8')
     except Exception as exc:
         return {'ok': False, 'error': _error_text(exc)}

@@ -189,6 +189,8 @@ check('the partners group is first in the background load', /UU_TIEN = \['congvi
 // NAOTA: 3285 after the text size setting came in (3,282 KB measured 2026-12-16, over by 2 KB).
 // NAOTA: 3290 after the bell reads all notices about one customer, and only with their chat on screen (3,286 KB
 // measured 2026-12-31, over by 1 KB): the bell itself is start-up code.
+// NAOTA: 3290 after chat pictures are made lighter before upload (3,287 KB measured 2026-12-31, over by 2 KB). It sits in
+// chat-upload.js because every chat box needs it the moment a picture is dropped.
 const CEILING = 3290 * 1024;
 const size = eager.reduce((sum, f) => sum + fs.statSync(path.join(ROOT, 'dashboard', f)).size, 0);
 check(
