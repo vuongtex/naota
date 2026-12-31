@@ -933,7 +933,7 @@
 			installedLine(pack),
 			`<div class="kho-nut2">${pause}`,
 			`<button class="${button.lop}" data-kho-act="${button.act}" data-kho-id="${id}">${button.nhan}</button>`,
-			backButton(pack),
+			`<button class="kho-btn kho-nut-phu4" data-kho-act="chitiet" data-kho-id="${id}">${tw('store.btn.detail')}</button>`,
 			'</div>',
 			'</div>',
 		].join('');
@@ -949,6 +949,159 @@
 			escapeHtml(tw('store.btn.back_to', { ver: pack.previous_version })) +
 			'</button>'
 		);
+	}
+
+	// ---- Details window ----
+	//
+	// One window for every pack: what it does, what it adds, each tool with the level it needs, and
+	// the rarely used buttons (back to the previous version, the download token). An installed pack is
+	// read from its own files on this machine; for the others only what the Store published is known.
+
+	// Kinds in the order of the Store tabs, with the label each already has on the page.
+	const ADDED_KINDS = [
+		['agents', 'store.kind.agent'],
+		['skills', 'store.kind.skill'],
+		['workflows', 'store.kind.workflow'],
+		['plugins', 'store.kind.tool'],
+		['connectors', 'store.kind.connector'],
+		['channels', 'store.detail.channel'],
+	];
+
+	function addedCells(adds) {
+		return ADDED_KINDS.map(([kind, key]) => {
+			const names = (adds && adds[kind]) || [];
+			if (!names.length) return '';
+			return factCell(
+				`${tw(key)} (${names.length})`,
+				`<div class="goim-o5-gtieu">${codeList(names)}</div>`,
+				'',
+				true,
+			);
+		}).join('');
+	}
+
+	const LEVEL_KEYS = {
+		readonly: 'cs.cn_perm_readonly',
+		safe: 'cs.cn_perm_safe',
+		full: 'cs.cn_perm_full',
+	};
+	function toolCells(groups) {
+		return (groups || [])
+			.map((group) => {
+				const tools = group.tools || [];
+				const rows = tools
+					.map(
+						(tool) =>
+							`<li><code>${escapeHtml(tool.name)}</code> · ${escapeHtml(tw(LEVEL_KEYS[tool.level] || LEVEL_KEYS.full))}</li>`,
+					)
+					.join('');
+				return factCell(
+					`${tw('store.detail.tools')} · ${escapeHtml(group.name)}`,
+					tools.length ? `<ul class="goim-ds3">${rows}</ul>` : '',
+					tools.length ? '' : tw('store.detail.tools_later'),
+					true,
+				);
+			})
+			.join('');
+	}
+
+	const hostOf = (url) => {
+		try {
+			return new URL(url).hostname.toLowerCase();
+		} catch (e) {
+			return '';
+		}
+	};
+
+	// Private packs download with a token saved per host; this is where it is changed or removed.
+	function tokenCell(host, saved) {
+		return factCell(
+			tw('store.token.label'),
+			`<div class="goim-o5-gtieu">${escapeHtml(host)}</div>` +
+				'<div class="kho-nut2" style="margin-top:8px">' +
+				`<input class="nhap-o" id="pkMaMoi" type="password" autocomplete="off" aria-label="${escapeHtml(tw('store.token.new'))}" placeholder="${escapeHtml(tw('store.token.new'))}">` +
+				`<button class="mdon-nut" id="pkMaDoi">${tw(saved ? 'store.token.change' : 'store.token.save')}</button>` +
+				(saved
+					? `<button class="mdon-nut danger" id="pkMaXoa">${tw('store.token.remove')}</button>`
+					: '') +
+				'</div>',
+			'<span id="pkMaGhi"></span>',
+			true,
+		);
+	}
+
+	function wireToken(host, reopen) {
+		const change = document.getElementById('pkMaDoi');
+		if (!change) return;
+		const say = (reply) => {
+			const note = document.getElementById('pkMaGhi');
+			if (note) note.textContent = (reply && reply.error) || tw('store.toggle_failed');
+		};
+		change.onclick = async () => {
+			const box = document.getElementById('pkMaMoi');
+			const token = box.value.trim();
+			// An empty box would clear the token on the server; removing has its own button.
+			if (!token) return box.focus();
+			const reply = await postJson('/packs/token', { host, token });
+			if (!reply || !reply.ok) return say(reply);
+			box.value = '';
+			document.getElementById('pkMaGhi').textContent = tw('store.token.saved');
+		};
+		const remove = document.getElementById('pkMaXoa');
+		if (!remove) return;
+		remove.onclick = async () => {
+			const agreed = await hoi({
+				tieu: tw('store.token.remove'),
+				mau: 'do',
+				canhTieu: host,
+				than: tw('store.token.remove_body'),
+				co: tw('store.token.remove'),
+			});
+			const reply = agreed ? await postJson('/packs/token', { host, token: '' }) : null;
+			await reopen();
+			if (reply && !reply.ok) say(reply);
+		};
+	}
+
+	async function openDetail(el, host, pack) {
+		const fromApp = pack.nguon === 'app';
+		const id = pack.replaces_installed || pack.id;
+		showBusy(localized(pack.name, pack.id), tw('sess.loading'));
+		const [detail, tokens] = await Promise.all([
+			fetchJson('/packs/detail?id=' + encodeURIComponent(id)),
+			fromApp ? {} : fetchJson('/packs/token'),
+		]);
+		if (reportRefusal(detail, localized(pack.name, pack.id), tw('store.rm.read_failed'))) return;
+		const onMachine = !!detail.installed;
+		const tokenHost = hostOf(pack.download && pack.download.url);
+		const hasToken = !!tokenHost && ((tokens && tokens.hosts) || []).includes(tokenHost);
+		const version = onMachine ? pack.installed_version : pack.version;
+		const title =
+			escapeHtml(localized(pack.name, pack.id)) +
+			(version ? `<span class="goim-ver">v${escapeHtml(version)}</span>` : '');
+		const byline =
+			pack.author && pack.author.name
+				? ' · ' + tw('store.inspect.author', { ten: escapeHtml(pack.author.name) })
+				: '';
+		const cells =
+			addedCells(onMachine ? detail.adds : pack.provides) +
+			toolCells(detail.groups) +
+			(tokenHost && (hasToken || detail.own_store) ? tokenCell(tokenHost, hasToken) : '');
+		openDialog(
+			dialogHeader(pack, title, `<code>${escapeHtml(pack.id)}</code>${byline}`) +
+				'<div class="goim-than">' +
+				`<p class="goim-mota">${escapeHtml(localized(pack.description))}</p>` +
+				(cells ? `<div class="goim-bang4">${cells}</div>` : '') +
+				(onMachine ? '' : `<p class="goim-mota">${tw('store.detail.published')}</p>`) +
+				(pack.tier === 'code' && !fromApp ? codeWarning([]) : '') +
+				'</div>' +
+				`<div class="goim-chan2">${backButton(pack)}` +
+				`<button class="mdon-nut primary" data-act="close">${tw('common.close')}</button></div>`,
+			true,
+		);
+		wireToken(tokenHost, () => openDetail(el, host, pack));
+		const back = document.querySelector('#packModal [data-kho-act="back"]');
+		if (back) back.onclick = () => onCardAction(el, host, back, pack);
 	}
 
 	// ---- Store grid ----
@@ -1454,6 +1607,8 @@
 				return installFromUrl(el, pack.download.url, pack.download.sha256, pack);
 			case 'go':
 				return confirmUninstall(el, pack.id);
+			case 'chitiet':
+				return openDetail(el, host, pack);
 			case 'addbrain':
 				button.disabled = true;
 				return postJson('/packs/add-to-brain', {
@@ -1481,6 +1636,7 @@
 				return postJson('/packs/restore-previous', { id: pack.replaces_installed || pack.id }).then(
 					(reply) => {
 						if (reply && reply.ok) {
+							closeDialog();
 							reload();
 							return;
 						}
