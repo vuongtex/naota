@@ -82,6 +82,21 @@ minh['token'] = s.sign_in('minh', 'matkhau-minh')
 other = s.sign_in('minh', 'matkhau-minh')
 check('own password change needs the old one', refused(403, s.change_password, minh, minh['token'], 'sai', 'matkhaumoi'))
 s.change_password(minh, minh['token'], 'matkhau-minh', 'matkhaumoi')
+bay = join('Bảy')
+real_hash = c.hash_password
+
+
+def owner_steps_in(*args):
+    c.hash_password = real_hash
+    s.reset_link(OWNER, bay['id'])
+    return real_hash(*args)
+
+
+# The verify step hashes too, so the owner's reset is placed at the second hash: after the check, before the write.
+c.hash_password = lambda *args: (setattr(c, 'hash_password', owner_steps_in), real_hash(*args))[1]
+check('a password changed while the owner takes it away does not come back',
+      refused(401, s.change_password, bay, bay['token'], 'matkhau-bay', 'matkhaumoi') and not s.sign_in('bay', 'matkhaumoi'))
+c.hash_password = real_hash
 check('and signs out the other devices', s.user_of_session(other) is None and s.user_of_session(minh['token']) is not None)
 
 # ---- Groups -----------------------------------------------------------------------------------

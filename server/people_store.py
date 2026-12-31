@@ -476,8 +476,10 @@ def change_password(actor: dict, token: str, current: str, new: str) -> None:
         raise PeopleError(403, 'Mật khẩu hiện tại không đúng.', 'The current password is wrong.')
     digest, salt = cfgmod.hash_password(cleaned)
     with _writing() as conn:
-        conn.execute("UPDATE users SET pass_hash = ?, salt = ? WHERE id = ? AND status = 'active'",
-                     (digest, salt, actor['id']))
+        # The owner may have locked the person or taken the password away while this one was being hashed.
+        if not conn.execute("UPDATE users SET pass_hash = ?, salt = ? WHERE id = ? AND status = 'active' "
+                            'AND pass_hash = ?', (digest, salt, actor['id'], row['pass_hash'])).rowcount:
+            raise PeopleError(401, 'Bạn cần đăng nhập.', 'Please sign in.')
         conn.execute('DELETE FROM sessions WHERE user_id = ? AND hash != ?', (actor['id'], _digest(token)))
 
 
