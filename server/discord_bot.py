@@ -29,6 +29,7 @@ import asyncio, contextlib, itertools, json, random, re, sys, time  # noqa: E401
 from pathlib import Path
 
 import httpx, localefmt, stt  # noqa: E401
+import bot_delivery
 from bot_gateway import HangLuot, dong_vet, parse_chat_ids, ten_tool, trace_wanted
 
 API = 'https://discord.com/api/v10'
@@ -274,6 +275,7 @@ class DiscordBot(HangLuot):
         pieces = _chunks(text or localefmt.chu('(không có nội dung)', '(no content)'))
         for position, piece in enumerate(pieces):
             status, body = await self._post_chunk(client, chat, piece, None if position else quote)
+            bot_delivery.note(status in _SENT_OK, _describe_failure(status, body))
             if status not in _SENT_OK:
                 reason = str((body or {}).get('message'))[:200]
                 print(f'[discord send] HTTP {status} {reason}', file=sys.stderr)
@@ -521,6 +523,7 @@ class DiscordBot(HangLuot):
         for item in attachments:
             file_path, file_caption = _file_and_caption(item)
             ok, err = await self.send_file(file_path, file_caption, chat=chat)
+            bot_delivery.note(ok, err)
             if not ok:
                 print(f'[discord send file] {file_path}: {err}', file=sys.stderr)
                 if not self.giau_trang_thai:

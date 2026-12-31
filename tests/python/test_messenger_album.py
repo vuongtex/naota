@@ -8,6 +8,9 @@ What it pins:
   3. Meta refuses the album: every picture goes out alone, as before;
   4. an album request without a clear answer is not repeated, so nothing arrives twice;
   5. one picture, another kind of file, a comment thread and Instagram keep the old way;
+  7. words the Agent wrote between pictures stay between them;
+  8. pictures the owner sends from the inbox make one album, or go one by one when Meta refuses,
+     and after a failure the page is told exactly which ones are left;
   6. the album carries the echo tag, so its echo is not filed as a staff message.
 """
 
@@ -49,7 +52,7 @@ class Graph(BaseHTTPRequestHandler):
             name = re.search(rb'filename="([^"]+)"', raw).group(1).decode()
             kind = 'upload' if path == 'message_attachments' else 'single'
             self.calls.append((kind, name))
-            if name.startswith('bad'):
+            if 'bad' in name:
                 return self.answer(400, {'error': {'code': 100, 'message': 'bad image'}})
             return self.answer(200, {'attachment_id': f'id-{name}', 'message_id': f'm-{name}'})
         message = json.loads(raw).get('message') or {}
@@ -155,6 +158,77 @@ _bot, calls = answer_with([picture('a.jpg'), picture('b.png')], chat='ig:9')
 check('Instagram keeps the old way', kinds(calls).count('single') == 2, calls)
 _bot, calls = answer_with([picture('a.jpg'), picture('b.png')], chat='cmt:55_1', text='')
 check('a comment thread keeps the old way', not {'album', 'upload'} & set(kinds(calls)), calls)
+
+# ---- 7. words between pictures
+import bot_images, bot_split, channels, conversations  # noqa: E402,E401
+from routes import conversations as inbox  # noqa: E402
+
+bot_images.PICK_DEADLINE_S = 5
+bot_split.PART_PAUSE_S = 0
+
+
+def asked(text, alter=None, **more):
+    words, files = bot_images.pick(text, str(FOLDER))
+    return answer_with(files, text=(alter or str)(words), **more)[1]
+
+
+def shape(calls):
+    return [c[1] for c in calls if c[0] in ('text', 'album', 'single')]
+
+
+MIXED = 'Mẫu đỏ:\n![](a.jpg)\n![](b.png)\n\nMẫu xanh:\n![](c.jpg)\n\nChị thích mẫu nào ạ?'
+IN_ORDER = ['Mẫu đỏ:', ['id-a.jpg', 'id-b.png'], 'Mẫu xanh:', 'c.jpg', 'Chị thích mẫu nào ạ?']
+check('words between pictures keep their place', shape(asked(MIXED)) == IN_ORDER, asked(MIXED))
+check('on one line too', shape(asked('Đỏ: ![](a.jpg) Xanh: ![](b.png)')) == ['Đỏ:', 'a.jpg', 'Xanh:', 'b.png'])
+greeted = shape(asked(MIXED, lambda words: 'Em là trợ lý AI.\n\n' + words))
+check('a sentence added on top changes nothing', greeted == ['Em là trợ lý AI.\n\nMẫu đỏ:'] + IN_ORDER[1:], greeted)
+same = shape(asked('Mẫu:\n![](a.jpg)\nMẫu:\n![](b.png)\nMẫu:\n![](c.jpg)'))
+check('the same words three times', same == ['Mẫu:', 'a.jpg', 'Mẫu:', 'b.png', 'Mẫu:', 'c.jpg'], same)
+top = shape(asked('![](a.jpg)\nMẫu đỏ\n![](b.png)\nMẫu xanh'))
+check('a picture on top comes first', top == ['a.jpg', 'Mẫu đỏ', 'b.png', 'Mẫu xanh'], top)
+plain = shape(asked('Ba mẫu đây ạ\n![](a.jpg)\n![](b.png)\nChị xem giúp em'))
+check('no words between: words, then one album', plain == ['Ba mẫu đây ạ\n\nChị xem giúp em', ['id-a.jpg', 'id-b.png']]
+      or (len(plain) == 2 and plain[1] == ['id-a.jpg', 'id-b.png']), plain)
+changed = shape(asked(MIXED, lambda words: 'Câu khác hẳn'))
+check('words replaced since: nothing is lost', changed == ['Câu khác hẳn', ['id-a.jpg', 'id-b.png', 'id-c.jpg']], changed)
+check('a comment thread keeps one public reply', kinds(asked(MIXED, chat='cmt:55_1')).count('text') <= 1)
+
+# ---- 8. the owner's pictures
+from channels import messenger as page_channel  # noqa: E402
+
+page_channel._account_bot = lambda tk: (
+    messenger_bot.MessengerBot({'page_id': '55', 'access_token': 'T', 'app_secret': 'S'}, '', None),
+    None,
+)
+inbox._send_account = lambda c: {}
+conversations.ghi_su_kien({'channel': 'messenger', 'account_id': '55', 'external_chat_id': '249',
+                           'chat_type': 'private', 'sender_type': 'customer', 'sender_id': '249',
+                           'text': 'cho xem mẫu', 'external_message_id': 'm1'})
+chat_id = conversations.danh_sach()[0]['id']
+
+
+def owner_sends(names, words='', album='ok'):
+    Graph.album, Graph.calls = album, []
+    before = len(conversations.tin_nhan(chat_id))
+    result = asyncio.run(inbox.owner_send_album(chat_id, [(n, b'x' * 32) for n in names], words))
+    return result, list(Graph.calls), conversations.tin_nhan(chat_id)[before:]
+
+
+result, calls, kept = owner_sends(['a.jpg', 'b.png', 'c.jpg'], 'Ba mẫu đây ạ')
+check('the owner sends one album, then the words',
+      result.get('ok') and kinds(calls) == ['upload'] * 3 + ['album', 'text'], (result, calls))
+check('the inbox shows three pictures and the words',
+      [m['message_type'] for m in kept] == ['image'] * 3 + ['text'] and all(m['sender_type'] == 'human' for m in kept), kept)
+result, calls, kept = owner_sends(['a.jpg', 'b.png'], 'Đây ạ', album='refuse')
+check('Meta refuses the album: one by one, words once',
+      result.get('ok') and kinds(calls) == ['upload', 'upload', 'album', 'single', 'text', 'single'], (result, calls))
+result, calls, kept = owner_sends(['a.jpg', 'b.png'], 'Đây ạ', album='drop')
+check('no clear answer: said so, nothing repeated, all kept in the box',
+      not result.get('ok') and result['left'] == [0, 1] and result['text_left'] and 'single' not in kinds(calls) and not kept,
+      (result, calls))
+result, calls, kept = owner_sends(['a.jpg', 'bad.jpg', 'c.jpg'], 'Đây ạ')
+check('one bad picture: only that one is left',
+      not result.get('ok') and result['left'] == [1] and not result['text_left'] and len(kept) == 3, (result, calls))
 
 server.shutdown()
 if failures:

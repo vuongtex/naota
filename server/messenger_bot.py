@@ -60,6 +60,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import httpx, bot_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
+import bot_delivery, bot_images  # noqa: E401
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta signs Messenger webhooks exactly like WhatsApp ones; main.py reaches the check through here.
@@ -1269,6 +1270,7 @@ class MessengerBot(HangLuot):
             for piece in _chunks(md_to_plain(part), limit):
                 answer = await self._send_one(client, chat, piece, mention=tag_next)
                 tag_next = ''
+                bot_delivery.note(answer.get('ok'), answer.get('error'), answer.get('code'))
                 if not answer.get('ok'):
                     self.last_error = answer.get('error', '')
                     _log(f"[messenger send] {answer.get('error')}")
@@ -1365,16 +1367,42 @@ class MessengerBot(HangLuot):
         only itself. An album request that got no clear answer may have arrived: it is not sent
         a second time."""
         items = [f if isinstance(f, dict) else {'path': f} for f in files]
+        sent, answer = await self._album(client, chat, items)
+        if not sent or answer.get('refused'):
+            return items
+        bot_delivery.note(answer.get('ok'), answer.get('error'), answer.get('code'))
+        if answer.get('ok'):
+            words = [str(item.get('caption') or '').strip() for item in sent]
+            caption = '\n'.join(dict.fromkeys(filter(None, words)))
+            if caption:
+                await self.send_text(chat, caption)
+        gone = [id(item) for item in sent]
+        return [item for item in items if id(item) not in gone]
+
+    async def send_album(self, chat, paths) -> tuple:
+        """The owner's pictures as one message: (paths that went out, why it is unclear). Nothing went
+        out and no reason: send them one by one."""
+        async with httpx.AsyncClient(timeout=httpx.Timeout(60.0)) as client:
+            sent, answer = await self._album(client, chat, [{'path': path} for path in paths])
+        if not sent or answer.get('refused'):
+            return [], ''
+        if not answer.get('ok'):
+            return [], str(answer.get('error') or '')
+        return [item['path'] for item in sent], ''
+
+    async def _album(self, client, chat, items) -> tuple:
+        """One album request with the pictures among `items`: (the items in it, Meta's answer), or
+        ([], {}) when there is no album to make."""
         pictures = [f for f in items if _upload_kind(str(f.get('path')))[1] == 'image']
         if len(pictures) < 2 or is_comment_chat(chat) or is_instagram_chat(chat):
-            return items
+            return [], {}
         ready = []
         for item in pictures[:_ALBUM_MAX]:
             picture_id = await self._upload_picture(item.get('path'))
             if picture_id:
                 ready.append((item, picture_id))
         if len(ready) < 2:
-            return items
+            return [], {}
         things = [{'type': 'image', 'payload': {'attachment_id': ref}} for _item, ref in ready]
         body = {
             'recipient': {'id': raw_chat_id(chat)},
@@ -1382,18 +1410,11 @@ class MessengerBot(HangLuot):
             'message': {'attachments': things, 'metadata': ECHO_TAG},
         }
         answer = await self._post_json(client, f'{self.page_id}/messages', body)
-        if not answer.get('ok'):
-            _log(f"[messenger album] {answer.get('error')}")
-            if answer.get('refused'):
-                return items
-        else:
+        if answer.get('ok'):
             chat_files.remember_id(CHANNEL, str(answer.get('message_id') or ''))
-            words = [str(item.get('caption') or '').strip() for item, _ref in ready]
-            caption = '\n'.join(dict.fromkeys(filter(None, words)))
-            if caption:
-                await self.send_text(chat, caption)
-        gone = [id(item) for item, _ref in ready]
-        return [item for item in items if id(item) not in gone]
+        else:
+            _log(f"[messenger album] {answer.get('error')}")
+        return [item for item, _ref in ready], answer
 
     async def _upload_picture(self, path) -> str:
         """Upload one picture without sending it (Meta's Attachment Upload API): its attachment
@@ -2246,12 +2267,19 @@ class MessengerBot(HangLuot):
             return
         if not self.giau_trang_thai:
             reply = with_trace(reply, tools, time.monotonic() - t0)
-        if not files or str(reply or '').strip():
-            tag = self._commenter(chat, meta)
-            await self._send(client, chat, reply, mention=tag)
+        tag = self._commenter(chat, meta)
+        # A comment thread stays one public reply with its pictures after it.
+        parts = [(reply, files)] if is_comment_chat(chat) else bot_images.in_order(reply or '', files)
+        for words, attached in parts:
+            if not files or str(words or '').strip():
+                await self._send(client, chat, words, mention=tag)
+            await self._send_files(client, chat, attached)
+
+    async def _send_files(self, client, chat, files) -> None:
         for spec in await self._send_album(client, chat, files):
             path = spec.get('path')
             sent, why = await self.send_file(path, spec.get('caption', ''), chat=chat)
+            bot_delivery.note(sent, why)
             if not (sent or self.giau_trang_thai):
                 await self._send(client, chat, f'⚠ {Path(str(path)).name}: {why}')
 
@@ -2664,11 +2692,23 @@ _APP_CUT_OFF = (
     'Facebook no longer lets this app act for the account that connected the Page (that'
     ' account removed the app or lost its role on it). Connect the Page again to keep using it',
 )
+# Handover protocol: another app connected to the Page has this chat.
+_OTHER_APP_HOLDS = 2018300
+_HELD_ELSEWHERE = (
+    'một app khác hoặc Hộp thư Trang đang giữ cuộc chat này nên Facebook không cho Naota trả lời.'
+    ' Muốn bot trả lời: trong Meta Business Suite, Cài đặt, Tin nhắn nâng cao, chọn app của Naota'
+    ' là app nhận tin',
+    'another app or the Page inbox controls this chat, so Facebook does not let Naota answer. For'
+    ' the bot to answer: in Meta Business Suite, Settings, Advanced messaging, make the Naota app'
+    ' the one that receives messages',
+)
 _ERRORS_BY_WORDING = (
+    ('another app is controlling this thread', _HELD_ELSEWHERE),
     ('api access blocked', _APP_BLOCKED),
     ('cannot call api for app', _APP_CUT_OFF),
 )
 _KNOWN_CODES = {
+    _OTHER_APP_HOLDS: _HELD_ELSEWHERE,
     5258005: _APP_BLOCKED,
     1545041: _OUTSIDE_24H,
     2018278: _OUTSIDE_24H,

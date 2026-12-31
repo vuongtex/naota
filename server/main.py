@@ -2476,6 +2476,7 @@ watch_feature = web_watch.register(app, web_watch.WebWatchDeps(
 # Numbers for both tabs of the Tasks page (task_stats.py), and which chatbot created a job
 # (bot_jobs.py) so the page and its numbers group that job under its bot.
 import task_stats  # noqa: E402
+import bot_delivery  # noqa: E402 - tells the owner when a bot reply never reached the customer
 import bot_jobs  # noqa: E402
 
 bot_jobs_feature = bot_jobs.register(app, bot_jobs.BotJobsDeps(
@@ -3145,6 +3146,7 @@ def _start_chatbots() -> None:
         agent_add_doc=_agent_add_doc,  # replies the owner confirmed join the Agent's Documents
         notify=_chatbot_bell,
     )
+    bot_delivery.wire(notify=_chatbot_bell)
     # The background helpers below all look bots up the same way.
     bot_by_id = chatbot_store.get_bot
     chatbot_reply_policy.wire(ask=_reply_policy_ask)
@@ -4723,6 +4725,9 @@ def restart_telegram():
     return _TG_BOT is not None
 
 
+import script_inbox  # noqa: E402
+
+script_inbox.register(app, _local_tool_call)
 owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
     chat_prefix=ZALO_CHAT_PREFIX,
     zalo_bot=lambda: _ZALO_BOT,

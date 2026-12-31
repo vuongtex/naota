@@ -544,7 +544,7 @@ MAIN_SNIPPETS = (
     ),
     (
         'bot dùng prompt riêng chứ không phải build_system_prompt',
-        'chatbot_runtime.build_bot_prompt(bot)',
+        'chatbot_runtime.bot_prompt_parts(bot)',
     ),
 )
 for label, snippet in MAIN_SNIPPETS:

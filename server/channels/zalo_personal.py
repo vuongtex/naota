@@ -1222,6 +1222,7 @@ class Transport:
             'username': '',
             'message_id': str(ev.get('external_message_id') or ''),
             'account_id': self.conn_id,
+            'arrived_at': float(ev.get('created_at') or time.time()),
             # Where a reaction from the bot would go: this message, or the last real message of a
             # merged private turn. Never onto a reaction.
             'react_to': react_to,
@@ -1631,8 +1632,9 @@ class Transport:
             )[:300]
             self._say(self.last_error)
 
-    @staticmethod
-    def _set_delivery(receipt_row: int, state: str, error: str = '', reason: str = '') -> None:
+    def _set_delivery(
+        self, receipt_row: int, state: str, error: str = '', reason: str = ''
+    ) -> None:
         """Settle one inbox reply.
 
         `error` carries the gateway's own words; `reason` is a code from
@@ -1643,8 +1645,19 @@ class Transport:
                 import conversations
 
                 conversations.set_zalo_delivery(receipt_row, state, error, reason)
+                if state in ('failed', 'unknown') and reason != 'interrupted':
+                    self._reply_lost(receipt_row, state, error)
         except Exception as e:  # noqa: BLE001 - a receipt failure must never resend a message
             _log(f'storing delivery receipt failed: {type(e).__name__}: {e}')
+
+    def _reply_lost(self, receipt_row: int, state: str, error: str) -> None:
+        """A reply Zalo did not take: the chat needs a reply again and the owner hears of it, as on
+        the other channels (bot_delivery)."""
+        import bot_delivery
+
+        bot_delivery.undelivered(
+            receipt_row, str(self._cfg().get('id') or ''), {}, state, bot_delivery.reason(error),
+            bot_delivery.is_blocked(error))
 
     async def _gui(
         self,

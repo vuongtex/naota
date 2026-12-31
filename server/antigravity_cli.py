@@ -1644,6 +1644,11 @@ class AntigravityCLI:
         else:
             yield {'type': 'error', 'content': self._missing_cli_text()}
             return
+        import outside_text
+
+        prompt = outside_text.for_cli(self, prompt)
+        if getattr(self, 'resume_prompt', None):
+            self.resume_prompt = outside_text.for_cli(self, self.resume_prompt)
         if self.bot_turn:
             async for event in self._customer_bot_turn(prompt):
                 yield event

@@ -59,6 +59,7 @@ import httpx
 import inbound_media
 import localefmt
 import stt
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 from messenger_bot import md_to_plain
 
@@ -666,6 +667,7 @@ class WeChatBot(HangLuot):
         plain = md_to_plain(text or localefmt.chu('(không có nội dung)', '(no content)'))
         for piece in chunks_by_bytes(plain):
             answer = await self._post_text(client, chat, piece)
+            bot_delivery.note(answer.get('ok'), answer.get('error'), answer.get('code'))
             if not answer.get('ok'):
                 # The rest would read out of context once one piece is refused.
                 self.last_error = answer.get('error', '')
@@ -980,6 +982,7 @@ class WeChatBot(HangLuot):
         else:
             file_path, file_caption = item, ''
         ok, err = await self.send_file(file_path, file_caption, chat=chat)
+        bot_delivery.note(ok, err)
         if not ok and not self.giau_trang_thai:
             await self._send(client, chat, f'⚠ {Path(str(file_path)).name}: {err}')
 

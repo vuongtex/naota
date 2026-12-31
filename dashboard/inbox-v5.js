@@ -29,6 +29,7 @@
 		'waiting',
 		'waiting_you',
 		'bot_off_waiting',
+		'undelivered',
 		'ai',
 		'draft_mode',
 		'you',

@@ -1718,6 +1718,11 @@ def claude_engine(system_prompt=None, cwd=None, tag='chat', allowed_tools=None, 
         import claude_env_scrub
 
         claude_env_scrub.install()
+    with _reported('[outside text] Claude wrapper not installed'):
+        # @file and /command in words the owner did not type stay plain words (outside_text).
+        import outside_text
+
+        outside_text.install()
     with _reported('[secret guard] Claude hook not installed'):
         # Every Claude turn refuses tool calls on Naota's secret files (secret_guard.py).
         import claude_secret_hook
@@ -2760,6 +2765,9 @@ class CodexCLI:
         return argv
 
     async def query(self, prompt: str) -> AsyncIterator[dict[str, object]]:
+        import outside_text
+
+        prompt = outside_text.for_cli(self, prompt)
         steered = None
         if self.cli_path:
             import codex_steer

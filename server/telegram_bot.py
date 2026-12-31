@@ -35,6 +35,7 @@ from pathlib import Path
 
 import httpx
 
+import bot_delivery
 import bot_split
 import inbound_media
 import stt
@@ -378,6 +379,14 @@ def _json_ok(response) -> bool:
         return False
 
 
+def _refusal(response) -> str:
+    """Why Telegram refused a message, in its own words."""
+    try:
+        return str(response.json().get('description') or f'HTTP {response.status_code}')
+    except Exception:
+        return f'HTTP {response.status_code}'
+
+
 # What _call_answer hands back when /stop cancelled the turn; None is a legal reply, so a marker.
 _TURN_STOPPED = object()
 
@@ -592,14 +601,17 @@ class TelegramBot(HangLuot):
                 except Exception:
                     delivered = response.status_code == 200
                 if delivered:
+                    bot_delivery.note(True)
                     return
                 if not formatted:
+                    bot_delivery.note(False, _refusal(response))
                     print(
                         f'[telegram send] plain text refused too: {response.text[:200]}',
                         file=sys.stderr,
                     )
             except Exception as exc:
                 print(f'[telegram send] {exc}', file=sys.stderr)
+                bot_delivery.note(False, f'{type(exc).__name__}: {exc}')
                 return
 
     async def send_text(self, chat, text):
@@ -1252,6 +1264,7 @@ class TelegramBot(HangLuot):
                 else:
                     file_path, file_caption = item, ''
                 ok, err = await self.send_file(file_path, file_caption, chat=chat, **where)
+                bot_delivery.note(ok, err)
                 if ok:
                     continue
                 print(f'[telegram file send] {file_path}: {err}', file=sys.stderr)

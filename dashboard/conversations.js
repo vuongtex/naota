@@ -2772,6 +2772,23 @@
 					});
 					if (receiptChanged) _threadSig = '';
 				}
+				// A bot reply marked as undelivered after it was drawn (bot_delivery.py): read it again.
+				var lost = Number(_conv.metadata && _conv.metadata.undelivered) || 0;
+				if (
+					_msgs.slice(-30).some(function (msg) {
+						return msg.id === lost && !(msg.metadata && (msg.metadata.delivery || msg.metadata.zalo_delivery));
+					})
+				) {
+					var again = await api('/conversations/' + convId + '/messages?limit=30');
+					if (_chon !== convId) return;
+					_msgs = _msgs.map(function (msg) {
+						var fresh = (again.messages || []).find(function (row) {
+							return row.id === msg.id;
+						});
+						return msg.id === lost && fresh ? fresh : msg;
+					});
+					_threadSig = '';
+				}
 			}
 		} catch (err) {
 			// A cached chat that is gone on the server: forget it so the next open starts fresh.
@@ -5972,6 +5989,27 @@
 	function queuedFiles(conv) {
 		return (conv && _pendingByConv[conv.id]) || [];
 	}
+	function albumMode(conv, files) {
+		return (
+			conv.channel === 'messenger' &&
+			String(conv.external_chat_id || '').indexOf(':') < 0 &&
+			files.every(function (entry) {
+				return /^image\//.test(entry.file.type || '');
+			})
+		);
+	}
+	// Takes what was sent off the queue; a picture added meanwhile stays.
+	function dropQueued(conv, sent, kept) {
+		var rest = queuedFiles(conv).filter(function (entry) {
+			return sent.indexOf(entry) < 0 || kept.indexOf(entry) >= 0;
+		});
+		sent.forEach(function (entry) {
+			if (kept.indexOf(entry) < 0 && entry.url && window.URL && URL.revokeObjectURL)
+				URL.revokeObjectURL(entry.url);
+		});
+		if (rest.length) _pendingByConv[conv.id] = rest;
+		else delete _pendingByConv[conv.id];
+	}
 	function queuedFilesHtml(conv) {
 		var pending = queuedFiles(conv);
 		if (!pending.length) return '';
@@ -6416,6 +6454,35 @@
 		input.disabled = true;
 		if (sendBtn) sendBtn.disabled = true;
 		try {
+			// Several pictures for a Page go together, so the customer gets one album.
+			if (files.length > 1 && albumMode(conv, files)) {
+				var albumForm = fd({ text: text });
+				files.forEach(function (entry) {
+					albumForm.append('files', entry.file);
+				});
+				var album = await fetch('/conversations/' + conv.id + '/send-album', {
+					method: 'POST',
+					body: albumForm,
+				});
+				var outcome = await album.json().catch(function () {
+					return {};
+				});
+				var left = outcome.ok ? [] : outcome.left;
+				if (left) {
+					var kept = files.filter(function (entry, idx) {
+						return left.indexOf(idx) >= 0;
+					});
+					dropQueued(conv, files, kept);
+					files = kept;
+					if (outcome.ok || !outcome.text_left) {
+						clearSent(fromBox, text);
+						text = '';
+						input.value = '';
+					}
+				}
+				if (!outcome.ok)
+					throw new Error(outcome.error || window.t('cb.loi_ma', { ma: album.status }));
+			}
 			// Files go first, one by one; the text rides as the first caption so nothing is sent twice.
 			while (files.length) {
 				var firstFile = files[0];
@@ -6483,6 +6550,8 @@
 		unknown: 'ht.zalo_unknown',
 		cancelled: 'ht.zalo_cancelled',
 	};
+	// A bot reply that did not (fully) reach the customer, on every channel but personal Zalo.
+	var LOST_KEYS = { failed: 'ht.lost_failed', partial: 'ht.lost_partial', unknown: 'ht.lost_unknown' };
 	// Outcome of each message the bot sent to another chat with a send tool (send_receipt.take).
 	var SEND_OUTCOME = { sent: 'ht.send_sent', failed: 'ht.send_failed', unknown: 'ht.send_unknown' };
 	var RECEIPT_REASONS = {
@@ -6621,6 +6690,16 @@
 				(failed ? ic('triangle-alert') + ' ' : '') +
 				esc(window.t(RECEIPT_KEYS[zaloDelivery.state])) +
 				(reasonText ? ' · ' + esc(reasonText) : '') +
+				'</div>';
+		}
+		var lostNote = msg.metadata && !deliveryMarkup && msg.metadata.delivery;
+		if (lostNote && LOST_KEYS[lostNote.state]) {
+			deliveryMarkup =
+				'<div class="ht-msg-loi ht-msg-mat">' +
+				ic('triangle-alert') +
+				' ' +
+				esc(window.t(LOST_KEYS[lostNote.state])) +
+				(lostNote.error ? ' · ' + esc(lostNote.error) : '') +
 				'</div>';
 		}
 		deliveryMarkup = recalledHtml(msg) + deliveryMarkup;

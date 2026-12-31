@@ -41,6 +41,7 @@ from urllib.parse import unquote, urlparse
 import httpx  # Zalo Bot API client
 
 import localefmt, stt  # replies in the owner's language, voice notes to text
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 ZALO_API = 'https://bot-api.zaloplatforms.com/bot{token}/{method}'
@@ -524,6 +525,7 @@ class ZaloBot(HangLuot):
             return
         for piece in _pieces(text or '(không có nội dung)'):
             answer = await self._post_piece(client, chat, piece)
+            bot_delivery.note(answer.get('ok'), answer.get('description'), answer.get('error_code'))
             if not answer.get('ok'):
                 reason = str(answer.get('description'))[:200]
                 print(f'[zalo send] chữ trơn vẫn lỗi: {reason}', file=sys.stderr)
@@ -974,6 +976,7 @@ class ZaloBot(HangLuot):
             else:
                 file_path, file_caption = item, ''
             ok, err = await self.send_file(file_path, file_caption, chat=chat)
+            bot_delivery.note(ok, err)
             if ok:
                 continue
             print(f'[zalo gửi file] {file_path}: {err}', file=sys.stderr)

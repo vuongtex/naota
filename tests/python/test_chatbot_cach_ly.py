@@ -445,12 +445,17 @@ check(
     all(sent['messages'] == reference for sent in sent_payloads),
 )
 check('payload có system prompt của Agent', reference[0]['role'] == 'system')
-check('payload có tài liệu đã tra sẵn', '185.000' in reference[0]['content'])
+# The documents of this question travel with the question, not in the standing instructions.
+documents, _, asked_part = reference[-1]['content'].partition('</naota_turn>\n')
+check(
+    'payload có tài liệu đã tra sẵn',
+    '185.000' in documents and '185.000' not in reference[0]['content'],
+)
 # The clock line comes first, then the "customer message" label, then the question.
 expected_question = '[CLOCK]\n' + main.chatbot_runtime.customer_label() + '\ngiá bao nhiêu'
 check(
     'payload có câu hỏi của người dùng (sau dòng giờ và nhãn khách)',
-    reference[-1] == {'role': 'user', 'content': expected_question},
+    reference[-1]['role'] == 'user' and asked_part == expected_question,
 )
 check(
     'payload KHÔNG kèm tool nào',
