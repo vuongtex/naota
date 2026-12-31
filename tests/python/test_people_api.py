@@ -88,6 +88,14 @@ with start_blocking_portal() as portal:
                        ('Tài liệu/CLAUDE.md', 'áo thun luật riêng'), ('Riêng/no.md', 'áo thun nợ')):
         (brain / name).parent.mkdir(parents=True, exist_ok=True)
         (brain / name).write_text(text, encoding='utf-8')
+    # A link to the owner's memory inside the picked folder: a junction on Windows, a symlink elsewhere.
+    if os.name == 'nt':
+        import subprocess
+        subprocess.run(['cmd', '/c', 'mklink', '/J', str(brain / 'Tài liệu' / 'nối'), str(brain / 'memory')],
+                       capture_output=True, creationflags=0x08000000)
+    else:
+        (brain / 'Tài liệu' / 'nối').symlink_to(brain / 'memory', target_is_directory=True)
+    check('the link is there', (brain / 'Tài liệu' / 'nối' / 'facts' / 'luong.md').is_file())
     real = ai._wiring['deps']
     cards = {'providers': [{'provider': p, 'name': p, 'models': ['m1']} for p in
                            ('anthropic-cli', 'openrouter', 'grok-cli', 'antigravity-cli', 'openai-oauth')]}
@@ -113,6 +121,13 @@ with start_blocking_portal() as portal:
     owner.post(P + '/ai', json={'on': True, 'models': ['openrouter|m1']})
     for bad in (brain, brain / 'memory', brain / 'Tài liệu' / 'memory', brain.parent, brain / 'Tài liệu' / '..' / 'memory'):
         check(f'folder refused: {bad.name}', owner.post(f'{P}/groups/{group}/ai', json={'on': True, 'folder': str(bad)}).status_code == 400)
+    nested = brain / 'Riêng' / 'Não khác'
+    nested.mkdir()
+    ai.configure(ai._wiring['deps']._replace(brain_roots=lambda: [brain, nested]))
+    check('a brain inside a brain is refused, and so is what holds it', all(owner.post(
+        f'{P}/groups/{group}/ai', json={'folder': str(at)}).status_code == 400 for at in (nested, nested.parent)))
+    ai.configure(ai._wiring['deps']._replace(brain_roots=lambda: [brain]))
+    nested.rmdir()
     check('folder accepted', owner.post(f'{P}/groups/{group}/ai', json={'on': True, 'folder': str(brain / 'Tài liệu')}).status_code == 200)
     rieng = owner.post(P + '/groups', json={'name': 'Riêng', 'users': [lan_id]}).json()['id']
     lan.post(f'{S}/groups/{rieng}/messages', data={'text': 'áo thun nhóm khác'})

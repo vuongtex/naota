@@ -127,9 +127,17 @@ def _is_private(name: str) -> bool:
     return name.startswith('.') or bare in _PRIVATE
 
 
+def _is_linked(folder: Path) -> bool:
+    """A symlink or a Windows junction (which is_symlink and os.walk both take for an ordinary folder). Only for a
+    folder whose parent is already resolved."""
+    return os.path.normcase(os.path.realpath(folder)) != os.path.normcase(folder)
+
+
 def _folder_ok(folder: Path) -> bool:
-    for root in _deps().brain_roots():
-        with_root = Path(root).resolve()
+    roots = [Path(item).resolve() for item in _deps().brain_roots()]
+    if any(root == folder or folder in root.parents for root in roots):
+        return False   # a brain kept inside another one is still a whole brain
+    for with_root in roots:
         if with_root in folder.parents:
             return not any(_is_private(part) for part in folder.relative_to(with_root).parts)
     return False
@@ -152,7 +160,7 @@ def folders() -> list:
     for root in sorted({Path(item).resolve() for item in _deps().brain_roots()}):
         for depth in ('*', '*/*'):
             for folder in sorted(root.glob(depth)):
-                if folder.is_dir() and not folder.is_symlink() and _folder_ok(folder):
+                if folder.is_dir() and not _is_linked(folder) and _folder_ok(folder):
                     found.append({'path': str(folder), 'name': f'{root.name} / {folder.relative_to(root).as_posix()}'})
     return sorted(found, key=lambda item: item['name'].casefold())[:500]
 
@@ -160,7 +168,7 @@ def folders() -> list:
 def _documents(folder: Path) -> list:
     found = []
     for top, folders, names in os.walk(folder, followlinks=False):
-        folders[:] = sorted(name for name in folders if not _is_private(name))
+        folders[:] = sorted(name for name in folders if not _is_private(name) and not _is_linked(Path(top) / name))
         for name in sorted(names):
             path = Path(top) / name
             if _is_private(name) or name.casefold() == 'claude.md' or path.is_symlink():
