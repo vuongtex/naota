@@ -8411,5 +8411,10 @@
 		suaKenh: editChannel,
 		tenBrain: brainLabel,
 		nhapTinCu: importHistory,
+		// Id of the customer chat on screen right now, 0 when none is (the bell reads its notices).
+		shown: function () {
+			var threadEl = _chon && _host && _host.querySelector('.hthoai-luong');
+			return threadEl && threadEl.getClientRects().length ? _chon : 0;
+		},
 	};
 })();
