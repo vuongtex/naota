@@ -1573,7 +1573,7 @@ class BrowserPanel:
             *self._emulation_calls(tab),
             quiet(_RUN_WAITING, session=session),
         )
-        opened_by_page = not self._waking_now and not tab.own and not tab.extension
+        opened_by_page = not self._waking_now and not tab.own
         if target_id == self._active:
             await self._begin_stream(tab)
         elif opened_by_page:

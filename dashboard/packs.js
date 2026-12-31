@@ -1019,7 +1019,7 @@
 			tw('store.token.label'),
 			`<div class="goim-o5-gtieu">${escapeHtml(host)}</div>` +
 				'<div class="kho-nut2" style="margin-top:8px">' +
-				`<input class="nhap-o" id="pkMaMoi" type="password" autocomplete="off" aria-label="${escapeHtml(tw('store.token.new'))}" placeholder="${escapeHtml(tw('store.token.new'))}">` +
+				`<input class="nhap-o" id="pkMaMoi" type="text" data-secret autocomplete="off" autocapitalize="off" spellcheck="false" aria-label="${escapeHtml(tw('store.token.new'))}" placeholder="${escapeHtml(tw('store.token.new'))}">` +
 				`<button class="mdon-nut" id="pkMaDoi">${tw(saved ? 'store.token.change' : 'store.token.save')}</button>` +
 				(saved
 					? `<button class="mdon-nut danger" id="pkMaXoa">${tw('store.token.remove')}</button>`
