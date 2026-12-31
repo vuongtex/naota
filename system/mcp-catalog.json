@@ -220,7 +220,14 @@
         "zalo_review_join_requests"
       ]
     },
-    "rate_limit": {"calls_per_min": 20}, "companion_pack": "naota.zalo",
+    "rate_limit": {
+      "calls_per_min": 20, "saved_reads_per_min": 120,
+      "saved_reads": [
+        "zalo_get_messages", "zalo_get_history", "zalo_search_history", "zalo_get_group_joins",
+        "zalo_list_threads", "zalo_search_threads"
+      ]
+    },
+    "companion_pack": "naota.zalo",
     "risk": "Thẻ này MẶC ĐỊNH ở mức TOÀN QUYỀN, tức là tool gửi tin đang mở. Không muốn Naota gửi tin thì hạ xuống Ghi nháp hoặc Chỉ đọc.\n\nnaota-zalo đi qua API Zalo không chính thức (thư viện zca-js). Tài khoản CÓ THỂ bị hạn chế hoặc bị KHOÁ. Nên dùng tài khoản phụ, đừng cho tự gửi hàng loạt.",
     "purge_warning": "Xoá kết nối này là mất phiên đăng nhập QR. Muốn dùng lại phải mở app Zalo trên điện thoại quét mã lại từ đầu."
   }, {

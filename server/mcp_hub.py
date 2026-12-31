@@ -55,6 +55,7 @@ _refreshing: set = set()  # cache keys with a background refresh in flight
 _cache: dict[tuple, dict] = {}  # (mode, vault root, ...) -> {'tools', 'route', 'ts', 'mtime', ...}
 _cache_epoch = 0  # bumped by invalidate_cache(), so a discovery already running drops its result
 _rate: dict[str, deque] = {}  # connection id -> timestamps of its recent calls
+_SAVED_READS = '#saved-reads'  # suffix of the counter for reads that never leave this machine
 _IMAGE_SUFFIXES = {'.heic', '.bmp', '.webp', '.gif', '.jpeg', '.jpg', '.png'}
 
 
@@ -219,6 +220,7 @@ def _audit_append(rec) -> None:
 def forget_rate(conn_id: str) -> None:
     """Drop the rate counter of a deleted connection so its id does not linger in memory."""
     _rate.pop(conn_id, None)
+    _rate.pop(conn_id + _SAVED_READS, None)
 
 
 def _scrubbed_lines(raw_lines, conn_id, drop):
@@ -401,8 +403,17 @@ def result_size_stats(days: int = 7, top: int = 10):
 # ---- per-connection rate limit (catalog rate_limit.calls_per_min, e.g. Zalo anti-spam) ----
 
 
-def _rate_ok(conn_id, connector) -> bool:
-    per_minute = ((connector or {}).get('rate_limit') or {}).get('calls_per_min')
+def _rate_ok(conn_id, connector, tool='') -> bool:
+    """Count one call against the connection's limit; False when there is no room for it.
+
+    `saved_reads` in the catalog names tools that answer from messages already stored on this
+    machine. The service never sees them, so they have a limit of their own (against a model stuck
+    in a loop) and reading old chats cannot use up the calls left for sending."""
+    limits = (connector or {}).get('rate_limit') or {}
+    per_minute = limits.get('calls_per_min')
+    if per_minute and tool in (limits.get('saved_reads') or ()):
+        conn_id += _SAVED_READS
+        per_minute = limits.get('saved_reads_per_min') or per_minute
     if not per_minute:
         return True
     recent = _rate.setdefault(conn_id, deque())
@@ -671,7 +682,7 @@ def _guard(ent: dict, fn, mode):
             ok = looks_up
             why = '' if full_ok else full_why
             needs_owner = full_ok and not looks_up
-        if (ok or needs_owner) and not _rate_ok(conn['id'], connector):
+        if (ok or needs_owner) and not _rate_ok(conn['id'], connector, tool):
             ok = needs_owner = False
             why = _rate_refusal(conn)
         if needs_owner:
