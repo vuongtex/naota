@@ -5976,6 +5976,27 @@
 	function queuedFiles(conv) {
 		return (conv && _pendingByConv[conv.id]) || [];
 	}
+	function albumMode(conv, files) {
+		return (
+			conv.channel === 'messenger' &&
+			String(conv.external_chat_id || '').indexOf(':') < 0 &&
+			files.every(function (entry) {
+				return /^image\//.test(entry.file.type || '');
+			})
+		);
+	}
+	// Takes what was sent off the queue; a picture added meanwhile stays.
+	function dropQueued(conv, sent, kept) {
+		var rest = queuedFiles(conv).filter(function (entry) {
+			return sent.indexOf(entry) < 0 || kept.indexOf(entry) >= 0;
+		});
+		sent.forEach(function (entry) {
+			if (kept.indexOf(entry) < 0 && entry.url && window.URL && URL.revokeObjectURL)
+				URL.revokeObjectURL(entry.url);
+		});
+		if (rest.length) _pendingByConv[conv.id] = rest;
+		else delete _pendingByConv[conv.id];
+	}
 	function queuedFilesHtml(conv) {
 		var pending = queuedFiles(conv);
 		if (!pending.length) return '';
@@ -6420,6 +6441,35 @@
 		input.disabled = true;
 		if (sendBtn) sendBtn.disabled = true;
 		try {
+			// Several pictures for a Page go together, so the customer gets one album.
+			if (files.length > 1 && albumMode(conv, files)) {
+				var albumForm = fd({ text: text });
+				files.forEach(function (entry) {
+					albumForm.append('files', entry.file);
+				});
+				var album = await fetch('/conversations/' + conv.id + '/send-album', {
+					method: 'POST',
+					body: albumForm,
+				});
+				var outcome = await album.json().catch(function () {
+					return {};
+				});
+				var left = outcome.ok ? [] : outcome.left;
+				if (left) {
+					var kept = files.filter(function (entry, idx) {
+						return left.indexOf(idx) >= 0;
+					});
+					dropQueued(conv, files, kept);
+					files = kept;
+					if (outcome.ok || !outcome.text_left) {
+						clearSent(fromBox, text);
+						text = '';
+						input.value = '';
+					}
+				}
+				if (!outcome.ok)
+					throw new Error(outcome.error || window.t('cb.loi_ma', { ma: album.status }));
+			}
 			// Files go first, one by one; the text rides as the first caption so nothing is sent twice.
 			while (files.length) {
 				var firstFile = files[0];

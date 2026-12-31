@@ -140,3 +140,11 @@ async def send_file(
     if failure:
         return failure
     return await bot.send_file(path, caption, chat=chat_id)
+
+
+async def send_album(tk: dict, chat_id: str, paths: list) -> tuple:
+    """Several pictures of the owner as one message; see ``MessengerBot.send_album``."""
+    bot, failure = _account_bot(tk)
+    if failure:
+        return [], ''  # sending them one by one reports the same problem
+    return await bot.send_album(chat_id, paths)

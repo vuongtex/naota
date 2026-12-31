@@ -18,7 +18,7 @@ import asyncio, contextlib, json, mimetypes, os, sys, time  # noqa: E401
 from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import List, Optional
 
 from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
@@ -601,15 +601,20 @@ async def owner_send_file(
     if not ok:
         await run_in_threadpool(dest.unlink, True)
         return {'ok': False, 'code': 'send_failed', 'error': error or _not_sent_text()}
+    return _file_sent(c, dest, name, len(data), caption, sender_name, via, take_over)
+
+
+def _file_sent(c, dest, name, size, caption, sender_name, via, take_over) -> dict:
+    """File one picture or file that reached the customer as the owner's message."""
     _mark_owner_answered(c)
-    meta = {'tu_naota': True, 'sent_file': {'p': str(dest), 'name': name, 'size': len(data)}}
+    meta = {'tu_naota': True, 'sent_file': {'p': str(dest), 'name': name, 'size': size}}
     if via:
         meta['via'] = via
     stored = conversations.ghi_su_kien(
         {
             **_record_fields(c),
-            'channel': channel,
-            'external_chat_id': chat_id,
+            'channel': str(c.get('channel') or ''),
+            'external_chat_id': str(c.get('external_chat_id') or ''),
             'sender_type': 'human',
             'sender_name': sender_name,
             'message_type': 'image' if is_image_name(name) else 'file',
@@ -624,6 +629,57 @@ async def owner_send_file(
         'tiep_quan': taken,
         'conversation': conversations.chi_tiet(c['id']),
     }
+
+
+async def owner_send_album(conv_id: int, pictures: list, caption: str = '') -> dict:
+    """Send several pictures ([(name, data)]) as the owner: one message where the channel takes an album,
+    one by one for whatever it does not. When something fails, `left` lists the places in `pictures` that
+    did not go out and `text_left` says whether the caption is still to be sent, so the page keeps
+    exactly those."""
+    import uuid
+
+    c = conversations.chi_tiet(int(conv_id or 0))
+    if not c:
+        return {'ok': False, 'code': 'not_found', 'error': _no_such_chat_text()}
+    pictures = [(_safe_name(name), data) for name, data in pictures]
+    caption = str(caption or '').strip()[:MAX_CAPTION]
+    waiting = list(range(len(pictures)))
+
+    def stopped(result: dict) -> dict:
+        return {**result, 'left': waiting, 'text_left': bool(caption)}
+
+    fits = len(pictures) > 1 and all(
+        data and len(data) <= MAX_SENT_FILE and is_image_name(name) and not file_refusal(c, name)
+        for name, data in pictures
+    )
+    if fits:
+        paths = [str(_sent_dir(c['id']) / f'{uuid.uuid4().hex[:8]}_{name}') for name, _data in pictures]
+        for path, (_name, data) in zip(paths, pictures):
+            await run_in_threadpool(_store_sent_file, Path(path), data)
+        sent, unclear = await channels.send_album(
+            str(c.get('channel') or ''), _send_account(c), str(c.get('external_chat_id') or ''), paths
+        )
+        for at, (path, (name, data)) in enumerate(zip(paths, pictures)):
+            if path in sent:
+                _file_sent(c, Path(path), name, len(data), '', 'Bạn', '', True)
+                waiting.remove(at)
+            else:
+                await run_in_threadpool(Path(path).unlink, True)
+        if unclear:
+            return stopped({'ok': False, 'code': 'send_failed', 'error': unclear})
+        if sent and caption:
+            words = await owner_reply(int(c['id']), caption)
+            if not words.get('ok'):
+                return stopped(words)
+            caption = ''
+    for at in list(waiting):
+        name, data = pictures[at]
+        alone = await owner_send_file(int(c['id']), name, data, caption)
+        if not alone.get('ok'):
+            return stopped(alone)
+        waiting.remove(at)
+        caption = ''
+    return {'ok': True, 'conversation': conversations.chi_tiet(c['id'])}
 
 
 # ---- helpers behind the routes below ----
@@ -1908,6 +1964,15 @@ def register(app, deps: ConversationsDeps):
         else:
             status = 400
         return JSONResponse(result, status_code=status)
+
+    @router.post('/conversations/{conv_id}/send-album')
+    async def conversations_send_album(
+        conv_id: int, files: List[UploadFile] = File(...), text: str = Form('')
+    ):
+        """The owner sends several pictures at once; see `owner_send_album`."""
+        pictures = [(item.filename or '', await item.read(MAX_SENT_FILE + 1)) for item in files]
+        result = await owner_send_album(conv_id, pictures, text)
+        return JSONResponse(result, status_code=200 if result.get('ok') else 400)
 
     @router.post('/conversations/{conv_id}/rename')
     async def conversations_rename(conv_id: int, name: str = Form(...)):

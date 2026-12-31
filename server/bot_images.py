@@ -511,6 +511,52 @@ def _local_image_path(raw: str, brain_root: str, scope=None) -> str:
     return ''
 
 
+def _mark_places(text: str, taken: list, pictures: list, spots: list) -> None:
+    """When the Agent wrote words between its pictures, give each picture `after`: the end of the words
+    since the picture before it ('' when there are none). `in_order` puts them back in that place. Otherwise nothing changes."""
+
+    def words(start: int, end: int) -> str:
+        kept, at = [], start
+        for left, right in taken:
+            if start <= left < end:
+                kept.append(text[at:left])
+                at = right
+        return ''.join(kept + [text[at:end]]).strip()
+
+    if not any(words(a, b) for a, b in zip(spots, spots[1:])):
+        return
+    for picture, since, spot in zip(pictures, [0] + spots, spots):
+        before = words(since, spot).splitlines()
+        picture['after'] = before[-1].strip()[-60:] if before else ''
+
+
+def in_order(reply: str, files: list) -> list[tuple[str, list]]:
+    """The answer as [(words, files that follow them)], in the order the Agent wrote it. One entry, all words
+    then all files, when no words stood between pictures or the words changed since."""
+    whole = [(reply, list(files))]
+    if not any(isinstance(item, dict) and 'after' in item for item in files):
+        return whole
+    parts: list[tuple[str, list]] = []
+    at = 0
+    for item in files:
+        ending = item.get('after') if isinstance(item, dict) else None
+        if ending is None:
+            return whole
+        spot = at
+        if ending:
+            found = reply.find(ending, at)
+            if found < 0:
+                return whole
+            spot = found + len(ending)
+        words = reply[at:spot].strip()
+        if words or not parts:
+            parts.append((words, []))
+        parts[-1][1].append(item)
+        at = spot
+    rest = reply[at:].strip()
+    return parts + [(rest, [])] if rest else parts
+
+
 def pick(
     text: str,
     brain_root: str,
@@ -530,9 +576,11 @@ def pick(
     if not (text and brain_root and '![' in text):
         return text or '', []
     attached: list[dict] = []
+    spots: list[int] = []  # where each picture stood in `text`
     seen_paths: set[str] = set()
     known_links = set(doc_links or ())
     deadline = PICK_DEADLINE_S + time.monotonic()
+    taken: list[tuple] = []  # what was cut out of `text`
 
     def locate(target) -> str:
         if _is_web_target(target):
@@ -554,10 +602,13 @@ def pick(
         if identity not in seen_paths:
             seen_paths.add(identity)
             attached.append({'path': image_path, 'caption': (match.group(2) or '').strip()[:200]})
+            spots.append(match.start())
+        taken.append(match.span())
         return ''
 
     remaining = channel_context._MD_LINK_RE.sub(take, text)
     if not attached:
         return text, attached
+    _mark_places(text, taken, attached, spots)
     remaining = re.sub(r'\n{3,}', '\n\n', re.sub(r'[ \t]+\n', '\n', remaining))
     return remaining.strip(), attached
