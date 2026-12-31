@@ -604,6 +604,9 @@
          CHAT_NODE_IDS (console.js) nên đi theo khung chat sang trang Trò chuyện. -->
     <div class="muctieu-thanh" id="goalBar" hidden></div>
 
+    <!-- Ô dán khoá riêng (private-keys.js), chỉ hiện khi Naota cần một khoá. Cũng đi theo khung chat. -->
+    <div class="pk-box" id="keyBox" hidden></div>
+
     <!-- Hàng nút riêng của trang Coding trên máy tính. Ở màn chính nó rỗng nên ẩn (.mohinh-thanh:empty). -->
     <div class="mohinh-thanh" id="modelBar"></div>
 
@@ -1039,6 +1042,7 @@
   <script id="naota-lazy" type="application/json">{
   "bellpanel": ["/static/bell-panel.js?v=1"],
   "chatjump": ["/static/chat-search-jump.js?v=1"],
+  "khoarieng": ["/static/private-keys.js?v=1"],
   "oauthpaste": ["/static/oauth-paste.js?v=1"],
   "theviec": ["/static/mine-cards.js?v=1"],
   "statusline": ["/static/status-line.js?v=2"],
@@ -1046,7 +1050,8 @@
     "/static/agent-lessons-ui.js?v=4", "/static/agent-judge-ui.js?v=3", "/static/improvement-experiments.js?v=1",
     "/static/improvement-candidates.js?v=3", "/static/studio.js?v=55", "/static/workspace.js?v=54"],
   "teams": ["/static/team-github.js?v=5", "/static/teams.js?v=46"],
-  "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/packs.js?v=13"],
+  "packs": ["/static/messenger-connect.js?v=10", "/static/api-map-menu.js?v=1", "/static/gate-brain.js?v=1", "/static/private-keys.js?v=1",
+    "/static/packs.js?v=13"],
   "hoithoai": ["/static/inbox-v5.css?v=26", "/static/inbox-compact.css?v=18", "/static/date-range.css?v=1",
     "/static/chatbots-reply-policy.js?v=1", "/static/chatbots-try.js?v=1", "/static/chatbots.js?v=33",
     "/static/conversations-filters.js?v=10", "/static/date-range.js?v=1", "/static/inbox-v5.js?v=9",

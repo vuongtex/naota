@@ -2027,6 +2027,11 @@ function onServerMessage(pkt) {
 		} catch (err) {}
 		if (pkt.type === 'chat_unread') return;
 	}
+	if (pkt.type === 'private_key') {
+		// Naota needs a key from the owner: private-keys.js draws the box.
+		window.dispatchEvent(new CustomEvent('naota:private-key', { detail: pkt }));
+		return;
+	}
 	if (pkt.type === 'chat_agent_reaction') {
 		// The chat's assistant reacted with an emoji to the owner's message: chips under
 		// that bubble, stored in convo to survive F5.

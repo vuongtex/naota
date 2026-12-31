@@ -30,6 +30,7 @@ import base64, contextlib, json, os, struct, sys, threading, time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+import private_keys
 import store_guard
 from config import STATE_DIR
 
@@ -474,6 +475,7 @@ async def gui_het(
     a request that cannot work. Any OTHER error stays on the subscription for the screen to show."""
     if quiet_if_visible and session_id and _someone_is_watching(session_id):
         return 0, 0, []
+    tieu_de, than = private_keys.hide((tieu_de, than))
     # phien_hop_le holds the logins that are still valid, or is None when no login is required.
     # A device tied to a login that ended (logged out elsewhere, expired) is left out, since the
     # browser may belong to someone else by now.

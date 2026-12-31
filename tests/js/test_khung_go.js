@@ -167,7 +167,7 @@ check(
 check(
   'CHAT_NODE_IDS drops attachBar (it lives inside the card) and nenStrip (header status line)',
   consoleJs.indexOf(
-    "const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];",
+    "const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'keyBox', 'modelBar', 'hudVoice'];",
   ) !== -1,
 );
 check(

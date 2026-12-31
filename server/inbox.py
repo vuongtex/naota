@@ -37,6 +37,7 @@ import threading
 import time
 import uuid
 
+import private_keys
 import store_guard
 from config import STATE_DIR
 from notice_text import plain_links  # a title keeps a markdown link's words only
@@ -275,6 +276,7 @@ def add(
     `fault`: what makes this error the same as an earlier one (`fault_text`). The same error again
     joins its card and raises `count` instead of adding one more; empty never joins.
     """
+    text, title, summary = private_keys.hide((text, title, summary))
     note = _new_note(text, kind, session_id, brain, source, label, title, read, channel)
     # Since 2026-11-19: one plain line under the title (the run's own NAOTA_NOTIFY line, or the
     # first reporting line of the text), shown instead of the raw start of the text, which often

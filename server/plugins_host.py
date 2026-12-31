@@ -28,7 +28,7 @@ import asyncio, contextlib, copy, importlib.util, inspect, json, os, re, sys, th
 from pathlib import Path
 from typing import Any, Callable
 
-import fastyaml, kept, localefmt, mcp_catalog, plugin_tool_calls, turn_context, yaml  # noqa: E401
+import fastyaml, kept, localefmt, mcp_catalog, plugin_tool_calls, private_keys, turn_context, yaml  # noqa: E401
 from config import STATE_DIR
 
 PROJECT_ROOT = Path(__file__).parents[1]
@@ -1252,7 +1252,7 @@ async def _execute(name: str, handler, ctx, mode: str, needed: str, args):
         import bot_images
 
         bot_images.note_tool_result(outcome, args)
-    return outcome
+    return private_keys.hide(outcome)
 
 
 def _make_call(tool: dict, ctx: PluginContext, mode: str) -> Callable:

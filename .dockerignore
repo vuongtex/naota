@@ -102,6 +102,7 @@ server/chatbots.json
 
 # MCP và plugin
 server/mcp_servers.json
+server/private_keys.json*
 server/mcp_servers.v1.bak.json
 server/.mcp_config.json
 server/.mcp_hub_*.json

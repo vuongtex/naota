@@ -33,6 +33,7 @@ import zlib
 from pathlib import Path
 from typing import Any, Callable, Iterable, Sequence
 
+import private_keys
 import reaction_values as RV
 import sqlite_tune
 import subscription_context_store
@@ -975,6 +976,8 @@ class SessionStore:
         else:
             body = json.dumps(content, ensure_ascii=False)
         calls = json.dumps(tool_calls, ensure_ascii=False) if tool_calls else None
+        if role != 'user':  # what the owner types stays as typed
+            body, calls = private_keys.hide((body, calls))
         stamp = time.time()
         receipt = None
         if report and report.get('key') and report.get('goal_id'):

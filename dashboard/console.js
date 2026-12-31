@@ -10810,6 +10810,8 @@ ${sectionIcons}
 			// The Naota Gate card (gate-brain.js): the brain the Gate uses when ChatGPT or Claude names none. Drawn
 			// only while the Naota Gate package is installed.
 			'<div class="prov-list" id="mcpkCong3"></div>' +
+			// Private keys (private-keys.js): shown once the owner has saved one.
+			'<div class="prov-list" id="mcpkKhoa"></div>' +
 			'<div class="mdon-trong" id="noiKhong" hidden>' +
 			esc(window.t('cs.cn_conn_search_none')) +
 			'</div></div>' +
@@ -10915,6 +10917,7 @@ ${sectionIcons}
 		if (window.NaotaGithubRepos)
 			window.NaotaGithubRepos.mount(document.getElementById('mcpGithub'));
 		if (window.NaotaGateBrain) window.NaotaGateBrain.mount(document.getElementById('mcpkCong3'));
+		if (window.NaotaPrivateKeys) window.NaotaPrivateKeys.mount(document.getElementById('mcpkKhoa'));
 		el.querySelectorAll('#catGrid [data-msc-open]').forEach(
 			(btn) =>
 				(btn.onclick = () => {
@@ -14622,7 +14625,7 @@ ${sectionIcons}
 		if (tabName === 'general') loadAutostart();
 	}
 
-	const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'modelBar', 'hudVoice'];
+	const CHAT_NODE_IDS = ['callBar', 'chatArea', 'goalBar', 'keyBox', 'modelBar', 'hudVoice'];
 	let _chatSlots = []; // vị trí gốc từng node để trả về đúng chỗ trong HUD
 
 	function _injectChatCss() {

@@ -5479,6 +5479,18 @@ import routes.compliance as compliance_routes  # noqa: E402
 compliance_routes.register(app)
 
 
+# Private keys (private_keys.py): keys the owner pastes into a box, used by naota_secret by name only.
+import private_keys  # noqa: E402
+
+private_keys.register(app, private_keys.PrivateKeyDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
+    publish=lambda frame: _CHAT_RUNTIME.publish(frame),
+    connect_add=lambda form: connect_routes.connect_add(form),
+    connect_update=lambda form: connect_routes.connect_update(form),
+    after_connection_change=lambda: _after_mcp_registry_change(),
+))
+
+
 # Batched reads (performance stage 2): many dashboard GETs in one round trip, each streamed back as it finishes
 # (read_batch.py). Registered at the end so the route table only grows at its end.
 @app.post("/batch")

@@ -988,5 +988,9 @@
 {"order": 986, "type": "APIRoute", "path": "/conversations/{conv_id}/erase-customer", "name": "conversations_erase_customer", "methods": ["POST"], "trong": 985},
 {"order": 987, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_read", "methods": ["GET"], "trong": 985},
 {"order": 988, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_save", "methods": ["POST"], "trong": 985},
-{"order": 989, "type": "APIRoute", "path": "/batch", "name": "batch_reads", "methods": ["POST"], "trong": null}
+{"order": 989, "type": "_IncludedRouter", "path": null, "name": null, "methods": [], "trong": null},
+{"order": 990, "type": "APIRoute", "path": "/private-keys", "name": "private_keys_list", "methods": ["GET"], "trong": 989},
+{"order": 991, "type": "APIRoute", "path": "/private-keys/save", "name": "private_keys_save", "methods": ["POST"], "trong": 989},
+{"order": 992, "type": "APIRoute", "path": "/private-keys/action", "name": "private_keys_action", "methods": ["POST"], "trong": 989},
+{"order": 993, "type": "APIRoute", "path": "/batch", "name": "batch_reads", "methods": ["POST"], "trong": null}
 ]
