@@ -6933,3 +6933,20 @@ a.hopc-mi.gh-more-conn { color: inherit; text-decoration: none; }
 .nt-math-block { max-width: 100%; margin: .5em 0; overflow-x: auto; overflow-y: hidden; }
 .nt-math-block .katex-display { margin: 0; }
 .nt-math[data-tex] { font-family: var(--font-mono, monospace); opacity: .85; }
+
+/* Private keys (private-keys.js): the box above the chat input, and the card on the Connections page. */
+.pk-box { flex: none; margin: 0 16px 6px; padding: var(--pad-xl); background: var(--bg2); border: 1px solid var(--accent);
+  border-radius: var(--radius-xl); }
+.pk-box[hidden], .pk-form .khoa-tin:empty { display: none; }
+.pk-form { display: flex; flex-direction: column; gap: var(--gap-md); min-width: 0; }
+.pk-head { display: flex; gap: var(--gap-md); align-items: center; font-size: var(--fs-body); overflow-wrap: anywhere; }
+.pk-head > .ic, .pk-head > svg { flex: none; color: var(--accent-ink); }
+.pk-line { font-size: var(--fs-body); color: var(--text2); overflow-wrap: anywhere; }
+.pk-form .nhap-o { box-sizing: border-box; width: 100%; min-height: 44px; font-size: 16px; }
+.pk-secret { -webkit-text-security: disc; }
+.pk-acts { display: flex; flex-wrap: wrap; gap: var(--gap-md); }
+.pk-acts button { min-height: 44px; font-size: var(--fs-body); }
+.pk-row { display: flex; flex-wrap: wrap; gap: var(--gap-md); align-items: center; justify-content: space-between;
+  padding: 10px 0; border-top: 1px solid var(--hairline); }
+.pk-who { display: flex; flex: 1 1 220px; flex-direction: column; gap: 2px; min-width: 0; font-size: var(--fs-body);
+  overflow-wrap: anywhere; }
