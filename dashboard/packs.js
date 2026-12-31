@@ -611,7 +611,7 @@
 			}
 			closeDialog();
 			if (typeof opts.sauKhiCai === 'function') opts.sauKhiCai(result);
-			else redrawPage(el);
+			else redrawInPlace(el);
 			announceResult(d, result);
 		};
 	}
@@ -866,10 +866,11 @@
 			const versions = { cai: escapeHtml(pack.installed_version), kho: escapeHtml(pack.version) };
 			line = statusLine('arrow-up', tw('store.running_store_has', versions), 'moi');
 		} else {
-			line = statusLine(
-				'check',
-				tw('store.installed_latest', { ver: escapeHtml(pack.installed_version) }),
-			);
+			// "Latest" is only said when the Store really answered: with an old copy of the catalog the
+			// same comparison proves nothing.
+			line = store.catalog && store.catalog.stale
+				? statusLine('info', tw('store.installed_unchecked', { ver: escapeHtml(pack.installed_version) }))
+				: statusLine('check', tw('store.installed_latest', { ver: escapeHtml(pack.installed_version) }));
 		}
 		return line + otherBrainLine(pack);
 	}
@@ -1028,11 +1029,17 @@
 		fetch('/packs/store?refresh=1' + brainQuery('&'))
 			.then((response) => response.json())
 			.then((fresh) => {
-				if (!fresh || !fresh.ok || store.catalog !== catalog) return;
+				if (store.catalog !== catalog) return;
+				if (!fresh || !fresh.ok) throw new Error('not checked');
 				store.catalog = fresh;
 				drawGrid(el, host);
 			})
-			.catch(() => {});
+			.catch(() => {
+				// The check did not happen, so the cards must stop saying "latest".
+				if (store.catalog !== catalog) return;
+				catalog.stale = true;
+				drawGrid(el, host);
+			});
 	}
 
 	// Redrawing the grid replaces host.innerHTML, so the search box is thrown away and rebuilt. Each
@@ -1084,19 +1091,21 @@
 	// group]. Only groups holding something in this kind are listed; a row leading to an empty grid
 	// looks like a broken Store. Community packs (sent in by others and reviewed before merging) get
 	// their own row only when there are some.
-	function groupRows(ofKind) {
+	//
+	// The updates row is always there and counts every kind, because clicking it lists every kind.
+	function groupRows(ofKind, packs) {
 		const counts = {};
 		for (const pack of ofKind) {
 			const group = pack.nhom || GROUP_OTHER;
 			counts[group] = (counts[group] || 0) + 1;
 		}
-		const updates = ofKind.filter(coBanMoi).length;
+		const updates = packs.filter(coBanMoi).length;
 		const community = ofKind.filter((pack) => !pack.verified).length;
 		const rows = [
 			[GROUP_ALL, ofKind.length, tw('studio.all')],
 			[GROUP_INSTALLED, ofKind.filter((pack) => pack.installed).length, tw('ol.installed')],
 		];
-		if (updates) rows.push([GROUP_UPDATES, updates, tw('cs.upd_have_new')]);
+		rows.push([GROUP_UPDATES, updates, tw('cs.upd_have_new')]);
 		if (community) rows.push([GROUP_COMMUNITY, community, tw('store.community')]);
 		Object.keys(counts)
 			.sort((a, b) => a.localeCompare(b, 'vi'))
@@ -1244,7 +1253,9 @@
 		let message = tw('store.empty_filter');
 		if (store.group === GROUP_INSTALLED) message = tw('store.empty_installed', { loai: kindLabel });
 		else if (store.group === GROUP_UPDATES)
-			message = tw('store.empty_updates', { loai: kindLabel });
+			message = store.catalog.stale
+				? tw('store.empty_unchecked')
+				: tw('store.empty_updates', { loai: kindLabel });
 		const searchAll = elsewhere
 			? '<div class="kho-tim-all"><button class="kho-btn kho-nut-phu4" data-kho-search-all="1">' +
 				`${escapeHtml(tw('store.search_all', { count: elsewhere }))}</button></div>`
@@ -1258,7 +1269,7 @@
 		const kinds = tabKinds(packs);
 		if (!kinds.includes(store.kind)) store.kind = 'all';
 		const ofKind = packs.filter((pack) => inTab(pack, store.kind));
-		const rows = groupRows(ofKind);
+		const rows = groupRows(ofKind, packs);
 
 		const needle = store.query.trim().toLowerCase();
 		const matches = (pack) =>
@@ -1363,11 +1374,17 @@
 		onEach('[data-kho-loai]', (btn) => showKind(btn.dataset.khoLoai));
 		const kindSelect = pick('#pkLoai');
 		if (kindSelect) kindSelect.onchange = () => showKind(kindSelect.value);
-		onEach('[data-kho-nhom]', (btn) => {
-			store.group = btn.dataset.khoNhom;
+		const showGroup = (group) => {
+			// Updates are one list over every kind, whatever tab was open.
+			if (group === GROUP_UPDATES) {
+				store.kind = 'all';
+				store.query = '';
+			}
+			store.group = group;
 			store.page = 1;
 			redraw();
-		});
+		};
+		onEach('[data-kho-nhom]', (btn) => showGroup(btn.dataset.khoNhom));
 		// Banner chip: jump to that tab AND keep only the packs with an update.
 		onEach('[data-kho-moi]', (btn) => {
 			store.kind = btn.dataset.khoMoi;
@@ -1396,11 +1413,7 @@
 		}
 		const groupSelect = pick('#pkNhom');
 		if (groupSelect) {
-			groupSelect.onchange = () => {
-				store.group = groupSelect.value;
-				store.page = 1;
-				redraw();
-			};
+			groupSelect.onchange = () => showGroup(groupSelect.value);
 		}
 		const searchBox = document.getElementById('pkQ');
 		if (searchBox) {
@@ -1417,7 +1430,7 @@
 			};
 			searchBox.oncompositionend = applySearch;
 		}
-		onEach('[data-kho-lammoi]', () => veKho(el, host, true, store.kind));
+		onEach('[data-kho-lammoi]', () => reloadGrid(el, host, true));
 		onEach('[data-kho-zip]', () => pickZipDialog(el, maxZipMb));
 		keepActiveTabVisible(host);
 
@@ -1425,9 +1438,13 @@
 		onEach('[data-kho-act]', (btn) => onCardAction(el, host, btn, byId.get(btn.dataset.khoId)));
 	}
 
+	// Loads the catalog again without leaving the updates list when that is what is open.
+	const reloadGrid = (el, host, refresh) =>
+		veKho(el, host, refresh, store.kind, '', store.group === GROUP_UPDATES);
+
 	function onCardAction(el, host, button, pack) {
 		if (!pack) return;
-		const reload = () => veKho(el, host, false, store.kind);
+		const reload = () => reloadGrid(el, host, false);
 		const reloadOrSay = (fallbackKey) => (reply) => {
 			if (reply && reply.ok) reload();
 			else alert((reply && reply.error) || tw(fallbackKey));
@@ -1890,7 +1907,7 @@
 				return;
 			}
 			closeDialog();
-			redrawPage(el);
+			redrawInPlace(el);
 			// Something could not be taken away (a Claude Code plugin, say): the reply says what and how.
 			if ((reply.errors || []).length) showError(tw('store.rm.title'), reply.errors.join(' '));
 		};
@@ -1919,6 +1936,12 @@
 	async function render(el) {
 		sessionBackPage = pendingBackPage;
 		pendingBackPage = null;
+		return redrawPage(el);
+	}
+
+	// Redraw after an install or uninstall started on this page: the updates list stays open.
+	function redrawInPlace(el) {
+		_openUpdatesNext = store.group === GROUP_UPDATES;
 		return redrawPage(el);
 	}
 
