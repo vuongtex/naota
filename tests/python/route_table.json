@@ -972,9 +972,12 @@
 {"order": 970, "type": "APIRoute", "path": "/browser/downloads/delete", "name": "downloads_delete", "methods": ["POST"], "trong": 963},
 {"order": 971, "type": "APIRoute", "path": "/browser/downloads/cleanup", "name": "downloads_cleanup", "methods": ["POST"], "trong": 963},
 {"order": 972, "type": "APIRoute", "path": "/browser/downloads/auto-clean", "name": "downloads_auto_clean", "methods": ["POST"], "trong": 963},
-{"order": 973, "type": "_IncludedRouter", "path": null, "name": null, "methods": [], "trong": null},
-{"order": 974, "type": "APIRoute", "path": "/conversations/{conv_id}/erase-customer", "name": "conversations_erase_customer", "methods": ["POST"], "trong": 973},
-{"order": 975, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_read", "methods": ["GET"], "trong": 973},
-{"order": 976, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_save", "methods": ["POST"], "trong": 973},
-{"order": 977, "type": "APIRoute", "path": "/batch", "name": "batch_reads", "methods": ["POST"], "trong": null}
+{"order": 973, "type": "APIRoute", "path": "/browser/bookmarks", "name": "bookmarks_list", "methods": ["GET"], "trong": 963},
+{"order": 974, "type": "APIRoute", "path": "/browser/bookmarks", "name": "bookmarks_change", "methods": ["POST"], "trong": 963},
+{"order": 975, "type": "APIRoute", "path": "/browser/bookmarks/import", "name": "bookmarks_import", "methods": ["POST"], "trong": 963},
+{"order": 976, "type": "_IncludedRouter", "path": null, "name": null, "methods": [], "trong": null},
+{"order": 977, "type": "APIRoute", "path": "/conversations/{conv_id}/erase-customer", "name": "conversations_erase_customer", "methods": ["POST"], "trong": 976},
+{"order": 978, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_read", "methods": ["GET"], "trong": 976},
+{"order": 979, "type": "APIRoute", "path": "/privacy/settings", "name": "privacy_settings_save", "methods": ["POST"], "trong": 976},
+{"order": 980, "type": "APIRoute", "path": "/batch", "name": "batch_reads", "methods": ["POST"], "trong": null}
 ]

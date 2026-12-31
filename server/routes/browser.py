@@ -16,7 +16,7 @@ from fastapi import APIRouter, Body, Query, Request, WebSocket
 from fastapi.responses import JSONResponse
 from starlette.websockets import WebSocketDisconnect
 
-import browser_downloads, browser_panel, config, localefmt, login_vault  # noqa: E401
+import browser_bookmarks, browser_downloads, browser_panel, config, localefmt, login_vault  # noqa: E401
 
 MAX_PACKET = 100_000  # longest text message accepted from the dashboard socket, in characters
 MAX_DELETE = 500  # paths accepted by one delete request
@@ -108,6 +108,36 @@ def _root_for(payload: dict) -> str:
 
 def _list_or_none(value):
     return value if isinstance(value, list) else None
+
+
+async def _bookmarks(change, *args):
+    """Run one bookmark change; its answer always carries the whole list, so the page redraws from it."""
+    try:
+        result = await asyncio.to_thread(change, _wiring.deps.state_dir(), *args)
+    except browser_bookmarks.BookmarkError as exc:
+        sentences = {
+            'url': localefmt.chu(
+                'Trang này không lưu làm dấu trang được.', 'This page cannot be bookmarked.'
+            ),
+            'full': localefmt.chu(
+                f'Đã đủ {browser_bookmarks.MAX_ITEMS} dấu trang, bạn xoá bớt rồi lưu lại.',
+                f'You already have {browser_bookmarks.MAX_ITEMS} bookmarks. Remove some first.',
+            ),
+            'gone': localefmt.chu('Dấu trang này không còn nữa.', 'This bookmark no longer exists.'),
+            'big': localefmt.chu('File lớn quá 10 MB.', 'The file is larger than 10 MB.'),
+            'not_bookmarks': localefmt.chu(
+                'File này không có dấu trang nào. Bạn chọn file .html xuất từ trình duyệt.',
+                'No bookmarks in this file. Pick the .html file your browser exported.',
+            ),
+        }
+        return _error(sentences[exc.code], 400, exc.code)
+    except (OSError, ValueError):
+        return _error(
+            localefmt.chu('Chưa đọc hay ghi được dấu trang.', 'Could not read or save bookmarks.'),
+            500,
+        )
+    data, extra = result if isinstance(result, tuple) else (result, None)
+    return {'ok': True, **data, 'result': extra}
 
 
 async def _pump(socket: WebSocket, viewer: browser_panel.Viewer) -> None:
@@ -272,6 +302,40 @@ def _build_router() -> APIRouter:
             )
         await asyncio.to_thread(config.update_settings, {'browser': {'auto_clean_days': days}})
         return {'ok': True, 'auto_clean_days': days}
+
+    @api.get('/browser/bookmarks')
+    async def bookmarks_list(req: Request):
+        if (refused := _refusal(req)) is not None:
+            return refused
+        return await _bookmarks(browser_bookmarks.load)
+
+    @api.post('/browser/bookmarks')
+    async def bookmarks_change(req: Request, data: dict = Body(None)):
+        if (refused := _refusal(req)) is not None:
+            return refused
+        body = data or {}
+        text = {key: str(body.get(key) or '') for key in ('id', 'url', 'title', 'folder', 'new_folder')}
+        match body.get('op'):
+            case 'save':
+                return await _bookmarks(browser_bookmarks.save_item, *text.values())
+            case 'remove':
+                return await _bookmarks(browser_bookmarks.remove_item, text['id'])
+            case 'rename_folder':
+                return await _bookmarks(browser_bookmarks.rename_folder, text['id'], text['title'])
+            case 'remove_folder':
+                return await _bookmarks(browser_bookmarks.remove_folder, text['id'])
+        return _error('op', 400)
+
+    @api.post('/browser/bookmarks/import')
+    async def bookmarks_import(req: Request):
+        if (refused := _refusal(req)) is not None:
+            return refused
+        payload = bytearray()
+        async for chunk in req.stream():
+            payload += chunk
+            if len(payload) > browser_bookmarks.MAX_IMPORT_BYTES:
+                break
+        return await _bookmarks(browser_bookmarks.import_html, bytes(payload))
 
     return api
 
