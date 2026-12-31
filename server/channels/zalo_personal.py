@@ -1643,8 +1643,19 @@ class Transport:
                 import conversations
 
                 conversations.set_zalo_delivery(receipt_row, state, error, reason)
+                if state in ('failed', 'unknown') and reason != 'interrupted':
+                    self._reply_lost(receipt_row, state, error)
         except Exception as e:  # noqa: BLE001 - a receipt failure must never resend a message
             _log(f'storing delivery receipt failed: {type(e).__name__}: {e}')
+
+    def _reply_lost(self, receipt_row: int, state: str, error: str) -> None:
+        """A reply Zalo did not take: the chat needs a reply again and the owner hears of it, as on
+        the other channels (bot_delivery)."""
+        import bot_delivery
+
+        bot_delivery.undelivered(
+            receipt_row, str(self._cfg().get('id') or ''), {}, state, bot_delivery.reason(error),
+            bot_delivery.is_blocked(error))
 
     async def _gui(
         self,

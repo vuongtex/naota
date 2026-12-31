@@ -1352,6 +1352,46 @@ def set_zalo_delivery(message_id: int, state: str, error: str = '', reason: str 
     return True
 
 
+def mark_undelivered(message_id: int, delivery: dict, reopen: bool = True) -> int:
+    """Record on a bot reply that it did not (fully) reach the customer (bot_delivery) and note it on
+    the chat, so an open screen reads the message again. Returns the chat id, 0 when the reply is gone.
+
+    `reopen`: while that reply is still the last word, the chat counts as unanswered again: the list
+    line goes back to the customer's last message, and it is unread."""
+    row_id = int(message_id)
+    with _session() as db:
+        row = db.execute(
+            f'SELECT m.metadata_json, c.id AS chat, c.metadata_json AS chat_meta {_CHAT_JOIN}'
+            " WHERE m.id=? AND m.sender_type='ai'",
+            (row_id,),
+        ).fetchone()
+        if row is None:
+            return 0
+        chat = int(row['chat'])
+        meta, chat_meta = _meta_dict(row['metadata_json']), _meta_dict(row['chat_meta'])
+        meta['delivery'] = dict(delivery)
+        chat_meta['undelivered'] = row_id
+        db.execute('UPDATE messages SET metadata_json=? WHERE id=?', (_json(meta), row_id))
+        db.execute('UPDATE conversations SET metadata_json=? WHERE id=?', (_json(chat_meta), chat))
+        newer = db.execute(
+            'SELECT 1 FROM messages WHERE conversation_id=? AND id>?', (chat, row_id)
+        ).fetchone()
+        asked = db.execute(
+            "SELECT text, message_type FROM messages WHERE conversation_id=? AND sender_type='customer'"
+            ' AND id<? ORDER BY id DESC LIMIT 1',
+            (chat, row_id),
+        ).fetchone()
+        if reopen and asked and not newer:
+            line = str(asked['text'] or '').strip().replace('\n', ' ')[:200]
+            db.execute(
+                "UPDATE conversations SET last_sender_type='customer', last_message=?,"
+                ' unread_count=MAX(unread_count, 1), updated_at=? WHERE id=?',
+                (line or f"[{asked['message_type']}]", _now(), chat),
+            )
+        db.commit()
+    return chat
+
+
 # ---- reading ----
 def _conv_public(r: dict) -> dict[str, Any]:
     """A conversation row as the inbox shows it: parsed metadata, channel label, display title."""

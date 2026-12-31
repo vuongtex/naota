@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
-import bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
+import bot_delivery, bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
 import bot_policy_watch, bot_quote, bot_rules, bot_sum_check  # noqa: E401
 import bot_always_answers, bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
@@ -4094,6 +4094,8 @@ def _make_answer_fn(bot_id: str, reply_delay: bool = False) -> Callable:
             )
         if not receipt_row:
             keep_turn_sends(cfg, meta, turn_sends)
+        elif channel != 'zalo_personal' and not failure:
+            bot_delivery.filed(receipt_row, bot_id, meta)
         if call_person:
             _BI_LIEN_TIEP[key] = 0  # called once; count again from zero
             if need_human is not None:

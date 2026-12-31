@@ -2771,6 +2771,23 @@
 					});
 					if (receiptChanged) _threadSig = '';
 				}
+				// A bot reply marked as undelivered after it was drawn (bot_delivery.py): read it again.
+				var lost = Number(_conv.metadata && _conv.metadata.undelivered) || 0;
+				if (
+					_msgs.slice(-30).some(function (msg) {
+						return msg.id === lost && !(msg.metadata && (msg.metadata.delivery || msg.metadata.zalo_delivery));
+					})
+				) {
+					var again = await api('/conversations/' + convId + '/messages?limit=30');
+					if (_chon !== convId) return;
+					_msgs = _msgs.map(function (msg) {
+						var fresh = (again.messages || []).find(function (row) {
+							return row.id === msg.id;
+						});
+						return msg.id === lost && fresh ? fresh : msg;
+					});
+					_threadSig = '';
+				}
 			}
 		} catch (err) {
 			// A cached chat that is gone on the server: forget it so the next open starts fresh.
@@ -6470,6 +6487,8 @@
 		unknown: 'ht.zalo_unknown',
 		cancelled: 'ht.zalo_cancelled',
 	};
+	// A bot reply that did not (fully) reach the customer, on every channel but personal Zalo.
+	var LOST_KEYS = { failed: 'ht.lost_failed', partial: 'ht.lost_partial', unknown: 'ht.lost_unknown' };
 	// Outcome of each message the bot sent to another chat with a send tool (send_receipt.take).
 	var SEND_OUTCOME = { sent: 'ht.send_sent', failed: 'ht.send_failed', unknown: 'ht.send_unknown' };
 	var RECEIPT_REASONS = {
@@ -6606,6 +6625,16 @@
 				(failed ? ic('triangle-alert') + ' ' : '') +
 				esc(window.t(RECEIPT_KEYS[zaloDelivery.state])) +
 				(reasonText ? ' · ' + esc(reasonText) : '') +
+				'</div>';
+		}
+		var lostNote = msg.metadata && !deliveryMarkup && msg.metadata.delivery;
+		if (lostNote && LOST_KEYS[lostNote.state]) {
+			deliveryMarkup =
+				'<div class="ht-msg-loi">' +
+				ic('triangle-alert') +
+				' ' +
+				esc(window.t(LOST_KEYS[lostNote.state])) +
+				(lostNote.error ? ' · ' + esc(lostNote.error) : '') +
 				'</div>';
 		}
 		// Attached to the bot reply, or to the customer message when the turn ended silently.

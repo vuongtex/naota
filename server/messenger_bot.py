@@ -60,6 +60,7 @@ from hashlib import sha256
 from pathlib import Path
 
 import httpx, bot_split, chat_files, inbound_media, localefmt, stt, whatsapp_bot  # noqa: E401
+import bot_delivery
 from bot_gateway import HangLuot, parse_chat_ids, ten_tool, with_trace
 
 # Meta signs Messenger webhooks exactly like WhatsApp ones; main.py reaches the check through here.
@@ -1269,6 +1270,7 @@ class MessengerBot(HangLuot):
             for piece in _chunks(md_to_plain(part), limit):
                 answer = await self._send_one(client, chat, piece, mention=tag_next)
                 tag_next = ''
+                bot_delivery.note(answer.get('ok'), answer.get('error'), answer.get('code'))
                 if not answer.get('ok'):
                     self.last_error = answer.get('error', '')
                     _log(f"[messenger send] {answer.get('error')}")
@@ -2252,6 +2254,7 @@ class MessengerBot(HangLuot):
         for spec in await self._send_album(client, chat, files):
             path = spec.get('path')
             sent, why = await self.send_file(path, spec.get('caption', ''), chat=chat)
+            bot_delivery.note(sent, why)
             if not (sent or self.giau_trang_thai):
                 await self._send(client, chat, f'⚠ {Path(str(path)).name}: {why}')
 
@@ -2664,11 +2667,23 @@ _APP_CUT_OFF = (
     'Facebook no longer lets this app act for the account that connected the Page (that'
     ' account removed the app or lost its role on it). Connect the Page again to keep using it',
 )
+# Handover protocol: another app connected to the Page has this chat.
+_OTHER_APP_HOLDS = 2018300
+_HELD_ELSEWHERE = (
+    'một app khác hoặc Hộp thư Trang đang giữ cuộc chat này nên Facebook không cho Naota trả lời.'
+    ' Muốn bot trả lời: trong Meta Business Suite, Cài đặt, Tin nhắn nâng cao, chọn app của Naota'
+    ' là app nhận tin',
+    'another app or the Page inbox controls this chat, so Facebook does not let Naota answer. For'
+    ' the bot to answer: in Meta Business Suite, Settings, Advanced messaging, make the Naota app'
+    ' the one that receives messages',
+)
 _ERRORS_BY_WORDING = (
+    ('another app is controlling this thread', _HELD_ELSEWHERE),
     ('api access blocked', _APP_BLOCKED),
     ('cannot call api for app', _APP_CUT_OFF),
 )
 _KNOWN_CODES = {
+    _OTHER_APP_HOLDS: _HELD_ELSEWHERE,
     5258005: _APP_BLOCKED,
     1545041: _OUTSIDE_24H,
     2018278: _OUTSIDE_24H,
