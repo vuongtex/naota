@@ -265,16 +265,16 @@ with patch.object(stt.httpx, 'AsyncClient', RecordingHttpClient):
     )
     form = outgoing.get('form', {})
     check(
-        'openai_nghe posts to OpenAI transcriptions with gpt-4o-transcribe, the key and the prompt',
+        'openai_nghe posts to OpenAI transcriptions with gpt-transcribe, the key and the prompt',
         outgoing.get('url') == stt.OPENAI_STT_URL
-        and form.get('model') == 'gpt-4o-transcribe'
+        and form.get('model') == 'gpt-transcribe'
         and outgoing.get('auth') == 'Bearer sk-test'
         and form.get('prompt') == 'Naota, ChatGPT.'
         and 'language' not in form,
     )
     check(
         'openai_nghe returns the text in the shared shape',
-        transcript == {'ok': True, 'text': 'Naota ơi mở Claude Code', 'model': 'gpt-4o-transcribe'},
+        transcript == {'ok': True, 'text': 'Naota ơi mở Claude Code', 'model': 'gpt-transcribe'},
     )
     keyless = asyncio.run(stt.openai_nghe(b'x' * 4000, 'v.webm', '', ''))
     check('no OpenAI key -> thieu_key, no request', keyless['ly_do'] == 'thieu_key')

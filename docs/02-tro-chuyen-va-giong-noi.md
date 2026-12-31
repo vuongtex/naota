@@ -644,7 +644,8 @@ Danh sách giọng tuỳ theo đường gọi:
 - **Live qua API key**: dùng giọng của hãng đang chọn, không có nút nghe thử.
 - **Cơ bản** (đường Cơ bản): 7 giọng Edge miễn phí là Emma (mặc định), Hoài My, Nam Minh, Ava, Andrew, Brian, William.
   Có OpenAI API key ở trang **Models** thì có thêm 11 giọng OpenAI (alloy, ash, ballad, coral, echo,
-  fable, nova, onyx, sage, shimmer, verse). Cuối danh sách là **Giọng của bạn** (ElevenLabs). **▶ Nghe
+  fable, nova, onyx, sage, shimmer, verse). Từ 6/1/2027 OpenAI bỏ fable, nova, onyx; Naota đọc bằng
+  ballad, coral, cedar thay ba giọng này. Cuối danh sách là **Giọng của bạn** (ElevenLabs). **▶ Nghe
   thử giọng** đọc một câu mẫu.
 
 Chọn giọng cũng là chọn nhà cung cấp (Edge, OpenAI hay ElevenLabs). Giọng Edge được lưu cả trên máy
@@ -663,6 +664,8 @@ nhóm Nhóm giọng nữ và Nhóm giọng nam. Đầu thẻ ghi bằng chữ b�
 
 Giọng trả phí gặp lỗi (hết hạn mức, sai key, mất mạng) thì Naota báo lỗi để bạn thử lại hoặc chọn giọng
 khác. Naota không tự đổi giọng.
+
+Giọng Edge miễn phí lỡ im thì Naota đọc bằng giọng khác cùng giới, một phút sau thử lại giọng bạn chọn.
 
 ### Cài sâu hơn
 
@@ -730,7 +733,7 @@ duyệt vẫn hiện ngay.
 
 - Naota luôn tự chọn tai, bạn không phải cài gì. Tai của **đúng hãng của bộ não chính** được dùng trước:
   bộ não là ChatGPT thì **gói ChatGPT** nghe (chỉ cần đã nối ChatGPT ở trang **Models**, không cần key);
-  là Groq thì **Groq Whisper**; là OpenAI API thì **gpt-4o-transcribe**.
+  là Groq thì **Groq Whisper**; là OpenAI API thì **gpt-transcribe**.
 - Đã cài **Bộ nghe tiếng Việt (offline)** ở trang **Công cụ** thì bộ này nghe trước, ngay trên máy bạn. Nó
   chỉ nghe tiếng Việt, chép số bằng chữ và không có dấu câu. Nghe không ra thì tai kế tiếp nghe thay.
 - Claude, Antigravity và Grok không mở cổng nghe giọng cho gói của họ. Vì vậy khi bộ não thuộc một trong

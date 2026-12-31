@@ -35,12 +35,14 @@ import channel_context
 import claude_cli
 import codex_realtime
 import config as cfgmod
+import edge_speech
 import grok_cli
 import lang as lang_mod
 import lang_registry
 import localefmt
 import nghe_sua
 import next_prompt
+import openai_audio
 import openai_oauth
 import phien_am
 import plan_accounts
@@ -172,32 +174,43 @@ async def _first_edge_chunk(source) -> bytes:
     raise RuntimeError('Edge TTS returned no audio.')
 
 
-async def _tts_edge_stream(text, voice, rate):
-    """Edge speech as (first chunk, async iterator over every chunk starting with that one).
-
-    Waiting for the first chunk lets /tts still answer 502 when Edge fails outright, so the page
-    can fall back. Edge drops single requests often: until audio arrives the same voice is asked
-    again after each pause in the main.py retry list, unless the failed try was already slow."""
-    import edge_tts  # loaded on first use so the server starts light
-
-    pauses = tuple(_wiring.deps.edge_retry_delays())
-    slow_after = _wiring.deps.edge_retry_fast_s()
+async def _edge_attempts(text, voice, rate, pauses, slow_after):
+    """(first chunk, stream) from one voice, asked again after each pause until audio arrives or
+    `slow_after` seconds have gone."""
+    started = time.monotonic()
     total = len(pauses) + 1
     for number in range(1, total + 1):
-        tried_at = time.monotonic()
-        source = edge_tts.Communicate(text, voice, rate=rate).stream()
+        source = edge_speech.request(text, voice, rate).stream()
         try:
-            head = await _first_edge_chunk(source)
+            return await _first_edge_chunk(source), source
         except Exception as exc:  # noqa: BLE001 - retried below, or raised as it is
             with contextlib.suppress(Exception):
                 await source.aclose()  # do not leave the half-open socket behind
-            if number == total or time.monotonic() - tried_at >= slow_after:
+            print(f'[TTS edge] {voice}: attempt {number}/{total} failed ({type(exc).__name__})',
+                  file=sys.stderr)
+            if number == total or time.monotonic() - started >= slow_after:
                 raise
-            failed = f'attempt {number}/{total} failed ({type(exc).__name__})'
-            print(f'[TTS edge] {failed}, retrying', file=sys.stderr)
             await asyncio.sleep(pauses[number - 1])
-            continue
-        break
+
+
+async def _tts_edge_stream(text, voice, rate, plain=''):
+    """Edge speech as (first chunk, async iterator over every chunk starting with that one).
+
+    Waiting for the first chunk lets /tts still answer 502 when Edge fails outright. The voice is
+    asked again after each pause in the main.py retry list; one that stays silent hands over to
+    edge_speech's next voice, which reads `plain` (the text without Vietnamese respelling)."""
+    pauses = tuple(_wiring.deps.edge_retry_delays())
+    slow_after = _wiring.deps.edge_retry_fast_s()
+    first, second = edge_speech.order(voice)
+    words = {voice: text}
+    try:
+        head, source = await _edge_attempts(words.get(first, plain or text), first, rate, pauses,
+                                            slow_after)
+    except Exception:  # noqa: BLE001 - the next voice speaks instead of silence
+        head, source = await _edge_attempts(words.get(second, plain or text), second, rate, (),
+                                            slow_after)
+        if first == voice:
+            edge_speech.mark_silent(voice)
 
     async def chunks():
         yield head
@@ -216,19 +229,42 @@ async def _tts_openai(text, rate, settings) -> bytes:
     if not key:
         raise RuntimeError('Chưa có OpenAI API key (đặt ở Models / Cài đặt).')
     voice_settings = settings.get('voice') or {}
-    payload = {
-        'model': voice_settings.get('openai_tts_model') or 'gpt-4o-mini-tts',
-        'voice': voice_settings.get('openai_tts_voice') or 'alloy',
-        'input': text,
-        'response_format': 'mp3',
-        'speed': _rate_to_speed(rate),
-    }
-    endpoint = 'https://api.openai.com/v1/audio/speech'
-    async with httpx.AsyncClient(timeout=60) as openai_http:
-        answer = await openai_http.post(endpoint, json=payload,
-                                        headers={'Authorization': f'Bearer {key}'})
+    voice = voice_settings.get('openai_tts_voice') or 'alloy'
+    speed = _rate_to_speed(rate)
+
+    async def speak(model) -> bytes:
+        if model.startswith('gpt-realtime'):  # not served by /audio/speech
+            return await openai_audio.read_aloud(key, model, text, voice, speed)
+        payload = {
+            'model': model,
+            'voice': voice,
+            'input': text,
+            'response_format': 'mp3',
+            'speed': speed,
+        }
+        endpoint = 'https://api.openai.com/v1/audio/speech'
+        async with httpx.AsyncClient(timeout=60) as openai_http:
+            answer = await openai_http.post(endpoint, json=payload,
+                                            headers={'Authorization': f'Bearer {key}'})
+        if answer.status_code != 200:
+            detail = {}
+            with contextlib.suppress(Exception):
+                detail = answer.json().get('error')
+            if openai_audio.is_refusal(answer.status_code, detail):
+                raise openai_audio.ModelRefused(f'{model}: HTTP {answer.status_code}')
         answer.raise_for_status()
         return answer.content
+
+    chosen = voice_settings.get('openai_tts_model') or openai_audio.SPEECH
+    refused = None
+    for model in openai_audio.candidates(key, chosen):
+        try:
+            return await speak(model)
+        except openai_audio.ModelRefused as exc:
+            refused = exc
+            openai_audio.note_refused(key, model)
+            print(f'[TTS openai] {model} refused, trying the next model', file=sys.stderr)
+    raise refused
 
 
 async def _tts_elevenlabs(text, settings) -> bytes:
@@ -254,7 +290,8 @@ async def tts(
     rate: str = Query("+5%"),
     en: str = Query(""),
 ):
-    """Speak `text` with the chosen provider. A failure is reported, never answered with another voice.
+    """Speak `text` with the chosen provider. An Edge voice that stays silent hands over to the next
+    one; a paid provider that fails is reported.
 
     `en` is the browser's verdict on whether the whole message is English ("1"/"0"): English is read
     in English, Vietnamese keeps the Vietnamese pronunciation of English words."""
@@ -272,7 +309,7 @@ async def tts(
             # phien_am rewrites only what is SPOKEN (English words the Vietnamese way, or an
             # English reply for an English voice); the chat bubble keeps the original text.
             said, said_voice = phien_am.speech_plan(text, picked, _ENGLISH_FLAG.get(en))
-            _first, chunks = await _tts_edge_stream(said, said_voice, rate)
+            _first, chunks = await _tts_edge_stream(said, said_voice, rate, text)
             # A stream has no Content-Length, so the browser is told not to ask for ranges.
             return StreamingResponse(chunks, media_type='audio/mpeg', headers=_EDGE_STREAM_HEADERS)
     except Exception as exc:  # noqa: BLE001 - every provider failure is the same 502
@@ -280,7 +317,8 @@ async def tts(
         raise HTTPException(502, localefmt.chu(*_VOICE_UNAVAILABLE))
     if not clip:
         raise HTTPException(502, localefmt.chu(*_NO_AUDIO))
-    return Response(content=clip, media_type='audio/mpeg', headers={'Cache-Control': 'no-cache'})
+    media_type = 'audio/wav' if clip[:4] == b'RIFF' else 'audio/mpeg'
+    return Response(content=clip, media_type=media_type, headers={'Cache-Control': 'no-cache'})
 
 
 # ---- The dashboard mic and the composer -------------------------------------------------------

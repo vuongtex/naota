@@ -311,15 +311,33 @@ def _chosen_synth():
 
 
 async def _edge(words: str, voice_name: str) -> bytes:
-    import edge_tts  # imported late: an optional feature kept off startup (test_khoi_dong_nhe)
+    import edge_speech
 
+    plain = words
     with suppress(Exception):
         from phien_am import speech_plan
 
         words, voice_name = speech_plan(words, voice_name)
-    chunks = edge_tts.Communicate(words, voice_name, rate=chosen_rate()).stream()
-    audio = bytearray()
-    async for chunk in chunks:
-        if chunk.get('type') == 'audio':
-            audio.extend(chunk.get('data') or b'')
-    return bytes(audio)
+    first, second = edge_speech.order(voice_name)
+    failure = None
+    # The first voice gets a second chance; one that stays silent hands over to the next.
+    for speaker in (first, first, second):
+        audio = bytearray()
+        try:
+            request = edge_speech.request(
+                words if speaker == voice_name else plain, speaker, chosen_rate()
+            )
+            async for chunk in request.stream():
+                if chunk.get('type') == 'audio':
+                    audio.extend(chunk.get('data') or b'')
+        except Exception as error:  # noqa: BLE001 - raised below when no voice speaks
+            failure = error
+            _log(f'Edge {speaker} failed ({type(error).__name__})')
+            continue
+        if audio:
+            if speaker == second and first == voice_name:
+                edge_speech.mark_silent(voice_name)
+            return bytes(audio)
+    if failure:
+        raise failure
+    return b''
