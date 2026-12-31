@@ -2742,7 +2742,7 @@ function showOffline(isOffline) {
 			offlineTimer = null;
 			if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
 				reportingDrop = true;
-				showActivity(Icons.warn(window.t('app.ws_mat_ket_noi')));
+				showActivity(Icons.warn(window.t('app.ws_mat_ket_noi')), true);
 			}
 		}, 2500);
 		return;
@@ -2777,7 +2777,7 @@ function holdWhileOffline(note) {
 	clearTimeout(offlineTimer);
 	offlineTimer = null;
 	reportingDrop = true;
-	showActivity(Icons.warn(window.t('app.ws_giu_tin')));
+	showActivity(Icons.warn(window.t('app.ws_giu_tin')), true);
 	clearTimeout(offlineQueueTimer);
 	offlineQueueTimer = setTimeout(returnOffline, RECONNECT_WAIT_MS);
 }
@@ -2805,7 +2805,7 @@ function returnOffline() {
 	offlineQueueTimer = null;
 	if (!offlineQueue.length) return;
 	giveBackHeld();
-	showActivity(Icons.warn(window.t('app.ws_tra_tin')));
+	showActivity(Icons.warn(window.t('app.ws_tra_tin')), true);
 }
 // Words that were not sent go back to the input box, before whatever is there now.
 function putBackInBox(texts) {
@@ -3084,7 +3084,7 @@ function sendMessage(txt, options) {
 	const stillUploading = queuedFiles.filter((item) => item.uploading);
 	if (stillUploading.length) {
 		if (!uploadWait) {
-			showActivity(escapeHtml(window.t('app.att_wait_send')));
+			showActivity(escapeHtml(window.t('app.att_wait_send')), true);
 			const generation = sendGeneration;
 			uploadWait = Promise.all(stillUploading.map((item) => item.xong || Promise.resolve())).then(
 				() => {
@@ -5160,7 +5160,8 @@ function formatElapsed(str) {
 // Activity chip at the bottom of the chat. The ARGUMENT IS HTML, not plain text:
 // several callers include an icon (Icons.msg), so textContent would print the
 // raw <svg ...> tag. Server text MUST be passed through escapeHtml first.
-function showActivity(markup) {
+// `wrap`: a notice to be read in full, not a passing step.
+function showActivity(markup, wrap) {
 	if (!activityNode) {
 		activityNode = document.createElement('div');
 		activityNode.className = 'msg tin-activity';
@@ -5177,6 +5178,7 @@ function showActivity(markup) {
 		}, 1000);
 	}
 	activityNode.querySelector('.act-text').innerHTML = markup || window.t('app.act_processing');
+	activityNode.classList.toggle('act-long', !!wrap);
 	appendToChat(activityNode); // re-append keeps it last, even below a streaming bubble
 	stickToBottom();
 }

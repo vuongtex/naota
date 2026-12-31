@@ -1637,6 +1637,14 @@ li.task-done > .bangdl-ttext { text-decoration: line-through; text-decoration-co
 /* Activity chip in the transcript: "thinking / calling a tool / writing the answer". It replaces
    the old .tool-bar, which lived outside #chatArea and vanished when the workspace chat was
    maximised. */
+/* Every tool call rewrites the words, so the chip keeps one size: one line, a fixed width, a long
+   name cut with "...", the seconds still at the right edge. A notice (.act-long) wraps instead. */
+.tin-activity { width: 100%; }
+.tin-activity .hd-bubble { box-sizing: border-box; width: 420px; max-width: 100%; }
+.tin-activity .act-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tin-activity.act-long .act-text { white-space: normal; }
+.tin-activity .hd-chams, .tin-activity .hd-gio { flex: none; }
+.tin-activity .hd-gio { min-width: 5ch; text-align: right; }
 .tin-activity .hd-bubble {
   display: inline-flex; gap: 9px; align-items: center; padding: var(--pad-md-xl);
   font-size: var(--fs-sm); font-family: var(--font); color: var(--accent2-ink);
