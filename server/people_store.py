@@ -462,7 +462,8 @@ def user_of_session(token: str):
 
 
 def sign_out(token: str) -> None:
-    if exists():
+    # Anybody may call this, and every write makes the open pages load again: only a real session writes.
+    if user_of_session(token):
         with _writing() as conn:
             conn.execute('DELETE FROM sessions WHERE hash = ?', (_digest(token),))
 

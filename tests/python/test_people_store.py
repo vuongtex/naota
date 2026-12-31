@@ -97,6 +97,9 @@ c.hash_password = lambda *args: (setattr(c, 'hash_password', owner_steps_in), re
 check('a password changed while the owner takes it away does not come back',
       refused(401, s.change_password, bay, bay['token'], 'matkhau-bay', 'matkhaumoi') and not s.sign_in('bay', 'matkhaumoi'))
 c.hash_password = real_hash
+before = s.rev()
+s.sign_out('khong co phien nay')
+check('signing out without a session changes nothing', s.rev() == before)
 check('and signs out the other devices', s.user_of_session(other) is None and s.user_of_session(minh['token']) is not None)
 
 # ---- Groups -----------------------------------------------------------------------------------
