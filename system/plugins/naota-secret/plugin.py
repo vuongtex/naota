@@ -120,7 +120,7 @@ def register(ctx):
                 "headers": {"type": "object"},
                 "json": {"type": "object"},
                 "form": {"type": "object"},
-                "basic_auth": {"type": "object", "properties": {"user": text, "password": text}},
+                "basic_auth": {"type": "object", "description": "user and password fields"},
                 "command": text,
                 "keys": {"type": "array", "items": text},
                 "workdir": text,
