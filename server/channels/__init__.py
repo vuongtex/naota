@@ -88,6 +88,8 @@ import importlib.util
 import re
 import sys
 
+import partial_send
+
 KIND = ('bot', 'account', 'webhook')
 
 # Capabilities the core and the UI ask about; a key a spec leaves out is False.
@@ -799,6 +801,13 @@ async def send_file(
     )
     if _succeeded(outcome):
         _delivered(chat_id, files=[target])
+    elif isinstance(outcome, tuple) and isinstance(outcome[-1], partial_send.PartSent):
+        part = outcome[-1]
+        _delivered(
+            chat_id,
+            files=[target] if part.file == partial_send.YES else (),
+            texts=[note] if part.words == partial_send.YES else (),
+        )
     return outcome
 
 

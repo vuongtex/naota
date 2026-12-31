@@ -238,8 +238,11 @@
 		} catch (err) {
 			body = {};
 		}
-		if (!resp.ok || body.ok === false)
-			throw new Error((body && body.error) || window.t('cb.loi_ma', { ma: resp.status }));
+		if (!resp.ok || body.ok === false) {
+			var failure = new Error((body && body.error) || window.t('cb.loi_ma', { ma: resp.status }));
+			failure.arrived = body && body.arrived; // a file send that stopped halfway
+			throw failure;
+		}
 		return body;
 	}
 	function fd(fields) {
@@ -6434,6 +6437,16 @@
 		else toast(window.t('ht.cmt_priv_gone'));
 	}
 
+	// A file that went out leaves the list of files waiting in that chat's box.
+	function dropSentFile(convId, sent) {
+		var remaining = _pendingByConv[convId] || [];
+		if (remaining[0] === sent) {
+			remaining.shift();
+			if (sent.url && window.URL && URL.revokeObjectURL) URL.revokeObjectURL(sent.url);
+		}
+		if (!remaining.length) delete _pendingByConv[convId];
+	}
+
 	async function sendReply(conv) {
 		if (dictOn(conv)) {
 			_dictSend = true;
@@ -6494,13 +6507,7 @@
 				text = '';
 				input.value = '';
 				files.shift();
-				var remaining = _pendingByConv[conv.id] || [];
-				if (remaining[0] === firstFile) {
-					remaining.shift();
-					if (firstFile.url && window.URL && URL.revokeObjectURL)
-						URL.revokeObjectURL(firstFile.url);
-				}
-				if (!remaining.length) delete _pendingByConv[conv.id];
+				dropSentFile(conv.id, firstFile);
 			}
 			var dmId = 0;
 			if (text && privTarget) {
@@ -6529,6 +6536,13 @@
 				return;
 			}
 		} catch (err) {
+			// Whatever arrived leaves the box, or the next press of Send sends it twice.
+			var arrived = err.arrived || {};
+			if (arrived.text === 'delivered') {
+				clearSent(fromBox, text);
+				input.value = '';
+			}
+			if (arrived.file === 'delivered') dropSentFile(conv.id, files[0]);
 			alert(window.t('ht.loi_gui') + ' ' + err.message);
 		}
 		_sending = false;

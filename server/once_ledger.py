@@ -51,7 +51,7 @@ _KEEP_FOR_S = 30 * 24 * 3600
 _UNSURE_ERROR = re.compile(
     'timeout|timed out|time-out|TimeoutError|CancelledError'
     '|connection (?:reset|aborted|closed|lost)|RemoteProtocolError|ReadError'
-    '|ServerDisconnected|BrokenPipe|hết (?:thời )?giờ|quá thời gian',
+    '|ServerDisconnected|BrokenPipe|hết (?:thời )?giờ|quá thời gian|(?:aborted|stopped) halfway',
     re.IGNORECASE,
 )
 # Argument names that usually name the receiver: shown to the owner, never used to block anything.

@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Optional
 
 from channels import KenhSpec
-import bot_split as _bot_split, channel_context, localefmt, zalo_markup
+import bot_split as _bot_split, channel_context, localefmt, partial_send, zalo_markup
 
 SPEC = KenhSpec(
     id='zalo_personal',
@@ -523,7 +523,9 @@ def send_uncertain(err) -> bool:
     low = str(err or '').strip().lower()
     stopped_at = _PART_SENT.match(low)
     past_first_part = bool(stopped_at) and int(stopped_at.group(1)) > 1
-    return past_first_part or any(word in low for word in _UNCERTAIN_SEND)
+    halfway = partial_send.read(err)
+    maybe = halfway is not None and partial_send.UNKNOWN in (halfway.words, halfway.file)
+    return past_first_part or maybe or any(word in low for word in _UNCERTAIN_SEND)
 
 
 def first_link(text: str) -> str:
@@ -804,6 +806,7 @@ async def send_file(
     An image goes the way the bot's images go (`gui_anh`), with any caption as a message after it;
     another file goes through the MCP file tool (`zalo_cli.send_files`), which carries the caption
     itself. Each is noted as our own send first, so its echo is not taken for the owner typing.
+    When only a part arrived the error is a `partial_send.PartSent`.
     """
     zc = _channel()
     conn = _connection_of(tk)
@@ -818,15 +821,18 @@ async def send_file(
         ok, _data, err = await cli.send_files(
             conn_id, cli.home_of(conn), chat, [file], _thread_type(chat_type), caption
         )
-        return (True, '') if ok else (False, str(err or '')[:300])
+        return (True, '') if ok else (False, partial_send.read(err) or str(err or '')[:300])
     zc.ghi_da_gui_anh(conn_id, chat, 1)
     ok, err = await gui_anh({'id': conn_id}, chat_id, [str(file)], chat_type)
     if not ok and not send_uncertain(err):
         zc.forget_sent_images(conn_id, chat, 1)
-    if not ok or not str(caption or '').strip():
-        return ok, err
+    if not ok:
+        return False, partial_send.read(err) or err
+    if not str(caption or '').strip():
+        return True, ''
     zc.ghi_da_gui(conn_id, chat, caption)
-    return await gui({'id': conn_id}, chat_id, caption, chat_type)
+    ok, err = await gui({'id': conn_id}, chat_id, caption, chat_type)
+    return (True, '') if ok else (False, partial_send.words_failed(err, send_uncertain(err)))
 
 
 # Message kinds a bot turn can start from (a member joining is an event and is let through too).

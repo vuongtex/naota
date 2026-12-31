@@ -532,8 +532,9 @@ async def send_files(
 
     The files are copied into a private sub-folder of the outbox, the tool is called, and the
     sub-folder is deleted afterwards whatever the outcome. The MCP gives up after 60 seconds with no
-    confirmation from Zalo and then sends NOTHING, so a reported failure surely sent nothing; only a
-    timeout of the MCP call itself (120 seconds) carries `TIMEOUT_MARK`."""
+    confirmation from Zalo and then does not send the files. The caption goes out before them, so it may
+    be in the chat already: `partial_send.read(error)` tells. Only a timeout of the MCP call itself (120
+    seconds) carries `TIMEOUT_MARK`."""
     channel = _optional('zalo_personal_channel')
     if isinstance(channel, Exception):
         return False, None, f'không nạp được kênh Zalo ({type(channel).__name__})'

@@ -205,11 +205,17 @@ def _read_upto(path: Path, cap: int) -> bytes:
         return handle.read(cap + 1)
 
 
-def _failure_note(name: str, error, sent: list, unsent: list, text_lost: bool) -> str:
-    """What went wrong at one file, plus what already went out, so the model never resends."""
+def _failure_note(
+    name: str, error, sent: list, unsent: list, text_lost: bool, halfway: bool = False
+) -> str:
+    """What went wrong at one file, plus what already went out, so the model never resends. With
+    `halfway` the error itself says which part of this file's message arrived."""
     reason = str(error or 'could not send').rstrip('. ')
     note = f'{name}: {reason}.'
-    note += f' Already sent, do not send again: {", ".join(sent)}.' if sent else _NOTHING_SENT
+    if sent:
+        note += f' Already sent, do not send again: {", ".join(sent)}.'
+    elif not halfway:
+        note += _NOTHING_SENT
     if unsent:
         note += f' Not sent: {", ".join(unsent)}.'
     if text_lost:
@@ -235,9 +241,12 @@ async def _send_files(conv: dict, files: list, text: str) -> dict:
         )
         if not result.get('ok'):
             unsent = [later.name for later in files[position + 1 :]]
-            text_lost = bool(text) and (first or not caption)
-            note = _failure_note(path.name, result.get('error'), sent_names, unsent, text_lost)
-            return {'ok': False, 'error': note}
+            arrived = result.get('arrived') or {}
+            text_lost = bool(text) and ((first and not arrived.get('text')) or not caption)
+            note = _failure_note(
+                path.name, result.get('error'), sent_names, unsent, text_lost, bool(arrived)
+            )
+            return {'ok': False, 'error': note, 'text_out': arrived.get('text') == 'delivered'}
         sent_names.append(path.name)
         message_ids.append(result.get('message_id'))
     separate_text = bool(text) and not caption
@@ -359,6 +368,8 @@ async def _deliver(params: dict, ctx):
     text = verdict['text']
     outcome = await _send_files(target, files, text)
     if not outcome.get('ok'):
+        if outcome.get('text_out'):
+            promo_gate.note_sent(conv_id, text, bool(verdict.get('promotional')))
         return 'ERROR: ' + str(outcome.get('error'))
     promo_gate.note_sent(conv_id, text, bool(verdict.get('promotional')))
     fresh = conversations.chi_tiet(conv_id) or {}

@@ -24,7 +24,7 @@ from fastapi import APIRouter, File, Form, Query, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from starlette.concurrency import run_in_threadpool
 
-import channel_accounts, channels, chatbot_store, conversations, inbox_state, localefmt, morning_report, routes.channels as channels_routes, zalo_label_sync  # noqa: E401
+import channel_accounts, channels, chatbot_store, conversations, inbox_state, localefmt, morning_report, partial_send, routes.channels as channels_routes, zalo_label_sync  # noqa: E401
 
 router = APIRouter()
 # Streamed A.I. reply tasks still at work. A reference is held here so that a page navigating away
@@ -168,6 +168,10 @@ def _safe_name(name: str) -> str:
 
 def is_image_name(name: str) -> bool:
     return Path(str(name or '')).suffix.lower() in _IMAGE_SUFFIXES
+
+
+def _sent_kind(name: str) -> str:
+    return 'image' if is_image_name(name) else 'file'
 
 
 def file_refusal(c: dict, name: str) -> Optional[dict]:
@@ -570,7 +574,8 @@ async def owner_send_file(
     The file is saved under the state folder so the chat shows it like a customer's photo, handed to
     the channel's `send_file`, then stored as the owner's image or file message (`metadata.sent_file`).
     The platform's rules apply just as for text (Messenger's 24-hour window: Meta refuses and the error
-    says so). A failed send stores nothing and keeps no file. `via` and `take_over` mean what they mean
+    says so). A failed send stores nothing and keeps no file; one that stopped halfway stores the part
+    that arrived and names both parts in `arrived` (`text`, `file`, see `partial_send`). `via` and `take_over` mean what they mean
     in `owner_reply`. Returns a dict with `ok`, or `code` and `error` (not_found, comment_text_only,
     unsupported, empty, too_big, send_failed)."""
     c = conversations.chi_tiet(int(conv_id or 0))
@@ -598,16 +603,32 @@ async def owner_send_file(
     ok, error = await channels.send_file(
         channel, _send_account(c), chat_id, str(dest), caption, chat_type
     )
-    if not ok:
+    part = None if ok else partial_send.read(error)
+    file_in = ok or (part is not None and part.file == partial_send.YES)
+    text_in = ok or (part is not None and part.words == partial_send.YES)
+    if not file_in:
         await run_in_threadpool(dest.unlink, True)
-        return {'ok': False, 'code': 'send_failed', 'error': error or _not_sent_text()}
-    return _file_sent(c, dest, name, len(data), caption, sender_name, via, take_over)
+    failure = {'ok': False, 'code': 'send_failed', 'error': error or _not_sent_text()}
+    if part is not None:
+        failure['arrived'] = {'text': part.words, 'file': part.file}
+    if not (file_in or text_in):
+        return failure
+    words = caption if text_in else ''
+    stored = _file_sent(
+        c, dest, name, len(data), words, sender_name, via, take_over, file_in=file_in
+    )
+    return stored if ok else failure
 
 
-def _file_sent(c, dest, name, size, caption, sender_name, via, take_over) -> dict:
-    """File one picture or file that reached the customer as the owner's message."""
+def _file_sent(
+    c, dest, name, size, caption, sender_name, via, take_over, *, file_in: bool = True
+) -> dict:
+    """File what reached the customer as the owner's message: one picture or file with its caption, or
+    only the caption when the file itself did not arrive (`file_in` False)."""
     _mark_owner_answered(c)
-    meta = {'tu_naota': True, 'sent_file': {'p': str(dest), 'name': name, 'size': size}}
+    meta = {'tu_naota': True}
+    if file_in:
+        meta['sent_file'] = {'p': str(dest), 'name': name, 'size': size}
     if via:
         meta['via'] = via
     stored = conversations.ghi_su_kien(
@@ -617,7 +638,7 @@ def _file_sent(c, dest, name, size, caption, sender_name, via, take_over) -> dic
             'external_chat_id': str(c.get('external_chat_id') or ''),
             'sender_type': 'human',
             'sender_name': sender_name,
-            'message_type': 'image' if is_image_name(name) else 'file',
+            'message_type': _sent_kind(name) if file_in else 'text',
             'text': caption or f'[{name}]',
             'metadata': meta,
         }
@@ -676,6 +697,11 @@ async def owner_send_album(conv_id: int, pictures: list, caption: str = '') -> d
         name, data = pictures[at]
         alone = await owner_send_file(int(c['id']), name, data, caption)
         if not alone.get('ok'):
+            arrived = alone.get('arrived') or {}  # what did reach the customer is not sent again
+            if arrived.get('text') == partial_send.YES:
+                caption = ''
+            if arrived.get('file') == partial_send.YES:
+                waiting.remove(at)
             return stopped(alone)
         waiting.remove(at)
         caption = ''

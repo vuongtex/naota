@@ -39,6 +39,8 @@ from collections.abc import Iterable, Iterator
 from pathlib import Path
 from typing import Any, NamedTuple
 
+import partial_send
+
 # Longer than any real turn: every tool times out sooner.
 TTL_S = 1800
 MAX_ENTRIES = 2000
@@ -244,7 +246,12 @@ def note_call(
     file it carried, and any other text argument is a text it carried. No more is inferred: the end
     of a turn only drops a file or text when the turn's OWN chat appears among the arguments."""
     with contextlib.suppress(Exception):
-        if not isinstance(args, dict) or failed(result):
+        if not isinstance(args, dict):
+            return
+        # Zalo took the words and then lost the files: only the words were delivered.
+        halfway = partial_send.read(result) if isinstance(result, str) else None
+        words_only = halfway is not None and halfway.words == partial_send.YES
+        if failed(result) and not words_only:
             return
         scalars = list(_scalars(args))
         chats = [item.strip() for item in scalars if chat_keys(item)][:MAX_VALUES]
@@ -253,7 +260,8 @@ def note_call(
         for item in scalars:
             file = _as_file(item, base_dir)
             if file:
-                files.append(file)
+                if not words_only:
+                    files.append(file)
             elif item.strip():
                 # A one-word answer such as "ok" also looks like a chat id, so it counts as both.
                 texts.append(item)
