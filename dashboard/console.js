@@ -14688,6 +14688,8 @@ ${sectionIcons}
     @media (max-width:860px){ /* Màn hẹp không đủ chỗ xếp chồng trình sửa + chat → trình sửa chiếm chỗ như cũ. */
       .trangtro-chinh.edit-on > .chatpage-slot{ display:none; } .trangtro-thanh{ gap:6px; min-width:0; } .cp-min span{ display:none; }
       .cp-min{ padding:4px 8px; }
+      .cp-conv{ font-size:14px; line-height:1.2; text-align:left; padding:2px 4px; } .cp-conv .ic{ display:none; }
+      .cp-conv-t{ display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; }
       .cp-side-toggle{ display:inline-flex; align-items:center; padding:4px 8px; } .cside-thu-btn{ width:34px; height:34px; top:12px; } .trangtro-ben .benphien-cacthe{ padding-right:42px; } .trangtro-ben{ position:absolute; left:0; top:0; bottom:0; z-index:6; width:min(84vw,300px); transform:translateX(-105%); transition:transform .2s ease; box-shadow:10px 0 40px var(--shadow-veil); background:var(--bg); } .trangtro.side-open .trangtro-ben{ transform:none; } /* NỀN MỜ. Ngăn kéo này trước đây mở ra mà không có nền, và đóng lại được đúng ba đường -
          cả ba đều TẮT khi mở một file để sửa: nút bật/tắt nằm trên thanh tiêu đề thì bị chính
          ngăn kéo (84vw) che, chạm vào khung chat thì khung chat đang bị ẩn nhường chỗ cho
