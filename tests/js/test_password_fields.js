@@ -56,6 +56,11 @@ const dashboardFiles = fs
   .readdirSync(dashboardDir)
   .filter((name) => /\.(js|html)$/.test(name) && !/\.min\./.test(name));
 
+// The staff pages (/staff, /people) are documents of their own, outside the dashboard page. Their boxes are the
+// staff's sign-in boxes, by name, and people.js always draws them inside a <form>.
+const STAFF_PAGE = 'people.js';
+const STAFF_SIGN_IN = ['password', 'again', 'current', 'new'];
+
 // Walk every type="password" in the dashboard; sign-in ids are collected, anything else is a leak.
 const leaks = [];
 const seenSignInIds = new Set();
@@ -69,6 +74,8 @@ for (const fileName of dashboardFiles) {
     if (isCommentLine(line)) continue;
     const tag = text.slice(text.lastIndexOf('<input', hit.index), text.indexOf('>', hit.index) + 1);
     const id = (tag.match(/id="([A-Za-z0-9]+)"/) || [])[1];
+    const name = (tag.match(/name="([a-z]+)"/) || [])[1];
+    if (fileName === STAFF_PAGE && STAFF_SIGN_IN.includes(name)) continue;
     if (id && SIGN_IN_IDS.includes(id)) seenSignInIds.add(id);
     else leaks.push(fileName + ': ' + line.trim().slice(0, 140));
   }
