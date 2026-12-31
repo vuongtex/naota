@@ -6230,6 +6230,18 @@ select option, select optgroup { background-color: var(--bg2); color: var(--text
 /* A message sent while Naota is working shows where it is (read by the running turn, or waiting to
    run next). */
 .tin-nguoi2 .lai-ghi { margin: 3px 4px 0; font-size: var(--fs-xs); color: var(--text3); text-align: right; }
+.lai-nut { margin-left: 6px; padding: 2px 8px; font: inherit; font-weight: 600; line-height: 1.3; vertical-align: middle;
+  color: var(--accent-ink); background: none; border: 1px solid var(--border); border-radius: var(--radius-pill);
+  cursor: pointer; }
+.lai-nut:hover { border-color: var(--accent); }
+.lai-nut:disabled { opacity: .5; cursor: default; }
+.lai-x { padding: 3px 5px; color: var(--text3); }
+.lai-x svg { display: block; width: 12px; height: 12px; }
+@media (pointer: coarse) {
+  .lai-nut { min-height: 36px; padding: 4px 12px; }
+  .lai-x { min-width: 36px; }
+  .lai-x svg { width: 16px; height: 16px; margin: auto; }
+}
 
 /* Facebook Messenger card on the Connections page */
 .msc .msc-list {

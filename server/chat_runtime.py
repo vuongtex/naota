@@ -25,6 +25,7 @@ SEND_WAIT_S = 2.0
 STUCK_S = 20.0
 BACKLOG_MAX = 500
 
+STEPS_KEPT = 30  # steps of a running turn remembered for the turn after a "Send now"
 _TEXT_EVENTS = ('stream', 'response')
 
 
@@ -87,6 +88,19 @@ class ChatJob:
     # handler) reads them, and nothing per session outlives the job.
     started: float = field(default_factory=time.time)
     stopped: bool = False
+    # "Send now" (chat_socket): the turn was cut only to read what the owner just typed, so the
+    # messages waiting behind it (`cut_for`, in case the dying turn still grabs them) run at once
+    # instead of being dropped, and `steps` (what it had called) tells the next turn where to go on.
+    cut: bool = False
+    cut_for: list = field(default_factory=list)
+    steps: list = field(default_factory=list)
+    asked: list = field(default_factory=list)  # the owner's requests still open when it was cut
+
+    def cut_short(self, waiting: list) -> None:
+        self.cut = True
+        self.cut_for = waiting
+        if not self.task.done():
+            self.task.cancel()
 
     def halt(self) -> None:
         self.stopped = True
@@ -223,6 +237,11 @@ class ChatRuntime:
         sid = str(event.get('session_id') or '')
         job = self.get_job(sid) if sid else None
         kind = event.get('type')
+        if job and kind == 'tool_call':
+            name, detail = str(event.get('tool') or ''), str(event.get('detail') or '')
+            step = ' '.join(f'{name} {detail}'.split())[:200]
+            if step:
+                job.steps = [*job.steps, step][-STEPS_KEPT:]
         if job and kind in _TEXT_EVENTS:
             piece = str(event.get('content') or '')
             if kind == 'stream':

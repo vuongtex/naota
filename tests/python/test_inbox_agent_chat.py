@@ -915,6 +915,54 @@ check(
     and not follow_ups,
     (outcome, follow_ups),
 )
+
+
+# "Send now" and the X beside a message the agent has not read yet.
+async def waiting_message(press):
+    STEER.update(go=asyncio.Event(), started=False, read='', live=True)
+    events = []
+    task = asyncio.create_task(
+        iac.turn_and_follow(chat, 'Khách hỏi giá sỉ, em tính sao?', None, None, events.append)
+    )
+    await wait_until(lambda: STEER['started'])
+    queued = iac.steer(chat, STEER_NOTE)
+    pressed = press(chat, queued['id'])
+    if press is iac.send_now:
+        STEER['started'] = False
+        await wait_until(lambda: STEER['started'])
+    STEER['go'].set()
+    return queued['id'], pressed, await task, events
+
+
+KILLED_ENGINES.clear()
+calls_so_far = len(ENGINE_CALLS)
+steer_id, pressed, outcome, events = asyncio.run(waiting_message(iac.send_now))
+last_prompt = ENGINE_CALLS[-1]['text']
+check(
+    'Send now: the running turn is cut and one more starts at once with the message',
+    pressed.get('ok')
+    and KILLED_ENGINES == [f'inbox:{chat}']
+    and len(ENGINE_CALLS) - calls_so_far == 2
+    and {'type': 'steer_turn', 'ids': [steer_id]} in events
+    and outcome.get('ok'),
+    (pressed, KILLED_ENGINES, outcome),
+)
+check(
+    'the agent is told which request was left half done, and the owner still sees only their own words',
+    'was cut' in last_prompt
+    and 'Khách hỏi giá sỉ' in last_prompt
+    and iac.strip_context(last_prompt) == STEER_NOTE,
+    last_prompt[-900:],
+)
+calls_so_far = len(ENGINE_CALLS)
+steer_id, pressed, outcome, events = asyncio.run(waiting_message(iac.recall))
+check(
+    'X: taken back, the agent never reads it',
+    pressed.get('ok') and STEER['read'] == '' and len(ENGINE_CALLS) - calls_so_far == 1,
+    (pressed, STEER['read']),
+)
+resp = client.post(panel_url(chat, f'steer/{steer_id}/recall'))
+check('X once it is too late says so', resp.status_code == 409 and resp.json().get('code') == 'read')
 iac._DEPS.cancel = real_cancel
 main._tg_answer_engine = scripted_engine
 

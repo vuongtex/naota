@@ -1293,6 +1293,23 @@ class SessionStore:
 
         return bool(self._write(drop))
 
+    def take_back_message(self, session_id: ChatId, message_id: int, content: str) -> bool:
+        """Delete one user message the owner took back before any turn read it. The text has to match, so a wrong
+        id never removes something else."""
+
+        def drop(db):
+            gone = db.execute(
+                "DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?",
+                (int(message_id), session_id, content),
+            ).rowcount
+            if gone:
+                db.execute(
+                    'UPDATE sessions SET msg_count = MAX(0, msg_count - 1) WHERE id = ?', (session_id,)
+                )
+            return gone > 0
+
+        return bool(self._write(drop))
+
     def replace_last_message(
         self, session_id: ChatId, role: str, content: str, expected_content: str | None = None
     ) -> bool:

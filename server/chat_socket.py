@@ -161,6 +161,70 @@ keep_voice_job = _forward('keep_voice_job')
 cancel_voice_jobs = _forward('cancel_voice_jobs')
 
 
+# Messages typed while a turn ran: page reference -> (chat, stored message id, text). What "take it
+# back" needs to remove the message from the history. The newest TYPED_KEPT are remembered.
+TYPED_KEPT = 200
+_typed: dict[str, tuple[str, int, str]] = {}
+
+
+def remember_typed(page_ref: str, chat_sid: str, message_id: Any, text: str) -> None:
+    if page_ref and message_id:
+        _typed[page_ref] = (chat_sid, int(message_id), text)
+        while len(_typed) > TYPED_KEPT:
+            _typed.pop(next(iter(_typed)))
+
+
+def keep_cut_answer(store, chat_sid: str, text: str) -> None:
+    """Store what a turn had written when "Send now" cut it, unless its whole answer is in already."""
+    written = str(text or '')
+    opened = written.rfind('<!--')
+    if opened >= 0 and '-->' not in written[opened:]:
+        written = written[:opened]  # a control block cut in half would show as text
+    written = written.strip()
+    if not written:
+        return
+    rows = store.get_messages(chat_sid)
+    last = rows[-1] if rows else {}
+    if last.get('role') == 'assistant' and str(last.get('content') or '').startswith(written):
+        return
+    store.append_message(chat_sid, 'assistant', written)
+
+
+async def waiting_message_action(action, payload, runtime, store, cancel_engine, tell) -> None:
+    """The X and "Send now" next to a message still waiting for the running turn.
+
+    `tell` sends the page that asked its answer: `steer_recalled` with `ok` (False: a turn has the
+    message already), or `steer_cut` with `ok` (False with `why`: "read" when the turn has it, "busy"
+    when this kind of turn cannot be cut, as a workflow run is)."""
+    chat_sid = str(payload.get('session_id') or '').strip()
+    page_ref = str(payload.get('client_id') or '')[:40]
+    try:
+        steer_id = int(payload.get('steer_id') or 0)
+    except (TypeError, ValueError):
+        steer_id = 0
+    inbox = steer_inbox.INBOX
+    reply = {'session_id': chat_sid, 'client_id': page_ref, 'steer_id': steer_id}
+    if action == 'steer_recall':
+        taken = inbox.recall(chat_sid, steer_id) is not None if steer_id else (
+            inbox.unshelve(page_ref, chat_sid))
+        typed = _typed.pop(page_ref, None) if taken else None
+        if typed and typed[0] == chat_sid:
+            await asyncio.to_thread(store.take_back_message, *typed)
+        await tell({'type': 'steer_recalled', 'ok': bool(taken), **reply})
+        return
+    job = runtime.get_job(chat_sid)
+    if not steer_id or not inbox.holds(chat_sid, steer_id) or job is None:
+        waits = not steer_id and job is not None
+        why = 'busy' if waits else 'read'
+        await tell({'type': 'steer_cut', 'ok': False, 'why': why, **reply})
+        return
+    # The page hears it first: the closing frames of the cut turn follow at once.
+    await tell({'type': 'steer_cut', 'ok': True, **reply})
+    if inbox.holds(chat_sid, steer_id) and runtime.get_job(chat_sid) is job:
+        job.cut_short(inbox.waiting(chat_sid))
+        cancel_engine(job.tag)
+
+
 def _decode_frame(raw: str) -> dict | None:
     """A frame from the page as a dict, or None for anything else. The page only ever sends JSON
     objects, so text that does not parse, or parses to a list or a number, is ignored."""
@@ -403,8 +467,20 @@ async def _chat_socket(ws):
             except asyncio.CancelledError:  # Stop
                 _engine_outcome_turn(conv_sid, "cancelled")
                 _CONTEXT_RUNTIME.finish(runtime_trace, 'CANCELLED', 'cancelled')
-                stopped = localefmt.chu('Đã dừng lượt này.', 'Stopped this turn.')
-                await send_raw(turn_frame('system', content=stopped))
+                cut_job = _CHAT_RUNTIME.get_job(conv_sid)
+                if getattr(cut_job, 'cut', False):
+                    # "Send now": nothing was stopped for good. What was written so far stays in
+                    # the chat, and the next turn goes on from it.
+                    cut_job.asked = [*cut_job.asked, user_text]
+                    try:
+                        from chat_socket import keep_cut_answer
+
+                        await asyncio.to_thread(keep_cut_answer, store, conv_sid, cut_job.text)
+                    except Exception as exc:  # noqa: BLE001 - the page still shows it
+                        log_failure('cut answer', exc)
+                else:
+                    stopped = localefmt.chu('Đã dừng lượt này.', 'Stopped this turn.')
+                    await send_raw(turn_frame('system', content=stopped))
             except Exception as failure:  # noqa: BLE001 - reported to the chat below
                 kind = type(failure).__name__
                 _engine_outcome_exception(conv_sid, failure)
@@ -417,6 +493,10 @@ async def _chat_socket(ws):
                 skill_scope.close()
                 luot_dang_chay.ket_thuc(running_entry)
                 unread = steer_inbox.INBOX.close(conv_sid, turn_tag, inbox_ticket)
+                if not unread:
+                    # A turn cut by "Send now" may have grabbed the message while it was dying.
+                    unread = [m for m in getattr(_CHAT_RUNTIME.get_job(conv_sid), 'cut_for', ())
+                              if not m.get('goal')]
                 if unread:
                     # Typed during this turn but never read by it: they run as the chat's next turn
                     # right after, unless Stop ended this one (`after` is this turn's job, see
@@ -889,6 +969,10 @@ async def _chat_socket(ws):
             and Zalo /stop drop theirs as well). The page gets `steer_dropped` with the steer ids,
             or with `client_ids` for messages that had none, so nothing still reads as "runs
             next"; the messages stay in the history and can be sent again."""
+            # Messages with no inbox entry can still be taken back while they wait here.
+            refs = [ref for ref in client_ids if ref]
+            for ref in refs:
+                steer_inbox.INBOX.shelve(ref, conv_sid)
             # Look every half second, ten minutes at most, until that turn has gone.
             looks = 0
             while _CHAT_RUNTIME.get_job(conv_sid):
@@ -896,6 +980,8 @@ async def _chat_socket(ws):
                     return
                 looks += 1
                 await asyncio.sleep(0.5)
+            if refs and not all([steer_inbox.INBOX.unshelve(ref, conv_sid) for ref in refs]):
+                return  # the owner took it back
             if getattr(after, 'stopped', False):
                 dropped = {'type': 'steer_dropped', 'session_id': conv_sid, 'ids': list(ids or []),
                            'client_ids': [cid for cid in client_ids if cid]}
@@ -910,7 +996,10 @@ async def _chat_socket(ws):
             # flag is read when the task is created, hence the tight wrap.
             from turn_origin import SELF_STARTED_TURN as _opened_by_naota
 
-            wrapped = steer_inbox.followup_prompt(texts)
+            if getattr(after, 'cut', False):
+                wrapped = steer_inbox.followup_prompt(texts, cut=after)
+            else:
+                wrapped = steer_inbox.followup_prompt(texts)
             mark = _opened_by_naota.set(False)
             try:
                 task = asyncio.create_task(run_turn(conv_sid, wrapped, brain, turn_tag,
@@ -921,6 +1010,11 @@ async def _chat_socket(ws):
             ticket = (runtime_trace.task_id, runtime_trace.step_id) if runtime_trace else ('', '')
             _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, runtime_task_id=ticket[0],
                                        runtime_step_id=ticket[1])
+            if getattr(after, 'cut', False):
+                # cut again before it got to them, the older requests stay on the list
+                started = _CHAT_RUNTIME.get_job(conv_sid)
+                if started is not None:
+                    started.asked = list(after.asked)
             try:
                 await _CHAT_RUNTIME.publish({'type': 'steer_turn', 'session_id': conv_sid,
                                              'ids': list(ids or [])})
@@ -1140,9 +1234,10 @@ async def _chat_socket(ws):
                     chat_row = store.get_session(chat_sid) if chat_sid else None
                     if not chat_row or not steer_text:
                         continue
-                    store.append_message(chat_sid, "user", steer_text)
+                    stored_id = store.append_message(chat_sid, "user", steer_text)
                     queued = steer_inbox.INBOX.put(chat_sid, steer_text, goal=wants_goal)
                     steer_id = queued['id'] if queued else 0
+                    remember_typed(page_ref, chat_sid, stored_id, steer_text)
                     if queued:
                         live = steer_inbox.INBOX.live(chat_sid)
                         mode = 'live' if live else ('goal' if wants_goal else 'after')
@@ -1158,6 +1253,10 @@ async def _chat_socket(ws):
                             after=_CHAT_RUNTIME.get_job(chat_sid), client_ids=[page_ref]))
                     await send_client({"type": "steer_ack", 'session_id': chat_sid,
                                        'client_id': page_ref, 'steer_id': steer_id, 'mode': mode})
+                    continue
+                if action in ("steer_recall", "steer_now"):
+                    await waiting_message_action(action, payload, _CHAT_RUNTIME, store,
+                                                 cancel_all, send_client)
                     continue
                 if action == "wf_resume":
                     # Approve, in the right column of the Partners page: the waiting run goes on

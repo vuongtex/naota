@@ -2161,7 +2161,9 @@ function onServerMessage(pkt) {
 		pkt.type === 'steer_ack' ||
 		pkt.type === 'steer_read' ||
 		pkt.type === 'steer_turn' ||
-		pkt.type === 'steer_dropped'
+		pkt.type === 'steer_dropped' ||
+		pkt.type === 'steer_recalled' ||
+		pkt.type === 'steer_cut'
 	) {
 		// A message sent while Naota works was received, read by the running turn, or
 		// became a turn of its own. steer_dropped: Stop ended the turn it was waiting
@@ -2569,6 +2571,8 @@ function onServerMessage(pkt) {
 		try {
 			if (window.NaotaWorkspace) window.NaotaWorkspace.onTurnDone(chatId);
 		} catch (err) {}
+		// "Send now" cut this turn: the words written so far stay (the server kept them too).
+		if (run && run.cut && (run.text || '').trim()) logTurn('naota', run.text);
 		if (run) run.running = false;
 		markSessionRunning(chatId, false);
 		// The "Đang soạn câu trả lời..." chip must be switched OFF here, not only in the
@@ -4725,6 +4729,7 @@ function appendUserMessage(txt, attList, timeMs, sourceVia) {
 // queued to run right after it.
 let addonCounter = 0;
 const addonStatusEls = {}; // client_id or "s<steer_id>" -> its status line
+const addonWaiting = {}; // client_id -> { chatId, steerId, message, note, goal, elem }
 // `goal`: a /goal is running in this chat, so the message attaches to it (the
 // server never runs it as a separate turn).
 function sendAddon(note, files, goalInfo) {
@@ -4751,6 +4756,7 @@ function sendAddon(note, files, goalInfo) {
 		noteEl.textContent = window.t('app.steer_sent');
 		elem.appendChild(noteEl);
 		addonStatusEls[clientId] = noteEl;
+		addonWaiting[clientId] = { chatId, steerId: 0, message, note, goal: !!goalInfo, elem };
 	}
 	chatSocket.send(
 		JSON.stringify({
@@ -4764,7 +4770,76 @@ function sendAddon(note, files, goalInfo) {
 	syncBusyUi();
 	return true;
 }
+// "Gửi ngay" and the X beside a message no turn has read yet. Writing any other status line
+// removes them.
+function addonButtons(clientId, noteEl) {
+	const waiting = addonWaiting[clientId];
+	if (!waiting || !noteEl) return;
+	const ask = (action) => {
+		if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) return;
+		noteEl.querySelectorAll('button').forEach((each) => (each.disabled = true));
+		chatSocket.send(
+			JSON.stringify({
+				action,
+				session_id: waiting.chatId,
+				client_id: clientId,
+				steer_id: waiting.steerId,
+			}),
+		);
+	};
+	const nowBtn = document.createElement('button');
+	nowBtn.type = 'button';
+	nowBtn.className = 'lai-nut';
+	nowBtn.textContent = window.t('app.steer_now');
+	nowBtn.title = window.t('app.steer_now_tip');
+	nowBtn.onclick = () => ask('steer_now');
+	const undoBtn = document.createElement('button');
+	undoBtn.type = 'button';
+	undoBtn.className = 'lai-nut lai-x';
+	undoBtn.innerHTML = ic('x');
+	undoBtn.title = window.t('app.steer_recall');
+	undoBtn.setAttribute('aria-label', undoBtn.title);
+	undoBtn.onclick = () => ask('steer_recall');
+	noteEl.append(nowBtn, undoBtn);
+}
+// The server's answer to one of those two buttons.
+function addonAnswer(pkt) {
+	const waiting = addonWaiting[pkt.client_id];
+	const noteEl = addonStatusEls[pkt.client_id];
+	if (!waiting || !noteEl) return;
+	if (pkt.type === 'steer_recalled' && pkt.ok) {
+		if (waiting.elem) waiting.elem.remove();
+		for (let i = chatLog.length - 1; i >= 0; i--) {
+			if (chatLog[i].role !== 'user' || chatLog[i].text !== waiting.message) continue;
+			chatLog.splice(i, 1);
+			saveSession();
+			break;
+		}
+		if (waiting.goal && window.NaotaLenh)
+			window.NaotaLenh.boBoSung(waiting.chatId, waiting.note);
+		delete addonWaiting[pkt.client_id];
+		return;
+	}
+	if (pkt.type === 'steer_recalled') {
+		noteEl.textContent = window.t('app.steer_late');
+		return;
+	}
+	if (!pkt.ok) {
+		noteEl.textContent = window.t(pkt.why === 'busy' ? 'app.steer_nocut' : 'app.steer_read');
+		if (pkt.why === 'busy') {
+			addonButtons(pkt.client_id, noteEl);
+			noteEl.querySelector('.lai-nut').remove(); // this kind of work cannot be cut
+		}
+		return;
+	}
+	noteEl.textContent = window.t(waiting.goal ? 'app.steer_turn' : 'app.steer_cut');
+	const run = turns[waiting.chatId];
+	if (run) run.cut = true;
+	// A /goal round was cut, not the goal: its next round starts at once and carries the message.
+	if (waiting.goal && window.NaotaLenh) window.NaotaLenh.ngatDeDoc(waiting.chatId);
+}
 function addonStatus(pkt) {
+	if (pkt.type === 'steer_recalled' || pkt.type === 'steer_cut') return addonAnswer(pkt);
 	const saveLabel = (elm, labelKey) => {
 		if (elm) elm.textContent = window.t(labelKey);
 	};
@@ -4779,6 +4854,11 @@ function addonStatus(pkt) {
 					? 'app.steer_goal'
 					: 'app.steer_after',
 		);
+		if (addonWaiting[pkt.client_id]) {
+			addonWaiting[pkt.client_id].steerId = pkt.steer_id || 0;
+			// A goal message without an id waits inside the goal, not on the server.
+			if (pkt.steer_id || pkt.mode !== 'goal') addonButtons(pkt.client_id, elm);
+		}
 	} else {
 		// The running /goal round has read the owner's message, so its verdict now
 		// includes it (chat-lenh.js boSungDaDoc).

@@ -282,7 +282,11 @@ class _ChatTurn:
     async def saved_history(self):
         """The chat so far as user/assistant pairs, without the message this turn answers."""
         stored = await asyncio.to_thread(self.store.get_messages, self.sid)
-        return [{"role": m["role"], "content": m["content"]} for m in stored[:-1]
+        # The turn for a message typed mid-turn starts after the previous answer was stored: that answer is the last
+        # row then, and has to stay in.
+        if stored and stored[-1]["role"] == "user":
+            stored = stored[:-1]
+        return [{"role": m["role"], "content": m["content"]} for m in stored
                 if m["role"] in ("user", "assistant") and m.get("content")]
 
     async def thread_rotated(self, engine_name, used, basis=None, notice=_THREAD_LONG_NOTICE):
