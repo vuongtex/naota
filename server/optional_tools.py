@@ -98,17 +98,17 @@ def _mo_ta_tai_offline() -> dict[str, str]:
 
 
 def _light_ear():
-    import viet_ear
+    import light_ear
 
-    return viet_ear
+    return light_ear
 
 
-# The offline ears: the light Vietnamese one (`viet_ear`) and Whisper (`local_stt`). Each module knows
+# The offline ears: the light Vietnamese one (`light_ear`) and Whisper (`local_stt`). Each module knows
 # how it is checked, installed and removed; the branches below only hand the work over to it.
-_EARS = {'viet_ear': _light_ear, 'local_ear': _ear}
+_EARS = {'light_ear': _light_ear, 'local_ear': _ear}
 CONG_CU = {
     'browser': _mo_ta_trinh_duyet,
-    'viet_ear': lambda: _light_ear().describe(),
+    'light_ear': lambda: _light_ear().describe(),
     'local_ear': _mo_ta_tai_offline,
 }
 

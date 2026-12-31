@@ -1,4 +1,4 @@
-"""Child process of the light Vietnamese ear. `server/viet_ear.py` runs it; the server never imports it.
+"""Child process of the light Vietnamese ear. `server/light_ear.py` runs it; the server never imports it.
 
 It sits alone in its folder on purpose: Python puts a script's folder first on `sys.path`, and
 `server/` holds modules named like libraries. The LAST stdout line is the JSON result.

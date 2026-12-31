@@ -50,7 +50,7 @@ EARS = {
     # records rather than trusting the browser recognizer. It is left out of CHOICES on purpose: auto
     # can pick it while the settings list stays unchanged.
     'gemini': {'label': 'Gemini', 'kind': 'upload', 'key_field': 'gemini_api_key'},
-    # The light Vietnamese ear the owner installed from the Tools page (viet_ear): no key, no cost, so
+    # The light Vietnamese ear the owner installed from the Tools page (light_ear): no key, no cost, so
     # auto puts it first. Not in CHOICES: installing it is the choice.
     'viet': {'label': 'Offline (tiếng Việt)', 'kind': 'upload', 'offline': True},
 }
@@ -104,18 +104,18 @@ def setting(cfg: dict) -> str:
     return 'groq' if voice.get('stt_provider') == 'groq' else DEFAULT
 
 
-def _viet_ear_installed() -> bool:
+def _light_ear_installed() -> bool:
     try:
-        import viet_ear
+        import light_ear
 
-        return viet_ear.installed()
+        return light_ear.installed()
     except Exception:  # noqa: BLE001 - most machines have no offline ear
         return False
 
 
 def _ear_ready(spec: dict, model_cfg: dict) -> bool:
     if spec.get('offline'):
-        return _viet_ear_installed()
+        return _light_ear_installed()
     if spec.get('plan') == 'openai-oauth':
         login = model_cfg.get('openai_oauth') or {}
         return bool(login.get('access_token') or login.get('refresh_token'))
@@ -383,9 +383,9 @@ async def _hear(cfg: dict, name: str, data: bytes, filename: str, lang, hotwords
 
         return await local_stt.transcribe(data, filename, lang)
     if name == 'viet':
-        import viet_ear
+        import light_ear
 
-        return await viet_ear.transcribe(data, filename, lang)
+        return await light_ear.transcribe(data, filename, lang)
     keys = _section(cfg, 'model')
     if name == 'chatgpt':
         creds = await chatgpt_creds()

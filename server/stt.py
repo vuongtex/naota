@@ -783,7 +783,7 @@ LISTEN_ORDER = ('groq', 'chatgpt', 'openai', 'gemini')
 
 async def listen_any(
     data, ten_file, keys: dict, ngon_ngu=None, hotwords='', groq_model='', local=None, order=(),
-    viet=None
+    light=None
 ):
     """Try each ear the owner has until one hears something. Same contract as `groq_nghe`, plus
     `ear` on the answer.
@@ -791,7 +791,7 @@ async def listen_any(
     `keys`: {"groq": ..., "openai": ..., "gemini": ..., "chatgpt": {"access_token",
     "account_id"}}; an empty entry skips that ear. `order`: ear names to try first, the rest of
     `LISTEN_ORDER` follows. `local`: an async (bytes, file name, language) -> dict like
-    `groq_nghe`, or None when the offline Whisper is not installed; it always goes last. `viet`: the
+    `groq_nghe`, or None when the offline Whisper is not installed; it always goes last. `light`: the
     same for the light Vietnamese ear, heard where `order` puts it, else just before Whisper. With no
     ear at all the answer is the "thieu_key" line, which lists every way to get one."""
     keys = keys or {}
@@ -813,8 +813,8 @@ async def listen_any(
         available['gemini'] = lambda: gemini_nghe(
             data, ten_file, keys['gemini'], '', ngon_ngu, hotwords
         )
-    if viet is not None:
-        available['viet'] = lambda: viet(data, ten_file, _language_hint(ngon_ngu))
+    if light is not None:
+        available['viet'] = lambda: light(data, ten_file, _language_hint(ngon_ngu))
     queue = []
     for name in [*(order or ()), *LISTEN_ORDER, 'viet']:
         if name in available and name not in (queued for queued, _ in queue):

@@ -30,7 +30,7 @@ ROOT = STATE_DIR / 'viet-ear'
 LIB_DIR = ROOT / 'lib'
 MODEL_DIR = ROOT / 'model'
 TMP_DIR = ROOT / 'tmp'
-WORKER = Path(__file__).resolve().parent / 'viet_ear_worker' / 'worker.py'
+WORKER = Path(__file__).resolve().parent / 'light_ear_worker' / 'worker.py'
 MODEL_FILES = ('encoder.onnx', 'decoder.onnx', 'joiner.onnx', 'tokens.txt')
 TIMEOUT = 120.0  # a ten minute video needs well under a minute
 INSTALL_TIMEOUT = 1800.0
@@ -41,7 +41,7 @@ _ONE = asyncio.Lock()
 def describe():
     """Name, description and size hint for the Tools page card."""
     return {
-        'id': 'viet_ear',
+        'id': 'light_ear',
         'ten': localefmt.chu('Bộ nghe tiếng Việt (offline)', 'Vietnamese ear (offline)'),
         'mo_ta': localefmt.chu(
             'Nghe tin thoại, video khách gửi và lời bạn nói ngay trên máy này, không cần API key. '

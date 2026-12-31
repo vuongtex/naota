@@ -447,7 +447,7 @@ async def listen_voice_note(data, ten='', agent=None):
     brain first, or of `agent`'s own model when the voice is meant for that agent (a dedicated
     bot). A missing or failing ear hands over to the next (`stt.listen_any`). The dashboard mic's
     vocabulary and mishearing fixes (nghe_sua) apply too, so "Nauta" arrives as "Naota"."""
-    import local_stt, viet_ear  # noqa: E401
+    import local_stt, light_ear  # noqa: E401
     settings = cfgmod.read_settings()
     model_cfg = settings.get('model') or {}
     hint = _listening_language(settings.get('locale') or {})
@@ -460,10 +460,10 @@ async def listen_voice_note(data, ten='', agent=None):
     keys["gemini"] = model_cfg.get("gemini_api_key") or ""
     keys["chatgpt"] = await voice_ear.chatgpt_creds() if "chatgpt" in order else {}
     whisper = local_stt.transcribe if local_stt.installed() else None
-    light = viet_ear.transcribe if 'viet' in order else None
+    light = light_ear.transcribe if 'viet' in order else None
     heard = await stt.listen_any(data, ten, keys, ngon_ngu=lang_registry.get(hint).stt if hint else '',
                                  hotwords=nghe_sua.goi_y_whisper(vocabulary), local=whisper,
-                                 order=order, viet=light)
+                                 order=order, light=light)
     if heard.get('ok') and heard.get('text'):
         heard['text'] = nghe_sua.sua(heard['text'], vocabulary)
     return heard

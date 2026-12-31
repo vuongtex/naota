@@ -244,7 +244,7 @@ check('not installed -> thieu_key', heard.get('ly_do') == 'thieu_key', heard)
 tool_ids = [tool['id'] for tool in ot.danh_sach()]
 check(
     'CANARY: the Tools page lists both offline ears next to the browser, the light one first',
-    tool_ids[:3] == ['browser', 'viet_ear', 'local_ear'],
+    tool_ids[:3] == ['browser', 'light_ear', 'local_ear'],
     tool_ids,
 )
 card = ot.trang_thai('local_ear')
