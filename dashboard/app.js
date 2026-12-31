@@ -4784,7 +4784,10 @@ function addonButtons(clientId, noteEl) {
 	const waiting = addonWaiting[clientId];
 	if (!waiting || !noteEl) return;
 	const ask = (action) => {
-		if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) return;
+		if (!chatSocket || chatSocket.readyState !== WebSocket.OPEN) {
+			flashNote(window.t('app.ws_mat_ket_noi'));
+			return;
+		}
 		noteEl.querySelectorAll('button').forEach((each) => (each.disabled = true));
 		chatSocket.send(
 			JSON.stringify({

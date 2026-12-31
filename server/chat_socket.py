@@ -455,9 +455,13 @@ async def _chat_socket(ws):
                     row_now = await asyncio.to_thread(store.get_session, conv_sid)
                     persona = workflow_chat.persona_cua_phien(row_now or {})
                     if persona:
+                        # out of quota, signed out...: the chat that asked is told, not left waiting
+                        unanswered = localefmt.chu(
+                            'Lần này chưa trả lời được. Mở hội thoại để xem lý do.',
+                            'No answer this time. Open the conversation to see why.')
                         try:
                             await _bao_ve_khung_goc(origin_chat, brain, persona[0], persona[1],
-                                                    conv_sid, answer or '')
+                                                    conv_sid, answer or unanswered)
                         except Exception as exc:  # noqa: BLE001
                             log_failure('bao khung goc', exc)
                 _record_quality_shadow(runtime_trace, user_message, answer or '', 'dashboard')
@@ -489,6 +493,12 @@ async def _chat_socket(ws):
                 why = localefmt.chu(f'Lỗi xử lý: {kind}: {failure}',
                                     f'Processing error: {kind}: {failure}')
                 await send_raw(turn_frame('error', content=why))
+                if origin_chat:
+                    try:
+                        persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
+                        await _bao_ve_khung_goc(origin_chat, brain, *persona, conv_sid, why)
+                    except Exception as exc:  # noqa: BLE001
+                        log_failure('bao khung goc', exc)
             finally:
                 skill_scope.close()
                 luot_dang_chay.ket_thuc(running_entry)
@@ -1155,6 +1165,45 @@ async def _chat_socket(ws):
                                           user_mid=int(row['user_mid']),
                                           user_text=row['user_text'])
 
+        def names_assistants(chat_row, message):
+            # "Gửi cho Mai và Lan: ..." typed in the main chat (assistant_broadcast.py)
+            try:
+                if workflow_chat.persona_cua_phien(chat_row or {}):
+                    return None
+                import assistant_broadcast
+                import brain_paths
+
+                if ':' not in message:
+                    return None
+                listed = brain_paths.agents_index(chat_row['brain'], kem_prompt=False)
+                return assistant_broadcast.read(message, listed)
+            except Exception as exc:  # noqa: BLE001 - the main brain gets the message as before
+                warn(f'[send to assistants] {type(exc).__name__}: {exc}')
+                return None
+
+        async def tell_assistants(order, chat_sid, brain):
+            import assistant_broadcast
+
+            return await assistant_broadcast.deliver(
+                order, store=store, brain=brain, brain_key=_brain_key(brain),
+                brain_keys=_brain_keys(brain), busy=_CHAT_RUNTIME.get_job, origin=chat_sid,
+                chat=_chat_socket)
+
+        async def run_broadcast_turn(order, conv_sid, message, brain, trace):
+            own_task = asyncio.current_task()
+            fields = context_runtime.event_fields(trace)
+            try:
+                answer = await tell_assistants(order, conv_sid, brain)
+                await _persist_turn(store, conv_sid, brain, message, answer)
+                await send_raw({'type': 'response', 'content': answer, 'session_id': conv_sid,
+                                **fields})
+                _CONTEXT_RUNTIME.finish(trace, 'COMPLETED')
+            except asyncio.CancelledError:
+                _CONTEXT_RUNTIME.finish(trace, 'CANCELLED', 'cancelled')
+            finally:
+                await send_raw({'type': 'turn_done', 'session_id': conv_sid, **fields})
+                _CHAT_RUNTIME.finish_job(conv_sid, own_task)
+
         def busy_line():
             return localefmt.chu(
                 'Phiên này đang trả lời - đợi lượt hiện tại xong đã.',
@@ -1235,6 +1284,16 @@ async def _chat_socket(ws):
                     if not chat_row or not steer_text:
                         continue
                     stored_id = store.append_message(chat_sid, "user", steer_text)
+                    order = None if wants_goal else names_assistants(chat_row, steer_text)
+                    if order:
+                        # The running turn has no part in it: hand it over now, say so in the chat.
+                        for told in ({'type': 'steer_ack', 'steer_id': -stored_id, 'mode': 'live'},
+                                     {'type': 'steer_read', 'ids': [-stored_id]}):
+                            await send_client({**told, 'session_id': chat_sid,
+                                               'client_id': page_ref})
+                        await push_to_chat(chat_sid, await tell_assistants(
+                            order, chat_sid, chat_row.get('brain') or 'brain'))
+                        continue
                     queued = steer_inbox.INBOX.put(chat_sid, steer_text, goal=wants_goal)
                     steer_id = queued['id'] if queued else 0
                     remember_typed(page_ref, chat_sid, stored_id, steer_text)
@@ -1497,6 +1556,13 @@ async def _chat_socket(ws):
                 ticket = {'runtime_task_id': runtime_trace.task_id if runtime_trace else '',
                           'runtime_step_id': runtime_trace.step_id if runtime_trace else ''}
                 has_attachments = bool(payload.get('attachments') or payload.get('files'))
+                order = None if is_voice else names_assistants(
+                    store.get_session(conv_sid), user_message)
+                if order:
+                    task = asyncio.create_task(run_broadcast_turn(
+                        order, conv_sid, user_message, brain, runtime_trace))
+                    _CHAT_RUNTIME.register_job(conv_sid, task, turn_tag, **ticket)
+                    continue
                 # In a workflow:<slug> chat each message is one run of the workflow, not a
                 # question for the main brain. This comes BEFORE Voice V2: the Partners page has
                 # no mic.
