@@ -36,7 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, store_guard, turn_context, winproc, work_log  # noqa: E401
+import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, script_inbox, store_guard, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -1723,7 +1723,14 @@ class RemindersFeature:
         else:
             argv = [str(path)]  # an executable with a shebang, checked when the job was made
         root = self.deps.brain_root(brain)
-        env = {**os.environ, 'NAOTA_BRAIN_ROOT': str(root)}
+        inbox = script_inbox.open_run(root)
+        try:
+            return await self._run_child(argv, root, inbox)
+        finally:
+            script_inbox.close_run(inbox)
+
+    async def _run_child(self, argv: list, root, inbox: dict):
+        env = {**os.environ, 'NAOTA_BRAIN_ROOT': str(root), **inbox}
         try:
             child = await asyncio.create_subprocess_exec(
                 *argv,

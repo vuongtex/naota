@@ -75,6 +75,8 @@ _AUTH_PUBLIC_PREFIX = (
 # follower's message with a POST, both signed with Naota's own token. Last, one of the owner's own
 # servers talking to a Chatbot: the route checks the source address and the key of an internal API
 # channel account (channels/api.py); that key opens only this path and an API token does not open it.
+# /script-inbox: a script job reading customer chats, only from this machine and only with the key of
+# a run that is still going (script_inbox.py); its /allow switch needs a session.
 _AUTH_PUBLIC_EXACT = (
     "/", "/favicon.ico", "/health", "/auth/status", "/auth/login", "/auth/setup", "/robots.txt",
     "/brand-logo", "/brand-theme.css", "/tls-check", "/pet-icon",
@@ -83,6 +85,7 @@ _AUTH_PUBLIC_EXACT = (
     "/threads/webhook", "/threads/oauth/callback",
     "/threads/uninstall", "/threads/delete", "/zalo-oa/webhook", "/zalo/push",
     "/zalo-oa/oauth/callback", "/wechat/webhook", "/chatbot-api/v1/turn",
+    "/script-inbox",
 )
 # Calls a tool on THIS machine may make without the cookie (an agent's curl, naota_schedule in the
 # same process); the same path from outside is still refused.

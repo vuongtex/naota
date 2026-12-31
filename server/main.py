@@ -4725,6 +4725,9 @@ def restart_telegram():
     return _TG_BOT is not None
 
 
+import script_inbox  # noqa: E402
+
+script_inbox.register(app, _local_tool_call)
 owner_chat_channels.register(app, owner_chat_channels.OwnerChannelsDeps(
     chat_prefix=ZALO_CHAT_PREFIX,
     zalo_bot=lambda: _ZALO_BOT,

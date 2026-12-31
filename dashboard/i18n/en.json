@@ -4435,6 +4435,7 @@
   "ht.tk_loc_brain": "Channels in the brain {brain}",
   "ht.tk_loc_tat_ca": "Channels in all brains",
   "ht.tk_xem_moi_brain": "See every brain",
+  "ht.tk_script_khac": "Scripts in this brain may read the customer chats of other brains (read only)",
   "ht.tk_chua_brain": "belongs to no brain yet, so all of them list it",
   "ht.tk_bot_brain_khac": "the bot watching it is in the brain {brain}",
   "ht.lb_brain_tk": "Brain for this channel",

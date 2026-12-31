@@ -4435,6 +4435,7 @@
   "ht.tk_loc_brain": "Kênh của bộ não {brain}",
   "ht.tk_loc_tat_ca": "Kênh của mọi bộ não",
   "ht.tk_xem_moi_brain": "Xem mọi bộ não",
+  "ht.tk_script_khac": "Script ở bộ não này được đọc tin khách của bộ não khác (chỉ đọc)",
   "ht.tk_chua_brain": "chưa gán bộ não, hiện ở mọi bộ não",
   "ht.tk_bot_brain_khac": "bot trực nằm ở bộ não {brain}",
   "ht.lb_brain_tk": "Bộ não của kênh",
