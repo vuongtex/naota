@@ -8902,7 +8902,7 @@
   "people.ai_models": "Model nhân viên được dùng",
   "people.ai_no_folder": "Không đọc thư mục nào",
   "people.ai_none": "Chưa có model nào dùng được ở đây.",
-  "people.ai_risk": "Nhiều người dùng chung một gói AI cá nhân có thể trái quy định của hãng, tài khoản có thể bị khoá. Nên dùng khoá API.",
+  "people.ai_risk": "Nhiều người dùng chung một gói AI cá nhân có thể bị hãng khoá tài khoản. Nên dùng khoá API.",
   "people.ai_switch": "Bật trợ lý cho nhân viên",
   "people.ai_what": "Trợ lý chỉ đọc và trả lời, không làm gì bên ngoài. Mỗi người hỏi tối đa 40 câu một ngày.",
   "people.allow_notices": "Báo trên máy này",

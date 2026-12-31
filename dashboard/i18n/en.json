@@ -8902,7 +8902,7 @@
   "people.ai_models": "Models the staff may use",
   "people.ai_no_folder": "No folder",
   "people.ai_none": "No model can be used here yet.",
-  "people.ai_risk": "Sharing one personal AI plan among several people may break the vendor's rules, and the account may be locked. An API key is safer.",
+  "people.ai_risk": "Several people sharing one personal AI plan may get the account locked. Use an API key.",
   "people.ai_switch": "Turn the assistant on for staff",
   "people.ai_what": "The assistant only reads and answers, it does nothing outside. Each person may ask 40 questions a day.",
   "people.allow_notices": "Notify on this device",
