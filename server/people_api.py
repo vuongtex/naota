@@ -254,8 +254,11 @@ class _Brake:
         return until > time.time()
 
     def fail(self, key: str) -> None:
+        # A try that was already running, or one more against a resting name, must not end the rest.
+        if self.resting(key):
+            return
         if len(self.tries) > 5000:
-            self.tries.clear()
+            self.tries = {held: state for held, state in self.tries.items() if state[1] > time.time()}
         count = self.tries.get(key, (0, 0.0))[0] + 1
         self.tries[key] = (0, time.time() + self.REST_S) if count >= self.limit else (count, 0.0)
 

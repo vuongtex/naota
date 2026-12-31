@@ -162,6 +162,19 @@ with start_blocking_portal() as portal:
     codes = [stranger.post(S + '/login', json={'username': 'lan', 'password': 'sai'}).status_code for _ in range(9)]
     check('eight wrong tries rest the address', codes == [401] * 8 + [429], codes)
     api._by_address.tries.clear()
+    # Many addresses against one name; and tries already under way when the rest begins (they fail after it).
+    for turn in range(30):
+        stranger.post(S + '/login', json={'username': 'minh', 'password': 'sai'}, headers={'x-forwarded-for': f'203.0.113.{turn}'})
+        api._by_address.tries.clear()
+    check('a name under attack stays at rest however often it is tried', api._by_name.resting('minh')
+          and stranger.post(S + '/login', json={'username': 'minh', 'password': 'matkhau123'}).status_code == 401)
+    brake = api._Brake(3)
+    for _ in range(4):
+        brake.fail('a')
+    for turn in range(5002):
+        brake.fail(f'x{turn}')
+    check('a late failure or a flood of other names does not end a rest', brake.resting('a') and len(brake.tries) < 5000)
+    api._by_address.tries.clear()
     check('the right password still works after', stranger.post(S + '/login', json={'username': 'lan', 'password': 'matkhau123'}).status_code == 200)
 
 print('failed:', failures)
