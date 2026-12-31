@@ -19,6 +19,8 @@ from __future__ import annotations
 import asyncio
 import json
 import re
+import shutil
+import tempfile
 from http.cookies import CookieError, SimpleCookie
 
 import app_guards
@@ -30,6 +32,8 @@ COOKIE = 'naota_staff'
 MB = 1024 * 1024
 UPLOAD_MAX = 100 * MB
 JSON_MAX = 64 * 1024
+# Free space no staff request may eat into: uploads stop early, words and tasks only when the machine is in trouble.
+DISK_KEEP, DISK_FLOOR = 2048 * MB, 256 * MB
 
 # (method, path, open to people who have not signed in). Listing a route here is what lets staff reach it.
 STAFF_ROUTES = (
@@ -127,6 +131,16 @@ def _body_refusal(scope, limit: int):
     return None
 
 
+_arriving = {'bytes': 0}   # declared size of the uploads being received; they sit in the temp folder until complete
+
+
+def _room_for(size: int) -> bool:
+    """Whether the disks can take this request beside those still arriving."""
+    keep = DISK_KEEP if size > JSON_MAX else DISK_FLOOR
+    free = min(shutil.disk_usage(folder).free for folder in (tempfile.gettempdir(), cfgmod.STATE_DIR))
+    return free - _arriving['bytes'] - size >= keep
+
+
 class PeopleGate:
     def __init__(self, app):
         self.app = app
@@ -174,4 +188,15 @@ class PeopleGate:
         if refusal:
             await _refuse(scope, send, *refusal)
             return
-        await self.app(scope, receive, send)
+        size = int(_header(scope, b'content-length') or 0)
+        if not size or is_open:
+            await self.app(scope, receive, send)
+            return
+        if not _room_for(size):
+            await _refuse(scope, send, 507, 'Máy chủ sắp hết chỗ, chưa nhận thêm được.', 'The server is nearly full.')
+            return
+        _arriving['bytes'] += size
+        try:
+            await self.app(scope, receive, send)
+        finally:
+            _arriving['bytes'] -= size

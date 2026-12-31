@@ -29,7 +29,6 @@ from people_store import PeopleError
 from routes import owner_auth
 
 FILE_MAX = 25 * people_gate.MB
-DISK_KEEP = 2048 * people_gate.MB   # refuse uploads rather than fill the owner's disk
 TICK_S = 20.0
 
 _IMAGE_MARKS = ((b'\x89PNG\r\n\x1a\n', 'image/png'), (b'\xff\xd8\xff', 'image/jpeg'), (b'GIF87a', 'image/gif'),
@@ -99,7 +98,7 @@ def _keep_uploads(uploads: list) -> list:
     folder.mkdir(parents=True, exist_ok=True)
     try:
         for upload in uploads:
-            if shutil.disk_usage(folder).free < DISK_KEEP:
+            if shutil.disk_usage(folder).free < people_gate.DISK_KEEP:
                 raise PeopleError(507, 'Máy chủ sắp hết chỗ, chưa nhận thêm tệp.', 'The server is nearly full.')
             item = {'id': 'f' + secrets.token_hex(16), 'name': _file_label(upload.filename), 'size': 0, 'image': ''}
             kept.append(item)

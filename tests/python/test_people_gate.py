@@ -141,6 +141,19 @@ check('a large body is refused by its size', through('/staff/api/tasks', 'POST',
 check('even before signing in', through('/staff/api/login', 'POST', extra=big)[0] == 413)
 check('a body without a size is refused', through('/staff/api/tasks', 'POST', staff_cookie,
                                                   extra=[(b'transfer-encoding', b'chunked')])[0] == 411)
+real_usage = gate.shutil.disk_usage
+gate.shutil.disk_usage = lambda folder: type('Usage', (), {'free': gate.DISK_KEEP + 150 * gate.MB})
+send_path, whole = '/staff/api/groups/g1/messages', [(b'content-length', str(100 * gate.MB).encode())]
+check('an upload fits', through(send_path, 'POST', staff_cookie, extra=whole) == (None, True))
+gate._arriving['bytes'] = 100 * gate.MB
+check('not beside another one still arriving, words do', through(send_path, 'POST', staff_cookie, extra=whole) == (507, False)
+      and through(send_path, 'POST', staff_cookie, extra=[(b'content-length', b'900')])[1])
+gate._arriving['bytes'] = 0
+gate.shutil.disk_usage = lambda folder: type('Usage', (), {'free': gate.DISK_FLOOR})
+check('a full disk takes nothing more', through('/staff/api/tasks', 'POST', staff_cookie, extra=[(b'content-length', b'900')]) == (507, False))
+check('but can be read, and signed in to', through('/staff/api/state', cookie=staff_cookie)[1]
+      and through('/staff/api/login', 'POST', extra=[(b'content-length', b'50')])[1] and gate._arriving['bytes'] == 0)
+gate.shutil.disk_usage = real_usage
 set_password(False)
 check('without an owner password staff are out', through('/staff/api/state', cookie=staff_cookie) == (401, False))
 set_password()
