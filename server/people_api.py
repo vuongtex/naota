@@ -444,7 +444,7 @@ async def _tick_forever() -> None:
     while True:
         await asyncio.sleep(TICK_S)
         try:
-            if store.exists():
+            if await asyncio.to_thread(store.exists):
                 await asyncio.to_thread(store.tick)
         except Exception as error:  # noqa: BLE001 - one bad tick must not end the reminders
             print(f'[people tick] {type(error).__name__}: {error}')
@@ -461,7 +461,7 @@ def register(app, deps: PeopleDeps) -> None:
 
     @app.on_event('startup')
     async def _people_start():
-        if store.exists():
+        if await asyncio.to_thread(store.exists):
             await asyncio.to_thread(people_ai.clear_interrupted)
             await asyncio.to_thread(store.sweep_files)
         task = asyncio.create_task(_tick_forever())

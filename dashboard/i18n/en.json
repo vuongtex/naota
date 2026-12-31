@@ -8885,7 +8885,6 @@
   "brw.ext_del": "Remove extension",
   "brw.ext_restart_why": "Reopen the browser to apply the change. Sites whose sign-in you have not saved will ask you to sign in again.",
   "brw.ext_restart": "Reopen the browser",
-  "brw.net_error": "Lost the connection to Naota, try again later."
   "brw.net_error": "Lost the connection to Naota, try again later.",
   "people.a_file": "File",
   "people.account": "Account",
