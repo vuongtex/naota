@@ -7767,7 +7767,16 @@
 				},
 			);
 		};
-		return onceFlag();
+		// A picture attached to a message goes out as a lighter copy; a document added to the team
+		// (no `item`) is kept as it is.
+		if (!item || !UPLOAD.lighten) return onceFlag();
+		return UPLOAD.lighten(fileItem).then(function (light) {
+			if (light !== fileItem) {
+				fileItem = light;
+				item.name = light.name;
+			}
+			return onceFlag();
+		});
 	}
 
 	// Chip text for a failed upload, worded as in the main chat.

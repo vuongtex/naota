@@ -7079,7 +7079,10 @@ async function sendFile(upFile, attEntry) {
 function toMegabytes(node) {
 	return (node / 1048576).toFixed(1).replace(/\.0$/, '');
 }
-async function sendUploadRequest(upFile, attEntry) {
+async function sendUploadRequest(original, attEntry) {
+	// Pictures go out as a lighter copy; the server then reports the name and size it kept.
+	const upFile = await window.NaotaUpload.lighten(original);
+	const sentName = upFile === original ? attEntry.name : upFile.name;
 	// Only STAGE the file for Naota to read; no automatic convert or save. Saving to
 	// Sources happens only on user request.
 	let painted = 0;
@@ -7106,7 +7109,7 @@ async function sendUploadRequest(upFile, attEntry) {
 	};
 	for (let attempt = 0; ; attempt++) {
 		const form = new FormData();
-		form.append('file', upFile, attEntry.name);
+		form.append('file', upFile, sentName);
 		form.append('brain', currentBrainPath());
 		let reply;
 		try {

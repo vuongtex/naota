@@ -1430,8 +1430,13 @@
 
 	// Sends one file to /upload, the staging area every chat box uses; the chip spins until it is kept.
 	async function upload(c, att) {
+		var light = window.NaotaUpload ? await window.NaotaUpload.lighten(att.file) : att.file;
+		if (light !== att.file) {
+			att.name = light.name;
+			att.size = light.size;
+		}
 		var form = new FormData();
-		form.append('file', att.file, att.name);
+		form.append('file', light, att.name);
 		try {
 			var res = await fetch('/upload', { method: 'POST', body: form, credentials: 'same-origin' });
 			var reply = {};

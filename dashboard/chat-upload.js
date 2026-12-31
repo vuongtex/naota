@@ -94,7 +94,99 @@
 		});
 	}
 
-	const API = { send, STALL_MS, SERVER_WAIT_MS, RETRIES };
+	/* ---- bản nhẹ của ảnh trước khi gửi ----
+	 *
+	 * lighten(file) trả về ảnh cạnh dài tối đa MAX_SIDE, hoặc chính file đó khi không cần hay không làm
+	 * được (không phải ảnh, GIF, SVG, ảnh động, ảnh đã nhẹ, trình duyệt không mở nổi). Không bao giờ từ chối.
+	 *
+	 * Kết quả là JPEG hoặc PNG chứ không phải WebP: chính file này còn được gửi tiếp sang Zalo, Instagram,
+	 * Facebook, và không phải nơi nào cũng nhận WebP. Ảnh PNG (thường là ảnh chụp màn hình) thử cả hai rồi
+	 * lấy bản nhẹ hơn; ảnh có chỗ trong suốt chỉ làm PNG.
+	 */
+	const MAX_SIDE = 1920;
+	const LONG_SHAPE = 2.4; // ảnh chụp cuộn rất dài: giữ nguyên cỡ, thu theo cạnh dài thì hết đọc được chữ
+	const LIGHT_ENOUGH = 300 * 1024;
+	const JPEG_QUALITY = 0.92;
+	const LIGHTEN_WAIT_MS = 15000;
+
+	function targetSize(width, height) {
+		const long = Math.max(width, height);
+		const short = Math.min(width, height);
+		if (long <= MAX_SIDE || long / short > LONG_SHAPE) return { width, height };
+		const scale = MAX_SIDE / long;
+		return { width: Math.round(width * scale), height: Math.round(height * scale) };
+	}
+
+	// Ảnh động (WebP có khối ANIM, PNG có khối acTL trước dữ liệu ảnh) vẽ ra canvas chỉ còn khung đầu.
+	async function isAnimated(file) {
+		const bytes = new Uint8Array(await file.slice(0, 65536).arrayBuffer());
+		const text = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
+		return file.type === 'image/webp' ? text.slice(0, 64).includes('ANIM') : text.includes('acTL');
+	}
+
+	const toBlob = (canvas, type) => new Promise((done) => canvas.toBlob(done, type, JPEG_QUALITY));
+
+	function drawn(picture, size, white) {
+		const canvas = document.createElement('canvas');
+		canvas.width = size.width;
+		canvas.height = size.height;
+		const ctx = canvas.getContext('2d');
+		if (white) {
+			ctx.fillStyle = '#ffffff';
+			ctx.fillRect(0, 0, size.width, size.height);
+		}
+		ctx.imageSmoothingQuality = 'high';
+		ctx.drawImage(picture, 0, 0, size.width, size.height);
+		return canvas;
+	}
+
+	function seeThrough(canvas) {
+		const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+		for (let i = 3; i < data.length; i += 4) if (data[i] < 250) return true;
+		return false;
+	}
+
+	async function lightCopy(file) {
+		if (file.type !== 'image/jpeg' && (await isAnimated(file))) return file;
+		const picture = await createImageBitmap(file);
+		try {
+			const size = targetSize(picture.width, picture.height);
+			const shrinks = size.width < picture.width;
+			if (!shrinks && file.size <= LIGHT_ENOUGH) return file;
+			const blobs = [];
+			let clear = false;
+			if (file.type !== 'image/jpeg') {
+				const canvas = drawn(picture, size, false);
+				clear = seeThrough(canvas);
+				blobs.push(await toBlob(canvas, 'image/png'));
+			}
+			if (!clear) blobs.push(await toBlob(drawn(picture, size, true), 'image/jpeg'));
+			const best = blobs.filter(Boolean).sort((a, b) => a.size - b.size)[0];
+			if (!best || best.size > file.size * 0.9) return file;
+			const suffix = best.type === 'image/png' ? '.png' : '.jpg';
+			const name = String(file.name || 'paste').replace(/\.[^.]*$/, '') + suffix;
+			return new File([best], name, { type: best.type, lastModified: file.lastModified });
+		} finally {
+			picture.close();
+		}
+	}
+
+	async function lighten(file) {
+		if (!file || !/^image\/(jpeg|png|webp|bmp)$/.test(file.type || '')) return file;
+		let timer;
+		const late = new Promise((done) => {
+			timer = setTimeout(() => done(file), LIGHTEN_WAIT_MS);
+		});
+		try {
+			return await Promise.race([lightCopy(file), late]);
+		} catch (_ignored) {
+			return file; // ảnh hỏng, hết bộ nhớ: gửi file gốc như trước
+		} finally {
+			clearTimeout(timer);
+		}
+	}
+
+	const API = { send, lighten, targetSize, STALL_MS, SERVER_WAIT_MS, RETRIES };
 	if (typeof window !== 'undefined') window.NaotaUpload = API;
 	if (typeof module !== 'undefined' && module.exports) module.exports = API;
 })();
