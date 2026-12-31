@@ -8931,8 +8931,8 @@ ${sectionIcons}
 			closeConnModal();
 			return openMcpForm(node, conn);
 		}
-		// Zalo: no key to change; a new QR scan renews this connection in place (zalo_login).
-		if (connector && connector.auth_type === 'qr' && !connector.qr_login) {
+		// QR: no key to change; a new scan renews this connection in place (zalo_login, qr_login).
+		if (connector && connector.auth_type === 'qr') {
 			closeConnModal();
 			return openQrFlow(node, connector, false, conn);
 		}
@@ -9545,11 +9545,10 @@ ${sectionIcons}
 	// QR sign-in. Zalo keeps its own endpoints. A connector that declares its own sign-in command (`qr_login`,
 	// e.g. the WhatsApp Store pack) goes through /connect/qr/*: its `warnings` sit behind (i) next to the short risk
 	// line, and the QR button stays off until the owner ticks that they read them.
-	// `again`: a saved Zalo connection whose session the scan renews (Reconnect).
+	// `retry`: a saved connection whose session the scan renews (Reconnect).
 	function openQrFlow(node, connector, first, retry) {
 		const genericQr = !!connector.qr_login;
 		const apiBase = genericQr ? '/connect/qr' : '/connect/zalo';
-		if (genericQr) retry = null;
 		const warnings =
 			genericQr && Array.isArray(connector.warnings) ? connector.warnings.filter(Boolean) : [];
 		const warningList = warnings.length
@@ -9597,7 +9596,7 @@ ${sectionIcons}
 				riskBox +
 				guideHtml +
 				(retry
-					? '<div class="mdon-ghi">' + esc(window.t('cs.cn_qr_relogin_note')) + '</div>'
+					? '<div class="mdon-ghi">' + esc(window.t(genericQr ? 'cs.cn_qr_relogin_note_app' : 'cs.cn_qr_relogin_note')) + '</div>'
 					: '<label class="mcpk-lb">' +
 						esc(window.t('cs.cn_label_short')) +
 						'<input class="nhap-o" id="qLabel"></label>') +
@@ -9624,7 +9623,7 @@ ${sectionIcons}
 			const resp = await postJson(
 				apiBase + '/start',
 				genericQr
-					? { connector_id: connector.id, label: label }
+					? { connector_id: connector.id, label: label, conn_id: retry ? retry.id : '' }
 					: retry
 						? { conn_id: retry.id }
 						: { label: label },

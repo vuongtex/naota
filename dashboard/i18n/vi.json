@@ -3194,6 +3194,7 @@
   "cs.cn_qr_relogin_head": "Đăng nhập lại kết nối",
   "cs.cn_renewed": "Đã làm mới phiên đăng nhập của",
   "cs.cn_qr_relogin_note": "Quét bằng đúng tài khoản Zalo đã gắn ở đây. Kết nối, bộ não, bot đang dùng nó đều giữ nguyên.",
+  "cs.cn_qr_relogin_note_app": "Quét bằng đúng tài khoản đang nối ở đây. Tên và quyền giữ nguyên.",
   "cs.cn_hint_zalo": "Sang trang Naota nhắn thử: \"Đọc tin nhắn Zalo mới nhất\"",
   "cs.cn_signin_err": "Lỗi đăng nhập",
   "cs.cn_qr_warnings": "Đọc cảnh báo",
