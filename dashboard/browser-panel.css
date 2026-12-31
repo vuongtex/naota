@@ -195,6 +195,9 @@
   max-height: calc(100% - 24px); padding: var(--pad-3xl); overflow: auto;
   background: var(--panel-solid); border: 1px solid var(--border); border-radius: 18px;
   box-shadow: var(--shadow-3); transform: translate(-50%, -50%); }
+/* Linh vật nằm trên trang (z-index 390) nên che nút của bảng ở mép phải: bảng hay hộp thoại đang mở thì nó
+   tạm nấp, đóng lại là hiện. Đây là quy tắc duy nhất chạm ra ngoài .brw, và chỉ khi trang này đang mở bảng. */
+body:has(.brw .bw-over:not(:empty), .brw .tduyet-pagedlg) .pet { visibility: hidden; }
 /* Đầu bảng: tiêu đề, khoảng trống đẩy nút đóng sang phải. */
 .brw .tduyet-dauh { display: flex; gap: var(--gap-sm); align-items: center; min-height: 34px; margin-bottom: 10px; }
 .brw .tduyet-dauh b { font-size: var(--fs-body); }

@@ -463,6 +463,9 @@
 		const old = ui;
 		ui = null;
 		old.disposed = true;
+		// An open panel hides the mascot (browser-panel.css); a page left behind must not keep it hidden.
+		old.layer.innerHTML = '';
+		old.overlay.innerHTML = '';
 		[old.reconnectTimer, old.toastTimer, old.hintTimer].forEach((id) => clearTimeout(id));
 		for (const dispose of old.disposers) {
 			try {
