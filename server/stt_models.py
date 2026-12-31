@@ -2,7 +2,7 @@
 
 Why: the owner wants Naota to move to a vendor's better Whisper by itself when the vendor ships
 one, so nobody has to edit Naota and chase vendors. The model ids used to be constants
-(`whisper-large-v3`, `gpt-4o-transcribe`, `gemini-2.5-flash`), which meant a new vendor model
+(`whisper-large-v3`, `gpt-4o-transcribe`, a Gemini flash), which meant a new vendor model
 reached no user until the code changed. The chat model pickers already read live lists
 (main._fetch_provider_models); this module does the same for the ears.
 
@@ -40,8 +40,10 @@ from __future__ import annotations
 import asyncio, hashlib, json, os, re, sys, time  # noqa: E401
 from pathlib import Path
 
+import gemini_models
+
 # The model each vendor starts from, and falls back to when a discovered one fails.
-DEFAULTS = {'groq': 'whisper-large-v3', 'openai': 'gpt-4o-transcribe', 'gemini': 'gemini-2.5-flash'}
+DEFAULTS = {'groq': 'whisper-large-v3', 'openai': 'gpt-4o-transcribe', 'gemini': gemini_models.DEFAULT}
 VENDORS = tuple(DEFAULTS)  # the vendors whose ear models are discovered
 
 _DAY = 24 * 3600

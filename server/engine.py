@@ -18,7 +18,7 @@ from typing import AsyncIterator
 
 import httpx
 
-import fast_mode, limit_learner, localefmt, openai_models  # noqa: E401
+import fast_mode, gemini_models, limit_learner, localefmt, openai_models, openai_responses  # noqa: E401
 import section_select, steer_inbox  # noqa: E401
 import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
 
@@ -652,7 +652,9 @@ def _round_event(status, **kw):
     return {'type': '_vong', 'r': _CollectedRound(status, **kw)}
 
 
-async def _stream_round(client_or_none, url, headers, payload, kieu) -> AsyncIterator[dict]:
+async def _stream_round(
+    client_or_none, url, headers, payload, kieu, transport=None
+) -> AsyncIterator[dict]:
     """One streamed model round of a tool loop.
 
     Yields {'type': 'delta', 'content'} while answer text arrives, then a single
@@ -670,7 +672,7 @@ async def _stream_round(client_or_none, url, headers, payload, kieu) -> AsyncIte
         shown = False
         client = client_or_none
         if client is None:
-            client = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15))
+            client = httpx.AsyncClient(timeout=httpx.Timeout(180, connect=15), transport=transport)
         try:
             try:
                 async with _observed_stream(client, 'POST', url, headers=headers, json=body) as (
@@ -989,13 +991,19 @@ DEEPSEEK_DEFAULT_MODEL = 'deepseek-flash'
 DEFAULT_MODELS = dict(
     [
         ('openai', openai_models.DEFAULT),
-        ('gemini', 'gemini-2.5-flash'),
+        ('gemini', gemini_models.DEFAULT),
         ('anthropic-api', 'claude-sonnet-4-6'),
         ('openrouter', openai_models.OPENROUTER_DEFAULT),
         ('groq', GROQ_DEFAULT_MODEL),
         ('deepseek', DEEPSEEK_DEFAULT_MODEL),
     ]
 )
+
+
+def model_in_use(provider, model='') -> str:
+    """The model a request on this card really names: the stand-in for a retired one, the card's
+    default when none is chosen, '' when only the provider knows."""
+    return openai_models.live_model(provider, model) or DEFAULT_MODELS.get(provider) or ''
 
 # Ollama Cloud: Ollama's models on Ollama's servers, authenticated with a key from ollama.com.
 # A model on the user's own machine is the separate 'ollama-local' provider below, whose address
@@ -1271,8 +1279,7 @@ def _strip_thinking(conv):
 
 def _openai_is_reasoning(model) -> bool:
     """Only OpenAI's reasoning families take reasoning_effort (GPT-4 rejects it)."""
-    name = (model or '').lower()
-    return 'gpt-5' in name or 'gpt-6' in name or name.startswith(('o1', 'o3', 'o4'))
+    return openai_models.thinks('openai', model)
 
 
 def _groq_is_reasoning(model) -> bool:
@@ -1320,7 +1327,8 @@ def _gemini_is_reasoning(model) -> bool:
         return True
     found = _GEMINI_VERSION.search(name)
     if found is None:
-        return name.endswith('-latest') and name.rsplit('/', 1)[-1].startswith('gemini-')
+        plain = name.rsplit('/', 1)[-1]
+        return plain.startswith('gemini-') and (plain.endswith('-latest') or 'helium' in plain)
     major, minor = found.groups()
     return (int(major), int(minor or 0)) >= (2, 5)
 
@@ -1470,6 +1478,7 @@ async def _openai_compat_stream(
                     ):
                         yield event
                     return
+                yield {'type': 'meta', 'model': model}  # what usage and the label under the answer use
                 answered = thought = False
                 last_usage = None
                 async for obj in _sse_objects(reply):
@@ -1498,9 +1507,7 @@ async def _openai_compat_stream(
 
 async def openai_stream(api_key, model, messages, reasoning='off') -> AsyncIterator[dict]:
     """OpenAI Chat Completions without tools (provider 'openai')."""
-    chosen, model = model, openai_models.live_model('openai', model)
-    if chosen and model != chosen:
-        yield {'type': 'meta', 'model': model}  # usage is counted on the model that answers
+    model = openai_models.live_model('openai', model)
     thinking = openai_models.thinking_off('openai', model, reasoning)
 
     def attempt(fast):
@@ -1705,13 +1712,14 @@ async def ollama_local_chat_with_mcp(
 
 async def gemini_stream(api_key, model, messages, reasoning='off') -> AsyncIterator[dict]:
     """Google Gemini without tools, through the OpenAI-compatible endpoint (provider 'gemini')."""
+    model = openai_models.live_model('gemini', model)
 
     def attempt(fast):
         return _openai_compat_stream(
             GEMINI_URL,
             'Gemini',
             api_key,
-            model or 'gemini-2.5-flash',
+            model,
             messages,
             reasoning,
             _gemini_is_reasoning(model),
@@ -1891,11 +1899,13 @@ def _plan_failure(code, tokens_in=0, tokens_out=0) -> dict:
     return {'status': 'error', 'error_code': code, 'input': tokens_in, 'output': tokens_out}
 
 
-async def _plan_post(url, headers, payload) -> tuple:
+async def _plan_post(url, headers, payload, transport=None) -> tuple:
     """POST for single_tool_plan: (parsed body, None) or (None, failure dict). Provider error text
     is deliberately left out of the result."""
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(120, connect=15)) as client:
+        async with httpx.AsyncClient(
+            timeout=httpx.Timeout(120, connect=15), transport=transport
+        ) as client:
             reply = await client.post(url, headers=headers, json=payload)
         if reply.status_code != 200:
             return None, _plan_failure(f'provider_http_{reply.status_code}')
@@ -1958,7 +1968,7 @@ def _plan_endpoint(provider, model):
         'openai': lambda: (OPENAI_URL, model),
         'groq': lambda: (GROQ_URL, model or GROQ_DEFAULT_MODEL),
         'deepseek': lambda: (DEEPSEEK_URL, model or DEEPSEEK_DEFAULT_MODEL),
-        'gemini': lambda: (GEMINI_URL, model or 'gemini-2.5-flash'),
+        'gemini': lambda: (GEMINI_URL, model),
         'openrouter': lambda: (OPENROUTER_URL, model),
         'ollama': lambda: (OLLAMA_URL, model),
         'openai-compat': lambda: (openai_compat_url(), model),
@@ -1973,7 +1983,9 @@ def _plan_reasoning(provider, model, reasoning) -> dict:
         # DeepSeek thinks by default and rejects a forced tool_choice while thinking,
         # so thinking is off here whatever the level.
         return dict(_DEEPSEEK_THINKING_OFF)
-    silent = openai_models.thinking_off(provider, model, reasoning, with_tools=True)
+    # On OpenAI's Chat Completions a forced call is only taken from a model that is not thinking.
+    quiet = 'off' if provider == 'openai' else reasoning
+    silent = openai_models.thinking_off(provider, model, quiet)
     if silent or reasoning in (None, '', 'off'):
         return silent
     if provider == 'openrouter':
@@ -2022,7 +2034,9 @@ async def single_tool_plan(provider, api_key, model, messages, reasoning, tool_s
         'stream': False,
     }
     payload.update(_plan_reasoning(provider, model, reasoning))
-    data, failure = await _plan_post(url, headers, payload)
+    by_responses = provider == 'openai' and openai_models.needs_responses(model, 'off')
+    transport = openai_responses.ResponsesTransport() if by_responses else None
+    data, failure = await _plan_post(url, headers, payload, transport)
     if failure:
         return failure
     counts = data.get('usage') or {}
@@ -3056,7 +3070,8 @@ async def _cc_tool_loop(
 
     `transport` (Muse) is an httpx transport every round goes through. Muse Gateway has no
     `tools` field, so muse.ToolTextTransport writes tools into the prompt and parses calls back,
-    and this loop sees a normal endpoint. Such rounds are never streamed."""
+    and this loop sees a normal endpoint. Such rounds are streamed only when the transport says
+    it can (openai_responses, for OpenAI models that think while they use tools)."""
     tools = _openai_tool_specs(mcp_tools)
     history = _or_mark_system(messages) if cache_system else list(messages)
     tokens_in = tokens_out = 0
@@ -3107,12 +3122,13 @@ async def _cc_tool_loop(
             return reply
 
         # A round that forces a tool is not previewed: its text may be thrown away.
-        stream_round = stream_vong_bat(label) and not state.pending and transport is None
+        streamable = transport is None or getattr(transport, 'streams', False)
+        stream_round = stream_vong_bat(label) and not state.pending and streamable
         previewed = ''
         extra = reasoning_extra or {}
         try:
             if stream_round:
-                async for event in relay.run(_stream_round(None, url, headers, payload, 'cc')):
+                async for event in relay.run(_stream_round(None, url, headers, payload, 'cc', transport)):
                     yield event
                 reply, previewed = relay.reply, relay.text
                 if _drop_streaming_for(label, label, reply):
@@ -3497,10 +3513,11 @@ def _effort_if(reasoning, takes_it) -> dict:
 async def openai_chat_with_mcp(
     api_key, model, messages, reasoning, mcp_tools, mcp_route
 ) -> AsyncIterator[dict]:
-    """OpenAI with the MCP tool loop."""
+    """OpenAI with the MCP tool loop, over the Responses API when the model thinks meanwhile."""
     model = openai_models.live_model('openai', model)
     extra = _effort_if(reasoning, _openai_is_reasoning(model))
-    extra.update(openai_models.thinking_off('openai', model, reasoning, with_tools=True))
+    extra.update(openai_models.thinking_off('openai', model, reasoning))
+    by_responses = openai_models.needs_responses(model, reasoning)
     extra.update(fast_mode.compat_params('openai', fast_mode.current()))
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
@@ -3512,6 +3529,7 @@ async def openai_chat_with_mcp(
         mcp_route,
         extra,
         'OpenAI',
+        transport=openai_responses.ResponsesTransport() if by_responses else None,
     )
     async for event in loop:
         yield event
@@ -3522,11 +3540,12 @@ async def groq_chat_with_mcp(
 ) -> AsyncIterator[dict]:
     """Groq with the MCP tool loop: the full Naota toolkit, like OpenAI and Gemini."""
     extra = _effort_if(reasoning, _groq_is_reasoning(model))
+    model = model or GROQ_DEFAULT_MODEL
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
         GROQ_URL,
         _bearer_headers(api_key),
-        model or GROQ_DEFAULT_MODEL,
+        model,
         messages,
         mcp_tools,
         mcp_route,
@@ -3544,11 +3563,12 @@ async def deepseek_chat_with_mcp(
     with thinking on, the loop gets `thinking_fallback` for DeepSeek's thinking-mode rules."""
     extra = _deepseek_thinking(reasoning)
     fallback = dict(_DEEPSEEK_THINKING_OFF) if extra != _DEEPSEEK_THINKING_OFF else None
+    model = model or DEEPSEEK_DEFAULT_MODEL
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
         DEEPSEEK_URL,
         _bearer_headers(api_key),
-        model or DEEPSEEK_DEFAULT_MODEL,
+        model,
         messages,
         mcp_tools,
         mcp_route,
@@ -3576,13 +3596,14 @@ async def gemini_chat_with_mcp(
     api_key, model, messages, reasoning, mcp_tools, mcp_route
 ) -> AsyncIterator[dict]:
     """Google Gemini (OpenAI-compatible endpoint) with the MCP tool loop."""
+    model = openai_models.live_model('gemini', model)
     extra = _effort_if(reasoning, _gemini_is_reasoning(model))
     extra.update(fast_mode.compat_params('gemini', fast_mode.current()))
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(
         GEMINI_URL,
         _bearer_headers(api_key),
-        model or 'gemini-2.5-flash',
+        model,
         messages,
         mcp_tools,
         mcp_route,
@@ -3601,7 +3622,7 @@ async def openrouter_chat_with_mcp(
         {} if reasoning in (None, '', 'off') else {'reasoning': {'effort': api_effort(reasoning)}}
     )
     model = openai_models.live_model('openrouter', model)
-    extra.update(openai_models.thinking_off('openrouter', model, reasoning, with_tools=True))
+    extra.update(openai_models.thinking_off('openrouter', model, reasoning))
     extra.update(fast_mode.compat_params('openrouter', fast_mode.current()))
     yield {'type': 'meta', 'model': model}
     loop = _cc_tool_loop(

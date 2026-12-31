@@ -18,6 +18,8 @@ import re, sys  # noqa: E401
 
 import httpx
 
+import gemini_models
+import openai_models
 import stt_models
 
 # ---- Whisper's invented "subscribe to my channel" lines ----------------------------------
@@ -701,13 +703,16 @@ async def transcribe_with(vendor, data, ten_file, api_key, model, ngon_ngu=None)
     return _failed('loi', f'unknown ear {vendor}')
 
 
-def _gemini_request(prompt: str, mime: str, data: bytes) -> dict:
+def _gemini_request(prompt: str, mime: str, data: bytes, model: str) -> dict:
     import base64
 
     audio = {'mime_type': mime, 'data': base64.b64encode(data).decode()}
     return {
         'contents': [{'role': 'user', 'parts': [{'text': prompt}, {'inline_data': audio}]}],
-        'generationConfig': {'temperature': 0, 'thinkingConfig': {'thinkingBudget': 0}},
+        'generationConfig': {
+            'temperature': 0,
+            'thinkingConfig': gemini_models.quiet_thinking_config(model),
+        },
     }
 
 
@@ -736,7 +741,7 @@ async def _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     oversized = _too_big(data, GEMINI_MAX_MB)
     if oversized:
         return oversized
-    mdl = mdl or GEMINI_STT_MODEL
+    mdl = openai_models.live_model('gemini', mdl or GEMINI_STT_MODEL)
     prompt = _GEMINI_PROMPT
     hint = _language_hint(ngon_ngu)
     if hint:
@@ -744,7 +749,7 @@ async def _gemini_once(data, ten_file, api_key, mdl, ngon_ngu, hotwords):
     names = str(hotwords or '').strip()
     if names:
         prompt += ' Các tên riêng có thể xuất hiện, hãy viết đúng chính tả: ' + names[:600]
-    body = _gemini_request(prompt, mime, data)
+    body = _gemini_request(prompt, mime, data, mdl)
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(STT_TIMEOUT)) as client:
             response = await client.post(

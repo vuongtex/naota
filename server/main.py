@@ -3994,6 +3994,7 @@ _GIA_INPUT_1M = {
     "gemini": 0.30,
     "gemini-3": 2.0,
     "gemini-3.5-flash-lite": 0.30,
+    "gemini-3.8-flash": 1.5,
     "gemini-4": 4.0,
     "gemini-4-hydrogen": 1.5,
     # Others
@@ -4288,6 +4289,8 @@ async def _tg_answer(text, meta=None, progress=None, channel="telegram", bot=Non
         prov, kind, api_key, api_model = _chat_provider_bot(mcfg, bot)
     else:
         prov, kind, api_key, api_model = _owner_turn_route(mcfg, channel, chat_id, agent)
+    if kind == "api":
+        api_model = engine.model_in_use(prov, api_model)   # a card left on "default" is named by its real model
     if bot:
         _stamp_bot_turn(turn_info, bot, meta)
         channel = f"bot:{bot.get('slug') or bot['id']}"   # keeps customer chats apart in /sessions

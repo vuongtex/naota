@@ -55,6 +55,7 @@ from contextlib import suppress
 import httpx
 
 import aux_engine
+import gemini_models
 import model_routing
 import nghe_sua
 import openai_models
@@ -77,7 +78,7 @@ _ENDPOINTS = {
     ),
     'gemini': (
         'https://generativelanguage.googleapis.com/v1beta/openai/chat/completions',
-        'gemini-2.5-flash',
+        gemini_models.DEFAULT,
     ),
     'deepseek': ('https://api.deepseek.com/chat/completions', 'deepseek-flash'),
 }
@@ -414,58 +415,23 @@ def quick_timeout(sentence: str) -> float:
     return min(QUICK_TIMEOUT_MAX_S, FALLBACK_TIMEOUT_S + word_count / 50.0)
 
 
-# Per provider, in order: model name fragments -> (reasoning_effort, whether it still thinks).
-_THINKING_SWITCHES = {
-    'groq': (
-        (('gpt-oss',), ('low', True)),
-        (('qwen3', 'qwen-3'), ('none', False)),
-    ),
-    'gemini': (
-        (('2.5-flash',), ('none', False)),
-        (('2.5', 'gemini-3', 'thinking'), ('low', True)),
-    ),
-}
-
-
-def _reasoning_switch(provider: str, model: str):
-    """(reasoning_effort or None, whether the model still thinks) for Groq and Gemini."""
-    for fragments, switch in _THINKING_SWITCHES.get(provider, ()):
-        if any(fragment in model for fragment in fragments):
-            return switch
-    return None, False
-
-
 def quick_api_body(provider: str, model: str, system: str, prompt: str, sentence: str) -> dict:
     """The quick key's chat/completions request, thinking turned down, room for the sentence.
 
     Many default models think first, and that thinking is paid from `max_tokens`; with the
     old 4-tokens-a-word budget Groq's gpt-oss used it all and returned nothing or half a
-    sentence, so each dictation paid for the quick call and the slow CLI after it. Switches:
-    Groq gpt-oss `reasoning_effort` low (its floor), Groq qwen3 none; Gemini 2.5 flash none,
-    other thinking Gemini low; DeepSeek `thinking` disabled (as engine.py sends); OpenAI
-    o-series and gpt-5 low, without `temperature` (they reject 0) and with
-    `max_completion_tokens`; Naota's own OpenAI default none (openai_models). Vietnamese costs two or three tokens a word, so six per word."""
-    budget = min(3000, 200 + 6 * len(str(sentence or '').split()))
-    lowered = (model or '').lower()
-    messages = [
-        {'role': 'system', 'content': system},
-        {'role': 'user', 'content': prompt},
-    ]
-    openai_reasoner = lowered.startswith(('o1', 'o3', 'o4')) or 'gpt-5' in lowered
-    if provider == 'openai' and openai_reasoner:
-        return {
-            'model': model,
-            'messages': messages,
-            'reasoning_effort': 'low',
-            'max_completion_tokens': budget + 1000,
-        }
-    request = {'model': model, 'temperature': 0, 'messages': messages}
-    if provider == 'deepseek':
-        request['thinking'] = {'type': 'disabled'}
-    effort, still_thinks = _reasoning_switch(provider, lowered)
-    if effort is not None:
-        request['reasoning_effort'] = effort
-    request['max_tokens'] = budget + (1000 if still_thinks else 0)
+    sentence, so each dictation paid for the quick call and the slow CLI after it.
+    openai_models.fit_short_request knows how each vendor turns it down. Vietnamese costs two
+    or three tokens a word, so six per word."""
+    request = {
+        'model': model,
+        'temperature': 0,
+        'messages': [
+            {'role': 'system', 'content': system},
+            {'role': 'user', 'content': prompt},
+        ],
+        'max_tokens': min(3000, 200 + 6 * len(str(sentence or '').split())),
+    }
     return openai_models.fit_short_request(provider, request)
 
 

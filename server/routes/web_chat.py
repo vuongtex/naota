@@ -510,6 +510,9 @@ async def _turn_pick_route(t):
                       **host._route_view(t.mcfg, t.row, (t.prov, t.kind, t.api_key, t.api_model))})
     except Exception as exc:  # noqa: BLE001 - a missing chip update never stops a turn
         print(f"[route frame] {type(exc).__name__}: {exc}", file=sys.stderr)
+    if t.kind == "api":
+        # A card left on "default" (or on a retired model) is named by the model that answers.
+        t.api_model = engine.model_in_use(t.prov, t.api_model)
     # the chat window's effort, the assistant's or the card's; a fallback card keeps its own
     with_brain = {**(t.row or {}), "brain": (t.row or {}).get("brain") or t.brain}
     t.reasoning = _session_reasoning(t.mcfg, with_brain, t.prov)

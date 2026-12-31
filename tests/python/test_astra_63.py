@@ -69,7 +69,7 @@ def first_request_body(model_id, effort):
     return captured_bodies[0]
 
 
-# Reasoning models get the effort field; a plain chat model and effort 'off' do not.
+# Reasoning models get the effort field; a plain chat model does not.
 for reasoning_model in ('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.5', 'o3'):
     body = first_request_body(reasoning_model, 'low')
     assert body['model'] == reasoning_model
@@ -77,7 +77,8 @@ for reasoning_model in ('gpt-6.3-astra', 'gpt-6.2-astra', 'gpt-6.2-sol', 'gpt-5.
 # gpt-4o-mini is replaced from its shutdown day on, so the date is pinned before it.
 with patch('openai_models._today', return_value=date(2027, 1, 13)):
     assert 'reasoning_effort' not in first_request_body('gpt-4o-mini', 'high')
-assert 'reasoning_effort' not in first_request_body('gpt-6.3-astra', 'off')
+# Effort 'off': Astra refuses "none" and thinks at medium when nothing is said, so it gets its lowest.
+assert first_request_body('gpt-6.3-astra', 'off').get('reasoning_effort') == 'low'
 
 # Every spelling of the Astra id resolves to the same published per-million rates.
 prices = usage_parsers.load_prices()

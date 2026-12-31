@@ -63,9 +63,9 @@ BRAIN_PROVIDERS = {
     'claude': _provider('Claude Code (gói Claude)', default_model='haiku'),
     'grok': _provider('Grok Build (gói SuperGrok / X Premium+)'),
     'groq': _provider('Groq (API)', 'groq_api_key', 'openai/gpt-oss-120b'),
-    'gemini': _provider('Google Gemini (API)', 'gemini_api_key', 'gemini-2.5-flash'),
+    'gemini': _provider('Google Gemini (API)', 'gemini_api_key', 'gemini-3.5-flash-lite'),
     'openai': _provider('OpenAI (API)', 'openai_api_key', 'gpt-6-luna'),
-    'openrouter': _provider('OpenRouter', 'openrouter_key', 'google/gemini-2.5-flash'),
+    'openrouter': _provider('OpenRouter', 'openrouter_key', 'google/gemini-3.5-flash-lite'),
 }
 
 STT_PROVIDERS = {
