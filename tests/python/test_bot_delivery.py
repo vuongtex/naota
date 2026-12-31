@@ -250,6 +250,19 @@ conversations.mark_undelivered(answer['message_id'], {'state': 'failed', 'blocke
 check('blocked by the customer: not there', handled_by('901', True) == 'ai')
 
 
+# Personal Zalo keeps its own line under the message; the chat and the bell work as elsewhere.
+from channels import zalo_personal  # noqa: E402
+
+worker = next(v for v in vars(zalo_personal).values() if isinstance(v, type) and '_set_delivery' in vars(v))
+nick = worker.__new__(worker)
+nick._cfg = lambda: {'id': 'bz'}
+says('customer', 'alo shop', 'z1')
+answer = says('ai', 'Dạ em đây', 'z2')
+nick._set_delivery(answer['message_id'], 'failed', 'refused')
+check('personal Zalo: a refused reply puts the chat under "Needs you"',
+      handled_by('901', True) == 'undelivered', handled_by('901', True))
+
+
 # What a send tool passes to another chat before the reply is filed is not this reply.
 def before_filing():
     with bot_delivery.turn() as state:

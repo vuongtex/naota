@@ -1632,8 +1632,9 @@ class Transport:
             )[:300]
             self._say(self.last_error)
 
-    @staticmethod
-    def _set_delivery(receipt_row: int, state: str, error: str = '', reason: str = '') -> None:
+    def _set_delivery(
+        self, receipt_row: int, state: str, error: str = '', reason: str = ''
+    ) -> None:
         """Settle one inbox reply.
 
         `error` carries the gateway's own words; `reason` is a code from
