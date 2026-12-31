@@ -419,7 +419,7 @@ Choosing a voice also chooses the provider (Edge, OpenAI or ElevenLabs). The Edg
 - When the two are different genders (say a male call voice and a female reading voice), a yellow warning appears with a **Use ... for calls** button that changes the call voice to the same gender in one tap.
 - After saving, **Stored** shows just under the field you changed.
 
-If a paid voice fails (quota used up, wrong key, no network), Naota tells you about the error so you can try again or choose another voice. It does not change voices by itself.
+If a paid voice fails (quota used up, wrong key, no network), Naota tells you about the error so you can try again or choose another voice. It does not change voices by itself. If a free Edge voice goes silent, another voice of the same gender reads instead, and Naota tries your voice again after a minute.
 
 ### More options
 

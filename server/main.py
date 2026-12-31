@@ -3452,8 +3452,8 @@ domain_routes.register(app, domain_routes.DomainDeps(deploy_mode=lambda: _deploy
 
 
 # Edge TTS often drops a single request. Before any audio arrives the same voice is tried again after
-# these pauses; a request that took _TTS_EDGE_RETRY_FAST_S or longer to fail is not retried, so a dead
-# Edge does not multiply the wait.
+# these pauses, until _TTS_EDGE_RETRY_FAST_S seconds have gone; then edge_speech's next voice reads.
+# The page gives up on a silent sentence after 12 seconds.
 _TTS_EDGE_RETRY_DELAYS = (0.3, 0.8)
 _TTS_EDGE_RETRY_FAST_S = 5.0
 

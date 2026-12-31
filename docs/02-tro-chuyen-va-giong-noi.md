@@ -664,6 +664,8 @@ nhóm Nhóm giọng nữ và Nhóm giọng nam. Đầu thẻ ghi bằng chữ b�
 Giọng trả phí gặp lỗi (hết hạn mức, sai key, mất mạng) thì Naota báo lỗi để bạn thử lại hoặc chọn giọng
 khác. Naota không tự đổi giọng.
 
+Giọng Edge miễn phí lỡ im thì Naota đọc bằng giọng khác cùng giới, một phút sau thử lại giọng bạn chọn.
+
 ### Cài sâu hơn
 
 - **Cách gọi:** **Tự động (khuyên dùng)**, **ChatGPT Live**, **Live qua API key** hoặc **Cơ bản** (đường Cơ bản). Tự
