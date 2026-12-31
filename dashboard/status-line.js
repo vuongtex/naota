@@ -14,7 +14,8 @@
 //   1. only those that light the bell's "Mine" tab: unread, not filtered by Naota Core or by
 //      "Not needed". News about releases lives in /notifications, not in the inbox, so it never
 //      slides;
-//   2. never a result of the chat the owner is looking at, since it already landed there;
+//   2. never a result of any chat while a chat is on screen: its own result already landed there, and the
+//      news of another chat waits in the bell instead of cutting into this one;
 //   3. three or more at once become a single line, "5 new: a · b · c", which opens the bell.
 // Pressing a notice opens it as the bell would (its chat, or the task on the Tasks page for a
 // reminder from "Mine"); the X hides it early and leaves it unread in the bell.
@@ -37,18 +38,22 @@
 	const sameChat = (item, sid) =>
 		!!(sid && item.session_id && String(item.session_id) === String(sid));
 
+	// News of some chat while one is on screen (`sid`). The owner's own appointments still slide in.
+	const chatNews = (item, sid) =>
+		sameChat(item, sid) || !!(sid && item.session_id && item.source !== 'mytask');
+
 	// Records an id in `known`; true only the first time it is met, so an item is judged once.
 	const firstSight = (known, item) =>
 		!!item && item.id != null && !known.has(String(item.id)) && !!known.add(String(item.id));
 
 	// New notices among inbox items: rule 1 drops read, filtered and hidden ones, rule 2 drops
-	// the results of the chat on screen.
+	// the results of chats while one is on screen.
 	const pickNew = (list, known, openSid) =>
 		(list || []).filter(
 			(item) =>
 				firstSight(known, item) &&
 				!(item.read || item.filtered || item.hidden) &&
-				!sameChat(item, openSid),
+				!chatNews(item, openSid),
 		);
 
 	// The next thing to show, taken out of the waiting queue. Rule 3: three or more become one.
@@ -97,11 +102,14 @@
 		return found;
 	};
 
-	// The chat on screen right now: the open session, and only while the chat page is visible.
+	// The chat on screen right now: the open session, only while the chat page is visible. A new chat
+	// has no id yet and answers NEW_CHAT.
+	const NEW_CHAT = '-';
 	const openChatSid = () => {
 		const page = attempt(() => window.Alpine && (window.Alpine.store('nav') || {}).active);
 		const chatShown = !document.hidden && (!page || page === 'home' || page === 'chat');
-		return chatShown ? attempt(() => window.NaotaSessions && window.NaotaSessions.current()) : '';
+		if (!chatShown) return '';
+		return attempt(() => window.NaotaSessions && window.NaotaSessions.current()) || NEW_CHAT;
 	};
 
 	const known = new Set();
@@ -156,7 +164,7 @@
 		const sid = openChatSid();
 		const api = inboxApi();
 		const latest = (api && api.items && api.items()) || [];
-		queue = queue.filter((item) => !readSince(item, latest) && !sameChat(item, sid));
+		queue = queue.filter((item) => !readSince(item, latest) && !chatNews(item, sid));
 		const next = plan(queue);
 		if (next) show(next);
 	}

@@ -62,6 +62,20 @@ for (const l of ['vi', 'en']) {
   );
 }
 
+// Work handed over in another chat stays out of this chat's pill; the bell and the Tasks page still have it.
+const { quyetDinh } = require(path.join(D, 'background-strip.js'));
+const dangChay = (id, them) => ({ kind: 'task', id, title: id, status: 'running', at: 1, ...them });
+check(
+  'việc của đoạn chat khác không chen vào khung này',
+  !quyetDinh({ level: 'run', running_count: 1, items: [dangChay('a', { elsewhere: true })] }).hien,
+);
+const chung = quyetDinh({
+  level: 'run',
+  running_count: 3,
+  items: [dangChay('cua-toi', { mine: true }), dangChay('khong-ro-chat'), dangChay('b', { elsewhere: true })],
+});
+check('việc của mình và việc không thuộc đoạn nào vẫn hiện, đếm lại đúng', chung.hien && chung.chips.length === 2 && chung.con === 1);
+
 if (hong) {
   console.log('\nTHAT BAI ' + hong);
   process.exit(1);

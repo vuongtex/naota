@@ -45,13 +45,24 @@ const items = [
 ];
 const got = SL.pickNew(items, seen, 'open').map((x) => x.id);
 check(
-  'only unread, unfiltered notices of other chats slide down',
-  JSON.stringify(got) === '["a","f"]',
+  'with a chat on screen, no chat\'s news slides down, its own or another\'s',
+  JSON.stringify(got) === '["f"]',
   got,
 );
 check(
   'every item is judged once',
   SL.pickNew(items, seen, '').length === 0 && seen.size === items.length,
+);
+check(
+  'a notice that belongs to no chat still slides down, and so does an appointment of another chat',
+  SL.pickNew(
+    [
+      { id: 'h', title: 'Zalo signed out' },
+      { id: 'i', session_id: 's1', source: 'mytask' },
+    ],
+    new Set(),
+    'open',
+  ).length === 2,
 );
 check(
   "no chat on screen: a chat's result slides down too",

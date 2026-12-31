@@ -52,9 +52,23 @@
 	const statusLabel = (status) => (STATUS_KEYS[status] ? tw(STATUS_KEYS[status]) : status);
 	const kindLabel = (kind) => (KIND_KEYS[kind] ? tw(KIND_KEYS[kind]) : kind);
 
+	// Work another chat handed over is not this chat's news: drop it and count again. Its result still
+	// reaches the bell, and the Tasks page lists it. An old server marks nothing, then nothing changes.
+	function ofThisChat(data) {
+		const all = data.items || [];
+		const items = all.filter((item) => !item.elsewhere);
+		if (items.length === all.length) return data;
+		return {
+			orchestration: data.orchestration,
+			items: items,
+			running_count: items.filter((item) => item.status === 'running').length,
+			stalled_count: items.filter((item) => item.stalled).length,
+		};
+	}
+
 	/* Every "show or not, and what" rule, as a pure function: no DOM, so node can test it. */
 	function quyetDinh(answer) {
-		const data = answer || {};
+		const data = ofThisChat(answer || {});
 		const items = data.items || [];
 		// A server without `level` still sends the counts.
 		let level = data.level;

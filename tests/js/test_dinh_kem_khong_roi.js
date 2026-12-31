@@ -178,7 +178,7 @@ check(
 );
 check(
   'while waiting the user is told why the message has not gone yet',
-  /showActivity\(escapeHtml\(window\.t\('app\.att_wait_send'\)\)\)/.test(sendBody),
+  /showActivity\(escapeHtml\(window\.t\('app\.att_wait_send'\)\), true\)/.test(sendBody),
 );
 check(
   'a FAILED upload blocks the send and says so',
