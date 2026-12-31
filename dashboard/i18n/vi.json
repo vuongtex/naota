@@ -8843,7 +8843,7 @@
   "brw.ext_from_store": "Tải thẳng từ Chrome Web Store.",
   "brw.ext_from_crx": "Cài từ file .crx bạn chọn, Naota không biết file này lấy từ đâu.",
   "brw.ext_from_zip": "Cài từ file .zip bạn chọn, Naota không kiểm được ai làm ra nó.",
-  "brw.ext_risk": "Tiện ích xấu có thể chép thứ bạn thấy trên trang, bấm thay bạn ở trang đã lưu đăng nhập, rồi gửi ra ngoài. Chỉ cài khi bạn biết rõ nó.",
+  "brw.ext_risk": "Tiện ích xấu có thể chép thứ bạn thấy và bấm thay bạn. Chỉ cài khi bạn biết rõ nó.",
   "brw.ext_install": "Cài tiện ích",
   "brw.ext_del": "Bỏ tiện ích",
   "brw.ext_restart_why": "Mở lại trình duyệt thì thay đổi mới có tác dụng. Trang nào chưa Lưu đăng nhập sẽ phải đăng nhập lại.",

@@ -688,7 +688,9 @@ def go(cong_cu: str = 'browser') -> dict:
                 'Đang tải, chờ xong rồi gỡ.', 'Downloading, wait until it finishes.'
             ),
         }
-    target = FULL_BROWSER_DIR if full else BROWSERS_DIR
+    target = BROWSERS_DIR
+    if full:
+        target = FULL_BROWSER_DIR
     if not (target.is_dir() if full else _da_tai()):
         return {
             'ok': False,

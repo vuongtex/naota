@@ -8843,7 +8843,7 @@
   "brw.ext_from_store": "Downloaded from the Chrome Web Store.",
   "brw.ext_from_crx": "Installed from the .crx you picked. Naota does not know where it came from.",
   "brw.ext_from_zip": "Installed from the .zip you picked. Naota cannot check who made it.",
-  "brw.ext_risk": "A bad extension can copy what you see, act for you on sites you are signed in to, and send it elsewhere. Install it only if you know it well.",
+  "brw.ext_risk": "A bad extension can copy what you see and act for you. Install it only if you know it well.",
   "brw.ext_install": "Install",
   "brw.ext_del": "Remove extension",
   "brw.ext_restart_why": "Reopen the browser to apply the change. Sites whose sign-in you have not saved will ask you to sign in again.",
