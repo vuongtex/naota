@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote_plus, urlparse
 
-import browser_downloads, cdp_client, lang_registry, localefmt, login_vault, winproc
+import browser_downloads, browser_extensions, cdp_client, lang_registry, localefmt, login_vault, winproc
 from cdp_client import CdpError
 
 _IDLE_MIN_DEFAULT = 10
@@ -446,6 +446,8 @@ class Tab:
     casting: bool = False
     # Opened by Naota (New tab, the first tab, a woken tab) rather than by a page's window.open.
     own: bool = False
+    # A page of a Chrome extension; it sits outside the private context and is never reopened.
+    extension: bool = False
 
     def public(self) -> dict:
         # The dashboard shows its start page only on a blank tab Naota opened. A page may open a
@@ -575,6 +577,7 @@ class _Run:
     extra_ports: tuple = ()
     # Windows: the Job object that takes the browser down with Naota (winproc.job_kill_on_close)
     job: object = None
+    binary: str = ''  # the executable that was started
 
 
 _AUTO_ATTACH = {'autoAttach': True, 'waitForDebuggerOnStart': True, 'flatten': True}
@@ -669,6 +672,9 @@ class BrowserPanel:
         self._parked_counter = 0
         self._waking_now = 0  # sleeping tabs being loaded; their slot is already counted
         self._opening_now = 0  # Naota's own Target.createTarget calls not answered yet
+        self._extensions: list = []  # rows of browser_extensions this run was started with
+        self._extension_ids: dict = {}  # extension row id -> Chromium's id, once it is loaded
+        self._opening_extension = 0  # extension pages being opened (open_extension)
         self._nav_tasks: set[asyncio.Task] = set()  # Page.navigate calls still running (_page_navigate)
 
     # ---- status ----
@@ -785,6 +791,10 @@ class BrowserPanel:
                     'page again.',
                 ),
             )
+        # Extensions need the full Chromium; without any, the light build runs as always.
+        self._extensions = browser_extensions.active(self.deps.state_dir())
+        if self._extensions:
+            return browser_extensions.full_browser(), 'extensions'
         found = find_executable()
         if not found[0]:
             raise PanelError('missing', missing_reason())
@@ -837,6 +847,7 @@ class BrowserPanel:
             profile=profile,
             download_dir=downloads,
             kind=kind,
+            binary=path,
             agents=agents,
             extra_ports=extra_ports,
             job=job,
@@ -862,6 +873,7 @@ class BrowserPanel:
                     'browserContextId': context,
                 },
             )
+        await self._load_extensions(quiet, channel)
         # The page the browser opened on start sits outside our private context: close it.
         listing = await quiet('Target.getTargets') or {}
         for target in listing.get('targetInfos', []):
@@ -890,6 +902,11 @@ class BrowserPanel:
             flags.insert(0, '--headless=new')
         if sys.platform.startswith('linux'):
             flags.append('--no-sandbox')
+        if self._extensions:
+            # An extension also has pages of its own, so on top of the block list of each page the
+            # whole browser is cut off from Naota's port.
+            flags.append('--enable-unsafe-extension-debugging')
+            flags.append(f'--host-resolver-rules=MAP *:{int(self.deps.naota_port())} ~NOTFOUND')
         return flags
 
     def _spawn(self, path: str) -> tuple:
@@ -904,6 +921,7 @@ class BrowserPanel:
         downloads = home / f'downloads-{suffix}'
         for folder in (profile, downloads):
             folder.mkdir(mode=0o700)
+        browser_extensions.restore_settings(self.deps.state_dir(), self._extensions, profile)
         flags = self._browser_flags(path, profile)
         pipe_ends = job = None
         try:
@@ -917,6 +935,61 @@ class BrowserPanel:
                 shutil.rmtree(folder, ignore_errors=True)
             raise
         return proc, profile, downloads, pipe_ends, job
+
+    async def _load_extensions(self, quiet, channel) -> None:
+        self._extension_ids = {}
+        if not self._extensions:
+            return
+        # A page of an extension runs outside our context: it may not save files anywhere.
+        await quiet('Browser.setDownloadBehavior', {'behavior': 'deny'})
+        for row in self._extensions:
+            try:
+                loaded = await channel.call(
+                    'Extensions.loadUnpacked', {'path': row['path'], 'enableInIncognito': True}
+                )
+                self._extension_ids[row['id']] = loaded['id']
+            except Exception as exc:  # noqa: BLE001 - one bad extension must not stop the browser
+                print(f'{_TAG} extension {row["id"]} not loaded: {exc}', file=sys.stderr)
+
+    def extension_state(self) -> dict:
+        """For the extensions panel: which ones run now, and whether a restart would change that."""
+        started_with = {row['id'] for row in self._extensions} if self.running else set()
+        wanted = {row['id'] for row in browser_extensions.active(self.deps.state_dir())}
+        loaded = [row_id for row_id in self._extension_ids if self.running]
+        return {'loaded': loaded, 'restart': self.running and started_with != wanted}
+
+    async def open_extension(self, row_id: str) -> None:
+        """Open an extension's own page (its small window or settings) in a tab."""
+        row = next((row for row in self._extensions if row['id'] == row_id), {})
+        chromium_id = self._extension_ids.get(row_id)
+        if not self.running or not chromium_id or not row.get('page'):
+            raise PanelError(
+                'not_running',
+                localefmt.chu(
+                    'Tiện ích này chưa chạy, bạn mở lại trình duyệt rồi thử lại.',
+                    'This extension is not running. Reopen the browser and try again.',
+                ),
+            )
+        if len(self._tabs) >= max_tabs():
+            raise PanelError('tab_limit', self._too_many_tabs_text())
+        self._opening_extension += 1
+        try:
+            # Extension pages do not open in a private context, so this one tab sits outside it.
+            created = await self._run.conn.call(
+                'Target.createTarget', {'url': f'chrome-extension://{chromium_id}/{row["page"]}'}
+            )
+        finally:
+            self._opening_extension -= 1
+        tab = self._tabs.setdefault(created['targetId'], Tab(id=created['targetId']))
+        tab.extension = True
+        await self._show_tab(tab.id)
+        self._emit_tabs()
+
+    async def _leave_extension_page(self, tab: Tab) -> None:
+        """A link on an extension's page: open it as a normal tab, inside the private context."""
+        url = tab.url
+        await self._request_close(tab.id)
+        await self._open_tab(url)
 
     @staticmethod
     def _start_on_windows(path: str, flags: list, log) -> tuple:
@@ -1064,7 +1137,7 @@ class BrowserPanel:
         self._emit({'type': 'closed', 'reason': 'crashed'})
 
     def _park_tabs(self) -> None:
-        worth_keeping = [tab for tab in self._tabs.values() if tab.url and tab.url != _BLANK]
+        worth_keeping = [tab for tab in self._tabs.values() if tab.url and tab.url != _BLANK and not tab.extension]
         self._parked = [(tab.url, tab.title) for tab in worth_keeping][: max_tabs()]
         ids = [tab.id for tab in worth_keeping]
         self._parked_focus = ids.index(self._active) if self._active in ids else 0
@@ -1112,6 +1185,14 @@ class BrowserPanel:
         # the run before it is closed, so the second pass cannot close a number Windows reused.
         handle, browser.job = browser.job, None
         winproc.close_job(handle)
+        if self._extension_ids:
+            await asyncio.to_thread(
+                browser_extensions.keep_settings,
+                self.deps.state_dir(),
+                self._extensions,
+                browser.profile,
+            )
+            self._extension_ids = {}
         for folder in (browser.profile, browser.download_dir):
             await asyncio.to_thread(_rmtree_patiently, folder)
         if browser is self._run:
@@ -1349,6 +1430,10 @@ class BrowserPanel:
         after = (info.get('url', changed.url), info.get('title', changed.title))
         changed.url = info.get('url') or changed.url
         changed.title = info.get('title') or ''
+        if self._extension_ids and changed.url.startswith('file:'):
+            # Only an extension can send a tab to a file of this machine. It may not read it (its
+            # manifest was cut to web pages), and the tab does not stay either.
+            return self._request_close(changed.id)
         if before != after:
             self._emit_tabs()
             if self._is_shown(changed):
@@ -1400,12 +1485,20 @@ class BrowserPanel:
     def _on_navigated(self, tab: Tab, params: dict):
         frame = params.get('frame') or {}
         if frame.get('parentId'):
-            return  # a subframe moved, the tab's address did not
+            return None  # a subframe moved, the tab's address did not
         tab.url = frame.get('url') or tab.url
         tab.crashed = False
         origin = login_vault.origin_of(tab.url)
+        if tab.extension and origin:
+            return self._leave_extension_page(tab)
         if origin:
             self._visited_origins.add(origin)
+        if self._run and not _is_headless_shell(self._run.binary) and self._is_shown(tab):
+            # The full Chromium drops the page size and the picture stream when a page moves to
+            # another process, and the owner kept looking at the old page. The headless shell
+            # carries both over.
+            return self._resume_stream(tab)
+        return None
 
     def _on_dialog_closed(self, tab: Tab, _params: dict):
         self._drop_dialogs_of(tab.id)
@@ -1439,7 +1532,12 @@ class BrowserPanel:
     async def _attach_page(self, browser: _Run, session: str, info: dict) -> None:
         quiet = browser.conn.call_quiet
         target_id = info.get('targetId', '')
-        if info.get('browserContextId') != browser.context:
+        extension_page = bool(self._opening_extension) and str(info.get('url')).startswith(
+            ('chrome-extension:', _BLANK)
+        )
+        if target_id in self._tabs:
+            extension_page = self._tabs[target_id].extension
+        if info.get('browserContextId') != browser.context and not extension_page:
             # Outside our private context (cookies on disk): let it run, then close it.
             await quiet(_RUN_WAITING, session=session)
             await quiet(_CLOSE_TARGET, {'targetId': target_id})
@@ -1462,6 +1560,7 @@ class BrowserPanel:
                 url=info.get('url') or _BLANK,
                 title=info.get('title') or '',
                 own=ours,
+                extension=extension_page,
             )
         tab = self._tabs[target_id]
         tab.session = session
@@ -1474,7 +1573,7 @@ class BrowserPanel:
             *self._emulation_calls(tab),
             quiet(_RUN_WAITING, session=session),
         )
-        opened_by_page = not self._waking_now and not tab.own
+        opened_by_page = not self._waking_now and not tab.own and not tab.extension
         if target_id == self._active:
             await self._begin_stream(tab)
         elif opened_by_page:
@@ -1658,6 +1757,11 @@ class BrowserPanel:
         }
         # Read again: the run may have ended while the old stream was being stopped.
         await self._run.conn.call_quiet('Page.startScreencast', settings, session=tab.session)
+
+    async def _resume_stream(self, tab: Tab) -> None:
+        tab.metrics = ()
+        await asyncio.gather(*self._emulation_calls(tab))
+        await self._begin_stream(tab)
 
     async def _end_stream(self, tab: Tab) -> None:
         tab.casting = False

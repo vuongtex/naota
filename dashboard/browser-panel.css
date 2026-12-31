@@ -104,6 +104,9 @@
 .brw .bw-markfolder .tduyet-gap { flex: 1; min-width: 0; min-height: 44px; }
 .brw .bw-file { position: relative; cursor: pointer; }
 .brw .bw-file input { position: absolute; inset: 0; width: 100%; opacity: 0; cursor: pointer; font-size: 0; }
+.brw .bw-rights { margin: 2px 0 8px; padding-left: 20px; font-size: var(--fs-ui); }
+.brw .bw-rights li { margin: 4px 0; }
+.brw .bw-file[disabled] { opacity: .5; pointer-events: none; }
 /* ---- Dải tab: tab đang mở nổi lên nền sáng, tab đang ngủ mờ đi ---- */
 .brw .tduyet-cacthe {
   display: flex; flex: none; gap: var(--gap-xs); align-items: flex-end;
