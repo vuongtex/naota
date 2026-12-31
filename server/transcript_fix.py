@@ -142,6 +142,9 @@ REWRITE_RULES = '\n'.join(
         'từ tiếng Anh bị chép thành âm Việt ("lót code" là "Claude Code", "chắc gpt" là '
         '"ChatGPT"), từ bị tách hay dính sai, thiếu dấu câu. '
         'Đoán từ đúng dựa vào âm đọc gần giống, đoạn hội thoại gần đây và danh sách tên riêng.',
+        '- Danh sách tên riêng chỉ để viết đúng tên khi người nói thật sự nhắc tới. '
+        'Từ thường như "code", "group", "cloud", "cá nhân" thì để nguyên, đừng đổi thành tên sản phẩm.',
+        '- Giữ đủ mọi con số và các chữ "không", "đừng", "chưa".',
         '- Sửa mọi chỗ sai như vậy, kể cả những từ không có trong danh sách. '
         'Bỏ chữ bị lặp do máy nghe lặp.',
         '- Giữ nguyên ý, cách xưng hô, giọng văn và ngôn ngữ của người nói. '
