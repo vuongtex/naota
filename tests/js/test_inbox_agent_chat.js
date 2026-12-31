@@ -436,7 +436,7 @@ check(
   /if \(ev\.type === 'answer' && ev\.body && ev\.body\.message\) \{\s*placeAnswer\(discussion, ev\.body\.message\);/.test(
     se,
   ) &&
-    /var UNREAD_STEER = \['sent', 'live', 'after'\];/.test(AG) &&
+    /var UNREAD_STEER = \['sent', 'live', 'after', 'cut'\];/.test(AG) &&
     /UNREAD_STEER\.indexOf\(previous\.steer\.state\) < 0/.test(
       fn(AG, '\tfunction placeAnswer(discussion, answer) {'),
     ),

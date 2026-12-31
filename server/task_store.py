@@ -530,15 +530,25 @@ class TaskStore:
         task_id: str = '',
         dedupe_title: bool = True,
         metadata: Extra = None,
+        replaces: str = '',
     ) -> str:
+        """Queue a job; an unfinished one with the same title is returned instead of a second copy.
+
+        `replaces` is a stuck job handed out again: it leaves the board in the same write, and the jobs
+        that waited for it wait for the new one."""
         board = str(brain_root)
         self.ensure_board(board)
         title = (title or intent or 'Task')[:160]
         title_key = norm_title(title)
         stamp = now()
         with self._writing():
+            old = self._stuck_job(board, replaces)
+            if old:
+                self._exec("UPDATE tasks SET status='archived' WHERE id=?", old)
             existing = self._existing_job(board, idempotency_key, title_key if dedupe_title else '')
             if existing:
+                if old:
+                    self._hand_over(old, existing)
                 return existing
             new_id = task_id or f't_{uuid4().hex[:12]}'
             self._insert_task(
@@ -565,7 +575,30 @@ class TaskStore:
             for parent in dict.fromkeys(str(parent) for parent in (deps or []) if str(parent)):
                 self._exec(link, new_id, parent)
             self._event(new_id, 'created', f'created by {created_by or "user"}')
+            if old:
+                self._hand_over(old, new_id)
             return new_id
+
+    def _stuck_job(self, board: str, task_id: str) -> str:
+        """`task_id` when that Kanban job of this board is blocked or was cancelled, else ''."""
+        job = self._kanban_row(task_id) if task_id else None
+        stuck = job and str(job['brain_root']) == board and job['status'] in ('blocked', 'cancelled')
+        return str(job['id']) if stuck else ''
+
+    def _hand_over(self, old: str, new: str) -> None:
+        """Take `old` off the board and make its waiting jobs wait for `new`. Inside a write."""
+        stamp = now()
+        sql = f"UPDATE tasks SET status='archived', {_NO_BLOCK}, {_RELEASE}, updated_at=? WHERE id=?"
+        self._exec(sql, stamp, old)
+        # Jobs `new` itself waits for keep off it, or both would wait forever.
+        above = """WITH RECURSIVE above(id) AS (SELECT ? UNION
+            SELECT d.depends_on_id FROM task_dependencies d JOIN above a ON d.task_id=a.id)"""
+        moved = f"""{above} UPDATE OR IGNORE task_dependencies SET depends_on_id=?
+            WHERE depends_on_id=? AND task_id NOT IN (SELECT id FROM above)"""
+        self._exec(moved, new, new, old)
+        self._exec('DELETE FROM task_dependencies WHERE depends_on_id=?', old)
+        self._event(old, 'replaced', new)
+        self._event(new, 'replaces', old)
 
     def _insert_task(self, **columns: Any) -> None:
         """INSERT one `tasks` row from column=value pairs. Inside a write transaction."""

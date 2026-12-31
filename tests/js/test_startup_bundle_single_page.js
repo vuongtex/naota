@@ -191,7 +191,8 @@ check('the partners group is first in the background load', /UU_TIEN = \['congvi
 // measured 2026-12-31, over by 1 KB): the bell itself is start-up code.
 // NAOTA: 3290 after chat pictures are made lighter before upload (3,287 KB measured 2026-12-31, over by 2 KB). It sits in
 // chat-upload.js because every chat box needs it the moment a picture is dropped.
-const CEILING = 3290 * 1024;
+// NAOTA: 3295 after take back / send now on a waiting message and the top chats table (3,291 KB measured 2026-12-31).
+const CEILING = 3295 * 1024;
 const size = eager.reduce((sum, f) => sum + fs.statSync(path.join(ROOT, 'dashboard', f)).size, 0);
 check(
   'start-up JS stays under ' +

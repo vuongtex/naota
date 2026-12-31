@@ -159,6 +159,8 @@ def _call_entry(raw: dict) -> dict:
     }
     if raw.get('job_wide') is True:
         entry['job_wide'] = True
+    if raw.get('who'):
+        entry['who'] = _clip(raw.get('who'), 160)
     return entry
 
 
@@ -396,12 +398,18 @@ class ApprovalStore:
             if row is None:
                 return row
             calls = json.loads(row['fingerprints_json'] or '[]')
-            present = {call.get('fp') for call in calls}
+            present = {call.get('fp'): call for call in calls}
             offered = (i for i in fingerprints or [] if isinstance(i, dict) and i.get('fp'))
             for item in offered:
-                if item['fp'] not in present and len(calls) < JOIN_MAX_CALLS:
-                    calls.append(_call_entry(item))
-                    present.add(item['fp'])
+                same = present.get(item['fp'])
+                if same is None and len(calls) < JOIN_MAX_CALLS:
+                    present[item['fp']] = _call_entry(item)
+                    calls.append(present[item['fp']])
+                elif same is not None and same.get('who') and item.get('who'):
+                    # two assistants ask for the very same call: the line names both
+                    names = same['who'].split(', ')
+                    if item['who'] not in names:
+                        same['who'] = _clip(', '.join([*names, item['who']]), 160)
             asker = _clip(who, 80) or requested_by
             combined = _clip(f"{row['action']}\n\n{asker}: {_clip(action, 800)}")
             kind = 'action' if calls and row['kind'] == 'question' else row['kind']
@@ -740,6 +748,7 @@ def view(card: dict | None) -> dict | None:
             'call': call.get('call') or '',
             'used': bool(call.get('used_at')),
             'job_wide': call.get('job_wide') is True,
+            'who': call.get('who') or '',
         }
         for call in card.get('fingerprints') or []
     ]

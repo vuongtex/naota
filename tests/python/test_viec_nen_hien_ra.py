@@ -125,6 +125,13 @@ check(
     elsewhere['count'] == 1 and elsewhere['mine_count'] == 0,
 )
 
+check('it is marked as another chat\'s, so the strip here can leave it out', elsewhere['items'][0]['elsewhere'] is True)
+ownerless = view([{**RUNNING, 'chat_id': ''}], mode='auto')
+check(
+    'own work and work tied to no chat are not',
+    not running['items'][0]['elsewhere'] and not ownerless['items'][0]['elsewhere'],
+)
+
 # The costliest case of this release: work handed out, queued, with orchestration off.
 stuck = view([QUEUED])
 check('orchestration OFF: queued work counts as STANDING STILL', stuck['stalled_count'] == 1)

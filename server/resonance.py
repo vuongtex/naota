@@ -1372,6 +1372,21 @@ NOTIFY_KINDS = tuple(
         'expired',
     )
 )
+# The notices that wait for an answer or an action of the owner; pointless once the goal has ended.
+ASKING_KINDS = tuple(
+    'goal.' + suffix
+    for suffix in (
+        'discovery_done',
+        'blocked',
+        'guard',
+        'waiting_human',
+        'publish_conflict',
+        'stalled',
+        'review_blocked',
+        'review_exhausted',
+        'monitoring_lost',
+    )
+)
 # Blocks caused by the background engine rather than the goal; fixed on the Models page, then Retry.
 ENGINE_BLOCKS = ('engine_blocked', 'engine_build')
 WORK_SYSTEM = SYSTEM_PROMPT + (
@@ -5442,7 +5457,10 @@ async def drain_outbox(
     for row in store.outbox_pending(limit):
         goal = store.get_for_host(row['goal_id']) if row['kind'] in NOTIFY_KINDS else None
         report_key = f'outbox:{row["id"]}'
-        if goal is None or (already is not None and already(goal, report_key)):
+        asked_too_late = (
+            goal is not None and row['kind'] in ASKING_KINDS and goal.status not in ('active', '')
+        )
+        if goal is None or asked_too_late or (already is not None and already(goal, report_key)):
             store.outbox_mark_delivered(row['id'])
             continue
         chosen = _row_presentation(store, row, goal)

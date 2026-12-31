@@ -37,6 +37,8 @@
 		turn: 'ib.ag_steer_turn',
 		dropped: 'ib.ag_steer_dropped',
 		failed: 'ib.ag_steer_failed',
+		late: 'ib.ag_steer_late',
+		cut: 'app.steer_cut',
 	};
 	var FILE_COUNT_LIMIT = 10; // same as inbox_agent_chat.MAX_FILES
 	var FILE_SIZE_LIMIT = 25 * 1024 * 1024; // same as the customer reply box
@@ -737,6 +739,33 @@
 		return ts ? '<time>' + ctx.esc(ctx.time(ts)) + '</time>' : '';
 	}
 
+	// "Gửi ngay" and X beside a message the agent has not read yet.
+	function waitingButtonsHtml(steer) {
+		if (steer.id == null || ['live', 'after'].indexOf(steer.state) < 0) return '';
+		var off = steer.asking ? ' disabled' : '';
+		return (
+			'<button type="button" class="lai-nut" data-steer="now" data-sid="' +
+			steer.id +
+			'" title="' +
+			ctx.esc(tr('ib.ag_steer_now_tip')) +
+			'"' +
+			off +
+			'>' +
+			ctx.esc(tr('app.steer_now')) +
+			'</button><button type="button" class="lai-nut lai-x" data-steer="recall" data-sid="' +
+			steer.id +
+			'" title="' +
+			ctx.esc(tr('app.steer_recall')) +
+			'" aria-label="' +
+			ctx.esc(tr('app.steer_recall')) +
+			'"' +
+			off +
+			'>' +
+			ctx.ic('x') +
+			'</button>'
+		);
+	}
+
 	function ownerMessageHtml(message) {
 		var steer = message.steer;
 		var noteKey = steer && STEER_NOTES[steer.state];
@@ -748,7 +777,10 @@
 			(message.text ? '<div class="trolyc-bub">' + ctx.esc(message.text) + '</div>' : '') +
 			stampHtml(message.ts) +
 			(noteKey
-				? '<div class="trolyc-steer-ghi">' + ctx.esc(tr(noteKey, { err: steer.err || '' })) + '</div>'
+				? '<div class="trolyc-steer-ghi">' +
+					ctx.esc(tr(noteKey, { err: steer.err || '' })) +
+					waitingButtonsHtml(steer) +
+					'</div>'
 				: '') +
 			'</div>'
 		);
@@ -1787,6 +1819,35 @@
 		paintMsgs(c.id);
 	}
 
+	// One of the two buttons above was pressed.
+	async function waitingAction(c, id, what) {
+		var discussion = stateOf(c.id);
+		var message = discussion.messages.filter(function (each) {
+			return each.steer && each.steer.id === id;
+		})[0];
+		if (!message || message.steer.asking) return;
+		message.steer.asking = true;
+		paintMsgs(c.id);
+		var reply = {};
+		var failure = '';
+		try {
+			var res = await fetch('/conversations/' + c.id + '/agent-chat/steer/' + id + '/' + what, {
+				method: 'POST',
+			});
+			reply = await res.json();
+		} catch (err) {
+			failure = err.message;
+		}
+		message.steer.asking = false;
+		var waits = ['live', 'after'].indexOf(message.steer.state) >= 0;
+		if (failure) ctx.toast(tr('ib.ag_err', { err: failure }));
+		else if (what === 'recall' && reply.ok)
+			discussion.messages.splice(discussion.messages.indexOf(message), 1);
+		else if (what === 'recall') message.steer.state = 'late';
+		else if (waits) message.steer.state = reply.ok ? 'cut' : 'read';
+		paintMsgs(c.id);
+	}
+
 	function steerState(discussion, ids, state) {
 		if (!ids || !ids.length) return;
 		discussion.messages.forEach(function (message) {
@@ -1796,7 +1857,7 @@
 		});
 	}
 
-	var UNREAD_STEER = ['sent', 'live', 'after'];
+	var UNREAD_STEER = ['sent', 'live', 'after', 'cut'];
 
 	// An answer lands after what its turn read and before the owner's messages it has not read yet
 	// (those wait for the next turn), so the order matches what happened and what a reload shows.
@@ -2134,6 +2195,10 @@
 		};
 		list.onclick = function (ev) {
 			var button = ev.target && ev.target.closest && ev.target.closest('button');
+			if (button && button.dataset.steer) {
+				waitingAction(c, Number(button.dataset.sid), button.dataset.steer);
+				return;
+			}
 			var card = button && button.closest('.trolyc-the3');
 			if (!card) return;
 			var messageIndex = Number(card.getAttribute('data-mi'));

@@ -1293,6 +1293,45 @@ class SessionStore:
 
         return bool(self._write(drop))
 
+    def take_back_message(self, session_id: ChatId, message_id: int, content: str) -> bool:
+        """Delete one user message the owner took back before any turn read it. The text has to match, so a wrong
+        id never removes something else."""
+
+        def drop(db):
+            gone = db.execute(
+                "DELETE FROM messages WHERE id = ? AND session_id = ? AND role = 'user' AND content = ?",
+                (int(message_id), session_id, content),
+            ).rowcount
+            if gone:
+                db.execute(
+                    'UPDATE sessions SET msg_count = MAX(0, msg_count - 1) WHERE id = ?', (session_id,)
+                )
+            return gone > 0
+
+        return bool(self._write(drop))
+
+    def mark_job_cards_fixed(self, job_id: str, since: float) -> list[str]:
+        """The failed cards a scheduled script left in the chats since `since` now say it works again. Returns
+        the conversations touched. Only a word in the hidden card changes, never the text or a file link, so the
+        asset scan (`messages_fingerprint`) misses nothing by not seeing it."""
+        import script_fault
+
+        def mark(db):
+            rows = db.execute(
+                "SELECT id, session_id, content FROM messages WHERE role = 'assistant' AND ts >= ? "
+                "AND content LIKE '<!-- NAOTA_VIEC:%' AND instr(content, ?) > 0",
+                (float(since), str(job_id)),
+            ).fetchall()
+            touched = []
+            for row in rows:
+                changed = script_fault.fixed_card(row['content'], str(job_id))
+                if changed:
+                    db.execute('UPDATE messages SET content = ? WHERE id = ?', (changed, row['id']))
+                    touched.append(row['session_id'])
+            return list(dict.fromkeys(touched))
+
+        return self._write(mark) or []
+
     def replace_last_message(
         self, session_id: ChatId, role: str, content: str, expected_content: str | None = None
     ) -> bool:

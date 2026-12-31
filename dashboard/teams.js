@@ -4806,7 +4806,9 @@
 			'teams.ap.calls',
 			(approval.actions || []).map(function (item) {
 				return (
-					'<li><code>' +
+					'<li>' +
+					(item.who ? '<b>' + escapeHtml(item.who) + '</b>: ' : '') +
+					'<code>' +
 					escapeHtml(item.call || item.label) +
 					'</code>' +
 					(item.job_wide ? ' · ' + escapeHtml(tr('teams.ap.job_wide')) : '') +

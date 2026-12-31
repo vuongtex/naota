@@ -349,7 +349,7 @@ check(
 check(
   'mất mạng được báo ngay trong khung chat (orb bị ẩn ở trang Trò chuyện)',
   /function showOffline\(isOffline\)/.test(appJs) &&
-    /showActivity\(Icons\.warn\(window\.t\('app\.ws_mat_ket_noi'\)\)\)/.test(appJs),
+    /showActivity\(Icons\.warn\(window\.t\('app\.ws_mat_ket_noi'\)\), true\)/.test(appJs),
 );
 check('chờ một nhịp rồi mới báo, khỏi chớp khi iOS ẩn trang', /\}, 2500\);/.test(appJs));
 check(

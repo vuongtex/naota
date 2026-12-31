@@ -550,6 +550,9 @@ def record(
         )
         _drop_old_days(ledger)
         _write_ledger(ledger)
+    chat = str((turn_context.current() or {}).get('session_id') or '')
+    if chat and not run:
+        meta = {**meta, 'chat': chat}  # the Usage page's list of chats (usage_chats.py)
     _journal(run, provider, model, tin, tout, event_cost, meta)
     # The shared TPM ledger. Every model call passes through record() (chat, loops, background
     # tasks, reminders, Telegram, CLI, Codex) while admit_quota sees only the four canary paths.

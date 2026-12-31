@@ -1030,14 +1030,17 @@ def malformed_directive_cases():
     # Pilot finding: an op name the model invented is never echoed to the owner, and two unknown
     # ops share a single note line.
     check(
-        'khối hỏng, op lạ, giao người ngoài nhóm: bỏ op, ghi chú; op đúng vẫn chạy',
+        'khối hỏng, op lạ: bỏ op, ghi chú; phần giao người ngoài nhóm về trưởng nhóm; op đúng vẫn chạy',
         'JSON' in joined
         and 'ag_nguoi_ngoai' in joined
         and 'fly' not in joined
         and 'peter_feedback' not in joined
         and plan_notes.count(TR.UNKNOWN_OP_NOTE) == 1
-        and w.trail() == [('ag_lan', 'plan'), ('ag_minh', 'work')]
+        and w.trail()[:1] == [('ag_lan', 'plan')]
+        and sorted(w.trail()[1:])
+        == [('ag_lan', 'synthesize'), ('ag_lan', 'work'), ('ag_minh', 'work')]
         and 'NAOTA_TEAM' not in plan['content'],
+        w.trail(),
     )
 
     w.forget_calls()

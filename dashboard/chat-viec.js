@@ -52,6 +52,8 @@
 		// The acceptance check rejected a finished job; the owner decides on the Tasks page.
 		kiem: { ic: 'circle-alert', nhan: 'viec.st_kiem' },
 		failed: { ic: 'circle-x', nhan: 'viec.st_failed' },
+		// A scheduled script that failed and later ran well: the server turns its old card into this.
+		fixed: { ic: 'circle-check', nhan: 'viec.st_fixed' },
 		timeout: { ic: 'hourglass', nhan: 'viec.st_timeout' },
 		cancelled: { ic: 'circle-stop', nhan: 'viec.st_cancelled' },
 		giao: { ic: 'loader', nhan: 'viec.st_giao' },
@@ -300,6 +302,37 @@
 		});
 	};
 
+	// A failed scheduled job says why in one sentence; its raw error output sits closed below.
+	const foldDetails = (bubble) => {
+		try {
+			const pre = bubble.querySelector('pre');
+			if (!pre) return;
+			const block = pre.closest('.ma-bao') || pre;
+			const fold = document.createElement('details');
+			fold.className = 'viec-kythuat';
+			const label = document.createElement('summary');
+			label.textContent = translate('viec.ky_thuat');
+			block.parentNode.insertBefore(fold, block);
+			fold.appendChild(label);
+			fold.appendChild(block);
+		} catch (err) {
+			// the simplified DOM used by the Node tests
+		}
+	};
+
+	/* The script of job `jobId` works again: its failed cards on screen say so. */
+	const fixed = (jobId) => {
+		for (const msgEl of document.querySelectorAll('.msg-viec.viec-failed.viec-k-reminder')) {
+			if (msgEl.dataset.viecId !== String(jobId)) continue;
+			msgEl.classList.remove('viec-failed');
+			msgEl.classList.add('viec-fixed');
+			const icon = msgEl.querySelector('.viec-ico');
+			const label = msgEl.querySelector('.viec-nhan');
+			if (icon) icon.innerHTML = iconHtml(STATUS_INFO.fixed.ic);
+			if (label) label.textContent = translate(STATUS_INFO.fixed.nhan);
+		}
+	};
+
 	/* Decorate an already rendered .msg-naota bubble according to its card. */
 	const ve = (msgEl, viec) => {
 		if (!viec || !msgEl) return msgEl;
@@ -322,6 +355,10 @@
 			const page = pageFor(viec.kind);
 			pageBtn.addEventListener('click', () => openPage(page));
 		}
+		if (viec.kind === 'reminder' && (viec.status === 'failed' || viec.status === 'fixed')) {
+			if (msgEl.dataset) msgEl.dataset.viecId = viec.id;
+			if (bubble) foldDetails(bubble);
+		}
 		if (folds(viec)) makeFoldable(msgEl, bubble);
 		return msgEl;
 	};
@@ -334,6 +371,7 @@
 		oTraLoi,
 		TRANG_THAI: STATUS_INFO,
 		folds,
+		fixed,
 		runTime,
 	};
 	if (typeof window !== 'undefined') window.NaotaViec = api;

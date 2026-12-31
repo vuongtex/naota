@@ -61,8 +61,15 @@ def note_for(texts: list[str], goal: bool = False) -> str:
     )
 
 
-def followup_prompt(texts: list[str]) -> str:
-    """The prompt for the turn that handles the leftovers after the previous turn ended."""
+def followup_prompt(texts: list[str], cut: object | None = None) -> str:
+    """The prompt for the turn that handles the leftovers after the previous turn ended.
+
+    `cut` (chat_runtime.ChatJob) is that turn when "Send now" cut it short: the model is told to
+    read these messages first and then finish what was left. What it was asked, what it had written
+    and which steps had started are spelled out, since an engine without a thread of its own gets
+    only a digest of the chat."""
+    if cut is not None:
+        return _cut_prompt(texts, list(cut.asked), cut.text, list(cut.steps))
     total = len(texts)
     if total == 1:
         lead, ask = 'Tin dưới đây', 'Giờ làm theo tin này:'
@@ -70,6 +77,26 @@ def followup_prompt(texts: list[str]) -> str:
         lead, ask = f'{total} tin dưới đây', 'Giờ làm theo các tin này, theo đúng thứ tự:'
     body = '\n\n'.join(texts)
     return f'[Naota] {lead} người dùng gửi {_AFTER_TURN} {ask}\n\n{body}'
+
+
+def _cut_prompt(texts: list[str], asked: list[str], written: str, steps: list[str]) -> str:
+    words = '\n\n'.join(f'<<<\n{body}\n>>>' for body in texts)
+    done = ''
+    if asked:
+        open_work = '\n\n'.join(f'<<<\n{body[:2000]}\n>>>' for body in asked)
+        done += f'Việc đang làm dở, đúng lời người dùng:\n{open_work}\n'
+    if str(written or '').strip():
+        done += f'Phần lượt trước đã viết ra (đoạn cuối):\n<<<\n{written.strip()[-3000:]}\n>>>\n'
+    if steps:
+        listed = '\n'.join(f'- {step}' for step in steps)
+        done += f'Các bước lượt trước đã gọi, theo thứ tự (bước cuối có thể bị ngắt giữa chừng):\n{listed}\n'
+    return (
+        '[Naota] Người dùng vừa bấm "Gửi ngay": lượt trước bị ngắt giữa chừng để bạn đọc tin này '
+        f'trước. Đây là lời của chính họ:\n{words}\n{done}'
+        'Làm theo tin này trước, rồi làm nốt phần việc lượt trước còn dở, trừ khi tin này bảo bỏ '
+        'hay đổi hướng. Phần nào đã xong thì giữ, đừng làm lại. Việc đã gửi ra ngoài (nhắn tin, '
+        'đăng bài, tạo đơn...) phải kiểm xem đã đi chưa trước khi làm tiếp, đừng gửi hai lần.'
+    )
 
 
 def _notify(listener: Callable | None, *payload) -> None:
@@ -95,6 +122,10 @@ class SteerInbox:
         self._history_hooks: dict[str, Callable[[list[str]], None]] = {}
         # Per turn: who is told the ids of the held messages it reads (inbox agent panel stream).
         self._id_hooks: dict[str, Callable[[list[int]], None]] = {}
+        # Messages waiting for a turn with no inbox to hold them (a workflow run, a full queue):
+        # page reference -> chat. Taking one off this shelf decides who has it: the turn that is
+        # about to run it, or the owner who takes it back.
+        self._shelf: dict[str, str] = {}
 
     # Lifetime of one turn.
     def open(self, sid: str, tag: str = '') -> contextvars.Token:
@@ -157,6 +188,36 @@ class SteerInbox:
         """Throw away what waits for `sid`'s turn while the turn goes on (a /stop on a channel)."""
         with self._mutex:
             return self._held.pop(sid, [])
+
+    def recall(self, sid: str, entry_id: int) -> dict | None:
+        """The owner takes back one message no turn has read yet; None when it is too late."""
+        with self._mutex:
+            pending = self._held.get(sid, [])
+            for index, entry in enumerate(pending):
+                if entry['id'] == entry_id:
+                    return pending.pop(index)
+        return None
+
+    def waiting(self, sid: str) -> list[dict]:
+        """What waits for this chat's turn right now, left where it is."""
+        with self._mutex:
+            return [dict(entry) for entry in self._held.get(sid, [])]
+
+    def holds(self, sid: str, entry_id: int) -> bool:
+        return any(entry['id'] == entry_id for entry in self.waiting(sid))
+
+    def shelve(self, ref: str, sid: str) -> None:
+        with self._mutex:
+            if ref:
+                self._shelf[ref] = sid
+
+    def unshelve(self, ref: str, sid: str) -> bool:
+        """Take a waiting message off the shelf; False when someone else already has."""
+        with self._mutex:
+            if self._shelf.get(ref) != sid:
+                return False
+            del self._shelf[ref]
+            return True
 
     def requeue(self, sid: str, items: list[dict]) -> bool:
         """Put back messages an engine took but could not pass on (Codex turned a steer down as
