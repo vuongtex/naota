@@ -1,0 +1,16 @@
+slug: naota-secret
+name: Khoá riêng
+name_en: Private keys
+version: 1.0.0
+author: Naota (bundled)
+min_mode: readonly
+enabled: true
+tools:
+  - naota_secret
+hooks: []
+description: >-
+  Khi Naota cần khoá hay token, một ô hiện ra trên khung chat để bạn dán vào. Naota dùng khoá đó
+  mà không nhìn thấy giá trị.
+description_en: >-
+  When Naota needs a key or token, a box opens above the chat for you to paste it. Naota uses the
+  key without seeing its value.

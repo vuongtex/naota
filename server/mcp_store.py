@@ -614,6 +614,20 @@ def delete_connection(cid):
 
 
 @_under_lock
+def forget_keys(cid, keys):
+    """Erase the named sign-in keys of a connection and switch it off (private_keys.py). The
+    connection stays, so the owner can type a new key later."""
+    store = _load()
+    conn = _by_id(store, cid)
+    if not conn:
+        return False
+    kept = {name: value for name, value in (conn.get('secrets') or {}).items() if name not in keys}
+    conn.update(secrets=kept, enabled=False)
+    _save(store)
+    return True
+
+
+@_under_lock
 def toggle_connection(cid):
     store = _load()
     conn = _by_id(store, cid)

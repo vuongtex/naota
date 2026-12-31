@@ -38,6 +38,7 @@ import naota_core
 import notice_text
 import notify_policy
 import owner_channels
+import private_keys
 import push_policy
 import push_presence
 import resonance
@@ -751,6 +752,7 @@ async def notify_owner(owner_chat, text, *, kind='answer', label='', source='', 
     (ok, error): ok means the user was REACHED, and the server inbox counts, so a reminder on a
     machine with no Telegram is not marked failed while its text waits in the inbox."""
     # A NAOTA_NOTIFY block is the run's own bell headline; no channel may show it.
+    text, ngan, web, title, summary = private_keys.hide((text, ngan, web, title, summary))
     text, block = notice_text.split_block(text)
     ngan = _without_notify_block(ngan)
     web = _without_notify_block(web)

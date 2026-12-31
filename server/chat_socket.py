@@ -313,6 +313,15 @@ async def _chat_socket(ws):
             # rides as an extra key, as `bot_id` does for chatbots: turn_context.py itself is pinned
             # by the native profile evidence.
             identity["assistant"] = _session_assistant(conv_sid, brain, store.get_session)
+            # May this turn use the owner's private keys (private_keys.py)? Same kind of extra key.
+            try:
+                import private_keys as _private_keys
+                from turn_origin import SELF_STARTED_TURN as _self_started
+
+                identity[_private_keys.TURN_FLAG] = _private_keys.turn_mark(
+                    conv_sid, _self_started.get(), user_text or user_message)
+            except Exception as exc:  # noqa: BLE001 - without the mark every key is refused
+                log_failure('private keys', exc)
             identity_binding = turn_context.bind(identity)
             # Grounding quotes only what the person typed, never the host notes or the UI block
             # that the prompt may carry around it.

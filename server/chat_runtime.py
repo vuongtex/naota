@@ -13,6 +13,8 @@ from collections import deque
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
 
+import private_keys
+
 Writer = Callable[[dict], Awaitable[None]]
 
 # Fan-out to open pages. `publish` once awaited the send to every page, so a page whose socket
@@ -237,6 +239,10 @@ class ChatRuntime:
 
     async def publish(self, event: dict) -> None:
         """Refresh the snapshot, then pass the event to each page; writers eat dead-socket errors."""
+        for shown in private_keys.STREAM.frames(event):
+            await self._publish(shown)
+
+    async def _publish(self, event: dict) -> None:
         self._track_text(event)
         if not self._clients:
             return

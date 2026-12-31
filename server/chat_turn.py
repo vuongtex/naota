@@ -24,6 +24,7 @@ import channel_context
 import chat_recall
 import inbox_agent_chat
 import memory_control
+import private_keys
 import sessions
 import voice_turn_protocol
 import workflow_chat
@@ -251,7 +252,8 @@ async def _persist_turn(store, conv_sid, brain, user_message, final_text,
     Returns the stored answer's message id, or None when there is nothing to store (a failed or
     cancelled turn). Right after storing, a `turn_saved` frame {session_id, message_id, content_sha}
     goes to every tab so the bubble gets its `data-mid` (reaction buttons wait for it)."""
-    clean = channel_context.strip_control_blocks(final_text or "")
+    final_text = private_keys.hide(final_text or "")
+    clean = channel_context.strip_control_blocks(final_text)
     if not clean:
         return None
     answer_id = await asyncio.to_thread(store.append_message, conv_sid, "assistant", clean)

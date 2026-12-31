@@ -34,6 +34,7 @@ _ALWAYS: tuple[str, ...] = (
     'security_log.1.jsonl',
     'auth_audit.jsonl',
     '.login_networks.json',
+    'private_keys.json',
     '.credentials.json',  # the ~/.claude login of the Claude Code plan
     'authorized_keys',  # the machine's SSH keys (bare-metal installs)
 )

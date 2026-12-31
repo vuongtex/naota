@@ -149,6 +149,7 @@ server/.mcp_config.json
 server/.mcp_hub_*.json
 server/.mcp_agy_*.json
 server/mcp_servers.json
+server/private_keys.json*
 server/mcp_servers.v1.bak.json
 server/mcp_audit.jsonl*
 # PID của tiến trình MCP stdio, dùng để dọn tiến trình mồ côi

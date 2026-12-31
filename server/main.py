@@ -2500,6 +2500,17 @@ login_vault.register(app, login_vault.LoginVaultDeps(
     forget_browser=browser_login.forget, fetch=web_watch.fetch,
 ))
 
+# Private keys (private_keys.py): keys the owner pastes into a box, used by naota_secret by name only.
+import private_keys  # noqa: E402
+
+private_keys.register(app, private_keys.PrivateKeyDeps(
+    state_dir=lambda: cfgmod.STATE_DIR, has_session=scheduler_glue.vault_has_session,
+    publish=lambda frame: _CHAT_RUNTIME.publish(frame),
+    connect_add=lambda form: connect_routes.connect_add(form),
+    connect_update=lambda form: connect_routes.connect_update(form),
+    after_connection_change=lambda: _after_mcp_registry_change(),
+))
+
 # Incidents: a background run that breaks is handed to Naota Core (incident_desk.py); next to it a
 # read-only health scan of every store (sentinel.py).
 incident_desk = incident_desk_mod.IncidentDesk(incident_desk_mod.IncidentDeps(

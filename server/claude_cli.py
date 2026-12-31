@@ -1718,6 +1718,11 @@ def claude_engine(system_prompt=None, cwd=None, tag='chat', allowed_tools=None, 
         import claude_env_scrub
 
         claude_env_scrub.install()
+    with _reported('[private keys] Claude hook not installed'):
+        # Values of the owner's private keys are hidden in the results of Claude's own tools.
+        import claude_key_hook
+
+        claude_key_hook.install()
     with _reported('[secret guard] Claude hook not installed'):
         # Every Claude turn refuses tool calls on Naota's secret files (secret_guard.py).
         import claude_secret_hook

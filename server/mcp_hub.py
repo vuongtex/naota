@@ -22,7 +22,7 @@ from urllib.parse import quote, unquote
 import agent_recall, bot_internal_docs, bot_policy_watch, chatbot_doc_tools, code_mode, coding_files  # noqa: E401
 
 # NAOTA modules, grouped by area
-import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, scout, secret_guard, stock_check  # noqa: E401
+import config, default_brain, delivery_ledger, doc_text, hub_trace, job_recipes, kept, localefmt, main_prompt_rendering, mcp_catalog, mcp_client, mcp_store, named_reads, once_ledger, order_receipt, price_check, private_keys, scout, secret_guard, stock_check  # noqa: E401
 import section_select, send_receipt, skill_finder, skill_router, skill_usage, team_gate, tool_finder, tool_images, tool_pins, tool_result_reuse, tool_result_shaper, tool_result_tools, turn_context, turn_ledger, wiki_recall, zalo_sent_ledger, zalo_voice_history  # noqa: E401
 from config import STATE_DIR
 from fastapi.responses import JSONResponse, Response
@@ -176,6 +176,8 @@ OWNER_ONLY_TOOLS = frozenset(
         'naota_watch',
         # browses signed in as the owner; discover_all also hides that browser's tools from bots
         'naota_login',
+        # uses the owner's private keys
+        'naota_secret',
         # decides which notices reach the owner
         'naota_notify',
         # renames Naota Core in the owner's brain
@@ -209,7 +211,7 @@ def _audit_append(rec) -> None:
     try:
         if _AUDIT_PATH.exists() and _AUDIT_PATH.stat().st_size > _AUDIT_ROTATE_BYTES:
             _AUDIT_PATH.replace(_AUDIT_PATH.with_suffix('.jsonl.1'))
-        line = json.dumps(rec, ensure_ascii=False)
+        line = json.dumps(private_keys.hide(rec), ensure_ascii=False)
         with _AUDIT_PATH.open('a', encoding='utf-8') as handle:
             handle.write(line + '\n')
     except Exception as exc:
@@ -4200,6 +4202,8 @@ async def handle_http(request) -> Response:
     turn_token = turn_context.bind(turn_context.resolve_key(turn_key))
     # the same key names this turn's record of repeated results (tool_result_reuse)
     reuse_token = tool_result_reuse.HUB_TURN.set(tool_result_reuse.turn_id_for_key(turn_key))
+    # private keys: which engine asks (op=run needs one whose own shell Naota can watch)
+    engine_token = private_keys.HUB_ENGINE.set(_header(request, 'x-naota-engine').lower() or 'unknown')
     # CLI engines also load skills natively, so these requests see canonical skills only
     import improvement_activation as activation
 
@@ -4215,6 +4219,7 @@ async def handle_http(request) -> Response:
                 **_allowlist_kwargs(tool_allowlist),
             )
     finally:
+        private_keys.HUB_ENGINE.reset(engine_token)
         tool_result_reuse.HUB_TURN.reset(reuse_token)
         turn_context.reset(turn_token)
 
