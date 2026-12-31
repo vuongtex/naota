@@ -19,6 +19,7 @@ import re, sys  # noqa: E401
 import httpx
 
 import gemini_models
+import openai_audio
 import openai_models
 import stt_models
 
@@ -356,7 +357,7 @@ async def groq_nghe(data, ten_file, api_key, model='', ngon_ngu=None, hotwords='
     return await stt_models.hear_with('groq', api_key, model, attempt)
 
 
-# OpenAI's ear. gpt-4o-transcribe is a language model that listens, so a Vietnamese sentence
+# OpenAI's ear. gpt-transcribe is a language model that listens, so a Vietnamese sentence
 # with English product names ("mở Claude Code", "hỏi ChatGPT") keeps both languages instead of
 # spelling the English in Vietnamese sounds as Whisper does. Same request shape as Groq
 # (OpenAI-compatible), same `prompt` hint.
@@ -475,8 +476,8 @@ async def _api_transcribe(url, ten, data, ten_file, api_key, mdl, ngon_ngu, hotw
     data, ten_file = await _api_ready(data, ten_file)
     form = {'model': mdl, 'response_format': 'json'}
     hint = _language_hint(ngon_ngu)
-    if hint:
-        form['language'] = hint
+    for field, value in openai_audio.language_fields(mdl, hint).items():
+        form['languages[]' if field == 'languages' else field] = value
     hint_words = str(hotwords or '').strip()
     if hint_words:
         # Whisper only keeps ~224 tokens from the END of its prompt, so the front is cut.
@@ -496,7 +497,10 @@ async def _api_transcribe(url, ten, data, ten_file, api_key, mdl, ngon_ngu, hotw
             reason = error.get('message') if isinstance(error, dict) else payload.get('error')
             reason = reason or f'{ten} HTTP {response.status_code}'
             print(f'[stt {ten}] {reason}', file=sys.stderr)
-            return _failed('loi', str(reason)[:200])
+            failure = _failed('loi', str(reason)[:200])
+            if ten == 'openai' and openai_audio.is_refusal(response.status_code, error):
+                failure['model_refused'] = True
+            return failure
         # Filter invented lines BEFORE answering: if nothing is left it really means nothing was
         # heard, and it takes the same road as true silence so callers handle one case only.
         text = loc_ao_giac(payload.get('text'))

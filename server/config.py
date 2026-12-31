@@ -75,7 +75,7 @@ _DEFAULT = {
     'voice': {
         'tts_provider': 'edge',
         'openai_tts_voice': 'alloy',  # alloy, echo, fable, onyx, nova, shimmer, ash, sage, coral
-        'openai_tts_model': 'gpt-4o-mini-tts',  # or tts-1 / tts-1-hd
+        'openai_tts_model': 'gpt-4o-mini-tts',  # retired 2027-01-06, see openai_audio
         'elevenlabs_key': '',
         'elevenlabs_voice': '21m00Tcm4TlvDq8ikWAM',  # Rachel, a multilingual premade voice
         'elevenlabs_model': 'eleven_flash_v2_5',  # handles Vietnamese; multilingual_v2 does not

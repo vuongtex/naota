@@ -77,7 +77,7 @@ check('tests never ask a vendor for its models', os.environ.get(stt_models.OFF_E
 defaults_now = (stt.STT_MODEL_MAC_DINH, stt.OPENAI_STT_MODEL, stt.GEMINI_STT_MODEL)
 check(
     'the starting points are the models Naota used before',
-    defaults_now == ('whisper-large-v3', 'gpt-4o-transcribe', 'gemini-3.5-flash-lite'),
+    defaults_now == ('whisper-large-v3', 'gpt-transcribe', 'gemini-3.5-flash-lite'),
 )
 
 # ---------------------------------------------------------------------------
@@ -194,7 +194,7 @@ check(
     'nothing known yet -> the default, at once',
     stt_models.best('groq', 'gsk') == 'whisper-large-v3',
 )
-check('no key -> the default', stt_models.best('openai', '') == 'gpt-4o-transcribe')
+check('no key -> the default', stt_models.best('openai', '') == 'gpt-transcribe')
 pinned_turbo = stt_models.best('groq', 'gsk', 'whisper-large-v3-turbo')
 check('a pinned model always wins', pinned_turbo == 'whisper-large-v3-turbo')
 
@@ -369,6 +369,7 @@ try:
     vendor_down = (500, {'error': {'message': 'down'}})
     canned_replies['gpt-5-transcribe'] = vendor_down
     canned_replies['gpt-4o-transcribe'] = vendor_down
+    canned_replies['gpt-transcribe'] = vendor_down
     reply = hear(stt.openai_nghe, 'key-openai')
     check(
         'vendor down for every model -> not blamed on the new model, the next ear takes over',

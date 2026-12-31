@@ -42,6 +42,7 @@ import lang_registry
 import localefmt
 import nghe_sua
 import next_prompt
+import openai_audio
 import openai_oauth
 import phien_am
 import plan_accounts
@@ -228,19 +229,42 @@ async def _tts_openai(text, rate, settings) -> bytes:
     if not key:
         raise RuntimeError('Chưa có OpenAI API key (đặt ở Models / Cài đặt).')
     voice_settings = settings.get('voice') or {}
-    payload = {
-        'model': voice_settings.get('openai_tts_model') or 'gpt-4o-mini-tts',
-        'voice': voice_settings.get('openai_tts_voice') or 'alloy',
-        'input': text,
-        'response_format': 'mp3',
-        'speed': _rate_to_speed(rate),
-    }
-    endpoint = 'https://api.openai.com/v1/audio/speech'
-    async with httpx.AsyncClient(timeout=60) as openai_http:
-        answer = await openai_http.post(endpoint, json=payload,
-                                        headers={'Authorization': f'Bearer {key}'})
+    voice = voice_settings.get('openai_tts_voice') or 'alloy'
+    speed = _rate_to_speed(rate)
+
+    async def speak(model) -> bytes:
+        if model.startswith('gpt-realtime'):  # not served by /audio/speech
+            return await openai_audio.read_aloud(key, model, text, voice, speed)
+        payload = {
+            'model': model,
+            'voice': voice,
+            'input': text,
+            'response_format': 'mp3',
+            'speed': speed,
+        }
+        endpoint = 'https://api.openai.com/v1/audio/speech'
+        async with httpx.AsyncClient(timeout=60) as openai_http:
+            answer = await openai_http.post(endpoint, json=payload,
+                                            headers={'Authorization': f'Bearer {key}'})
+        if answer.status_code != 200:
+            detail = {}
+            with contextlib.suppress(Exception):
+                detail = answer.json().get('error')
+            if openai_audio.is_refusal(answer.status_code, detail):
+                raise openai_audio.ModelRefused(f'{model}: HTTP {answer.status_code}')
         answer.raise_for_status()
         return answer.content
+
+    chosen = voice_settings.get('openai_tts_model') or openai_audio.SPEECH
+    refused = None
+    for model in openai_audio.candidates(key, chosen):
+        try:
+            return await speak(model)
+        except openai_audio.ModelRefused as exc:
+            refused = exc
+            openai_audio.note_refused(key, model)
+            print(f'[TTS openai] {model} refused, trying the next model', file=sys.stderr)
+    raise refused
 
 
 async def _tts_elevenlabs(text, settings) -> bytes:
@@ -293,7 +317,8 @@ async def tts(
         raise HTTPException(502, localefmt.chu(*_VOICE_UNAVAILABLE))
     if not clip:
         raise HTTPException(502, localefmt.chu(*_NO_AUDIO))
-    return Response(content=clip, media_type='audio/mpeg', headers={'Cache-Control': 'no-cache'})
+    media_type = 'audio/wav' if clip[:4] == b'RIFF' else 'audio/mpeg'
+    return Response(content=clip, media_type=media_type, headers={'Cache-Control': 'no-cache'})
 
 
 # ---- The dashboard mic and the composer -------------------------------------------------------

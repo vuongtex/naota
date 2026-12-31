@@ -409,7 +409,7 @@ Which voices you can choose depends on how calls are made:
 
 - **ChatGPT Live**: 9 voices, juniper (the default), maple, spruce, ember, vale, breeze, arbor, sol, cove. **▶ Hear it** has ChatGPT read one short sentence on your own ChatGPT plan. The first time for each voice takes a few seconds and counts as a very short call on the plan. The browser keeps the sentence, so hearing it again uses nothing. If ChatGPT is not connected, Naota tells you where to connect it.
 - **Live using an API key**: that provider's voices, with no preview button.
-- **Simple**: 7 free Edge voices, Emma (the default), Hoài My, Nam Minh, Ava, Andrew, Brian, William. With an OpenAI API key on the **Models** page you also get the 11 OpenAI voices (alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). At the end of the list is **Your ElevenLabs voice**. **▶ Hear it** reads a sample sentence.
+- **Simple**: 7 free Edge voices, Emma (the default), Hoài My, Nam Minh, Ava, Andrew, Brian, William. With an OpenAI API key on the **Models** page you also get the 11 OpenAI voices (alloy, ash, ballad, coral, echo, fable, nova, onyx, sage, shimmer, verse). From 6 January 2027 OpenAI drops fable, nova and onyx; Naota reads with ballad, coral and cedar instead. At the end of the list is **Your ElevenLabs voice**. **▶ Hear it** reads a sample sentence.
 
 Choosing a voice also chooses the provider (Edge, OpenAI or ElevenLabs). The Edge voice is also saved on the server, so a voice chosen on your laptop is used on your phone too, and for voice notes sent through Telegram and Zalo. How fast it speaks is still saved per device.
 
@@ -457,7 +457,7 @@ If there is none, spoken turns go to the main brain. Questions that need data, f
 
 With the Basic way, the browser only hears one language, so a sentence like "Mở dashboard Facebook ads" often comes out as "Mở double Facebook add". The **listening ear** is a model that knows several languages and listens again to the sound of what you just said before the text in the bubble is fixed. The browser's rough text still appears straight away while you speak.
 
-- Naota always chooses the ear itself; there is nothing to set. The ear from **the same company as the main brain** comes first: with ChatGPT as the brain, your **ChatGPT plan** listens (ChatGPT connected on the **Models** page is enough, no key); with Groq it is **Groq Whisper**; with the OpenAI API it is **gpt-4o-transcribe**.
+- Naota always chooses the ear itself; there is nothing to set. The ear from **the same company as the main brain** comes first: with ChatGPT as the brain, your **ChatGPT plan** listens (ChatGPT connected on the **Models** page is enough, no key); with Groq it is **Groq Whisper**; with the OpenAI API it is **gpt-transcribe**.
 - With the **Vietnamese ear (offline)** installed from the **Tools** page, that ear listens first, on your own machine. It knows Vietnamese only, spells numbers out and writes no punctuation. When it hears nothing, the next ear listens.
 - Claude, Antigravity and Grok have no speech-to-text on their plans, so with one of them as the brain, Naota uses the best ear it has, in this order: Groq, the ChatGPT plan, then an OpenAI key. With no ear at all, it keeps the browser's text as before.
 - **Agents listen with their own ear**: an agent on one company's model has its chat dictation and the voice messages to its dedicated bot heard by that company. An agent left on Default follows the main brain. The Teams page (several agents at once) and the Conversations page use the main brain's ear.
