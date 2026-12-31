@@ -233,14 +233,6 @@ body.in-console .man-lam { display: none; }
 .xep-cacthe2 :is(.mauchon-muc, .mauchon-tim) { font-size: var(--fs-ui); }
 .phu-nay-lam1.xep-cacthe2 { flex-wrap: nowrap; margin-top: 0; }
 .phu-nay-lam1.xep-cacthe2 :is(.mauchon-noi, .suc-noi) { left: auto; right: 0; }
-/* The Swap button sits halfway between two cards and never touches the card above. */
-.xep-swap-hang { display: flex; align-items: center; justify-content: center; margin: 4px 0; }
-.xep-swap {
-  display: inline-flex; gap: var(--gap-sm); align-items: center; min-height: 40px;
-  padding: var(--pad-0-2xl); font: inherit; font-size: var(--fs-ui); color: var(--text2);
-  background: var(--bg2); border: 1px solid var(--border); border-radius: var(--radius-pill);
-  cursor: pointer; }
-.xep-swap:hover { color: var(--accent-ink); border-color: var(--accent); }
 .ord-accts {
   display: flex; flex-direction: column; gap: var(--gap-md); margin: 12px 0 0; padding: 0;
   list-style: none; }
@@ -490,6 +482,70 @@ button.xep-mi:hover, button.xep-mi:focus-visible { background: var(--bg3); }
   /* Section title: the info icon stays beside the name; the sub-label takes a full line of its own. */
   .khungtrang-phan h3 > .chuthich-i { order: 1; margin-left: 0; }
   .khungtrang-phan h3 > span { order: 2; flex-basis: 100%; }
+}
+/* Compact cards (models-cards.js): a card is its head only (logo, name, one status line, badges, plan
+   ring, order arrows, menu); a tap opens the rest. Same type sizes on a phone and on a computer. */
+.mdl-gon .prov-list { gap: var(--gap-md); max-width: none; }
+.mdl-gon .xep-them { max-width: none; }
+.mdl-gon .nguon-the3 { padding: var(--pad-lg-xl); border-radius: var(--radius-xl); }
+.mdl-gon .nguon-dau { gap: var(--gap-lg); cursor: pointer; }
+.mdl-gon .nguon-logo:not(.mini, .sm) { width: 40px; height: 40px; }
+.mdl-gon .nguon-ten { display: flex; flex-wrap: wrap; gap: 0 var(--gap-md); align-items: center; }
+.mdl-gon .nguon-kieu, .mdl-gon .xep-cmenu { margin-left: 0; }
+.mdl-gon .nguon-tthai { margin-top: 0; }
+.mdl-gon .nguon-the3:not(.mdl-mo) :is(#cliStatus, .nguon-tthai > span) {
+  display: block; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mdl-than { margin-top: 10px; padding-top: 2px; border-top: 1px solid var(--border); }
+.mdl-than[hidden] { display: none; }
+.mdl-phai { display: flex; flex: none; gap: var(--gap-xs); align-items: center; }
+.mdl-phai .xep-badges-m {
+  flex-flow: column nowrap; gap: 3px; align-items: flex-end; margin: 0 4px 0 0; white-space: nowrap; }
+.mdl-gon .xep-cam { width: 26px; }
+.mdl-gon .xep-limit { margin-top: 8px; padding: var(--pad-sm-2xl); }
+.mdl-gon .xep-limit > span { flex-basis: 140px; }
+.mdl-gon .xep-limit .gcard-btn { margin: 0; }
+/* The background model box: name on top, its two buttons under it. */
+.mdl-gon .phu-the3 { padding: var(--pad-lg-xl); }
+.mdl-gon .phu-nay { flex-wrap: wrap; }
+.mdl-gon .phu-nay-chu { flex: 1 1 200px; }
+.mdl-nut { flex: none; }
+.mdl-nut .ic { transition: transform var(--dur-base); }
+.mdl-mo .mdl-nut .ic { transform: rotate(180deg); }
+.xep-swap { width: 30px; }
+.xep-swap .ic { width: 18px; height: 18px; }
+/* A card still to connect: its button is the way in, the arrow only closes it again. */
+.mdl-gon .mdl-noi { flex: none; width: auto; min-height: 36px; margin: 0; padding: var(--pad-sm-2xl); }
+.mdl-mo .mdl-noi, .nguon-the3:not(.mdl-mo) .mdl-noi + .mdl-nut { display: none; }
+.mdl-vong {
+  display: grid; flex: none; place-items: center; position: relative; width: 44px; height: 44px;
+  padding: 0; font: inherit; font-size: var(--fs-xs); font-weight: 700; color: var(--text);
+  background: none; border: 0; border-radius: var(--radius-round); cursor: pointer; }
+.mdl-vong:hover { background: var(--bg3); }
+.mdl-vong svg { position: absolute; inset: 1px; transform: rotate(-90deg); }
+.mdl-vong circle { fill: none; stroke-width: 3; }
+.mdl-vong .lim-bg { stroke: var(--border); }
+.mdl-vong .lim-fg { stroke: var(--green); stroke-linecap: round; }
+.mdl-vong[data-muc="warn"] .lim-fg { stroke: var(--warn-ink); }
+.mdl-vong[data-muc="bad"] .lim-fg { stroke: var(--red); }
+.mdl-hanmuc { padding: 0 2px 8px; }
+@media (min-width: 701px) {
+  .mdl-gon #ordOff:not([hidden]) {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(330px, 1fr)); align-items: start; }
+  .mdl-gon #ordOff > .mdl-mo { grid-column: 1 / -1; }
+}
+/* Wide screen: the usage order on the left, background work and the other providers on the right. */
+@media (min-width: 1360px) {
+  .mdl-gon {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 3fr); grid-template-rows: auto 1fr;
+    column-gap: 20px; align-items: start; }
+  .mdl-gon > :first-child { grid-row: 1 / span 2; }
+}
+@media (min-width: 1700px) { .mdl-gon { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 700px) {
+  .mdl-gon .xep-dau { flex-wrap: wrap; }
+  .mdl-phai { flex: 1 1 100%; order: 1; justify-content: flex-end; }
+  .mdl-phai .xep-badges-m { align-items: flex-start; margin-right: auto; }
+  .mdl-phai .xep-swap { width: 40px; height: 40px; }
 }
 /* Messages under a provider card's buttons. They used to live inside the button row, so a long CLI
    message turned into a thin column and stretched the buttons. Now they span the card and disappear
