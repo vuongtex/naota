@@ -2369,6 +2369,7 @@ learn_feature.deps.enqueue_task, tasks_feature.deps.learn_hook = tasks_feature.e
 # them through POST /reminders on localhost and the background scheduler wakes on time: notify mode
 # sends the text back, task mode runs an engine first.
 import reminders as reminders_mod  # noqa: E402
+import script_fault  # noqa: E402
 import webhook_lazy  # noqa: E402  (route table only; the webhook platform itself loads at startup)
 import incident_desk as incident_desk_mod  # noqa: E402
 import team_bundle  # noqa: E402
@@ -2377,7 +2378,7 @@ import cache_keepwarm  # noqa: E402
 
 
 async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", notice=None, in_chat=True,
-                        buttons=None) -> tuple:
+                        buttons=None, fault="") -> tuple:
     """How a reminder reports: (chat_id, text) -> (ok, err), through `_notify_owner`, so it gets
     the inbox, the web chat for "web:<sid>" and the push like every report. A scheduled job's run
     is a "report"; reminders._bell_notice picks the bell wording that arrives in `notice`."""
@@ -2386,7 +2387,7 @@ async def _bao_nhac_hen(chat_id, text, viec=None, web="", brain="", dedup="", no
     return await _notify_owner(
         chat_id, text, kind="report", source="reminder",
         viec=viec, web=web, brain=brain, dedup=dedup,
-        in_chat=in_chat, buttons=buttons, **wording)
+        in_chat=in_chat, buttons=buttons, fault=fault, **wording)
 
 
 async def _send_voice_file(chat_id, path, brain) -> tuple:
@@ -2446,6 +2447,7 @@ reminders_feature = reminders_mod.register(app, reminders_mod.RemindersDeps(
     aux_swap_spec=_aux_swap_spec, readonly_tools=READONLY_TOOLS,
     make_voice=lambda brain, text: scheduler_glue.voice_note_path(brain, text),
     send_file=_send_voice_file,
+    script_fixed=lambda rid, name, since: script_fault.settle(rid, name, since, get_store(), _CHAT_RUNTIME),
     # A reminder made in a partner chat runs as that assistant, with its own model and effort
     # (a lambda: _agent_job_spec is defined later in this file).
     build_agent_prompt=_background_agent_prompt, finish_agent_run=_finish_background_agent_run,

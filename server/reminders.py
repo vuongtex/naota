@@ -36,7 +36,7 @@ from typing import Any, Callable, List, Optional
 
 from fastapi import APIRouter, Body, Form, Query
 
-import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, store_guard, turn_context, winproc, work_log  # noqa: E401
+import aux_engine, channel_context, claude_install_wait, cli_autoinstall, cron_util, inbox, job_recipes, job_scorecard, kept, localefmt, memory_control, notice_text, once_ledger, script_fault, store_guard, turn_context, winproc, work_log  # noqa: E401
 from claude_cli import _empty_mcp_file, cancel_all, claude_engine
 
 
@@ -547,6 +547,8 @@ class RemindersDeps:
     # async send_file(chat_id, abs_path, brain) -> (ok, error) for channels that need the file.
     make_voice: Optional[Callable] = None
     send_file: Optional[Callable] = None
+    # async script_fixed(rid, name, since): a script that kept failing since `since` ran well again.
+    script_fixed: Optional[Callable] = None
     # register_brain(brain): keep a brain outside BRAINS_DIR in `scheduler_brains` once it holds
     # a reminder.
     register_brain: Optional[Callable[[str], None]] = None
@@ -575,6 +577,8 @@ class _Outcome:
     failed: bool = False  # nothing usable came out of the run itself
     stopped: bool = False  # the owner pressed stop
     retry_at: float = 0.0  # > 0: the same firing runs again then
+    web: str = ''  # the web chat's copy of `message` when it differs
+    fault: dict = field(default_factory=dict)  # a failed script: {cause, sha}, see script_fault
     put_off: bool = False  # nothing ran: Claude Code is not installed yet (cli_autoinstall)
 
 
@@ -1078,7 +1082,7 @@ class RemindersFeature:
             return _refused('không thấy nhắc hẹn đang chờ', 'no live reminder with that id')
         if rid in self._dang_chay:
             return _refused('nhắc này đang chạy', 'this reminder is already running')
-        copy = {**rec, 'due_at': _now()}
+        copy = {**rec, 'due_at': _now(), 'by_hand': True}
         _drop_retry(copy)
         if copy.get('mode') in ('task', 'script'):
             self._chay_nen(brain, copy)
@@ -1291,6 +1295,8 @@ class RemindersFeature:
             with contextlib.suppress(Exception):
                 cleared('reminder', str(rem.get('id') or ''))
         title = rem.get('label') or rem.get('text', '')
+        if mode == 'script':
+            await self._after_script(rem, outcome)
         if not (outcome.put_off and rem.get('put_off')):  # one line for the wait, not one per try
             work_log.append(
                 str(self.deps.brain_root(brain)),
@@ -1319,6 +1325,16 @@ class RemindersFeature:
                 rec['fired_at'] = _now()
                 rec['result'] = (outcome.body or '')[:RESULT_KEEP]
                 rec['error'] = (outcome.error or ('' if delivered else send_err) or '')[:400]
+                if outcome.fault:
+                    rec['script_fault'] = script_fault.next_state(
+                        rec.get('script_fault'),
+                        outcome.fault['cause'],
+                        outcome.fault['sha'],
+                        _now(),
+                        told=outcome.post and delivered,
+                    )
+                elif rem.get('mode') == 'script' and not outcome.failed:
+                    rec.pop('script_fault', None)
                 status = rec.get('status')
                 if status == 'pending':
                     self._reschedule(rec, outcome, slot, attempt, delivered)
@@ -1497,14 +1513,23 @@ class RemindersFeature:
         name = notice_text.short_name(rem.get('label') or rem.get('script'))
         outcome = _Outcome(body=stdout, failed=code != 0)
         if code != 0:
-            outcome.error = (stderr or stdout or '').strip()
-            tail = outcome.error[-1500:]
-            headline = localefmt.chu(
-                f"⚠ Job script '{rem.get('script')}' lỗi (exit {code})",
-                f"⚠ Script job '{rem.get('script')}' failed (exit {code})",
+            output = (stderr or stdout or '').strip()
+            reason = script_fault.explain(stdout, stderr, code)
+            # The Tasks page shows this field: the sentence first, the raw output after it.
+            outcome.error = reason if output in ('', reason) else f'{reason}\n{output[-300:]}'
+            said = script_fault.compose(reason, script, name, '' if output == reason else output)
+            outcome.message, outcome.web = said['message'], said['web']
+            outcome.notice = {
+                'title': said['title'][: notice_text.TITLE_MAX],
+                'summary': said['summary'],
+                'group': 'job',
+                'level': 'urgent',
+            }
+            sha = script_fault.fingerprint(self._script_folder(brain) / str(script))
+            outcome.fault = {'cause': script_fault.cause_key(reason, code), 'sha': sha}
+            outcome.post = script_fault.due_again(
+                rem.get('script_fault'), outcome.fault['cause'], sha, _now(), bool(rem.get('by_hand'))
             )
-            outcome.message = headline + (':\n' + tail if tail else '')
-            outcome.notice = _bell_notice('failed', name, tail, {})
             return outcome
         printed = (stdout or '').strip()
         if not printed or SILENT_MARK in stdout:
@@ -1513,6 +1538,19 @@ class RemindersFeature:
         outcome.message, meta = notice_text.split_block(printed[:_SCRIPT_POST_MAX])
         outcome.notice = _bell_notice('done', name, outcome.message, meta)
         return outcome
+
+    async def _after_script(self, rem: dict, outcome: _Outcome) -> None:
+        """A repeated failure nobody is told about still counts on its bell card; the first good run
+        after failures closes that card and the ones in the chats."""
+        rid = str(rem.get('id') or '')
+        failing = rem.get('script_fault')
+        with contextlib.suppress(Exception):
+            if outcome.fault:
+                if not outcome.post:
+                    inbox.count_fault(script_fault.dedup_prefix(rid))
+            elif isinstance(failing, dict) and self.deps.script_fixed:
+                name = notice_text.short_name(rem.get('label') or rem.get('script'))
+                await self.deps.script_fixed(rid, name, float(failing.get('since') or 0))
 
     async def _deliver(self, brain, rem, outcome: _Outcome, slot, attempt, started) -> tuple:
         """Post a firing's message (with an optional voice note) and, for a task, the pictures it
@@ -1548,6 +1586,8 @@ class RemindersFeature:
             card['call'] = '1'  # rings the open dashboard (dashboard/incoming-call.js)
         if mode == 'notify':
             web = text + (_VOICE_LINK.format(voice) if voice else '')
+        elif outcome.web:
+            web = outcome.web
         elif message.startswith('⚠ '):
             web = message[2:]
         else:
@@ -1592,6 +1632,9 @@ class RemindersFeature:
             )
         if outcome.notice and _nhan_kw(send, 'notice'):
             extras['notice'] = outcome.notice
+        if outcome.fault and _nhan_kw(send, 'fault'):
+            # One bell card per broken script, whatever the wording of the error this time.
+            extras['fault'] = f"script\n{brain}\n{rem.get('id', '')}"
         # NAOTA_ASK / NAOTA_CARD buttons become tap buttons on the owner's Telegram.
         buttons = channel_context.reply_buttons(message)
         if buttons and _nhan_kw(send, 'buttons'):
@@ -1750,8 +1793,8 @@ class RemindersFeature:
             return (
                 '',
                 localefmt.chu(
-                    f'script quá {_SCRIPT_WALL_S}s → đã kill',
-                    f'script exceeded {_SCRIPT_WALL_S}s → killed',
+                    f'Script chạy quá {_SCRIPT_WALL_S} giây nên bị dừng',
+                    f'The script ran over {_SCRIPT_WALL_S} seconds and was stopped',
                 ),
                 -1,
             )

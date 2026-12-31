@@ -2076,6 +2076,8 @@
   "viec.st_unverified": "Background task done, not checked yet",
   "viec.st_blocked": "Background job paused, Naota is on it",
   "viec.st_failed": "Background job hit an error",
+  "viec.st_fixed": "Working again",
+  "viec.ky_thuat": "Technical details",
   "viec.st_timeout": "Background task ran out of time",
   "viec.st_cancelled": "Background job halted",
   "viec.st_giao": "Running in the background",

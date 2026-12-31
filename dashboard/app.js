@@ -2044,6 +2044,14 @@ function onServerMessage(pkt) {
 		} catch (err) {}
 		return;
 	}
+	if (pkt.type === 'job_fixed') {
+		// A scheduled script works again: its failed card changes in place, and in the stored copy.
+		try {
+			if (isViewed && window.NaotaViec) window.NaotaViec.fixed(pkt.job_id);
+			if (chatId && sessionCache.has(chatId)) fetchSession(chatId).catch(ignoreError);
+		} catch (err) {}
+		return;
+	}
 	if (pkt.type === 'turn_saved' || pkt.type === 'chat_reaction') {
 		// T2: turn_saved carries the message id of the answer just stored (the finalized
 		// bubble gets data-mid and shows the reaction button); chat_reaction redraws

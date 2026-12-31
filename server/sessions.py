@@ -1310,6 +1310,28 @@ class SessionStore:
 
         return bool(self._write(drop))
 
+    def mark_job_cards_fixed(self, job_id: str, since: float) -> list[str]:
+        """The failed cards a scheduled script left in the chats since `since` now say it works again. Returns
+        the conversations touched. Only a word in the hidden card changes, never the text or a file link, so the
+        asset scan (`messages_fingerprint`) misses nothing by not seeing it."""
+        import script_fault
+
+        def mark(db):
+            rows = db.execute(
+                "SELECT id, session_id, content FROM messages WHERE role = 'assistant' AND ts >= ? "
+                "AND content LIKE '<!-- NAOTA_VIEC:%' AND instr(content, ?) > 0",
+                (float(since), str(job_id)),
+            ).fetchall()
+            touched = []
+            for row in rows:
+                changed = script_fault.fixed_card(row['content'], str(job_id))
+                if changed:
+                    db.execute('UPDATE messages SET content = ? WHERE id = ?', (changed, row['id']))
+                    touched.append(row['session_id'])
+            return list(dict.fromkeys(touched))
+
+        return self._write(mark) or []
+
     def replace_last_message(
         self, session_id: ChatId, role: str, content: str, expected_content: str | None = None
     ) -> bool:

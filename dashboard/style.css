@@ -5261,6 +5261,8 @@ div.bot-quyen > svg { flex: none; margin-top: 2px; }
 :is(.msg-viec.viec-blocked, .msg-viec.viec-timeout, .msg-viec.viec-unverified) .bubble {
   border-left-color: var(--warn-line); }
 .msg-viec.viec-failed .bubble { border-left-color: var(--red); }
+.viec-kythuat { margin-top: 6px; }
+.viec-kythuat > summary { width: fit-content; padding: 4px 0; color: var(--text2); cursor: pointer; }
 .msg-viec.viec-cancelled .bubble { border-left-color: var(--hairline); }
 /* A job that stopped to ask the owner something is blue, edge and icon alike. */
 .msg-viec.viec-hoi .bubble { border-left-color: var(--link-ink); }  .viec-hoi .viec-head .viec-ico { color: var(--link-ink); }

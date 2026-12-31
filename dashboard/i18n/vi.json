@@ -2076,6 +2076,8 @@
   "viec.st_unverified": "Việc nền xong, chưa tự kiểm chứng",
   "viec.st_blocked": "Việc nền tạm dừng, Naota đang lo",
   "viec.st_failed": "Việc nền lỗi",
+  "viec.st_fixed": "Đã chạy lại được",
+  "viec.ky_thuat": "Chi tiết kỹ thuật",
   "viec.st_timeout": "Việc nền quá giờ",
   "viec.st_cancelled": "Việc nền đã dừng",
   "viec.st_giao": "Đang làm nền",
