@@ -17,6 +17,7 @@ the turn itself carries the mark `turn_mark` put there, so a new kind of turn st
 
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import re
@@ -259,7 +260,8 @@ class KeyStore:
 
     def retire_value(self, name: str, value: str) -> None:
         if value:
-            self._old[value] = name
+            with self._lock:
+                self._old[value] = name
 
     def _signature(self):
         import mcp_store
@@ -449,6 +451,9 @@ class KeyBox:
         self.deps = deps
         self.store = KeyStore(deps.state_dir)
         self.asked: dict[str, dict] = {}  # session id -> the box open in that chat
+        # The store is read and written in worker threads. One step at a time, so that looking at a
+        # row and acting on it stay together, as they were when both ran on the event loop.
+        self._step = asyncio.Lock()
 
     # -- the card --
 
@@ -482,10 +487,14 @@ class KeyBox:
 
     async def ask(self, session_id, name, purpose='', hosts=(), programs=False, connector='') -> dict:
         """Open the box in one chat. Returns {'have': True} when nothing needs asking."""
+        async with self._step:
+            return await self._ask(session_id, name, purpose, hosts, programs, connector)
+
+    async def _ask(self, session_id, name, purpose, hosts, programs, connector) -> dict:
         name = clean_name(name)
         hosts = clean_hosts(hosts)
         programs = bool(programs) and run_enabled()
-        row = self.store.find(name)
+        row = await asyncio.to_thread(self.store.find, name)
         if row and self.view(row) is None:
             row = None
         if row and row.get('conn_id'):
@@ -525,30 +534,39 @@ class KeyBox:
             except Exception as exc:  # noqa: BLE001 - the page also asks by itself on load
                 _log('publish', exc)
 
-    async def close(self, session_id: str) -> None:
+    async def close(self, session_id: str, request: dict | None = None) -> None:
+        """Close the box of a chat; with `request`, only while that very box is still the open one."""
+        if request is not None and self.asked.get(session_id) is not request:
+            return
         if self.asked.pop(session_id, None):
             await self._tell({'type': 'private_key', 'session_id': session_id, 'request': None})
 
     async def save(self, session_id: str, request_id: str, fields: dict) -> str:
         """Store what the owner typed for the open box; returns the key's name."""
+        async with self._step:
+            request = self._open_box(session_id, request_id)
+            if not request['connector']:
+                changes = {key: request[key] for key in ('hosts', 'purpose')}
+                if run_enabled():
+                    changes['programs'] = request['programs']
+                if fields.get('value') or not request['have']:
+                    changes['value'] = clean_value(fields.get('value'))
+                    changes['leaked'] = ''
+                await asyncio.to_thread(self.store.put, request['name'], **changes)
+                await self.close(session_id, request)
+                return request['name']
+        # Connecting calls the service: other chats' boxes do not wait for it.
+        await self._save_connection(request, fields)
+        await self.close(session_id, request)
+        return request['name']
+
+    def _open_box(self, session_id: str, request_id: str) -> dict:
         request = self.asked.get(session_id)
         if not request or request['id'] != request_id:
             raise KeyRefused(
                 _say('Ô này đã cũ, nhờ Naota hỏi lại nhé.', 'This box is out of date, ask Naota again.')
             )
-        name = request['name']
-        if request['connector']:
-            await self._save_connection(request, fields)
-        else:
-            changes = {key: request[key] for key in ('hosts', 'purpose')}
-            if run_enabled():
-                changes['programs'] = request['programs']
-            if fields.get('value') or not request['have']:
-                changes['value'] = clean_value(fields.get('value'))
-                changes['leaked'] = ''
-            self.store.put(name, **changes)
-        await self.close(session_id)
-        return name
+        return request
 
     async def _save_connection(self, request: dict, fields: dict) -> None:
         if not secrets_store.encryption_available() or not self.deps.connect_add:
@@ -564,7 +582,8 @@ class KeyBox:
         )
         if not answer.get('ok'):
             raise KeyRefused(str(answer.get('error') or ''))
-        self.store.put(
+        await asyncio.to_thread(
+            self.store.put,
             request['name'],
             conn_id=answer['id'],
             connector=request['connector'],
@@ -574,12 +593,14 @@ class KeyBox:
     # -- the card's two buttons --
 
     async def replace(self, name: str, fields: dict) -> None:
-        row = self.store.find(name)
-        if not row:
-            raise KeyRefused(_say('Không còn khoá này.', 'This key is gone.'))
-        if not row.get('conn_id'):
-            self.store.put(name, value=clean_value(fields.get('value')), leaked='')
-            return
+        async with self._step:
+            row = await asyncio.to_thread(self.store.find, name)
+            if not row:
+                raise KeyRefused(_say('Không còn khoá này.', 'This key is gone.'))
+            if not row.get('conn_id'):
+                value = clean_value(fields.get('value'))
+                await asyncio.to_thread(self.store.put, name, value=value, leaked='')
+                return
         typed = _typed_fields(_fields_of(row.get('connector') or ''), fields, need_all=False)
         if not typed:
             raise KeyRefused(_say('Bạn chưa dán khoá.', 'Paste the key first.'))
@@ -587,10 +608,16 @@ class KeyBox:
         done = await self.deps.connect_update(_FormRequest({'id': row['conn_id'], 'fields': typed}))
         if not done.get('ok'):
             raise KeyRefused(_say('Không còn kết nối này.', 'This connection is gone.'))
-        self.store.put(name)
+        async with self._step:
+            if await asyncio.to_thread(self.store.find, name):  # not one deleted meanwhile
+                await asyncio.to_thread(self.store.put, name)
 
     async def delete(self, name: str) -> None:
-        row = self.store.find(name)
+        async with self._step:
+            await self._delete(name)
+
+    async def _delete(self, name: str) -> None:
+        row = await asyncio.to_thread(self.store.find, name)
         if row and row.get('conn_id'):
             import mcp_store
 
@@ -599,7 +626,7 @@ class KeyBox:
             mcp_store.forget_keys(row['conn_id'], keys)
             if self.deps.after_connection_change:
                 self.deps.after_connection_change()
-        self.store.remove(name)
+        await asyncio.to_thread(self.store.remove, name)
 
     def _retire_connection(self, row: dict) -> None:
         for value in connection_values(row['conn_id']):

@@ -103,7 +103,9 @@ class VoiceTurnGuardTests(unittest.IsolatedAsyncioTestCase):
             'send_raw': send_raw,
             'run_turn': hand_to_main_brain,
             '_persist_turn': no_op,
-            '_CHAT_RUNTIME': types.SimpleNamespace(finish_job=lambda *args: None),
+            '_CHAT_RUNTIME': types.SimpleNamespace(
+                finish_job=lambda *args: None, get_job=lambda sid: None
+            ),
             'ui_targets': types.SimpleNamespace(normalize_target=lambda action, target: target),
             'ui_bridge': types.SimpleNamespace(request=ui_request),
         }

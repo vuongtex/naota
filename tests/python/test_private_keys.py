@@ -8,7 +8,7 @@ this file as a promise it does not make.
 """
 
 from _paths import ROOT, SERVER, TEST_TMP  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio, base64, importlib.util, io, json, os, subprocess, sys, types, urllib.parse, zipfile  # noqa: E401
+import asyncio, base64, importlib.util, io, json, os, subprocess, sys, time, types, urllib.parse, zipfile  # noqa: E401
 from pathlib import Path
 
 # Before any server module: main.py is imported by one case and must not touch the real folders.
@@ -574,6 +574,28 @@ def test_box_never_asks_for_programs_while_off(box):
     assert 'op=run' not in call({'op': 'need', 'name': NAME, 'hosts': ['api.shop.test'], 'programs': True})
     box.store.put(NAME, programs=True)
     assert box.views()[0]['programs'] is False and 'run' not in call({'op': 'list'})
+
+
+def test_one_box_is_saved_once(box, monkeypatch):
+    """The store works in a thread: a second click must not write over what the first one saved."""
+    call({'op': 'need', 'name': NAME, 'hosts': ['api.shop.test']})
+    request, put = box.frames[-1]['request'], box.store.put
+
+    def slow_put(*args, **changes):
+        time.sleep(0.1)
+        return put(*args, **changes)
+
+    monkeypatch.setattr(box.store, 'put', slow_put)
+
+    async def two_clicks():
+        clicks = [box.save(SID, request['id'], {'value': v}) for v in (KEY, 'another_Fake-Key-774411')]
+        first, second = await asyncio.gather(*clicks, return_exceptions=True)
+        assert first == NAME and isinstance(second, pk.KeyRefused)
+        gone = await asyncio.gather(box.delete(NAME), box.replace(NAME, {'value': KEY}), return_exceptions=True)
+        assert gone[0] is None and isinstance(gone[1], pk.KeyRefused)
+
+    asyncio.run(two_clicks())
+    assert box.store.rows() == [] and SID not in box.asked and KEY not in pk.hide(KEY)
 
 
 # ---- connections ----

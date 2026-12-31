@@ -4833,7 +4833,7 @@ function addonAnswer(pkt) {
 			break;
 		}
 		if (waiting.goal && window.NaotaLenh)
-			window.NaotaLenh.boBoSung(waiting.chatId, waiting.note);
+			window.NaotaLenh.dropGoalNote(waiting.chatId, waiting.note);
 		delete addonWaiting[pkt.client_id];
 		return;
 	}

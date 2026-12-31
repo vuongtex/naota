@@ -1,0 +1,2 @@
+state=serving
+names=naota-shop.srv1234567.hstgr.cloud

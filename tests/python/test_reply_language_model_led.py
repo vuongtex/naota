@@ -23,7 +23,7 @@ The fix went after everything that leaned on the model in Vietnamese:
 """
 
 from _paths import ROOT, SERVER, main_family_source  # noqa: E402,F401
-import inspect, os, sys, tempfile
+import inspect, os, re, sys, tempfile
 from pathlib import Path
 
 SCRATCH = Path(tempfile.mkdtemp(prefix='naota-reply-lang-'))
@@ -96,7 +96,7 @@ check(
 check(
     'no stored per-chat language and no per-turn language line',
     'conversation_pin' not in MAIN_PY
-    and 'turn_line' not in MAIN_PY
+    and not re.search(r'\bturn_line\b', MAIN_PY)  # a bot's own per-turn block is `turn_lines`
     and 'reply_lang' not in server_source('sessions.py'),
 )
 header = main._turn_facts_header('brain', 'sess-1', 'en', first=False)

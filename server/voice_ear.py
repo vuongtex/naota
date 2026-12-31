@@ -26,6 +26,7 @@ from __future__ import annotations
 import sys
 
 import hearing_merge
+import lang_registry
 import nghe_sua
 import stt
 
@@ -52,7 +53,7 @@ EARS = {
     'gemini': {'label': 'Gemini', 'kind': 'upload', 'key_field': 'gemini_api_key'},
     # The light Vietnamese ear the owner installed from the Tools page (light_ear): no key, no cost, so
     # auto puts it first. Not in CHOICES: installing it is the choice.
-    'viet': {'label': 'Offline (tiếng Việt)', 'kind': 'upload', 'offline': True},
+    'viet': {'label': 'Offline (tiếng Việt)', 'kind': 'upload', 'offline': True, 'lang': 'vi'},
 }
 
 # Order used by auto when the main brain's vendor has no ear of its own, from the tools/stt_bench
@@ -132,8 +133,8 @@ def availability(cfg: dict) -> dict:
 def _in_vietnamese(cfg: dict, lang) -> bool:
     """Whether speech is expected in Vietnamese, the only language of the light ear. `lang` is the hint
     of this sentence; without one the interface language decides."""
-    code = whisper_lang(lang) or _section(cfg, 'locale').get('ui_lang') or 'vi'
-    return str(code).lower().startswith('vi')
+    code = whisper_lang(lang) or _section(cfg, 'locale').get('ui_lang') or lang_registry.MAC_DINH
+    return lang_registry.chuan_hoa(code) == EARS['viet']['lang']
 
 
 def order(cfg: dict, brain_provider: str = '', choice: str = '', lang: str = '') -> list:

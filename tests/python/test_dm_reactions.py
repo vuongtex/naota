@@ -310,7 +310,8 @@ persist_at = [m.start() for m in re.finditer(re.escape('await _persist_turn('), 
 
 def done_follows(at):
     # The voice turn sends its turn_done through close_turn(), which wraps the frame.
-    return any(turn_src.find(marker, at) != -1 for marker in ('"turn_done"', 'await close_turn('))
+    # The closing line of "Gửi cho Mai và Lan" is sent from a `finally` after the awaited save.
+    return re.compile(r'''["']turn_done["']|await close_turn\(''').search(turn_src, at) is not None
 
 
 check(

@@ -285,7 +285,7 @@ class TaskSkillTurnTests(unittest.IsolatedAsyncioTestCase):
             'localefmt': SimpleNamespace(chu=lambda text, *_: text),
             'tien_trinh_nen': SimpleNamespace(bo_tag=ignore),
             '_engine_outcome_pop': lambda *_: {},
-            '_CHAT_RUNTIME': SimpleNamespace(finish_job=ignore),
+            '_CHAT_RUNTIME': SimpleNamespace(finish_job=ignore, get_job=lambda sid: None),
         }
 
     async def run_one_turn(self, run_turn_code, ending):

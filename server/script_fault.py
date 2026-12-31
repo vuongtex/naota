@@ -14,6 +14,7 @@ if Naota itself were broken. Now:
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import json
 import re
@@ -144,12 +145,12 @@ async def settle(rid: str, name: str, since: float, store, runtime) -> None:
     """The script ran well again: its bell entry and its failed chat cards say so. Never raises."""
     title = localefmt.chu(f'Đã chạy lại được: {name}', f'Working again: {name}')
     try:
-        if inbox.settle_fault(dedup_prefix(rid), title):
+        if await asyncio.to_thread(inbox.settle_fault, dedup_prefix(rid), title):
             await runtime.publish({'type': 'inbox', 'session_id': '', 'cleared': True})
     except Exception as exc:  # noqa: BLE001
         print(f'[script fault] bell: {type(exc).__name__}: {exc}', file=sys.stderr)
     try:
-        for sid in store.mark_job_cards_fixed(rid, since - 5):
+        for sid in await asyncio.to_thread(store.mark_job_cards_fixed, rid, since - 5):
             await runtime.publish({'type': 'job_fixed', 'session_id': sid, 'job_id': rid})
     except Exception as exc:  # noqa: BLE001
         print(f'[script fault] cards: {type(exc).__name__}: {exc}', file=sys.stderr)

@@ -127,7 +127,7 @@ def _totals(start: str, end: str, provider: str | None, threads: dict) -> dict:
     return totals
 
 
-def top(start: str, end: str, provider: str | None = None, limit: int = LIMIT) -> list:
+def top_chats(start: str, end: str, provider: str | None = None, limit: int = LIMIT) -> list:
     """[{session_id, title, channel, brain_ui, tokens, cost}], most tokens first."""
     chats, threads = _chats()
     if not chats:

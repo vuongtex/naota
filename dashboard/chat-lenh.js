@@ -693,7 +693,7 @@
 	}
 
 	// The owner took that message back before the round read it: the goal forgets it as well.
-	function boBoSung(sid, text) {
+	function dropGoalNote(sid, text) {
 		var goal = goalOf(sid);
 		if (!goal || !goal.them) return;
 		var addition = String(text || '')
@@ -984,7 +984,7 @@
 		daGui,
 		chenNgang,
 		gopBoSung,
-		boBoSung,
+		dropGoalNote,
 		ngatDeDoc,
 		boSungDaDoc,
 		dungMucTieu,

@@ -91,7 +91,7 @@ const api = new Function('window', 'document', 'ic', 'chatSocket', 'WebSocket', 
   '; return { addonStatus, addonStatusEls, addonWaiting };');
 const sent = [], log = [], goalCalls = [], turnsOf = { s: { text: 'x' } };
 const ui = api(
-  { t: (k) => k, NaotaLenh: { boBoSung: (s, t) => goalCalls.push(['drop', t]), ngatDeDoc: () => goalCalls.push(['cut']), boSungDaDoc() {} } },
+  { t: (k) => k, NaotaLenh: { dropGoalNote: (s, t) => goalCalls.push(['drop', t]), ngatDeDoc: () => goalCalls.push(['cut']), boSungDaDoc() {} } },
   { createElement: el }, () => '<svg>', { readyState: 1, send: (x) => sent.push(JSON.parse(x)) }, { OPEN: 1 }, log, () => {}, turnsOf);
 function waiting(ref, goal, id, mode) {
   const line = el('div'), bubble = el('div');

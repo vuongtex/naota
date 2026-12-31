@@ -46,18 +46,20 @@ def check(name, cond, extra=''):
 
 
 PID = 'demo-rollback'
+# A fixed time in the zip: two zips with the same content are then the same bytes, however slow the machine.
+FILE_TIME = (2026, 1, 1, 0, 0, 0)
 
 
 def make_zip(version: str, answer: str, compat: str = '>=0.1.0') -> bytes:
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, 'w') as z:
         z.writestr(
-            f'{PID}/naota-pack.yaml',
+            zipfile.ZipInfo(f'{PID}/naota-pack.yaml', FILE_TIME),
             f'format: naota-pack\nspec: 1\nid: {PID}\nversion: {version}\n'
             f'name: {{vi: "Gói thử", en: "Demo pack"}}\ndescription: {{vi: "Thử"}}\n'
             f'compat: {{app: "{compat}"}}\n',
         )
-        z.writestr(f'{PID}/plugins/demo_tool/plugin.py', f'ANSWER = {answer!r}\n')
+        z.writestr(zipfile.ZipInfo(f'{PID}/plugins/demo_tool/plugin.py', FILE_TIME), f'ANSWER = {answer!r}\n')
     return buf.getvalue()
 
 

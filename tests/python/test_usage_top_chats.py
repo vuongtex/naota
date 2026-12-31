@@ -82,7 +82,7 @@ store.delete(gone)
 usage_store.record('openrouter', 'model-x', 70000, 0)  # background work, no chat
 
 usage_index.refresh()
-rows = usage_chats.top(today, today)
+rows = usage_chats.top_chats(today, today)
 got = {row['session_id']: row for row in rows}
 check('most tokens first', [row['session_id'] for row in rows] == [api, claude], rows)
 check('an API chat adds its turns up', got[api]['tokens'] == 21000, got.get(api))
@@ -99,9 +99,9 @@ check(
     got.get(api),
 )
 usage_index.refresh()
-check('reading again adds nothing', usage_chats.top(today, today) == rows)
-check('one engine only', [r['session_id'] for r in usage_chats.top(today, today, 'claude')] == [claude])
-check('another day is empty', usage_chats.top('2020-01-01', '2020-01-02') == [])
+check('reading again adds nothing', usage_chats.top_chats(today, today) == rows)
+check('one engine only', [r['session_id'] for r in usage_chats.top_chats(today, today, 'claude')] == [claude])
+check('another day is empty', usage_chats.top_chats('2020-01-01', '2020-01-02') == [])
 
 print('FAIL' if fails else 'PASS', len(fails))
 raise SystemExit(1 if fails else 0)

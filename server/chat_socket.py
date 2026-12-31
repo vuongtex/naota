@@ -504,7 +504,8 @@ async def _chat_socket(ws):
                 await send_raw(turn_frame('error', content=why))
                 if origin_chat:
                     try:
-                        persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
+                        origin_row = await asyncio.to_thread(store.get_session, conv_sid)
+                        persona = workflow_chat.persona_cua_phien(origin_row or {})
                         await _bao_ve_khung_goc(origin_chat, brain, *persona, conv_sid, why)
                     except Exception as exc:  # noqa: BLE001
                         log_failure('bao khung goc', exc)
@@ -1558,15 +1559,15 @@ async def _chat_socket(ws):
                     lambda _t, _d, _s=conv_sid, _b=brain: _start_followup_turn(_s, _t, _b, _d))
                 # The main chat CALLED this partner with a "/" command (the page sends it with each
                 # message). It counts only in a partner's chat, never pointing at the chat itself.
-                persona = workflow_chat.persona_cua_phien(store.get_session(conv_sid) or {})
+                chat_row = store.get_session(conv_sid) or {}
+                persona = workflow_chat.persona_cua_phien(chat_row)
                 origin_chat = str(payload.get("origin_chat") or '').strip()
                 if origin_chat == conv_sid or not persona:
                     origin_chat = ''
                 ticket = {'runtime_task_id': runtime_trace.task_id if runtime_trace else '',
                           'runtime_step_id': runtime_trace.step_id if runtime_trace else ''}
                 has_attachments = bool(payload.get('attachments') or payload.get('files'))
-                order = None if is_voice else names_assistants(
-                    store.get_session(conv_sid), user_message)
+                order = None if is_voice else names_assistants(chat_row, user_message)
                 if order:
                     task = asyncio.create_task(run_broadcast_turn(
                         order, conv_sid, user_message, brain, runtime_trace))

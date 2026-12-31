@@ -587,7 +587,7 @@ async def usage_summary(period: str = 'this_month', provider: str = '', project:
         return JSONResponse({'error': str(err)}, status_code=400)
     try:
         report['by_chat'] = await asyncio.to_thread(
-            usage_chats.top, *report['range'], provider or None)
+            usage_chats.top_chats, *report['range'], provider or None)
     except Exception as err:  # noqa: BLE001 - one table less, never a page that will not open
         print(f'[usage chats] {type(err).__name__}: {err}', file=sys.stderr)
         report['by_chat'] = []
