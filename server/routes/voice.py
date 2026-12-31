@@ -1231,6 +1231,8 @@ async def voice_live_ws(
                 frame = _voice_quota_frame(prov)
             else:
                 frame = {'type': 'error', 'message': _live_error_text(exc)}
+                if type(exc).__name__ == 'LiveClosed':
+                    frame['code'] = 'use_basic'  # the page asks for the next path and goes on
         await send(frame)
 
     def defers(name: str) -> bool:

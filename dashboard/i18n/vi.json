@@ -4691,6 +4691,7 @@
   "settings.vc_detail_old_cli": "ChatGPT Live cần Codex CLI bản 0.153 trở lên. Bạn nâng cấp Codex CLI nhé.",
   "settings.vc_detail_quota": "ChatGPT Live đang tạm ngưng: gói ChatGPT đã dùng hết lượt. Hãy đợi tới khi có lượt lại, hoặc vào trang Chọn Models thêm một tài khoản ChatGPT nữa.",
   "settings.vc_detail_locked": "ChatGPT Live đang tạm ngắt: bên cung cấp đã khoá một tài khoản trong thẻ ChatGPT, nên cả thẻ phải dừng. Bấm vào chuông và đọc thông báo để biết cách mở lại.",
+  "settings.vc_detail_closed": "ChatGPT Live đang không mở được từ phía OpenAI. Naota sẽ tự thử lại sau ít phút.",
   "settings.vc_saved": "Đã lưu.",
   "settings.vc_group_edge": "Edge (miễn phí)",
   "settings.vc_eleven_opt": "Giọng ElevenLabs",

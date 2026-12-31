@@ -13212,6 +13212,7 @@ ${sectionIcons}
 		old_cli: 'settings.vc_detail_old_cli',
 		quota: 'settings.vc_detail_quota',
 		locked: 'settings.vc_detail_locked',
+		closed: 'settings.vc_detail_closed',
 	};
 	// Vì sao chưa nghe thử được giọng ChatGPT Live, ngoài các lý do ở trên.
 	const SAMPLE_PROBLEM = {
