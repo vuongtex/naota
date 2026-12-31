@@ -5040,8 +5040,12 @@ class GoalStore:
 
     @staticmethod
     def _close_goal_rows(c, goal_id: str) -> None:
-        """A closed goal takes no more events: its wake reasons go (the wake log stays for review), and only a
-        `settle` schedule row survives."""
+        """A closed goal takes no more events and asks nothing more: its open scope question is withdrawn, its wake
+        reasons go (the wake log stays for review), and only a `settle` schedule row survives."""
+        c.execute(
+            "UPDATE scope_requests SET status = 'withdrawn', decided_at = ? WHERE goal_id = ? AND status = 'pending'",
+            (time.time(), goal_id),
+        )
         c.execute("DELETE FROM wakeups WHERE goal_id = ? AND kind != 'settle'", (goal_id,))
         c.execute('DELETE FROM wake_reasons WHERE goal_id = ?', (goal_id,))
 
