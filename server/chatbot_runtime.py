@@ -677,7 +677,16 @@ def _no_quotes(value) -> str:
 
 
 def build_bot_prompt(bot: BotRecord) -> str:
-    """System prompt for one bot turn: the Agent file as written, the owner's taught rules, the found documents.
+    """Everything the bot is told for one turn, as one text (previews, price checks, the policy mark)."""
+    return '\n'.join(part for part in bot_prompt_parts(bot) if part)
+
+
+def bot_prompt_parts(bot: BotRecord) -> tuple:
+    """(standing instructions, lines for this message) of one bot turn: the Agent file as written, the owner's
+    taught rules, then the found documents and what is known about this chat.
+
+    The first part is the same for every message, so a model can reuse its saved copy of it; what depends on the
+    message or the chat goes to the second, which travels with that message (`bot_turn_data`).
 
     The Agent is read at run time, so an edit on the Agents page applies to the next message. A missing Agent
     still yields a working prompt (and the Chatbot page warns the owner). Keys starting with "_" are set by the
@@ -704,6 +713,7 @@ def build_bot_prompt(bot: BotRecord) -> str:
     title = str(agent_meta.get('name') or b.get('name') or 'Trợ lý')
     role = str(agent_meta.get('role') or '')
     blocks = [f'Bạn là **{title}**.' + (' ' + role if role else '')]
+    turn = []  # what holds for this message only
     # This prompt never passes through CLAUDE.md or the context compiler, so the language line lives here.
     # Since 2026-11-15 the bot follows the customer's language; a fixed one belongs in the Agent file.
     # Each built-in rule below has a per-bot switch (bot_rules.py); the AI truth rule at the end has none.
@@ -715,7 +725,7 @@ def build_bot_prompt(bot: BotRecord) -> str:
         blocks.append(_CAU_ZALO_CA_NHAN)
         labels = _zalo_labels_line(b)
         if labels:
-            blocks.append(labels)
+            turn.append(labels)
     if b.get('_bao_chu'):
         blocks.append(_CAU_RIENG_BAO_CHU)
     if agent_body.strip():
@@ -729,7 +739,7 @@ def build_bot_prompt(bot: BotRecord) -> str:
     this_chat = [str(r).strip() for r in b.get('_chat_rules') or []]
     this_chat = [r for r in this_chat if r]
     if this_chat:
-        blocks.append(_CHAT_RULES.format(rules='\n'.join('- ' + r for r in this_chat)))
+        turn.append(_CHAT_RULES.format(rules='\n'.join('- ' + r for r in this_chat)))
     if not agent_meta:
         # Agent deleted or renamed: say so, so the bot stays careful instead of confidently inventing.
         blocks.append('\nLƯU Ý: chưa nạp được hướng dẫn cho vai này.')
@@ -737,15 +747,15 @@ def build_bot_prompt(bot: BotRecord) -> str:
     found = b.get('_tai_lieu')
     if isinstance(found, dict):
         if found.get('co'):
-            blocks.append(_CO_TAI_LIEU.format(khoi=found.get('khoi') or ''))
+            turn.append(_CO_TAI_LIEU.format(khoi=found.get('khoi') or ''))
         elif docs_only and not reads_docs and not owner_order:
             # An owner order for a draft is itself the source, so "no document" must not overrule it.
-            blocks.append(_KHONG_TAI_LIEU_CHAT)
+            turn.append(_KHONG_TAI_LIEU_CHAT)
     if reads_docs:
         blocks.append(_TU_MO_TAI_LIEU.format(chat=_TU_MO_CHAT if docs_only else ''))
     plugin_lines = b.get('_ngu_canh_plugin')
     if plugin_lines:
-        blocks.append(_NGU_CANH_PLUGIN.format(khoi=plugin_lines))
+        turn.append(_NGU_CANH_PLUGIN.format(khoi=plugin_lines))
     if level in chatbot_store.MUC_NANG and rule_on('honest_delivery'):
         blocks.append(send_receipt.PROMPT_RULE)  # report sends only as the delivery line says
     if bot_images.channel_sends_files(channel) and rule_on('send_images'):
@@ -767,39 +777,39 @@ def build_bot_prompt(bot: BotRecord) -> str:
             group_rule = group_rule.replace(
                 'tài liệu ở trên', 'tài liệu (tra sẵn ở trên hoặc bạn tự mở)'
             )
-        blocks.append(group_rule)
-    # Context blocks live in the system prompt, not in the user message, so the Agent's session history
-    # does not grow by thirty group messages each turn.
+        turn.append(group_rule)
+    # Context blocks are never stored with the message, so the bot's history does not grow by thirty group
+    # messages each turn.
     group_context = b.get('_ngu_canh_nhom')
     if group_context:
-        blocks.append(_NGU_CANH_NHOM.format(khoi=group_context))
+        turn.append(_NGU_CANH_NHOM.format(khoi=group_context))
     profile = b.get('_customer_profile')
     if profile:
-        blocks.append(_CUSTOMER_PROFILE.format(khoi=profile))
+        turn.append(_CUSTOMER_PROFILE.format(khoi=profile))
     if b.get('_avatar_hint'):
-        blocks.append(customer_avatar.prompt_block(str(b['_avatar_hint'])))
+        turn.append(customer_avatar.prompt_block(str(b['_avatar_hint'])))
     if b.get('_ad_context'):
-        blocks.append(str(b['_ad_context']))
+        turn.append(str(b['_ad_context']))
     # The raised-chat line comes late so it beats the "stay quiet on family matters" default above.
     raised = _exception_line(b)
     if raised:
-        blocks.append(raised)
+        turn.append(raised)
     # Last of all, so nothing softens them: the owner's order for this reply, and a staff answer to relay.
     if owner_order:
-        blocks.append(_LENH_CHU.format(lenh=owner_order.replace('"', "'")))
+        turn.append(_LENH_CHU.format(lenh=owner_order.replace('"', "'")))
     staff = b.get('_staff_answer')
     if isinstance(staff, dict) and str(staff.get('answer') or '').strip():
-        blocks.append(
+        turn.append(
             _STAFF_ANSWER.format(
                 question=_no_quotes(staff.get('question')), answer=_no_quotes(staff.get('answer'))
             )
         )
-    # The very last block, so no Agent text or order can talk the bot into posing as a person (AI Law
+    # Last of the standing part, so no Agent text or order can talk the bot into posing as a person (AI Law
     # 134/2025 art. 11.1). The sentence itself is added by code in `_make_answer_fn`, not left to the model.
     disclosure_rule = bot_disclosure.prompt_block(b)
     if disclosure_rule:
         blocks.append(disclosure_rule)
-    return '\n'.join(blocks)
+    return '\n'.join(blocks), '\n'.join(turn)
 
 
 # ---------------------------------------------------------------- photos, video, voice

@@ -110,7 +110,7 @@ finally:
 main_source = main_family_source()
 check(
     "a narrow bot turn labels the customer's words under the clock line",
-    'clock = context_compiler.dong_ho_ngan() + "\\n" + chatbot_runtime.customer_label()'
+    'clock = turn_block + context_compiler.dong_ho_ngan() + "\\n" + chatbot_runtime.customer_label()'
     in main_source,
 )
 label_text = chatbot_runtime.customer_label().lower()
