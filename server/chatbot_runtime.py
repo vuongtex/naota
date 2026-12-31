@@ -23,6 +23,7 @@ from typing import Any, Callable, Dict, Optional
 
 # What one reply carries: markers, files, photos, receipts.
 import bot_delivery, bot_disclosure, bot_gateway, bot_images, bot_linked_docs  # noqa: E401
+import kept_times
 import bot_policy_watch, bot_quote, bot_rules, bot_sum_check  # noqa: E401
 import bot_always_answers, bot_need_human, bot_private_reply, bot_reaction, bot_split  # noqa: E401
 
@@ -1628,7 +1629,7 @@ STAFF_YIELD_DEFAULT_S = 0  # off unless the bot sets minutes
 STAFF_AUTO_REPLY_S = 10  # a business message this soon after the customer's is the channel's own
 AUTO_REPLY_EARLY_S = 2  # slack for webhooks arriving out of order
 # (channel, account id, chat id) -> time of the latest staff message.
-_STAFF_AT: dict[tuple[str, str, str], float] = {}
+_STAFF_AT: dict[tuple[str, str, str], float] = kept_times.KeptTimes('staff')  # outlives a restart
 _STAFF_AT_MAX = 2000  # entries; past it the older half goes
 
 

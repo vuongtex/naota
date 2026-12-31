@@ -42,6 +42,7 @@ from typing import Any
 
 import config as cfgmod
 import conversations
+import kept_times
 import localefmt
 import zalo_e2ee
 import zalo_push
@@ -2256,7 +2257,8 @@ _BOTS: dict[str, Any] = {}  # conn_id -> the Transport on duty
 _DA_GUI: dict[tuple, list] = {}  # (conn_id, chat) -> [(time, normalized text)] the bot sent
 _DA_GUI_ANH: dict[tuple, list] = {}  # (conn_id, chat) -> [time of each image the bot sent]
 _LINK_ECHOES: dict[tuple, list] = {}  # (conn_id, chat) -> [(time, link)] cards the bot sent
-_TAY: dict[tuple, float] = {}  # (conn_id, chat) -> last time the owner typed there by hand
+# (conn_id, chat) -> last time the owner typed there by hand; outlives a restart
+_TAY: dict[tuple, float] = kept_times.KeptTimes('zalo_hand')
 # The customer's latest photo in a PRIVATE chat, shown again with the next text turns. A teacher
 # sent a photo of homework, then "check xem đúng chưa"; the bot asked who she was, and once she
 # answered the photo was a message back, so the bot said it could not read it. Groups have their
