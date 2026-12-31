@@ -132,6 +132,17 @@
 		return '';
 	}
 
+	// {red:...}, {big:...} in a message Naota sent on the personal Zalo channel: Zalo showed the words in
+	// that colour or size (zalo_markup.to_zalo), and so does the bubble. Works on finished HTML; a tag is
+	// stepped over whole, so nothing is ever put inside an attribute.
+	var ZALO_SPAN = /<[^>]*>|\{(red|orange|yellow|green|big|small):((?:<[^>]*>|[^{}<\n])+)\}/g;
+	function colours(html, channel) {
+		if (channel !== 'zalo_personal') return html;
+		return html.replace(ZALO_SPAN, function (whole, name, words) {
+			return name ? '<span class="ht-zalo-' + name + '">' + words + '</span>' : whole;
+		});
+	}
+
 	// The preview line in the conversation list must not expose a "[... downloaded to: <server path>]" note or
 	// a long photo link. A photo reads "Photo" (plus its caption, if any); a downloaded file reads its name.
 	function tomTat(text, tw) {
@@ -146,7 +157,8 @@
 		var photoLink = isHttps(trimmed) && (IMAGE_EXT.test(trimmed) || /zdn\.vn\//i.test(whole));
 		var wrapped = BRACKETED.exec(trimmed);
 		if (photoLink || (wrapped && IMAGE_EXT.test(wrapped[1]))) return tw('ht.anh');
-		return whole;
+		// Zalo colour marks: the words only (conversations.js colours them in the bubble).
+		return whole.replace(/\{(?:red|orange|yellow|green|big|small):([^{}\n]*)\}?/g, '$1');
 	}
 
 	// The name in the lightbox bar: the file name, read from ?p= for photos served by /conversations/<id>/media.
@@ -189,6 +201,7 @@
 		chuThich: chuThich,
 		coDungLuong: coDungLuong,
 		tomTat: tomTat,
+		colours: colours,
 		tenAnh: tenAnh,
 	};
 	if (typeof window !== 'undefined') window.NaotaHtMedia = API;

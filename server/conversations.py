@@ -1502,6 +1502,32 @@ def set_message_meta(message_id: int, patch: dict):
     return True
 
 
+def mark_recalled(channel: str, account_id: str, external_chat_id: str, ids, at: float) -> bool:
+    """The sender took a message back on the channel: note when on the stored row, which keeps its
+    words. `ids` are the channel's ids for it. False when no such message is stored or it was
+    noted before."""
+    for wanted in ids:
+        stored = tin_theo_id(channel, account_id, external_chat_id, wanted)
+        if stored:
+            if stored['metadata'].get('recalled'):
+                return False
+            return bool(set_message_meta(stored['id'], {'recalled': float(at)}))
+    return False
+
+
+def recalled_of(conversation_id: int, n: int = 50) -> dict[int, float]:
+    """{message id: when it was taken back} for the newest `n` such messages of a chat, so an open
+    page learns about messages it already shows."""
+    with _session() as db:
+        rows = db.execute(
+            'SELECT id, metadata_json FROM messages WHERE conversation_id=?'
+            """ AND metadata_json LIKE '%"recalled"%' ORDER BY id DESC LIMIT ?""",
+            (int(conversation_id), int(n)),
+        ).fetchall()
+    marked = ((int(row['id']), _loads(row['metadata_json'], {}).get('recalled')) for row in rows)
+    return {row_id: at for row_id, at in marked if isinstance(at, (int, float))}
+
+
 def private_chat_of_comment(account_key: str, comment_id: str):
     """The private chat (Messenger or Instagram DM) a private reply to comment `comment_id`
     opened, or 0. Newer replies mark the comment (`metadata.private_dm`); older ones only left

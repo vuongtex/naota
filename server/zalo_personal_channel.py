@@ -822,6 +822,33 @@ def _reaction_details(conn: Conn, msg: ZaloMsg, thread: ChatId, sender_id: str) 
     }
 
 
+_RECALL_TYPES = ('chat.undo', 'undo')
+_RECALL_ID = re.compile(r'"(?:globalMsgId|cliMsgId)"\s*:\s*"?(\d+)')
+
+
+def recall_of(msg: Any) -> dict | None:
+    """{'chat', 'ids', 'at'} when `msg` says that somebody took a message back, else None.
+
+    Zalo replays it after a reconnect as a message of type `chat.undo` whose content names the
+    message (`{"globalMsgId", "cliMsgId", "deleteMsg"...}`); naota-zalo flattens that into `text`.
+    An entry `type: "undo"` with `undo: {targetMsgId, targetCliMsgId}`, the shape reactions have, is
+    read as well: naota-zalo up to 1.13.2 does not pass on a recall that happens while it listens."""
+    if not isinstance(msg, dict) or _raw_type(msg) not in _RECALL_TYPES:
+        return None
+    named = msg.get('undo') if isinstance(msg.get('undo'), dict) else {}
+    ids = [str(named.get(key) or '') for key in ('targetMsgId', 'targetCliMsgId')]
+    for body in (msg.get('content'), msg.get('text')):
+        text = json.dumps(body) if isinstance(body, dict) else str(body or '')
+        ids += _RECALL_ID.findall(text)
+    at = _seconds(_raw_time(msg)) or time.time()
+    return {'chat': _chat_id_of(msg), 'ids': [i for i in dict.fromkeys(ids) if i.strip('0')], 'at': at}
+
+
+@_never_raises('recall not noted', False)
+def _note_recall(conn: Conn, recall: dict) -> bool:
+    return conversations.mark_recalled(KENH, conn['id'], recall['chat'], recall['ids'], recall['at'])
+
+
 def _readable_quote(quote: Any) -> Any:
     """A quote from an end-to-end encrypted chat is ciphertext too: show the placeholder there."""
     if isinstance(quote, dict) and zalo_e2ee.is_ciphertext(quote.get('text')):
@@ -846,8 +873,9 @@ _MEDIA_FIELD = {'image': 'image_url', 'video': 'video_url', 'audio': 'audio_url'
 
 
 def chuan_hoa_tin(conn: Conn, msg: ZaloMsg, ten: dict[str, dict]) -> dict | None:
-    """One `zalo_get_messages` item -> the store's common event; None when it names no chat."""
-    if not isinstance(msg, dict):
+    """One `zalo_get_messages` item -> the store's common event; None when it names no chat, or says
+    that a message was taken back (`recall_of`), which is no message of its own."""
+    if not isinstance(msg, dict) or recall_of(msg):
         return None
     chat = _chat_id_of(msg)
     if not chat:
@@ -1049,6 +1077,8 @@ async def nhap_lich_su(conn_id: AccountId, days: int = NHAP_NGAY) -> dict:
             if added:
                 stored += added
                 chats += 1
+        for recall in filter(None, map(recall_of, found)):
+            _note_recall(conn, recall)
         return {'ok': True, 'so_tin': stored, 'so_cuoc_chat': chats, 'het_tran': capped}
     finally:
         _DANG_NHAP.discard(account)
@@ -1286,6 +1316,8 @@ def catch_up(conn: Conn, messages: list[dict], now: Moment = None) -> int:
             'from the history',
             file=sys.stderr,
         )
+    for recall in filter(None, map(recall_of, messages)):
+        _note_recall(conn, recall)
     state['recovered'] = int(state.get('recovered') or 0) + written
     return written
 
@@ -1610,6 +1642,9 @@ def _ghi_lo(conn: Conn, tin: list, ten: dict) -> tuple:
             outcome = _file_message(conn, ev, item, join_asks)
         else:
             outcome = None
+            recall = recall_of(item)
+            if recall:
+                _note_recall(conn, recall)
         if outcome:
             tally[outcome] += 1
     _announce_join_requests(conn, join_asks)

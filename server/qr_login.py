@@ -146,17 +146,83 @@ def _refresh_hub() -> None:
         mcp_hub.invalidate_cache()
 
 
+def _connection(connector_id: str, conn_id: str):
+    """The saved connection `conn_id` of this connector, or None."""
+    for conn in _saved_connections():
+        if conn.get('id') == conn_id and conn.get('connector_id') == connector_id:
+            return conn
+    return None
+
+
+def _restart(conn_id: str) -> None:
+    """Its MCP server still runs on the old session: close it, the next call starts the new one."""
+    with suppress(Exception):
+        from mcp_client import pool
+
+        pool.invalidate(conn_id, defer_if_starting=True, defer_if_busy=True)
+    with suppress(Exception):
+        import connect_health
+
+        connect_health.forget(conn_id)
+
+
+def _renew(session, account_id: str) -> None:
+    """Give the connection being signed in again its new session. Only `home_dir` moves, and only
+    here, so a wrong account, a cancel or a failure leaves the old session in use. The old folder
+    stays on disk: the helper may keep more than the session there (its own message history)."""
+    conn = _connection(session['connector_id'], session['target'])
+    if conn is None:
+        message = localefmt.chu(
+            'Kết nối này không còn nữa. Mở lại trang Kết nối rồi thử lại.',
+            'This connection is gone. Open the Connections page again and retry.',
+        )
+        session.update(state='error', error=message)
+        return
+    label = str(conn.get('label') or session['connector_id'])[:60]
+    settings = dict(conn.get('config') or {})
+    known = str(settings.get('account_id') or '')
+    if known and known != account_id:
+        message = localefmt.chu(
+            f'Tài khoản vừa quét không phải tài khoản của "{label}", nên Naota không đổi gì. '
+            'Quét lại bằng đúng tài khoản đó.',
+            f'The account you scanned is not the one of "{label}", so Naota changed nothing. '
+            'Scan again with that account.',
+        )
+        session.update(state='error', wrong_account=True, error=message)
+        return
+    settings.update(home_dir=session['home'], account_id=account_id)
+    try:
+        saved = mcp_store.update_connection(conn['id'], {'config': settings})
+        problem = ''
+    except Exception as exc:  # noqa: BLE001
+        saved, problem = False, f': {exc}'
+    if not saved:
+        message = localefmt.chu(
+            f'Đăng nhập được nhưng không lưu được kết nối{problem}',
+            f'Signed in, but the connection could not be saved{problem}',
+        )
+        session.update(state='error', error=message)
+        return
+    session.update(state='done', label=label, conn_id=conn['id'], renewed=True)
+    _restart(conn['id'])
+    _refresh_hub()
+
+
 def _complete_login(session, event):
     account_id = str(event.get('id') or '').strip()[:80]
+    target = session.get('target')
     existing = _connection_for_account(session['connector_id'], account_id)
+    if target and (not existing or existing['id'] == target):
+        _renew(session, account_id)
+        return
     if existing:
         shown = str(existing.get('label') or account_id)
         message = localefmt.chu(
             f'Tài khoản vừa quét đã kết nối sẵn ở "{shown}", nên Naota không thêm lần nữa. '
-            'Nếu kết nối đó đã bị đăng xuất (không còn chạy), xoá nó ở trang Kết nối rồi quét lại.',
+            'Nếu kết nối đó đã bị đăng xuất, mở thẻ của nó ở trang Kết nối rồi bấm "Kết nối lại".',
             f'The account you scanned is already connected as "{shown}", so Naota did not add it '
-            'again. If that connection was logged out (it no longer works), delete it on the '
-            'Connections page and scan again.',
+            'again. If that connection was logged out, open its card on the Connections page and '
+            'press "Sign in again".',
         )
         session.update(state='error', duplicate=True, error=message)
         return
@@ -337,8 +403,11 @@ def _launch(command_line, home: str):
     )
 
 
-def start(connector_id: str, label: str | None = None) -> dict:
-    """Begin one QR sign-in. Returns {ok, sid} or {ok: False, error}."""
+def start(connector_id: str, label: str | None = None, conn_id: str | None = None) -> dict:
+    """Begin one QR sign-in. Returns {ok, sid} or {ok: False, error}.
+
+    `conn_id` names a saved connection to sign in again (its card's "Reconnect"): the scan then
+    renews that connection (`_renew`) instead of adding one."""
     _drop_stale_sessions()
     connector = mcp_catalog.get(connector_id)
     login = login_spec(connector)
@@ -347,6 +416,10 @@ def start(connector_id: str, label: str | None = None) -> dict:
             localefmt.chu(
                 'Kết nối này không đăng nhập bằng QR', 'This connector does not sign in by QR code'
             )
+        )
+    if conn_id and not _connection(connector_id, conn_id):
+        return _failed(
+            localefmt.chu('Không tìm thấy kết nối này', 'This connection was not found')
         )
     pack = str(connector.get('_pack') or '')
     refusal = _pack_refusal(pack) if pack else ''
@@ -380,6 +453,7 @@ def start(connector_id: str, label: str | None = None) -> dict:
         'state': 'starting',
         'qr': '',
         'label': (label or '').strip(),
+        'target': conn_id or '',
         'conn_id': '',
         'error': '',
         'proc': proc,
@@ -407,6 +481,7 @@ def status(sid: str) -> dict:
     view = {'state': session['state']}
     for field in ('qr', 'label', 'conn_id', 'error'):
         view[field] = session.get(field, '')
+    view['renewed'] = bool(session.get('renewed'))
     return view
 
 

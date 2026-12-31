@@ -266,7 +266,7 @@ console_js = read_repo(ROOT, 'dashboard', 'console.js')
 reconnect_fn = code_block(console_js, 'function reconnectAccount(', '\n\t}\n')
 check(
     'Reconnect on a Zalo card opens the QR for that connection',
-    "connector.auth_type === 'qr' && !connector.qr_login" in reconnect_fn
+    "connector.auth_type === 'qr'" in reconnect_fn
     and 'openQrFlow(node, connector, false, conn)' in reconnect_fn,
 )
 qr_fn = code_block(console_js, 'function openQrFlow(', '\n\tfunction ')

@@ -2235,12 +2235,13 @@ function onServerMessage(pkt) {
 	if (pkt.type === 'inbox') {
 		// A background job just left an inbox item, so the bell's red dot updates
 		// immediately without a page reload. If the item belongs to the conversation
-		// already open, mark it read straight away: the user is looking right at it, and
-		// requiring another click in the inbox would count it twice.
+		// on screen, it is read straight away: the user is looking right at it, and
+		// requiring another click in the inbox would count it twice. The list is loaded in
+		// every case, so an item for a chat left open in a hidden tab still shows.
 		try {
 			if (window.NaotaInbox) {
 				if (chatId && chatId === activeSid) window.NaotaInbox.docPhien(chatId);
-				else window.NaotaInbox.refresh();
+				window.NaotaInbox.refresh();
 			}
 		} catch (err) {}
 		// `cleared`: a notice became read (approval answered), not new work.

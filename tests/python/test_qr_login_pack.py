@@ -76,8 +76,9 @@ if scenario == "launcher":
 time.sleep(0.8)
 send({"event": "scanned"})
 time.sleep(0.8)
+account = "84900000002" if scenario == "other" else "84900000001"
 open(os.path.join(home, "session.json"), "w").write("{}")
-send({"event": "login", "id": "84900000001", "name": "Thu Test"})
+send({"event": "login", "id": account, "name": "Thu Test"})
 """,
     encoding='utf-8',
 )
@@ -278,6 +279,57 @@ expect(
 )
 leftover = session_homes('again')
 expect("the duplicate's fresh session folder is removed", not leftover, leftover)
+
+# "Reconnect" on the card: the scan renews that connection.
+kept = connections[0]
+mcp_store.update_connection(kept['id'], {'label': 'Shop chính', 'perm': 'full', 'deny_tools': ['x']})
+
+
+def the_connection():
+    return next(c for c in mcp_store._load()['connections'] if c['id'] == kept['id'])
+
+
+before = the_connection()
+
+
+def sign_in_again(scenario, cancel=False):
+    """The final status of one "Reconnect" whose helper plays `scenario`."""
+    install_pack('good-qr', qr_connector(scenario=scenario))
+    begun = qr_login.start(CONNECTOR_ID, None, kept['id'])
+    if cancel:
+        wait_for_state(begun['sid'], ('qr',))
+        qr_login.cancel(begun['sid'])
+    final = wait_for_state(begun['sid'], ('done', 'error'))
+    time.sleep(1.0)
+    return final
+
+
+for what, scenario, cancel in (
+    ('another account', 'other', False),
+    ('a cancel halfway', 'hang', True),
+    ('an error', 'error', False),
+):
+    status = sign_in_again(scenario, cancel)
+    expect(
+        f'reconnect, {what}: the old session stays in use',
+        status['state'] == 'error'
+        and the_connection() == before
+        and (Path(helper_home) / 'session.json').is_file()
+        and len(list(HOMES_DIR.iterdir())) == 1,
+        (status, the_connection()),
+    )
+status = sign_in_again('ok')
+after = the_connection()
+new_home = after['config'].pop('home_dir')
+old_home = before['config'].pop('home_dir')
+expect('reconnect: done, as a renewal', status['state'] == 'done' and status['renewed'], status)
+expect('and it runs on the new session', new_home != old_home and Path(new_home).is_dir())
+expect('name, permission, id and all else unchanged', after == before, (after, before))
+expect('no second connection', len(qr_connections()) == 1)
+expect(
+    'a connection that does not exist cannot be renewed',
+    qr_login.start(CONNECTOR_ID, None, 'nope').get('ok') is False,
+)
 
 # The helper reports an error.
 install_pack('good-qr', qr_connector(scenario='error'))

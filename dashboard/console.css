@@ -3364,6 +3364,12 @@ body.aa-crop-open { overflow: hidden; }
 .hthoai-tin.hethong .hthoai-bubble {
   font-size: var(--fs-xs-h); color: var(--text3); background: none; border-style: dashed; }
 .hthoai-bubble p { margin: 0 0 .5em; }
+.ht-zalo-red { color: var(--red); }
+.ht-zalo-orange { color: var(--warn-ink); }
+.ht-zalo-yellow { color: var(--yellow); }
+.ht-zalo-green { color: var(--green); }
+.ht-zalo-big { font-size: 1.25em; }
+.ht-zalo-small { font-size: 0.85em; }
 .hthoai-bubble p:last-child { margin: 0; }
 .hthoai-loai {
   display: inline-flex; gap: var(--gap-xs); align-items: center; margin-right: 6px;
@@ -3538,6 +3544,13 @@ body.aa-crop-open { overflow: hidden; }
   margin-top: auto; padding-top: 4px; }
 .hthoai-tk-lam .hthoai-cong4 { margin-right: auto; }
 .hthoai-kenh-khac { margin-top: 8px; }
+.bot-kenh > #hthoaiTokenPart { margin: 0 0 10px; }
+/* Phone: the button goes under the words, which otherwise squeeze into half the card. */
+@media (max-width: 640px) {
+  .hthoai-kenh-khac .hthoai-nguon { flex-wrap: wrap; }
+  .hthoai-kenh-khac .hthoai-nguon-chu { flex-basis: calc(100% - 40px); }
+  .hthoai-kenh-khac .hthoai-nguon > button { margin-left: auto; }
+}
 /* Bot tab: the bot list on top, the "Channels without a bot" section right below, foldable. */
 .ht-tab-bot { display: flex; flex-direction: column; gap: 18px; }
 .hthoai-kenh-sec {

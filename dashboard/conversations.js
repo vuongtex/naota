@@ -2735,6 +2735,7 @@
 					return msg.id > lastId;
 				});
 				_msgs = _msgs.concat(incoming);
+				if (noteRecalled(data.recalled)) _threadSig = '';
 				// Zalo delivery metadata on recent A.I. messages changes after sending; after=id never returns
 				// such edits, so re-read the last 30 while one is pending and repaint when the outcome lands.
 				// Older ones must not keep this second request alive.
@@ -2834,6 +2835,18 @@
 			lastMsg.sender_type,
 			(conv.metadata && conv.metadata.post) || null,
 		]);
+	}
+
+	// Messages the sender took back ({id: time}) that this page already shows. True when one is new.
+	function noteRecalled(recalled) {
+		var found = false;
+		_msgs.forEach(function (msg) {
+			var at = recalled && recalled[msg.id];
+			if (!at || (msg.metadata && msg.metadata.recalled)) return;
+			msg.metadata = Object.assign({}, msg.metadata, { recalled: at });
+			found = true;
+		});
+		return found;
 	}
 
 	// Append messages before the silence line. Follow them down if at the bottom; stay put if reading.
@@ -6572,6 +6585,8 @@
 		} else {
 			bodyHtml = esc(msg.text || '');
 		}
+		if (msg.sender_type !== 'customer' && _conv && window.NaotaHtMedia)
+			bodyHtml = window.NaotaHtMedia.colours(bodyHtml, _conv.channel);
 		var typeHtml =
 			msg.message_type && msg.message_type !== 'text' && !mediaShown
 				? '<span class="hthoai-loai">' +
@@ -6608,6 +6623,7 @@
 				(reasonText ? ' · ' + esc(reasonText) : '') +
 				'</div>';
 		}
+		deliveryMarkup = recalledHtml(msg) + deliveryMarkup;
 		// Attached to the bot reply, or to the customer message when the turn ended silently.
 		var sendLog = msg.metadata && msg.metadata.sends;
 		(Array.isArray(sendLog) ? sendLog : []).forEach(function (send) {
@@ -6692,6 +6708,12 @@
 			(commentThread && align === 'khach' ? cmtActsHtml(msg) : '') +
 			'</div>'
 		);
+	}
+
+	// Zalo: the sender took this message back. Its words stay readable here, with a line saying so.
+	function recalledHtml(msg) {
+		if (!msg.metadata || !msg.metadata.recalled) return '';
+		return '<div class="ht-msg-h">' + ic('undo-2') + ' ' + esc(window.t('ht.recalled')) + '</div>';
 	}
 
 	// Under each customer comment: Reply, and on Facebook and Instagram, Message privately.
@@ -7685,7 +7707,10 @@
 					}, 400);
 				};
 			dialog.querySelectorAll('.bot-kenh-o5').forEach(function (option) {
-				option.classList.toggle('on', option.dataset.k === channelId);
+				var on = option.dataset.k === channelId;
+				option.classList.toggle('on', on);
+				// The part to fill in opens right under the chosen channel, not below the whole list.
+				if (on) option.after(hintEl, dialog.querySelector('#hthoaiTokenPart'));
 			});
 			showWebhook(channel);
 		}
@@ -8389,5 +8414,10 @@
 		suaKenh: editChannel,
 		tenBrain: brainLabel,
 		nhapTinCu: importHistory,
+		// Id of the customer chat on screen right now, 0 when none is (the bell reads its notices).
+		shown: function () {
+			var threadEl = _chon && _host && _host.querySelector('.hthoai-luong');
+			return threadEl && threadEl.getClientRects().length ? _chon : 0;
+		},
 	};
 })();
