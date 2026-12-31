@@ -1622,6 +1622,7 @@ body.has-rail .hud { width: calc(100% - var(--rail-w)); margin-left: var(--rail-
    names none. Label and select share a row on wide screens; on a phone the select gets the full
    line under its label. */
 #mcpkCong3:not(:empty) { margin-top: 12px; }
+#mcpkKhoa .pk-card { margin-top: 12px; }
 .cong2-the3 .nguon-dau { align-items: center; }
 .cong2-mo {
   display: inline-flex; flex: none; align-items: center; justify-content: center;

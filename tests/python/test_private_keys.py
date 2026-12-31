@@ -118,6 +118,15 @@ def test_routes_need_the_owner_session(box):
         assert box.client.post(path, json={}).status_code == 401
 
 
+def test_signed_out_reply_says_what_to_do(box, monkeypatch):
+    """The key box shows this text as it is, so it must be a sentence in the owner's language."""
+    box.client.cookies.clear()
+    for words in (('Cần đăng nhập', 'trang Tài khoản'), ('Sign in to Naota', 'Account page')):
+        monkeypatch.setattr(pk, '_say', lambda vi, en, pick=words: vi if pick[0].startswith('C') else en)
+        error = box.client.post('/private-keys/save', json={}).json()['error']
+        assert all(word in error for word in words) and 'unauthorized' not in error
+
+
 def test_nothing_is_stored_without_encryption(box, monkeypatch):
     monkeypatch.setattr(secrets_store, '_cipher', lambda: None)
     with pytest.raises(pk.KeyRefused):

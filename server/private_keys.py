@@ -638,7 +638,12 @@ class KeyBox:
         router = APIRouter()
 
         def signed_out():
-            return JSONResponse({'ok': False, 'error': 'unauthorized'}, status_code=401)
+            # Shown in the box as it is: a machine with no password yet has nobody signed in.
+            message = _say(
+                'Cần đăng nhập Naota mới cất được khoá. Chưa có mật khẩu thì đặt ở trang Tài khoản.',
+                'Sign in to Naota to store a key. No password yet? Set one on the Account page.',
+            )
+            return JSONResponse({'ok': False, 'error': message}, status_code=401)
 
         async def attempt(work) -> dict:
             try:
