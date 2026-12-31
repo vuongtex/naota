@@ -138,11 +138,15 @@ _SCHEMA = (
     # its size and spares window queries a six-way filter.
     'CREATE TABLE IF NOT EXISTS file_hourly('
     'path TEXT, hour TEXT, provider TEXT, tokens INTEGER, turns INTEGER)',
+    # Events that name the chat they were spent in (usage_chats.py).
+    'CREATE TABLE IF NOT EXISTS chat_daily('
+    'day TEXT, chat TEXT, provider TEXT, model TEXT, input INTEGER, output INTEGER)',
 )
 
 _INDEXES = (
     'CREATE INDEX IF NOT EXISTS idx_fd_day ON file_daily(day)',
     'CREATE INDEX IF NOT EXISTS idx_fd_path ON file_daily(path)',
+    'CREATE INDEX IF NOT EXISTS idx_cd_day ON chat_daily(day)',
     'CREATE INDEX IF NOT EXISTS idx_fh_hour ON file_hourly(hour)',
     'CREATE INDEX IF NOT EXISTS idx_fh_path ON file_hourly(path)',
     'CREATE TABLE IF NOT EXISTS usage_observations('
@@ -458,6 +462,7 @@ def _clear_file(conn, path) -> None:
         conn.execute(f'DELETE FROM {table} WHERE path=?', (path,))
     if path == str(_EVENTS_PATH):
         conn.execute('DELETE FROM usage_daily_events')
+        conn.execute('DELETE FROM chat_daily')
 
 
 def _hour_key(event) -> str:
@@ -665,6 +670,7 @@ def _read_usage_events(conn) -> int:
         first = 0
 
     rows = []
+    in_chats: dict = {}
     unmapped = set()
     for line in lines[first:ready]:
         line = line.strip()
@@ -728,6 +734,10 @@ def _read_usage_events(conn) -> int:
         route = _route_event_provider(provider)
         if route is not None:
             column, project = route
+            if entry.get('chat'):
+                spent = in_chats.setdefault((day, str(entry['chat']), column, model), [0, 0])
+                spent[0] += base['input']
+                spent[1] += base['output']
             rows.append(
                 {
                     **base,
@@ -748,6 +758,10 @@ def _read_usage_events(conn) -> int:
         )
     if rows:
         _insert_events(conn, path, rows)
+    conn.executemany(
+        'INSERT INTO chat_daily(day,chat,provider,model,input,output) VALUES(?,?,?,?,?,?)',
+        [(*key, *spent) for key, spent in in_chats.items()],
+    )
     conn.execute(
         'INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,?,?,?) '
         'ON CONFLICT(path) DO UPDATE SET offset=excluded.offset',
@@ -941,6 +955,7 @@ def _backfill_events_once(conn) -> None:
     events_path = str(_EVENTS_PATH)
     conn.execute('DELETE FROM file_daily WHERE path=?', (events_path,))
     conn.execute('DELETE FROM usage_daily_events')
+    conn.execute('DELETE FROM chat_daily')
     conn.execute('DELETE FROM files_seen WHERE path=?', (events_path,))
     _set_events_marker(conn)
 
@@ -959,6 +974,7 @@ def _rescan_after_schema_change(conn) -> bool:
     conn.execute('DELETE FROM file_daily WHERE path=?', (events_path,))
     conn.execute('DELETE FROM file_hourly WHERE path=?', (events_path,))
     conn.execute('DELETE FROM usage_daily_events')
+    conn.execute('DELETE FROM chat_daily')
     conn.execute('DELETE FROM files_seen')
     conn.execute('INSERT INTO files_seen(path,size,mtime,offset) VALUES(?,0,0,1)', (_SCHEMA_MARK,))
     # Wiping files_seen also wiped the v2 events marker; it goes straight back so the next

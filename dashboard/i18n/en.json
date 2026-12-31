@@ -2017,6 +2017,8 @@
   "usage.sec.model_ngon": "Costliest models",
   "usage.btn_doi_model": "Pick another model",
   "usage.sec.brain_ngon": "Costliest brains",
+  "usage.sec.chat_ngon": "Costliest chats",
+  "usage.th.chat": "Chat",
   "usage.sec.de_xuat": "Tips",
   "usage.note_tien_mat": "real money",
   "usage.note_quy_doi": "a rough estimate",

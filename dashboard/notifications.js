@@ -938,6 +938,9 @@
 			showPanel();
 		},
 		items: () => (state.thuTai ? state.thu : null),
+		// Open a chat from another page: {session_id, channel, brain_ui}, in its own brain and with its
+		// own assistant.
+		openChat: (item) => afterBrainSwitch(item, () => openInboxChat(item)),
 		isOpen() {
 			var panel = byId('thongbaoKhung');
 			return !!(panel && !panel.hidden);

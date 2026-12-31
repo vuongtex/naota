@@ -236,6 +236,8 @@
 			'.tk-go{padding:3px 10px;border-radius:7px;border:1px solid var(--glass-brd);background:transparent;color:var(--text2);font-size:11.5px;cursor:pointer}',
 			'.tk-go:hover{color:var(--text);border-color:var(--accent)}',
 			'.tk-go.on{color:var(--green);border-color:var(--green)}',
+			'.tk-chat{padding:0;border:0;background:none;color:var(--text);font:inherit;text-align:left;cursor:pointer;overflow-wrap:anywhere}',
+			'.tk-chat:hover{color:var(--link-ink);text-decoration:underline}',
 			'.tk-ins{margin-top:8px}',
 			'.tk-ins .item{display:flex;gap:10px;padding:11px 13px;border:1px solid var(--glass-brd);border-radius:10px;background:var(--glass);margin-bottom:9px}',
 			'.tk-ins .item.warn{border-left:3px solid var(--red)}',
@@ -1340,6 +1342,34 @@
 		);
 	}
 
+	// The chats that spent the most; the name opens that chat.
+	function chatTable(items) {
+		const body = items
+			.map(
+				(it, idx) =>
+					'<tr><td><button type="button" class="tk-chat" data-chat="' +
+					idx +
+					'">' +
+					esc(it.title || T('models.acname_none')) +
+					'</button></td><td class="num">' +
+					fTok(it.tokens) +
+					'</td><td class="num">' +
+					(it.cost > 0 ? fCost(it.cost) : '-') +
+					'</td></tr>',
+			)
+			.join('');
+		return (
+			'<table class="tk-tbl"><thead><tr><th>' +
+			T('usage.th.chat') +
+			'</th>' +
+			rightTh('Token') +
+			rightTh(T('usage.th.quy_doi')) +
+			'</tr></thead><tbody>' +
+			body +
+			'</tbody></table>'
+		);
+	}
+
 	// Enabled loops with an off switch right here. This is the one action on the page that is
 	// both worth doing and clearly doable: background work spends tokens while nobody watches, and
 	// switching a loop off is reversed with one click.
@@ -1729,7 +1759,10 @@
 			section(T('usage.sec.brain_ngon')) +
 			brainTable(summary.by_project) +
 			'</div>' +
-			'</div>'
+			'</div>' +
+			((summary.by_chat || []).length
+				? section(T('usage.sec.chat_ngon')) + chatTable(summary.by_chat)
+				: '')
 		);
 	}
 
@@ -1800,6 +1833,7 @@
 			insightsHtml(insights),
 		];
 		root.innerHTML = '<div class="tk-wrap">' + parts.join('') + '</div>';
+		view.chats = summary.by_chat || [];
 		// A toast is shown once. Kept around, "switched to Optimal" would follow the user through
 		// every period change and refresh until F5, describing something from ten minutes ago.
 		view.levelToast = '';
@@ -1877,6 +1911,12 @@
 				} catch (e) {
 					/* navigation store not ready yet */
 				}
+			};
+		});
+		each('[data-chat]', (button) => {
+			button.onclick = () => {
+				const chat = view.chats[+button.getAttribute('data-chat')];
+				if (chat && window.NaotaInbox) window.NaotaInbox.openChat(chat);
 			};
 		});
 		each('[data-act="ns"]', (button) => {
