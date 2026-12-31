@@ -12432,7 +12432,7 @@ ${sectionIcons}
           </form> <div class="nhap-lam"> <button class="gcard-btn" id="acSave">${esc(window.t(login.has_password ? 'cs.ac_change_pw' : 'cs.ac_set_pw'))}</button>
             ${login.has_password ? '<button class="gcard-btn ghost" id="acLogout">' + esc(window.t('cs.ac_logout')) + '</button><button class="gcard-btn ghost" id="acDisable">' + esc(window.t('cs.ac_disable')) + '</button>' : ''}
           </div> <div class="theg-phu" id="acStatus"></div> ${login.has_password ? '<div class="tk-forgot" id="acForgot"></div>' : ''}
-        </div> </div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
+        </div> </div> <div id="acPeople"></div> </div> <div id="acPanelSecurity" role="tabpanel" ${accountTab === 'security' ? '' : 'hidden'}>
         <div class="khungtrang-phan"> <div class="theg sec-card" style="max-width:560px" id="secOverview"><div class="theg-phu pg-loading">${esc(t('common.loading'))}</div></div>
         </div> ${
 					login.has_password
@@ -12478,6 +12478,7 @@ ${sectionIcons}
 		});
 		renderSecurity();
 		renderForgot(document.getElementById('acForgot'));
+		window.NaotaPeople?.card(document.getElementById('acPeople'));
 		const wsStatus = document.getElementById('acWsStatus');
 		document.getElementById('acWsSave').onclick = async () => {
 			wsStatus.textContent = window.t('settings.saving');

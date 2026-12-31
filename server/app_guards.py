@@ -52,7 +52,9 @@ _AUTH_PUBLIC_PREFIX = (
     "/static/",   # the dashboard's own files
     "/s/",        # public share links
     "/hooks/",    # webhook triggers outside systems call with no cookie; each checks its own secret
-)                 # in webhook_triggers.accept()
+                  # in webhook_triggers.accept()
+    "/staff/",    # staff accounts: their own cookie, checked by people_gate.py before the request gets here
+)
 # Exact paths, in four groups:
 # - the public auth routes (status, login, setup), named one by one: the whole /auth prefix is NOT public, /auth/disable and
 #   /auth/logout need a session; robots.txt, which crawlers ask before any session (bot_shield.py);
@@ -78,7 +80,7 @@ _AUTH_PUBLIC_PREFIX = (
 # /script-inbox: a script job reading customer chats, only from this machine and only with the key of
 # a run that is still going (script_inbox.py); its /allow switch needs a session.
 _AUTH_PUBLIC_EXACT = (
-    "/", "/favicon.ico", "/health", "/auth/status", "/auth/login", "/auth/setup", "/robots.txt",
+    "/", "/staff", "/favicon.ico", "/health", "/auth/status", "/auth/login", "/auth/setup", "/robots.txt",
     "/brand-logo", "/brand-theme.css", "/tls-check", "/pet-icon",
     "/domain/auto", "/domain/whoami", "/hub/mcp", "/connect/oauth/callback",
     "/whatsapp/webhook", "/messenger/webhook", "/messenger/oauth/callback", "/messenger/privacy",

@@ -5246,7 +5246,7 @@
 			escapeHtml(tr('teams.import')) +
 			'</button></div>' +
 			'<div class="benphien-duan kgian-nhom-thanh doi-tagbar" hidden></div>' +
-			'<div class="tm-teams"></div><button type="button" class="kgian-nut doi-them-cacdoi" hidden>' +
+			'<div class="doi-nguoi" hidden style="padding:0 12px 8px"></div><div class="tm-teams"></div><button type="button" class="kgian-nut doi-them-cacdoi" hidden>' +
 			escapeHtml(tr('teams.next_page')) +
 			'</button></aside>' +
 			'<section class="doi-tro"><div class="doi-thanh doi-tro-dau"></div><div class="doi-tim" hidden></div>' +
@@ -12631,6 +12631,7 @@
 		endMic();
 		state = freshNow(node);
 		shellEl();
+		if (window.NaotaPeople) window.NaotaPeople.strip(node.querySelector('.doi-nguoi'));
 		watchTagBar();
 		var COLUMN_STATE = typeof window !== 'undefined' && window.NaotaChatScroll;
 		var msgsEl = node.querySelector('.tm-msgs');
