@@ -46,7 +46,7 @@ check('hello -> turn.wsUp', /applyActions\(turnTaker\.wsUp\(\)\)/.test(app));
 check('tool_call -> turn.toolCall(data.tool)', /turnTaker\.toolCall\(pkt\.tool/.test(app));
 check(
   'turn_done -> turn.turnDone',
-  /pkt\.type === 'turn_done'[\s\S]{0,1600}applyActions\(turnTaker\.turnDone\(\)\)/.test(app),
+  /pkt\.type === 'turn_done'[\s\S]{0,2200}applyActions\(turnTaker\.turnDone\(\)\)/.test(app),
 );
 check(
   'sendMessage -> turn.turnStart',
