@@ -377,6 +377,8 @@ def full_chromium() -> str:
     for folder in (FULL_BROWSER_DIR, BROWSERS_DIR):
         with contextlib.suppress(OSError):
             found = [b for b in folder.iterdir() if b.is_dir() and b.name.startswith('chromium-')]
+            # Playwright writes the marker last: without it the download was cut off half way.
+            found = [b for b in found if (b / 'INSTALLATION_COMPLETE').is_file()]
             builds += sorted(found, key=_build_rank)
     for build in builds:
         executable = _binary_trong(build)
@@ -567,12 +569,23 @@ async def _pump_output(tool: str, process) -> None:
         _ghi_log(tool, chunk.decode('utf-8', 'replace'))
 
 
+def _startable(command: list) -> list:
+    """The same command in a form Windows can start: there npx is `npx.cmd`, which it cannot run by
+    the name `npx`, so a machine that had Node was told it had none."""
+    found = shutil.which('npx') if os.name == 'nt' and command[0] == 'npx' else None
+    if not found:
+        return command
+    import mcp_client
+
+    return [*(mcp_client.npx_node_argv(found) or ['cmd.exe', '/c', found]), *command[1:]]
+
+
 async def _run_installer(tool: str, plan: tuple) -> tuple:
     """Run the install command of `plan`: (exit code, None) or (None, reason it failed)."""
     command, folder, env, limit, missing = plan
     try:
         process = await asyncio.create_subprocess_exec(
-            *command,
+            *_startable(command),
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.STDOUT,
             env=env,
@@ -605,6 +618,11 @@ async def _run_installer(tool: str, plan: tuple) -> tuple:
 
 def _install_verdict(tool: str, exit_code: int) -> tuple:
     """(field, text) recorded once the installer has exited."""
+    if exit_code != 0 and tool == 'browser_full':  # the extensions panel shows no log
+        return 'loi', localefmt.chu(
+            'Chưa tải được Chromium. Bạn kiểm tra mạng và chỗ trống ổ đĩa rồi bấm tải lại.',
+            'Chromium could not be downloaded. Check the network and free disk space, then try again.',
+        )
     if exit_code != 0:
         return 'loi', localefmt.chu(
             f'Lệnh cài trả mã lỗi {exit_code}. Xem log bên dưới.',

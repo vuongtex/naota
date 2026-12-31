@@ -1499,7 +1499,8 @@
 		const off = data.busy ? ' disabled' : '';
 		const { ready, downloading, progress, error, size } = state.browser;
 		if (downloading) {
-			html += noteLine(tr('brw.ext_getting')) + (progress ? noteLine(progress) : '');
+			const percent = /\d+%/.exec(progress); // the rest is the installer's own drawing
+			html += noteLine(tr('brw.ext_getting')) + (percent ? noteLine(percent[0]) : '');
 		} else if (!ready) {
 			html +=
 				noteLine(tr('brw.ext_need', { size })) +

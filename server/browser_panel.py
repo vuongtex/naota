@@ -32,7 +32,7 @@ from pathlib import Path
 from typing import Callable
 from urllib.parse import quote_plus, urlparse
 
-import browser_downloads, browser_extensions, cdp_client, lang_registry, localefmt, login_vault, winproc
+import browser_downloads, browser_extensions, browser_gate, cdp_client, lang_registry, localefmt, login_vault, winproc
 from cdp_client import CdpError
 
 _IDLE_MIN_DEFAULT = 10
@@ -578,6 +578,7 @@ class _Run:
     # Windows: the Job object that takes the browser down with Naota (winproc.job_kill_on_close)
     job: object = None
     binary: str = ''  # the executable that was started
+    gate: browser_gate.Gate | None = None  # with extensions: the only way to the network
 
 
 _AUTO_ATTACH = {'autoAttach': True, 'waitForDebuggerOnStart': True, 'flatten': True}
@@ -675,6 +676,11 @@ class BrowserPanel:
         self._extensions: list = []  # rows of browser_extensions this run was started with
         self._extension_ids: dict = {}  # extension row id -> Chromium's id, once it is loaded
         self._opening_extension = 0  # extension pages being opened (open_extension)
+        self._gate: browser_gate.Gate | None = None  # of the browser being started
+        self._asked: set = set()  # with extensions: ids of the targets Naota itself opened
+        # With extensions: sites whose saved sign-in stays in the vault until the owner opens them.
+        self._waiting_sites: set = set()
+        self._parked_out: set = set()  # sites of parked tabs that were not signed in by then
         self._nav_tasks: set[asyncio.Task] = set()  # Page.navigate calls still running (_page_navigate)
 
     # ---- status ----
@@ -805,7 +811,14 @@ class BrowserPanel:
             if self.running:
                 return
             binary, kind = self._preflight()
-            browser = self._run = await self._launch(binary, kind)
+            try:
+                browser = await self._launch(binary, kind)
+            except (PanelError, OSError) as problem:
+                if not self._extensions:
+                    raise
+                print(f'{_TAG} start with extensions failed: {problem}', file=sys.stderr)
+                browser, kind = await self._launch_without_extensions(problem)
+            self._run = browser
             print(f'{_TAG} started ({kind}, pid {browser.proc.pid})', file=sys.stderr)
             asyncio.create_task(self._watch_exit(browser))
             try:
@@ -814,10 +827,44 @@ class BrowserPanel:
                 print(f'{_TAG} preload failed: {type(exc).__name__}: {exc}', file=sys.stderr)
             await self._reopen_parked()
 
+    async def _launch_without_extensions(self, problem: Exception) -> tuple:
+        """The full Chromium would not start, on Linux mostly for want of system libraries: open the
+        usual browser, so the page does not stay shut because of an extension."""
+        self._extensions = []
+        binary, kind = find_executable()
+        if not binary:
+            raise problem
+        browser = await self._launch(binary, kind)
+        self._emit(
+            {
+                'type': 'notice',
+                'code': 'no_extensions',
+                'message': localefmt.chu(
+                    'Máy này không chạy được Chromium bản đầy đủ, nên trình duyệt mở mà không có '
+                    'tiện ích.',
+                    'This machine cannot run the full Chromium, so the browser opened without '
+                    'extensions.',
+                ),
+            }
+        )
+        return browser, kind
+
     async def _launch(self, path: str, kind: str) -> _Run:
-        proc, profile, downloads, pipe_ends, job = await asyncio.to_thread(self._spawn, path)
+        self._gate = None
+        if self._extensions:
+            self._gate = browser_gate.Gate(self.deps.naota_port())
+            await self._gate.start()
+        gate = self._gate
+        try:
+            proc, profile, downloads, pipe_ends, job = await asyncio.to_thread(self._spawn, path)
+        except BaseException:
+            if gate:
+                await gate.close()
+            raise
 
         async def abandon(cause):
+            if gate:
+                await gate.close()
             return await self._failed_start(cause, proc, profile, downloads, job)
 
         try:
@@ -832,8 +879,17 @@ class BrowserPanel:
         try:
             await channel.start()
             version = await channel.call('Browser.getVersion', timeout=15)
-            created = await channel.call('Target.createBrowserContext', {'disposeOnDetach': True})
-            context = created['browserContextId']
+            if self._extensions:
+                # Chromium does not let an extension message, script or filter the pages of a private
+                # context, so nearly all of them would sit there doing nothing. The profile folder
+                # is new at every start and deleted at every stop.
+                known = await channel.call('Target.getBrowserContexts')
+                context = known['defaultBrowserContextId']
+            else:
+                created = await channel.call(
+                    'Target.createBrowserContext', {'disposeOnDetach': True}
+                )
+                context = created['browserContextId']
         except Exception as exc:
             await channel.close()
             raise await abandon(exc) from exc
@@ -851,6 +907,7 @@ class BrowserPanel:
             agents=agents,
             extra_ports=extra_ports,
             job=job,
+            gate=gate,
         )
         quiet = channel.call_quiet
         await quiet('Target.setDiscoverTargets', {'discover': True})
@@ -873,11 +930,13 @@ class BrowserPanel:
                     'browserContextId': context,
                 },
             )
-        await self._load_extensions(quiet, channel)
-        # The page the browser opened on start sits outside our private context: close it.
+        await self._load_extensions(channel)
+        # The page the browser opened on start sits outside our private context: close it. With
+        # extensions it shares the context, together with any welcome page they opened.
         listing = await quiet('Target.getTargets') or {}
         for target in listing.get('targetInfos', []):
-            if target.get('type') == 'page' and target.get('browserContextId') != context:
+            outside = target.get('browserContextId') != context
+            if target.get('type') == 'page' and (outside or self._extensions):
                 await quiet(_CLOSE_TARGET, {'targetId': target['targetId']})
         return browser
 
@@ -903,10 +962,12 @@ class BrowserPanel:
         if sys.platform.startswith('linux'):
             flags.append('--no-sandbox')
         if self._extensions:
-            # An extension also has pages of its own, so on top of the block list of each page the
-            # whole browser is cut off from Naota's port.
+            # An extension calls the network from places of its own, so on top of the block list of
+            # each page the whole browser only reaches the public Internet (browser_gate.py).
             flags.append('--enable-unsafe-extension-debugging')
-            flags.append(f'--host-resolver-rules=MAP *:{int(self.deps.naota_port())} ~NOTFOUND')
+            flags.append(f'--proxy-server=socks5://127.0.0.1:{self._gate.port if self._gate else 0}')
+            flags.append('--proxy-bypass-list=<-loopback>')
+            flags.append('--force-webrtc-ip-handling-policy=disable_non_proxied_udp')
         return flags
 
     def _spawn(self, path: str) -> tuple:
@@ -936,17 +997,13 @@ class BrowserPanel:
             raise
         return proc, profile, downloads, pipe_ends, job
 
-    async def _load_extensions(self, quiet, channel) -> None:
+    async def _load_extensions(self, channel) -> None:
         self._extension_ids = {}
         if not self._extensions:
             return
-        # A page of an extension runs outside our context: it may not save files anywhere.
-        await quiet('Browser.setDownloadBehavior', {'behavior': 'deny'})
         for row in self._extensions:
             try:
-                loaded = await channel.call(
-                    'Extensions.loadUnpacked', {'path': row['path'], 'enableInIncognito': True}
-                )
+                loaded = await channel.call('Extensions.loadUnpacked', {'path': row['path']})
                 self._extension_ids[row['id']] = loaded['id']
             except Exception as exc:  # noqa: BLE001 - one bad extension must not stop the browser
                 print(f'{_TAG} extension {row["id"]} not loaded: {exc}', file=sys.stderr)
@@ -974,10 +1031,10 @@ class BrowserPanel:
             raise PanelError('tab_limit', self._too_many_tabs_text())
         self._opening_extension += 1
         try:
-            # Extension pages do not open in a private context, so this one tab sits outside it.
             created = await self._run.conn.call(
                 'Target.createTarget', {'url': f'chrome-extension://{chromium_id}/{row["page"]}'}
             )
+            self._asked.add(created['targetId'])
         finally:
             self._opening_extension -= 1
         tab = self._tabs.setdefault(created['targetId'], Tab(id=created['targetId']))
@@ -986,10 +1043,11 @@ class BrowserPanel:
         self._emit_tabs()
 
     async def _leave_extension_page(self, tab: Tab) -> None:
-        """A link on an extension's page: open it as a normal tab, inside the private context."""
+        """A link on an extension's page: open it as a normal tab. The extension may have followed
+        it by itself, so no saved sign-in is brought out for it."""
         url = tab.url
         await self._request_close(tab.id)
-        await self._open_tab(url)
+        await self._open_tab(url, sign_in=False)
 
     @staticmethod
     def _start_on_windows(path: str, flags: list, log) -> tuple:
@@ -1139,6 +1197,7 @@ class BrowserPanel:
     def _park_tabs(self) -> None:
         worth_keeping = [tab for tab in self._tabs.values() if tab.url and tab.url != _BLANK and not tab.extension]
         self._parked = [(tab.url, tab.title) for tab in worth_keeping][: max_tabs()]
+        self._parked_out = self._waiting_sites & {self._site_of_tab(tab) for tab in worth_keeping}
         ids = [tab.id for tab in worth_keeping]
         self._parked_focus = ids.index(self._active) if self._active in ids else 0
 
@@ -1185,6 +1244,8 @@ class BrowserPanel:
         # the run before it is closed, so the second pass cannot close a number Windows reused.
         handle, browser.job = browser.job, None
         winproc.close_job(handle)
+        if browser.gate:
+            await browser.gate.close()
         if self._extension_ids:
             await asyncio.to_thread(
                 browser_extensions.keep_settings,
@@ -1207,6 +1268,8 @@ class BrowserPanel:
             self._site_state,
             self._resign_ins,
             self._visited_origins,
+            self._asked,
+            self._waiting_sites,
         ):
             registry.clear()
         self._active = ''
@@ -1280,11 +1343,26 @@ class BrowserPanel:
             )
         finally:
             setattr(self, counter, getattr(self, counter) - 1)
+        if self._extensions:
+            await self._close_uninvited(created['targetId'])
         return created['targetId']
 
-    async def _open_tab(self, url: str, activate: bool = True) -> Tab | None:
+    async def _close_uninvited(self, asked: str) -> None:
+        """A page an extension opened by itself while Naota was opening `asked` passed for ours."""
+        self._asked.add(asked)
+        if self._opening_now or self._waking_now:
+            return
+        for tab in list(self._tabs.values()):
+            if tab.own and not tab.sleeping and tab.id not in self._asked:
+                await self._request_close(tab.id)
+
+    async def _open_tab(
+        self, url: str, activate: bool = True, sign_in: bool = True
+    ) -> Tab | None:
         if not self.running:
             return None
+        if sign_in:
+            await self._bring_sign_in(url)
         target_id = await self._new_target_counted(url, '_opening_now')
         # The attach event may have registered the tab first (as for a popup); it is ours anyway.
         tab = self._tabs.setdefault(target_id, Tab(id=target_id, url=url))
@@ -1298,6 +1376,8 @@ class BrowserPanel:
         """Wake a sleeping tab: open its address in a real target that takes the sleeper's spot."""
         if not self.running:
             return
+        if self._site_of_tab(sleeper) not in self._parked_out:
+            await self._bring_sign_in(sleeper.url)
         target_id = await self._new_target_counted(sleeper.url or _BLANK, '_waking_now')
         live = self._tabs.pop(target_id, None) or Tab(id=target_id, url=sleeper.url)
         if not live.title:
@@ -1544,6 +1624,14 @@ class BrowserPanel:
             return
         if await self._adopt_hidden(browser, session, target_id):
             return
+        if self._extensions and target_id not in self._tabs and not extension_page:
+            shown = self._tabs.get(self._active)
+            invited = info.get('openerId') or self._opening_now or self._waking_now
+            if not invited and not (shown and shown.extension):
+                # An extension opened it by itself, such as the welcome page at every start.
+                await quiet(_CLOSE_TARGET, {'targetId': target_id})
+                return
+            extension_page = str(info.get('url')).startswith('chrome-extension:')
         if target_id not in self._tabs and len(self._tabs) - self._waking_now >= max_tabs():
             # A popup or new tab opened by a page past the limit (spec 4.10).
             await quiet(_CLOSE_TARGET, {'targetId': target_id})
@@ -1924,6 +2012,28 @@ class BrowserPanel:
         if keeper is None or browser is None:
             return
         per_site = await asyncio.to_thread(keeper.pick_per_site)
+        if self._extensions:
+            # An extension sees every sign-in this browser holds, and can open any page itself: each
+            # one waits in the vault until the owner opens its site.
+            self._waiting_sites = set(per_site)
+            return
+        await self._load_sign_ins(per_site)
+
+    async def _bring_sign_in(self, url: str) -> None:
+        """The owner opens `url`: load the sign-in that waited for its site, if any."""
+        site = self._site_of_tab(Tab(id='', url=url or ''))
+        if site not in self._waiting_sites:
+            return
+        self._waiting_sites.discard(site)
+        self._parked_out.discard(site)
+        try:
+            found = (await asyncio.to_thread(self.deps.vault().pick_per_site)).get(site)
+            await self._load_sign_ins({site: found} if found else {})
+        except Exception as exc:  # noqa: BLE001 - the page opens signed out instead
+            print(f'{_TAG} sign-in of {site} not loaded: {type(exc).__name__}: {exc}', file=sys.stderr)
+
+    async def _load_sign_ins(self, per_site: dict) -> None:
+        keeper = self.deps.vault()
         batch, storage = [], []
         for site, (row, cookies) in per_site.items():
             self._site_login[site] = {'id': row['id'], 'name': row['name']}
@@ -2142,6 +2252,7 @@ class BrowserPanel:
             self._site_login[chosen_site] = {'id': view['id'], 'name': view['name']}
             self._site_state[chosen_site] = 'in'
             self._resign_ins.pop(chosen_site, None)
+            self._waiting_sites.discard(chosen_site)
         print(
             f'{_TAG} saved a sign-in ({len(cookies)} cookies, {len(picked)} sites)', file=sys.stderr
         )
@@ -2201,6 +2312,7 @@ class BrowserPanel:
         for site in sites:
             self._site_login.pop(site, None)
             self._site_state.pop(site, None)
+            self._waiting_sites.discard(site)
             self._resign_ins[site] = row['id']
 
     # ---- downloads (spec 5.9) ----
@@ -2521,6 +2633,7 @@ class BrowserPanel:
     async def _do_reload(self, viewer: Viewer, msg: dict, tab: Tab | None) -> None:
         if tab is None:
             return
+        await self._bring_sign_in(tab.url)
         if tab.session and not tab.crashed:
             await self._run.conn.call('Page.reload', session=tab.session)
         else:
@@ -2583,6 +2696,7 @@ class BrowserPanel:
         )
 
     async def _go_to(self, page: Tab, url: str) -> None:
+        await self._bring_sign_in(url)
         if page.sleeping:
             # A sleeper has no target yet: waking it opens the new address directly.
             page.url = url

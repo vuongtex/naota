@@ -80,7 +80,23 @@ Naota's automatic media sweeper never goes into this folder. Downloads disappear
 - Like the Saved logins and Command line pages, the Web browser page needs a **real dashboard sign-in**. An API token, even one with full scope, cannot open it, see the picture, or save a sign-in from it.
 - **The AI does not control this browser.** It belongs to you. The AI has its own Playwright browser (Connections page) and receives sign-ins only through the Saved logins page.
 - Pages inside it cannot reach Naota itself (Naota's port on that machine) or the cloud metadata service (`169.254.169.254` and similar). Other ports on your local network can still be reached.
-- There are no extensions, no saved passwords and no Google account sync.
+- There are no saved passwords and no Google account sync.
+
+## Chrome extensions
+
+1. Press the three-dot button and choose **Chrome extensions**. The first time, press **Download Chromium** and wait a few minutes.
+2. Paste the extension's Chrome Web Store address, or pick a `.crx` or `.zip` file. Press **See what it can do**.
+3. Read what the extension may do before you press **Install**, then press **Reopen the browser**.
+
+**Install only extensions you trust.** An extension can read the page you have open, signed-in pages included, and can press things for you.
+
+While an extension is on:
+
+- This browser opens only pages on the Internet, not pages on this machine or your local network (`localhost`, `192.168.x.x`).
+- A saved sign-in is loaded only when you type that site's address yourself or reload the page. If a link takes you to a site and you look signed out, reload it.
+- Cookies are kept on the disk of the machine that runs Naota for the time being, and are deleted when the browser is turned off.
+
+Turn every extension off and reopen the browser, and everything is as before. The browser the AI uses never has extensions.
 
 ## Which browser it uses
 

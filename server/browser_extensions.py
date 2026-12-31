@@ -6,7 +6,9 @@ hold here:
 - a .crx must carry a valid signature, and one fetched from the Web Store must be the one asked for;
 - its manifest is rewritten to web pages only (no local files) and to the permissions in _ALLOWED;
 - it runs only in the throwaway browser of the Browser page (browser_panel.py), never in the
-  browser the AI drives. That browser also cannot reach Naota's own port.
+  browser the AI drives. With extensions on, that browser reaches only the public Internet, not
+  this machine or its network (browser_gate.py), and a saved sign-in enters it only when the owner
+  opens its site.
 
 What stays possible, and what the consent text therefore says: an extension allowed on a site sees
 and changes that site's pages, signed-in ones included, and can send what it sees elsewhere.
@@ -49,7 +51,8 @@ _STORE_URL = (
     'https://clients2.google.com/service/update2/crx?response=redirect&acceptformat=crx3'
     '&prodversion=140.0.0.0&x=id%3D{id}%26uc'
 )
-_SETTINGS_FOLDER = 'Default/Local Extension Settings'
+# chrome.storage.local and chrome.storage.sync (nothing is synced here, it is a second local store).
+_SETTINGS_FOLDERS = ('Default/Local Extension Settings', 'Default/Sync Extension Settings')
 
 # Everything else an extension asks for is taken out. Left out on purpose: debugger (reads any tab),
 # nativeMessaging (talks to programs on the machine), proxy, desktopCapture, tabCapture, pageCapture,
@@ -547,24 +550,29 @@ def restore_settings(state_dir, rows: list, profile: Path) -> None:
     """Before the browser starts: give each extension the settings it had last time."""
     for row in rows:
         kept = _home(state_dir) / f'{row["id"]}.data'
-        if kept.is_dir():
-            with contextlib.suppress(OSError):
-                shutil.copytree(kept, profile / _SETTINGS_FOLDER / chrome_id(row))
+        for folder in _SETTINGS_FOLDERS:
+            source = kept / Path(folder).name
+            if source.is_dir():
+                with contextlib.suppress(OSError):
+                    shutil.copytree(source, profile / folder / chrome_id(row))
 
 
 def keep_settings(state_dir, rows: list, profile: Path) -> None:
     """After the browser has gone: take the settings out of its profile."""
     present = {row['id'] for row in installed(state_dir)}
     for row in rows:
-        source = profile / _SETTINGS_FOLDER / chrome_id(row)
-        if row['id'] not in present or not source.is_dir():
+        sources = [profile / folder / chrome_id(row) for folder in _SETTINGS_FOLDERS]
+        sources = [source for source in sources if source.is_dir()]
+        if row['id'] not in present or not sources:
             continue
         kept = _home(state_dir) / f'{row["id"]}.data'
         draft = kept.with_name(f'{kept.name}.new')
         with contextlib.suppress(OSError):
-            if _size(source) > _MAX_DATA:
+            if sum(map(_size, sources)) > _MAX_DATA:
                 continue
             shutil.rmtree(draft, ignore_errors=True)
-            shutil.copytree(source, draft, ignore=shutil.ignore_patterns('LOCK'))
+            for source in sources:
+                place = draft / source.parent.name
+                shutil.copytree(source, place, ignore=shutil.ignore_patterns('LOCK'))
             shutil.rmtree(kept, ignore_errors=True)
             os.replace(draft, kept)
