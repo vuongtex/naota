@@ -2124,7 +2124,7 @@
 				form.editing ? 'bot_id=' + encodeURIComponent(bot.id) : '',
 				'chat_type=' + encodeURIComponent(tab),
 				'q=' + encodeURIComponent(query),
-				'limit=80',
+				'limit=' + (tab === 'group' ? 5000 : 80), // every group; people are found by name
 				tickedNow ? 'chon=' + encodeURIComponent(tickedNow) : '',
 			];
 			try {

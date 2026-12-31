@@ -1222,6 +1222,7 @@ class Transport:
             'username': '',
             'message_id': str(ev.get('external_message_id') or ''),
             'account_id': self.conn_id,
+            'arrived_at': float(ev.get('created_at') or time.time()),
             # Where a reaction from the bot would go: this message, or the last real message of a
             # merged private turn. Never onto a reaction.
             'react_to': react_to,

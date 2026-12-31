@@ -1935,7 +1935,16 @@ def cuoc_chat_cua_tai_khoan(
 ) -> list[dict]:
     """Known chats of one channel account; the chat type filter applies before the limit."""
     key = _tai_khoan_id(channel, account_id)
-    return danh_sach(account_id=key, q=q, limit=limit, chat_type=chat_type)
+    found: list[dict] = []
+    while len(found) < limit:
+        asked = min(limit - len(found), MAX_DANH_SACH)
+        page = danh_sach(
+            account_id=key, q=q, limit=asked, offset=len(found), chat_type=chat_type
+        )
+        found += page
+        if len(page) < asked:
+            break
+    return found
 
 
 def ten_theo_chat_id(account_keys: list[str], chat_ids: list[str]) -> dict[str, dict]:
