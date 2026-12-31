@@ -14,7 +14,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Gửi một câu cho nhiều trợ lý cùng lúc**, ví dụ: "Hỏi Lan và Minh: tuần này nên bán gì?"
 - **Chợ ứng dụng: xem "Chi tiết" từng gói trước khi cài**, và có nhóm "Có bản mới" cho những gói cần cập nhật.
 - **Trình duyệt có dấu trang**: chia thư mục, có thanh dấu trang, nhập được từ file dấu trang của trình duyệt khác.
-- **Trình duyệt cài được tiện ích Chrome.** Naota cho xem tiện ích đó làm được những gì rồi mới cài. Lần đầu phải tải thêm khoảng 430 MB.
+- **Trình duyệt cài được tiện ích Chrome.** Naota cho xem tiện ích đó làm được những gì rồi mới cài. Lần đầu phải tải thêm khoảng 300 đến 430 MB, tuỳ máy. Chỉ cài tiện ích bạn tin, vì nó đọc được trang đang đăng nhập.
 - **Cài đặt, thẻ Mức dùng có mục "Đoạn chat ngốn nhất"**, bấm vào là mở đoạn chat đó.
 - **Xem video ngay trong trang Tài liệu.**
 - **Script đọc được tin khách và nhật ký bot.** Muốn đọc sang bộ não khác thì bạn phải tick cho phép, mặc định là tắt.
@@ -23,6 +23,7 @@ Lịch sử phiên bản NAOTA. Bản mới nhất ở trên cùng. Xem ngay tro
 - **Model Gemini đã bị Google ngừng thì Naota tự chạy model thay thế.** Bạn không phải chỉnh gì.
 - **Giọng đọc và gọi thoại OpenAI không hỏng khi OpenAI ngừng model cũ trong tháng 1 và 2/2027.** Tới ngày ngừng, Naota tự dùng model thay thế. Từ 6/1/2027, giọng đọc OpenAI tốn tiền hơn vì OpenAI tính giá model mới cao hơn.
 - **Giọng Edge miễn phí lỡ im thì giọng khác cùng giới đọc tiếp**, một phút sau thử lại giọng bạn chọn.
+- **Windows tải được Chromium ở trang Plugin, mục Phần mềm trên máy.** Trước đây báo thiếu Node dù máy đã có.
 - **ChatGPT Live báo lỗi 404 thì Naota thử cách khác**, vẫn không được thì chuyển sang đường gọi kế tiếp.
 - **Model OpenAI vừa suy nghĩ vừa dùng được công cụ.**
 - **Một công cụ khai thiếu không còn làm hỏng cả câu trả lời của Gemini.** Hãng im lặng quá lâu thì Naota thôi chờ.

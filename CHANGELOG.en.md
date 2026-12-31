@@ -12,7 +12,7 @@ NAOTA release history. Newest first.
 - **Send one sentence to several assistants at once**, for example: "Ask Lan and Minh: what should we sell this week?"
 - **Naota Store: read the "Details" of a pack before installing it**, and find the packs to update in their own group.
 - **The browser has bookmarks**: folders, a bookmarks bar, and import from another browser's bookmarks file.
-- **The browser can install Chrome extensions.** Naota shows what an extension can do before it is installed. The first time needs a further download of about 430 MB.
+- **The browser can install Chrome extensions.** Naota shows what an extension can do before it is installed. The first time needs a further download of about 300 to 430 MB, depending on the machine. Install only extensions you trust: they can read pages you are signed in to.
 - **Settings, Usage tab lists the chats that spent the most**; a click opens the chat.
 - **Watch a video right in the Documents page.**
 - **Scripts can read customer chats and bot logs.** Reading another brain needs your tick, off by default.
@@ -21,6 +21,7 @@ NAOTA release history. Newest first.
 - **Gemini models that Google switched off are replaced automatically.** Nothing to change on your side.
 - **OpenAI voices and calls keep working when OpenAI retires its old models in January and February 2027.** On the day, Naota moves to the replacement. From 6 January 2027 OpenAI voices cost more, because OpenAI charges more for the new model.
 - **When a free Edge voice goes silent, another voice of the same gender reads on**; a minute later Naota tries your voice again.
+- **Windows can download Chromium on the Plugins page, under "Software installed here".** It used to say Node was missing even when it was there.
 - **When ChatGPT Live answers with a 404, Naota tries another way in**, then moves to the next call path.
 - **OpenAI models can think and use tools in the same answer.**
 - **One badly described tool no longer spoils a whole Gemini answer.** When a provider stays silent too long, Naota stops waiting.
