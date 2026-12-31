@@ -3364,6 +3364,12 @@ body.aa-crop-open { overflow: hidden; }
 .hthoai-tin.hethong .hthoai-bubble {
   font-size: var(--fs-xs-h); color: var(--text3); background: none; border-style: dashed; }
 .hthoai-bubble p { margin: 0 0 .5em; }
+.ht-zalo-red { color: var(--red); }
+.ht-zalo-orange { color: var(--warn-ink); }
+.ht-zalo-yellow { color: var(--yellow); }
+.ht-zalo-green { color: var(--green); }
+.ht-zalo-big { font-size: 1.25em; }
+.ht-zalo-small { font-size: 0.85em; }
 .hthoai-bubble p:last-child { margin: 0; }
 .hthoai-loai {
   display: inline-flex; gap: var(--gap-xs); align-items: center; margin-right: 6px;

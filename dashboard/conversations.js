@@ -6585,6 +6585,8 @@
 		} else {
 			bodyHtml = esc(msg.text || '');
 		}
+		if (msg.sender_type !== 'customer' && _conv && window.NaotaHtMedia)
+			bodyHtml = window.NaotaHtMedia.colours(bodyHtml, _conv.channel);
 		var typeHtml =
 			msg.message_type && msg.message_type !== 'text' && !mediaShown
 				? '<span class="hthoai-loai">' +
