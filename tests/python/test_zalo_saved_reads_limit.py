@@ -25,6 +25,7 @@ async def _answer(route, fn, args):
 
 mcp_client.call_route = _answer
 mcp_hub._audit_append = lambda record: None
+loop = asyncio.new_event_loop()  # one for all 270 calls: opening that many can stall on Windows
 CONN = {'id': 'zalo-test', 'connector_id': 'zalo', 'label': 'Zalo', 'perm': 'full'}
 connector = mcp_catalog.get(CONN['connector_id'])
 limits = connector['rate_limit']
@@ -32,7 +33,7 @@ limits = connector['rate_limit']
 
 def call(tool, args=None):
     entry = {'conn': CONN, 'tool': tool, 'spec': {}}
-    return asyncio.run(mcp_hub._guard(entry, 'fn', 'full')(args or {}))
+    return loop.run_until_complete(mcp_hub._guard(entry, 'fn', 'full')(args or {}))
 
 
 def allowed(tool, times):
