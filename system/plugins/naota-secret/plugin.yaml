@@ -9,8 +9,6 @@ tools:
   - naota_secret
 hooks: []
 description: >-
-  Khi Naota cần khoá hay token, một ô hiện ra trên khung chat để bạn dán vào. Naota dùng khoá đó
-  mà không nhìn thấy giá trị.
+  Khi Naota cần khoá hay token, một ô hiện ra trên khung chat để bạn dán vào.
 description_en: >-
-  When Naota needs a key or token, a box opens above the chat for you to paste it. Naota uses the
-  key without seeing its value.
+  When Naota needs a key or token, a box opens above the chat for you to paste it.

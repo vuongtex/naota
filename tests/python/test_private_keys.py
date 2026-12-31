@@ -7,9 +7,14 @@ a turn that is not the owner's. What is NOT stopped has a case too (test_known_g
 this file as a promise it does not make.
 """
 
-from _paths import ROOT, SERVER  # noqa: E402,F401  - puts server/ on sys.path
-import asyncio, base64, importlib.util, json, sys, urllib.parse  # noqa: E401
+from _paths import ROOT, SERVER, TEST_TMP  # noqa: E402,F401  - puts server/ on sys.path
+import asyncio, base64, importlib.util, io, json, os, subprocess, sys, types, urllib.parse, zipfile  # noqa: E401
 from pathlib import Path
+
+# Before any server module: main.py is imported by one case and must not touch the real folders.
+for _folder, _name in (('NAOTA_STATE_DIR', 'state'), ('BRAINS_DIR', 'brains')):
+    os.environ[_folder] = str(Path(TEST_TMP) / _name)
+    os.makedirs(os.environ[_folder], exist_ok=True)
 
 import httpx, pytest  # noqa: E401
 from fastapi import FastAPI
@@ -30,6 +35,7 @@ def box(tmp_path, monkeypatch):
     state.mkdir()
     monkeypatch.setattr(coding_terminal, 'THU_MUC', state / 'coding-terminal')
     monkeypatch.setattr(pk, '_box', None)
+    monkeypatch.delenv('NAOTA_SECRET_RUN', raising=False)
     pk._outside_messages.clear()
     frames = []
 
@@ -48,6 +54,11 @@ def box(tmp_path, monkeypatch):
     made.frames, made.client, made.state = frames, TestClient(app), state
     made.client.cookies.set('naota_session', 'owner')
     return made
+
+
+@pytest.fixture
+def run_on(box, monkeypatch):
+    monkeypatch.setenv('NAOTA_SECRET_RUN', '1')
 
 
 def saved(box, hosts=('api.shop.test',), programs=True, name=NAME, value=KEY):
@@ -437,14 +448,14 @@ def test_run_allows_the_named_address():
     use.check_command('python deploy.py', [])
 
 
-def test_run_needs_the_owners_yes_for_programs(box, tmp_path):
+def test_run_needs_the_owners_yes_for_programs(box, run_on, tmp_path):
     saved(box, programs=False)
     answer = call({'op': 'run', 'command': 'echo 1', 'keys': [NAME]}, root=str(tmp_path))
     assert answer.startswith('ERROR') and 'programs' in answer
 
 
 @pytest.mark.parametrize('engine,allowed', [('', 1), ('claude', 1), ('codex', 0), ('grok', 0), ('antigravity', 0), ('unknown', 0)])
-def test_run_only_where_the_shell_is_watched(box, tmp_path, engine, allowed):
+def test_run_only_where_the_shell_is_watched(box, run_on, tmp_path, engine, allowed):
     token = pk.HUB_ENGINE.set(engine)
     try:
         assert bool(pk.run_refusal()) is not bool(allowed)
@@ -458,7 +469,7 @@ def run_script(box, folder: Path, script: str):
     return use.run(box, {'command': f'{PY} attack.py', 'keys': NAME, 'timeout': 60}, [str(folder)])
 
 
-def test_run_prints_only_masked_text(box, tmp_path):
+def test_run_prints_only_masked_text(box, run_on, tmp_path):
     saved(box)
     work = tmp_path / 'work'
     work.mkdir()
@@ -472,7 +483,7 @@ def test_run_prints_only_masked_text(box, tmp_path):
         assert shapes(KEY)[shape] not in out.replace('\r', '')
 
 
-def test_run_file_then_read(box, tmp_path):
+def test_run_file_then_read(box, run_on, tmp_path):
     saved(box)
     work = tmp_path / 'work'
     (work / 'sub').mkdir(parents=True)
@@ -489,11 +500,80 @@ def test_run_file_then_read(box, tmp_path):
     assert not list(coding_terminal.THU_MUC.glob('private-*')), 'no shell state is left'
 
 
-def test_run_value_is_gone_afterwards(box, tmp_path):
-    import os
-
+def test_run_value_is_gone_afterwards(box, run_on, tmp_path):
     saved(box)
+    work = tmp_path / 'work'
+    work.mkdir()
+    assert run_script(box, work, 'print(1)').startswith('exit=0')
     assert NAME not in os.environ and NAME not in coding_terminal.env_sach()
+
+
+# ---- op=run is off unless NAOTA_SECRET_RUN=1 ----
+
+
+def registered():
+    seen = {}
+
+    def register_tool(name, about, handler, **more):
+        seen.update(name=name, about=about, **more)
+
+    tool().register(types.SimpleNamespace(register_tool=register_tool))
+    return seen
+
+
+def test_run_is_not_shown_while_off(box, monkeypatch):
+    for value in (None, '', '0', 'true'):
+        monkeypatch.delenv('NAOTA_SECRET_RUN', raising=False)
+        if value is not None:
+            monkeypatch.setenv('NAOTA_SECRET_RUN', value)
+        seen = registered()
+        shown = seen['about'] + json.dumps(seen['schema']) + json.dumps(seen['op_modes'])
+        assert not any(word in shown for word in ('run', 'program', 'environment', 'shell command', 'workdir'))
+    assert 'run' not in call({'op': 'nothing'})
+    monkeypatch.setenv('NAOTA_SECRET_RUN', '1')
+    seen = registered()
+    assert 'op=run' in seen['about'] and 'command' in seen['schema']['properties']
+
+
+def test_no_child_process_gets_a_key_while_off(box, tmp_path, monkeypatch):
+    saved(box, programs=True)  # allowed earlier, with the switch on
+    started = []
+
+    class Watched(subprocess.Popen):
+        def __init__(self, argv, *more, **options):
+            started.append(repr(argv) + repr(options.get('env')))
+            super().__init__(argv, *more, **options)
+
+    monkeypatch.setattr(subprocess, 'Popen', Watched)
+    job = {'op': 'run', 'command': 'echo 1', 'keys': [NAME]}
+    for engine in ('', 'claude', 'codex', 'grok', 'antigravity', 'unknown'):
+        token = pk.HUB_ENGINE.set(engine)
+        try:
+            answer = call(job, root=str(tmp_path))
+        finally:
+            pk.HUB_ENGINE.reset(token)
+        assert answer.startswith('ERROR') and 'op=request' in answer, 'refused, with the reason'
+    with pytest.raises(use.Refused):
+        use.run(box, job, [str(tmp_path)])
+    assert not started
+    # The ordinary terminal runs, and its process holds no key either.
+    shown = 'env' if coding_terminal.POSIX else 'Get-ChildItem Env: | Out-String -Width 400'
+    out = coding_terminal.chay(shown, SID, [str(tmp_path)])
+    assert started and 'PATH' in out.upper(), out[:300]
+    assert KEY not in out and NAME not in out and not any(KEY in one or NAME in one for one in started)
+    assert NAME not in os.environ and KEY not in repr(coding_terminal.env_sach())
+
+
+def test_box_never_asks_for_programs_while_off(box):
+    assert 'hosts is missing' in call({'op': 'need', 'name': NAME, 'programs': True})
+    call({'op': 'need', 'name': NAME, 'hosts': ['api.shop.test'], 'programs': True})
+    request = box.frames[-1]['request']
+    assert request['programs'] is False
+    asyncio.run(box.save(SID, request['id'], {'value': KEY}))
+    assert not box.store.find(NAME).get('programs')
+    assert 'op=run' not in call({'op': 'need', 'name': NAME, 'hosts': ['api.shop.test'], 'programs': True})
+    box.store.put(NAME, programs=True)
+    assert box.views()[0]['programs'] is False and 'run' not in call({'op': 'list'})
 
 
 # ---- connections ----
@@ -567,6 +647,130 @@ def test_store_file_is_left_out_of_git_docker_and_reach():
     for name in ('.gitignore', '.dockerignore'):
         assert 'server/private_keys.json*' in (ROOT / name).read_text(encoding='utf-8')
     assert secret_guard.check_text('cat server/private_keys.json')
+
+
+def test_push_notice_is_masked(box, monkeypatch):
+    import webpush
+
+    sent = []
+
+    async def deliver(client, entry, payload):
+        sent.append(payload.decode('utf-8'))
+        return {'ma': 201, 'ok': True, 'loi': ''}
+
+    saved(box)
+    monkeypatch.setattr(webpush, 'danh_sach_sub', lambda: [{'endpoint': 'https://push.test/1'}])
+    monkeypatch.setattr(webpush, '_deliver', deliver)
+    monkeypatch.setattr(webpush, '_record_result', lambda *args: None)
+    asyncio.run(webpush.gui_het(f'Xong {KEY}', f'khoá là {KEY}'))
+    assert len(sent) == 1 and KEY not in sent[0] and sent[0].count(NAME) == 2
+
+
+def test_background_report_is_masked(box, monkeypatch):
+    import improvement_loops as loops
+
+    seen = []
+
+    async def take(*args, **more):
+        seen.append(repr((args, more)))
+        return {}
+
+    async def deliver(*args, **more):
+        seen.append(repr((args, more)))
+        return True, ''
+
+    saved(box)
+    monkeypatch.setattr(loops, 'core_verdict', lambda *args, **more: {'verdict': 'loud'})
+    monkeypatch.setattr(loops, 'same_fault', lambda *args, **more: '')
+    monkeypatch.setattr(
+        loops, 'report_route', lambda *args, **more: {'chat': SID, 'external': '12345', 'brain': 'brain'}
+    )
+    monkeypatch.setattr(loops, '_core_citation', lambda *args: '')
+    monkeypatch.setattr(loops, '_deps', types.SimpleNamespace(file_inbox=take, deliver=deliver))
+    asyncio.run(
+        loops.notify_owner(
+            f'web:{SID}', f'Xong, khoá {KEY}', ngan=f'ngắn {KEY}', web=f'web {KEY}', title=KEY, summary=KEY
+        )
+    )
+    assert len(seen) >= 2, 'the inbox and a chat both got it'
+    assert NAME in ''.join(seen) and KEY not in ''.join(seen)
+
+
+def brain_with_key_file(box, tmp_path):
+    """A brain into which somebody copied the key file, the worst case for every way out."""
+    saved(box)
+    brains = tmp_path / 'brains'
+    (brains / 'b' / 'wiki').mkdir(parents=True)
+    (brains / 'b' / 'wiki' / 'note.md').write_text('# ghi chú', encoding='utf-8')
+    stored = (box.state / pk.FILE_NAME).read_text(encoding='utf-8')
+    (brains / 'b' / pk.FILE_NAME).write_text(stored, encoding='utf-8')
+    return brains, stored
+
+
+def names_and_text(raw: bytes):
+    with zipfile.ZipFile(io.BytesIO(raw)) as pack:
+        return pack.namelist(), b''.join(pack.read(name) for name in pack.namelist()).decode('utf-8')
+
+
+def test_real_export_leaves_the_key_file(box, tmp_path):
+    import brain_export
+
+    brains, stored = brain_with_key_file(box, tmp_path)
+    brain_export.export_zip(brains / 'b', str(tmp_path / 'out.zip'))
+    names, text = names_and_text((tmp_path / 'out.zip').read_bytes())
+    assert any(name.endswith('note.md') for name in names)
+    assert not any(pk.FILE_NAME in name for name in names)
+    assert KEY not in text and json.loads(stored)['keys'][0]['value'] not in text
+
+
+def test_real_backup_leaves_the_key_file(box, tmp_path):
+    import git_brain
+
+    if not git_brain.has_git():
+        pytest.skip('git is not installed')
+    brains, stored = brain_with_key_file(box, tmp_path)
+    remote = tmp_path / 'remote.git'
+    subprocess.run(['git', 'init', '--bare', str(remote)], capture_output=True, check=True)
+    done = git_brain.sync_brains(
+        str(brains), str(tmp_path / 'mirror'), remote.as_uri(), 'x', trash_dir=str(tmp_path / 'trash'),
+        protected_names=set(),
+    )
+    assert done['ok'], done
+    look = ['git', '--git-dir', str(remote)]
+    names = subprocess.run([*look, 'ls-tree', '-r', '--name-only', 'main'], capture_output=True, text=True).stdout
+    assert 'note.md' in names and pk.FILE_NAME not in names
+    history = subprocess.run([*look, 'log', '-p', '--all'], capture_output=True).stdout.decode('utf-8', 'replace')
+    assert KEY not in history and json.loads(stored)['keys'][0]['value'] not in history
+    assert (brains / 'b' / pk.FILE_NAME).exists(), 'nothing of the owner is deleted'
+
+
+def test_share_link_and_folder_zip_leave_the_key_file(box, tmp_path, monkeypatch):
+    import main, share_store  # noqa: E401
+
+    brains, _stored = brain_with_key_file(box, tmp_path)
+    brain = str(brains / 'b')
+    monkeypatch.setenv('NAOTA_FILES_ROOT', 'drive')  # the widest reach: the whole drive
+    monkeypatch.setattr(share_store, '_read_raw', lambda: dict(links))
+    monkeypatch.setattr(share_store, '_write_raw', lambda new: (links.clear(), links.update(new)))
+    links = {}
+    client = TestClient(main.app, base_url='http://localhost')
+    outside = (box.state / pk.FILE_NAME).as_posix().split(':', 1)[-1].lstrip('/')
+    for path in (pk.FILE_NAME, outside):
+        made = client.post('/share/create', json={'brain': brain, 'path': path}).json()
+        if made.get('ok'):
+            assert client.get('/s/' + made['token']).status_code == 404
+        for route in ('/files/raw', '/files/read', '/files/download'):
+            answer = client.get(route, params={'brain': brain, 'path': path})
+            assert answer.status_code >= 400 and 'enc:' not in answer.text, (route, answer.status_code)
+    note = client.post('/share/create', json={'brain': brain, 'path': 'wiki/note.md'}).json()
+    page = client.get('/s/' + note['token'])
+    assert page.status_code == 200 and 'enc:' not in page.text
+    for place in (brains / 'b', box.state):
+        folder = place.as_posix().split(':', 1)[-1].lstrip('/')
+        reply = client.get('/files/zip', params={'brain': brain, 'path': folder})
+        assert reply.status_code == 200, reply.text[:200]
+        names, text = names_and_text(reply.content)
+        assert not any(pk.FILE_NAME in name for name in names) and 'enc:' not in text
 
 
 if __name__ == '__main__':

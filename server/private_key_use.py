@@ -4,8 +4,8 @@ op=request: Naota sends one HTTPS call itself. The model writes `{{KEY_NAME}}` w
 The call may only go to the addresses the owner saw in the box, it does not follow redirects, and a
 value is only put in places that do not end up as published content (`_Filler`).
 
-op=run: one command with the value in the environment of its own process tree, nowhere else. A
-program can do anything with a value it holds, so this needs the owner's separate yes in the box
+op=run (off unless private_keys.run_enabled): one command with the value in the environment of its
+own process tree, nowhere else. A program can do anything with a value it holds, so this needs the owner's separate yes in the box
 (`programs`). The checks on the command text stop the plain ways out; they are not a sandbox.
 """
 
@@ -347,6 +347,8 @@ def _spawn(argv: list[str], cwd: str, env: dict, limit: float) -> tuple[int, byt
 
 def run(box, args: dict, roots: list[str]) -> str:
     """Blocking: the plugin calls it in a thread."""
+    if not private_keys.run_enabled():
+        raise Refused(private_keys.run_refusal().removeprefix('ERROR: '))
     names = [private_keys.clean_name(name) for name in _as_list(args.get('keys'))]
     if not names:
         raise Refused('keys is missing: the names of the keys this command needs.')

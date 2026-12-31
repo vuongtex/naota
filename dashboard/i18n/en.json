@@ -4649,7 +4649,7 @@
   "pk.later": "Later",
   "pk.saved_msg": "I saved the key {name}. Please go on.",
   "pk.card": "Private keys",
-  "pk.card_desc": "Naota can use them, the AI cannot see them",
+  "pk.card_desc": "Naota sends them only to the addresses you approved.",
   "pk.in_conn": "Used in the connection {name}",
   "pk.leaked": "The key is in the file {file}. You should change it.",
   "pk.replace": "Replace",

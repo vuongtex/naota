@@ -4649,7 +4649,7 @@
   "pk.later": "Để sau",
   "pk.saved_msg": "Tôi đã lưu khoá {name}. Làm tiếp nhé.",
   "pk.card": "Khoá riêng",
-  "pk.card_desc": "Naota dùng được, AI không nhìn thấy",
+  "pk.card_desc": "Naota dùng để gửi tới đúng địa chỉ bạn đã duyệt.",
   "pk.in_conn": "Đang dùng trong kết nối {name}",
   "pk.leaked": "Khoá đang nằm trong file {file}. Bạn nên đổi khoá.",
   "pk.replace": "Thay",

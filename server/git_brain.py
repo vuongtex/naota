@@ -698,6 +698,7 @@ _BACKUP_SKIP_SUBSTR = (
     # Grok Build reads `<brain>/.grok/config.toml` with the same token; missed until the
     # security audit of 2026-11-05, when anyone holding the remote could call the hub at full.
     '/.grok/',
+    '/private_keys.json/',  # the private key box, should a copy ever lie in a brain
 )
 
 # Scratch and regenerable build output (temporary folders were most of a 14,500 file backup),

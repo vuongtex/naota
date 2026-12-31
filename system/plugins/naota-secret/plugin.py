@@ -1,7 +1,10 @@
 """System plugin `naota_secret`: use the owner's private keys by name.
 
+op=run (a program on this computer reads the key) exists only when private_keys.run_enabled(): otherwise
+neither the description nor the schema mentions it, and a call is refused.
+
 The box, the store and the rules on who may use a key are in server/private_keys.py; sending the
-call or running the command is in server/private_key_use.py. This file only maps the four ops onto
+call or running the command is in server/private_key_use.py. This file only maps the ops onto
 them. No key name stands in the description, because every session reads tool descriptions while
 only the owner's web chat may know the names (op=list checks that).
 """
@@ -21,11 +24,15 @@ _ABOUT = (
     "addresses it may be sent to), then END YOUR TURN: a message comes when it is saved. connector: a "
     "Naota connection id to fill instead (found from the name by itself; 'none' to refuse that). "
     "op=list: names already saved. op=request: Naota sends one HTTPS call (method, url, headers, json "
-    "or form, basic_auth) and puts the value where you write {{SHOP_API_KEY}}; prefer this. op=run: a "
+    "or form, basic_auth) and puts the value where you write {{SHOP_API_KEY}}. "
+)
+_ABOUT_RUN = (
+    "Prefer op=request. op=run: a "
     "shell command that reads the keys named in `keys` from its environment ($SHOP_API_KEY); only when "
     "a program on this computer needs it, and the owner must have allowed that (op=need with "
-    "programs=true). Values are hidden in every result. Never print, encode, store or forward a key."
+    "programs=true). "
 )
+_ABOUT_END = "Values are hidden in every result. Never print, encode, store or forward a key."
 
 
 async def _need(box, args, ctx, sid) -> str:
@@ -44,7 +51,8 @@ async def _need(box, args, ctx, sid) -> str:
         )
     if done["connection"]:
         return f"{done['name']} is already in the connection '{done['connection']}'. Use its tools."
-    return f"{done['name']} is already saved. Use it with op=request or op=run."
+    how = "op=request or op=run" if private_keys.run_enabled() else "op=request"
+    return f"{done['name']} is already saved. Use it with {how}."
 
 
 async def _list(box, args, ctx, sid) -> str:
@@ -82,11 +90,15 @@ _OPS = {
 }
 
 
+def _ops() -> list:
+    return [op for op in _OPS if op != "run" or private_keys.run_enabled()]
+
+
 async def _handle(args, ctx) -> str:
     args = dict(args or {})
     entry = _OPS.get(str(args.get("op") or "").strip().lower())
     if entry is None:
-        return "ERROR: op must be need, list, request or run."
+        return f"ERROR: op must be one of {', '.join(_ops())}."
     refused = private_keys.refusal()
     if refused:
         return refused
@@ -102,18 +114,25 @@ async def _handle(args, ctx) -> str:
 
 def register(ctx):
     text = {"type": "string"}
+    run = private_keys.run_enabled()
+    run_fields = {
+        "programs": {"type": "boolean"},
+        "command": text,
+        "keys": {"type": "array", "items": text},
+        "workdir": text,
+        "timeout": {"type": "number"},
+    }
     ctx.register_tool(
         "naota_secret",
-        _ABOUT,
+        _ABOUT + (_ABOUT_RUN if run else "") + _ABOUT_END,
         _handle,
         schema={
             "type": "object",
             "properties": {
-                "op": {"type": "string", "enum": list(_OPS)},
+                "op": {"type": "string", "enum": _ops()},
                 "name": text,
                 "purpose": text,
                 "hosts": {"type": "array", "items": text},
-                "programs": {"type": "boolean"},
                 "connector": text,
                 "method": text,
                 "url": text,
@@ -121,14 +140,11 @@ def register(ctx):
                 "json": {"type": "object"},
                 "form": {"type": "object"},
                 "basic_auth": {"type": "object", "description": "user and password fields"},
-                "command": text,
-                "keys": {"type": "array", "items": text},
-                "workdir": text,
-                "timeout": {"type": "number"},
+                **(run_fields if run else {}),
             },
             "required": ["op"],
         },
         min_mode="readonly",
-        op_modes={op: level for op, (_handler, level) in _OPS.items()},
+        op_modes={op: _OPS[op][1] for op in _ops()},
         emoji="🔐",
     )

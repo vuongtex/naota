@@ -6,8 +6,8 @@ Where a value goes:
   STATE_DIR/private_keys.json with the same Fernet key the connections use. Without encryption
   nothing is stored. A key of a service Naota has a connection for goes into that connection
   instead (mcp_store), and here only the link is kept.
-- used by tool `naota_secret`: op=request (Naota sends the HTTP call itself) or op=run (the value is
-  in the environment of that one child process). private_key_use.py holds both.
+- used by tool `naota_secret`: op=request (Naota sends the HTTP call itself). op=run (the value is in
+  the environment of one child process) is off unless `run_enabled`. private_key_use.py holds both.
 - never into a prompt, a tool result, a log, a saved answer or a notice: `hide` runs at those exits
   with private_key_mask.Masker.
 
@@ -18,6 +18,7 @@ the turn itself carries the mark `turn_mark` put there, so a new kind of turn st
 from __future__ import annotations
 
 import json
+import os
 import re
 import sys
 import threading
@@ -407,8 +408,19 @@ _SAFE_SHELL_ENGINES = ('', 'claude')
 CLAUDE_HOOK_OK = True  # claude_key_hook.install() turns it off when the SDK has no such hook
 
 
+def run_enabled() -> bool:
+    """op=run is off unless whoever runs this server sets NAOTA_SECRET_RUN=1: a program holding a value
+    can do anything with it, and the checks in private_key_use.py are not a sandbox."""
+    return os.environ.get('NAOTA_SECRET_RUN', '').strip() == '1'
+
+
 def run_refusal() -> str:
     """Why op=run is not offered to the engine asking, or ''."""
+    if not run_enabled():
+        return (
+            'ERROR: programs on this computer may not use private keys, because a program could pass the key '
+            'on. Use op=request, where Naota sends the call itself to an address the owner allowed.'
+        )
     engine = HUB_ENGINE.get()
     if engine in _SAFE_SHELL_ENGINES and CLAUDE_HOOK_OK:
         return ''
@@ -446,7 +458,7 @@ class KeyBox:
             'name': row['name'],
             'purpose': row.get('purpose') or '',
             'hosts': row.get('hosts') or [],
-            'programs': bool(row.get('programs')),
+            'programs': run_enabled() and bool(row.get('programs')),
             'updated': row.get('updated') or 0,
             'leaked': row.get('leaked') or '',
             'connection': '',
@@ -472,6 +484,7 @@ class KeyBox:
         """Open the box in one chat. Returns {'have': True} when nothing needs asking."""
         name = clean_name(name)
         hosts = clean_hosts(hosts)
+        programs = bool(programs) and run_enabled()
         row = self.store.find(name)
         if row and self.view(row) is None:
             row = None
@@ -493,7 +506,7 @@ class KeyBox:
             'name': name,
             'purpose': ' '.join(str(purpose or '').split())[:200],
             'hosts': [*sorted(known), *grown][:MAX_HOSTS],
-            'programs': bool(programs or (row or {}).get('programs')),
+            'programs': run_enabled() and bool(programs or (row or {}).get('programs')),
             'connector': connector,
             'connector_name': '',
             'have': bool(row),
@@ -527,7 +540,9 @@ class KeyBox:
         if request['connector']:
             await self._save_connection(request, fields)
         else:
-            changes = {key: request[key] for key in ('hosts', 'programs', 'purpose')}
+            changes = {key: request[key] for key in ('hosts', 'purpose')}
+            if run_enabled():
+                changes['programs'] = request['programs']
             if fields.get('value') or not request['have']:
                 changes['value'] = clean_value(fields.get('value'))
                 changes['leaked'] = ''
