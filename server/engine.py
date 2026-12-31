@@ -20,7 +20,7 @@ import httpx
 
 import fast_mode, gemini_models, limit_learner, localefmt, openai_models, openai_responses  # noqa: E401
 import section_select, steer_inbox  # noqa: E401
-import tool_args_repair, tool_result_reuse, vision_input  # noqa: E401
+import tool_args_repair, tool_result_reuse, tool_schema, vision_input  # noqa: E401
 
 # Hook for team runs: when set, it receives one record per real HTTP attempt (usage when known).
 TEAM_REQUEST_OBSERVER = contextvars.ContextVar('team_request_observer', default=None)
@@ -232,6 +232,9 @@ def _parse_retry_after(headers, cap: float = 600.0) -> float | None:
 
 # Longest wait for a rate window we sit through silently; beyond it the person is told instead.
 _WINDOW_WAIT_MAX = 25.0
+# Longest a turn may show nothing before it stops trying again. An overloaded provider can hold a
+# request until our 180 s read timeout, and three of those looked like Naota had frozen.
+_SILENCE_MAX = 90.0
 
 # A model that invents its own tool-call syntax gets a 400 with one of these codes. Matching the
 # code (not the status) keeps the many other 400s from being retried for nothing.
@@ -803,6 +806,7 @@ async def thu_lai_khi_tam_thoi(tao_stream, *, so_lan=3, nhan='') -> AsyncIterato
     the original error is returned with its retry tags removed, so stacked wrappers never
     multiply the number of calls."""
     meta_sent = False
+    started = time.monotonic()
     for attempt in range(1, max(1, so_lan) + 1):
         committed = False
         failure = None
@@ -829,7 +833,8 @@ async def thu_lai_khi_tam_thoi(tao_stream, *, so_lan=3, nhan='') -> AsyncIterato
         wait = failure.get('cho')
         if wait is None:
             wait = _retry_pause(attempt, failure)
-        if attempt >= so_lan or wait > _WINDOW_WAIT_MAX:
+        too_long = time.monotonic() - started + wait > _SILENCE_MAX
+        if attempt >= so_lan or wait > _WINDOW_WAIT_MAX or too_long:
             yield _final_failure(failure, attempt, wait)
             return
         print(
@@ -3073,6 +3078,8 @@ async def _cc_tool_loop(
     and this loop sees a normal endpoint. Such rounds are streamed only when the transport says
     it can (openai_responses, for OpenAI models that think while they use tools)."""
     tools = _openai_tool_specs(mcp_tools)
+    if url == GEMINI_URL or str(model or '').startswith(('google/', '~google/')):
+        tools = tool_schema.completed(tools)
     history = _or_mark_system(messages) if cache_system else list(messages)
     tokens_in = tokens_out = 0
     thinking_on = thinking_fallback is not None
@@ -3083,6 +3090,7 @@ async def _cc_tool_loop(
     waited_for_window = False
     # Invented tool-call syntax: first time retry, second time drop the tools, then give up.
     syntax_slips = 0
+    schemas_eased = False  # tools with a description the provider refused were simplified once
     requirement = _tool_requirement(messages, mcp_tools)
     state = SimpleNamespace(pending=bool(requirement), stopped=False)
     if thinking_on and state.pending and tools:
@@ -3159,6 +3167,13 @@ async def _cc_tool_loop(
                             f'⚙ {label} refused thinking mode for this conversation, answering in normal mode...',
                         ),
                     }
+                    continue
+                refused = tool_schema.refused_tools(reply.status_code, body_text, tools)
+                if refused and not schemas_eased:
+                    # One badly described tool must not cost the whole answer.
+                    schemas_eased = True
+                    tools = tool_schema.simplified(tools, refused)
+                    print(f'[{label}] tool schema refused: {body_text[:300]}', file=sys.stderr)
                     continue
                 # A weak model invented its own call syntax (Llama's "<function=name{...}"), which
                 # is a one-off slip, not the user's fault or a limit. Retry as is (generation is
