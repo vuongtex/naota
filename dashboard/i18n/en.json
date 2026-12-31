@@ -4249,6 +4249,7 @@
   "ht.react_on": "{who} added a reaction to: {quote}",
   "ht.react_any": "{who} added a reaction to a message",
   "ht.react_off": "{who} took back a reaction",
+  "ht.recalled": "Recalled",
   "ht.nhom": "Group chat",
   "ht.silent": "The bot did not answer: {why}",
   "ht.silent_why": "Reason",

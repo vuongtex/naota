@@ -4249,6 +4249,7 @@
   "ht.react_on": "{who} thả cảm xúc vào: {quote}",
   "ht.react_any": "{who} thả cảm xúc vào một tin",
   "ht.react_off": "{who} bỏ cảm xúc",
+  "ht.recalled": "Đã thu hồi",
   "ht.nhom": "Nhóm",
   "ht.silent": "Bot im: {why}",
   "ht.silent_why": "Vì sao",

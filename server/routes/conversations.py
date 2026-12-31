@@ -1650,6 +1650,8 @@ def register(app, deps: ConversationsDeps):
         # without pins costs nothing extra.
         pins = conversations.pins_of(conv_id) if detail.get('pin_ids') else []
         silence = _bot_silence(detail, tail)
+        # A poll asks for new messages only; one taken back is usually on the page already.
+        recalled = conversations.recalled_of(conv_id) if polling else {}
         if polling:
             has_more = False
         else:
@@ -1661,6 +1663,7 @@ def register(app, deps: ConversationsDeps):
             'conversation': detail,
             'messages': msgs,
             'pins': pins,
+            'recalled': recalled,
             'bot_silence': silence,
             'has_more': has_more,
             'bot_running': running,
