@@ -972,8 +972,6 @@
   "models.ord_backup": "Backup {n}",
   "models.ord_main": "MAIN",
   "models.ord_live": "ACTIVE",
-  "models.ord_swap": "Switch",
-  "models.ord_swap_aria": "Switch {a} with {b}",
   "models.ord_drag": "Drag {ten} to move it",
   "models.ord_more": "Add another provider ({n})",
   "models.ord_empty": "You aren't signed in anywhere yet. Choose a provider down below to begin.",
