@@ -184,3 +184,68 @@ def missing_owner_lines(old: str, new: str, managed_headers: Sequence[str]) -> l
         elif ident:
             lost.append(written)
     return lost
+
+
+def _line_key(line: str) -> str:
+    return normalize(line) or line.strip()
+
+
+def add_below(old: str, draft: str, managed_headers: Sequence[str] = ()) -> tuple[str, list[str]]:
+    """Turn a rewrite of `old` into `old` untouched plus what the rewrite adds: (text, lost lines).
+
+    Learning may add to a skill, never reword it. Every line of `old` must still be in `draft`; when one
+    is gone (or reworded, which looks the same) its lines come back in `lost`, the text is `old`, and the
+    caller drops the whole rewrite. Otherwise the lines `draft` adds go under "## Bổ sung (tự học)" at
+    the end, each block led by the title of the part it was written in. `managed_headers` name sections
+    (the history) that Naota keeps itself: they are not asked for in the draft and not copied from it."""
+    remaining = Counter(_line_key(line) for line in owner_lines(old, managed_headers))
+    title, blocks, block = '', [], []
+    draft_body = draft or ''
+    for header in managed_headers:
+        before, _bullets, after = split_section(draft_body, header)
+        draft_body = '\n'.join([*before, *after])
+    for line in draft_body.splitlines():
+        stripped = line.strip()
+        ident = _line_key(line)
+        if not stripped:
+            if block:
+                block.append('')
+            continue
+        if remaining[ident] > 0:
+            remaining[ident] -= 1
+            block = []
+            if stripped.startswith('#'):
+                title = stripped.lstrip('#').strip()
+            continue
+        if stripped == LEARNED_ADDITIONS_HEADER:
+            title, block = '', []
+            continue
+        if not block:
+            blocks.append(block)
+            if title and not stripped.startswith('#'):
+                block.append(f'{title}:')
+        block.append(line.rstrip())
+    lost = [
+        line for line in owner_lines(old, managed_headers) if _still_owed(remaining, _line_key(line))
+    ]
+    if lost:
+        return old, lost
+    added = '\n\n'.join('\n'.join(lines).strip() for lines in blocks)
+    return append_additions(old, added), []
+
+
+def _still_owed(remaining: Counter, ident: str) -> bool:
+    if remaining[ident] <= 0:
+        return False
+    remaining[ident] -= 1
+    return True
+
+
+def append_additions(old: str, added: str) -> str:
+    """`old`, unchanged, with `added` at the end under "## Bổ sung (tự học)" (one such heading at most
+    when it is already the last one)."""
+    if not (added or '').strip():
+        return old
+    headings = [line.strip() for line in (old or '').splitlines() if line.startswith('## ')]
+    lead = '' if headings and headings[-1] == LEARNED_ADDITIONS_HEADER else LEARNED_ADDITIONS_HEADER + '\n\n'
+    return f'{old.rstrip()}\n\n{lead}{added.strip()}'

@@ -90,6 +90,16 @@ def check_candidate(kind: str, text: str, original: str) -> str:
     return text
 
 
+def grown_skill(original: str, revised: str) -> str:
+    """`original` untouched with what `revised` adds at the end; refuses a revision that lost a line."""
+    import agent_rules
+
+    text, lost = agent_rules.add_below(original, revised)
+    if lost:
+        raise ValueError(f'line_removed: keep this line as it was: {lost[0].strip()[:120]}')
+    return text
+
+
 def note_skill_use_hook(root, session_id: str, slug: str) -> None:
     callback = SKILL_USE_HOOK[0]
     if callback is not None:
@@ -620,6 +630,8 @@ class Targets:
         backups = Path(self.host.backups)
         backups.mkdir(parents=True, exist_ok=True)
         if target.kind == 'skill':
+            # A proposal waiting from an older version may still be a full rewrite.
+            new_text = grown_skill(target.text, new_text)
             path, old, new = self._new_skill_file(brain, target, new_text)
         else:
             path, old, new = self._new_workflow_file(target, new_text)
@@ -1173,6 +1185,12 @@ class AutoLearner:
         improver_system = (
             f'You improve the instructions of a Naota {kind}. Keep their language and style.'
         )
+        if kind == 'skill':
+            improver_system += (
+                ' Every line of the skill belongs to the owner: keep each one word for word, even one '
+                'you would rather change, and only ADD lines. An added line may state that it takes '
+                'the place of an older one.'
+            )
         if kind == 'workflow':
             improver_system += ' Keep every {{placeholder}} exactly as it is.'
 
@@ -1182,8 +1200,11 @@ class AutoLearner:
         def improve(instructions):
             draft = self.background(improver_system, instructions)
             # Unsafe text is refused here, before it can take part in the run at all.
-            check_candidate(kind, L.extract_skill(draft), target.text)
-            return draft
+            revised = check_candidate(kind, L.extract_skill(draft), target.text)
+            if kind != 'skill':
+                return draft
+            # What is tested is what would go live: the owner's text plus the additions below it.
+            return f'<skill>\n{grown_skill(target.text, revised)}\n</skill>'
 
         def check(case, output):
             graded = self.background(GRADER_SYSTEM, grader_prompt(case.prompt, case.answer, output))
